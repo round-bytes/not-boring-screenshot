@@ -95,9 +95,9 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-In roughly this order: screen recording and GIF; then scrolling capture. Later: uploading to your own Google Drive, update checks,
-a video editor, editable project files, and the Windows and Linux apps on the
-same core.
+In roughly this order: screen recording and GIF; then scrolling capture.
+Later: uploading to your own Google Drive, update checks, a video editor,
+editable project files, and the Windows and Linux apps on the same core.
 
 ## Licence
 

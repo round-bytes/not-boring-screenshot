@@ -204,8 +204,8 @@ final class HistoryStore {
         try folder.setResourceValues(values)
     }
 
-    /// Makes a file beside `url`, for the owner only, and puts it in its
-    /// place in one step.
+    /// Makes a file beside `url` that only this user can read, and puts it
+    /// in its place in one step.
     private func put(at url: URL, make: (URL) throws -> Void) throws {
         let temporary = root.appendingPathComponent(".new-\(UUID().uuidString)", isDirectory: false)
         do {
