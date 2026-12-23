@@ -17,13 +17,18 @@ final class MotionTests: XCTestCase {
 
     /// No view sets a duration of its own: animations go through `Motion`.
     func testNoSourceFileAnimatesOnItsOwn() throws {
-        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
+        let sources = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Sources")
         let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
-        for case let url as URL in files where url.pathExtension == "swift" && url.lastPathComponent != "Motion.swift" {
+        var names: Set<String> = []
+        for case let url as URL in files where url.pathExtension == "swift" {
+            names.insert(url.lastPathComponent)
+            guard url.lastPathComponent != "Motion.swift" else { continue }
             let text = try String(contentsOf: url, encoding: .utf8)
             for banned in ["NSAnimationContext", "CABasicAnimation", "CATransition", "withAnimation(", ".animation(", "setAnimationDuration"] {
                 XCTAssertFalse(text.contains(banned), "\(url.lastPathComponent) uses \(banned); use Motion")
             }
         }
+        XCTAssertGreaterThan(names.count, 100, "the app's source is in the test bundle")
+        XCTAssertTrue(names.isSuperset(of: ["Motion.swift", "AppDelegate.swift", "EditorTopBar.swift", "WelcomeStep.swift"]))
     }
 }

@@ -73,9 +73,16 @@ targets:
       Release: Config/Base.xcconfig
     sources:
       - path: Tests
+      # MotionTests reads the app's source. As a resource it needs no access to
+      # the checkout, which macOS may have to ask a person for.
+      - path: Sources
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: NotBoringScreenshot
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.roundbytes.notboringscreenshot.tests
         GENERATE_INFOPLIST_FILE: YES
+        # Loaded before the first test: keeps the suite out of the app's preferences.
+        INFOPLIST_KEY_NSPrincipalClass: PreferencesGuard
