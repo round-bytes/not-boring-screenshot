@@ -14,6 +14,14 @@ enum RecordingControl: CaseIterable {
         }
     }
 
+    /// A recording that is starting again can already be ended.
+    func isAvailable(in state: RecordingState) -> Bool {
+        switch self {
+        case .stop, .discard: state.isRunning
+        case .pause, .restart: state == .recording || state == .paused
+        }
+    }
+
     func role(isPaused: Bool) -> Icon.Role {
         switch self {
         case .stop: .stop
@@ -61,7 +69,7 @@ final class RecordingControlsPanel: CapturePanel {
         let isPaused = state == .paused
         for (control, button) in buttons {
             let title = control.title(isPaused: isPaused)
-            button.isEnabled = state == .recording || isPaused
+            button.isEnabled = control.isAvailable(in: state)
             guard button.body.toolTip != title || button.body.parts.isEmpty else { continue }
             button.body.parts = Icon.image(control.role(isPaused: isPaused), title).map { [.image($0)] } ?? []
             button.body.toolTip = title

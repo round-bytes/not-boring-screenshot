@@ -565,6 +565,26 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertEqual(finished.count, 1); XCTAssertEqual(stage.panels.count, 0)
     }
 
+    func testStopAndDiscardWorkDuringARestart() async throws {
+        for control in [RecordingControl.stop, .discard] {
+            let gate = Gate()
+            try await record()
+            try film(seconds: 1)
+            maker.sources.last?.whileStopping = { await gate.wait() }
+            let controls = try XCTUnwrap(stage.controls)
+            controls.buttons[.restart]?.performClick()
+            for _ in 0..<1000 where session.state != .starting { await Task.yield() }
+            XCTAssertEqual(RecordingControl.allCases.filter { controls.buttons[$0]?.isEnabled == true }, [.stop, .discard])
+            controls.buttons[control]?.performClick()
+            for _ in 0..<20 { await Task.yield() }
+            await gate.open()
+            try await until(.idle)
+            XCTAssertEqual(stage.panels.count, 0); XCTAssertFalse(maker.sources.contains { $0.isRunning })
+            XCTAssertEqual(finished.count, 0)
+            await session.discard()
+        }
+    }
+
     func testControlsCanBeOff() async throws {
         settings.showRecordingControls = false
         try await record()

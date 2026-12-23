@@ -65,13 +65,16 @@ final class RecordingSession: ObservableObject {
 
     private final class Run {
         let id = UUID(), createdAt = Date()
+        /// What the user calls this recording: kept when it is restarted.
+        let recording: UUID
         let target: RecordingTarget, options: RecordingOptions, media: MediaType
         let source: FrameSource, writer: MovieWriter, size: MovieSize, url: URL
         /// While it listens.
         var microphone: MicrophoneListening?
 
-        init(target: RecordingTarget, options: RecordingOptions, media: MediaType, source: FrameSource, size: MovieSize, store: CaptureStore,
-             now: @escaping () -> CMTime) throws {
+        init(_ recording: UUID, target: RecordingTarget, options: RecordingOptions, media: MediaType, source: FrameSource, size: MovieSize,
+             store: CaptureStore, now: @escaping () -> CMTime) throws {
+            self.recording = recording
             (self.target, self.options, self.media, self.source, self.size) = (target, options, media, source, size)
             url = store.newFileURL(id: id, media: media)
             writer = try MovieWriter(url: url, size: size.pixels, fps: options.fps, sounds: options.sounds, isMono: options.isMono, now: now)
@@ -85,7 +88,8 @@ final class RecordingSession: ObservableObject {
     private let ticker: Ticking
     private let now: () -> CMTime
     private var run: Run?
-    /// While a recording is being started.
+    /// While a recording is being started, or thrown away and started again:
+    /// whatever is to end it waits for this, or it would end nothing.
     private var starting: Task<Void, Never>?
     /// While one is being ended.
     private var ending: Task<Void, Never>?
@@ -125,14 +129,14 @@ final class RecordingSession: ObservableObject {
     /// Throws away what was recorded and starts again, with no countdown.
     func restart() async {
         guard state == .recording || state == .paused, let run else { return }
-        await conclude(as: .starting) { await self.drop(run) }
-        await begin(run.target, run.options, run.media)
+        ticker.stop()
+        await begin(run.target, run.options, run.media, replacing: run)
     }
 
     func stop() async { await end(.stopped) }
 
     func discard() async {
-        await starting?.value
+        await waitUntilStarted()
         guard let run else { return }
         await conclude {
             await self.drop(run)
@@ -142,20 +146,27 @@ final class RecordingSession: ObservableObject {
 
     // MARK: Starting
 
-    private func begin(_ target: RecordingTarget, _ options: RecordingOptions, _ media: MediaType) async {
+    private func begin(_ target: RecordingTarget, _ options: RecordingOptions, _ media: MediaType, replacing old: Run? = nil) async {
         state = .starting
         elapsed = 0
-        let task = Task { await self.open(target, options, media) }
+        let task = Task {
+            if let old { await self.drop(old) }
+            await self.open(old?.recording ?? UUID(), target, options, media)
+            self.starting = nil
+        }
         starting = task
         await task.value
-        starting = nil
     }
 
-    private func open(_ target: RecordingTarget, _ options: RecordingOptions, _ media: MediaType) async {
+    private func waitUntilStarted() async {
+        while let starting { await starting.value }
+    }
+
+    private func open(_ recording: UUID, _ target: RecordingTarget, _ options: RecordingOptions, _ media: MediaType) async {
         var opened: Run?
         do {
             let (source, size) = try await sources.source(for: target, options: options)
-            let run = try Run(target: target, options: options, media: media, source: source, size: size, store: store, now: now)
+            let run = try Run(recording, target: target, options: options, media: media, source: source, size: size, store: store, now: now)
             opened = run
             connect(run)
             // First, so that nothing said at the start is missing.
@@ -163,25 +174,33 @@ final class RecordingSession: ObservableObject {
             try await source.start()
             self.run = run
             state = .recording
-            watch.watch(target) { [weak self] in self?.ended($0, run: run.id) }
+            watch.watch(target) { [weak self] in self?.ended($0) { $0.recording == recording } }
             ticker.start { [weak self] in self?.showTime() }
         } catch {
             if let opened { await drop(opened) }
+            // It goes on through a restart.
+            watch.stop()
             state = .idle
             onNotice?("The recording could not start. \(error.localizedDescription)")
         }
     }
 
     private func connect(_ run: Run) {
-        let writer = run.writer, id = run.id
+        let writer = run.writer, id = run.id, recording = run.recording
         run.source.onVideo = { writer.append(video: $0) }
         run.source.onAudio = { writer.append(audio: $0, from: .computer) }
         run.source.onStopped = { [weak self] error in
-            let end = error.map { RecordingEnd.failed($0.localizedDescription) } ?? .stopped
-            Task { @MainActor in self?.ended(end, run: id) }
+            Task { @MainActor in
+                // An error is this stream's own; the user means the recording.
+                if let error {
+                    self?.ended(.failed(error.localizedDescription)) { $0.id == id }
+                } else {
+                    self?.ended(.stopped) { $0.recording == recording }
+                }
+            }
         }
         writer.onFailure = { [weak self] error in
-            Task { @MainActor in self?.ended(.failed(error.localizedDescription), run: id) }
+            Task { @MainActor in self?.ended(.failed(error.localizedDescription)) { $0.id == id } }
         }
     }
 
@@ -204,7 +223,7 @@ final class RecordingSession: ObservableObject {
 
     /// The microphone of the recording `id` was disconnected or gave up.
     private func lostMicrophone(run id: UUID) async {
-        await starting?.value
+        await waitUntilStarted()
         guard let run, run.id == id, let microphone = run.microphone else { return }
         run.microphone = nil
         run.writer.endSound(from: .microphone)
@@ -220,33 +239,36 @@ final class RecordingSession: ObservableObject {
 
     // MARK: Ending
 
-    /// Something other than the user ended the recording `id`.
-    private func ended(_ end: RecordingEnd, run id: UUID) {
+    /// Something other than the app's own controls ended a recording: the
+    /// one going on, if `isMeant` says so.
+    private func ended(_ end: RecordingEnd, _ isMeant: @escaping (Run) -> Bool) {
         Task {
-            await starting?.value
-            guard run?.id == id else { return }
+            await waitUntilStarted()
+            guard let run, isMeant(run) else { return }
             await self.end(end)
         }
     }
 
     private func end(_ end: RecordingEnd) async {
-        await starting?.value
+        await waitUntilStarted()
         guard let run else { return await waitUntilEnded() }
         await conclude { await self.finish(run, end) }
     }
 
     /// Runs `work` as the one way this recording ends; a second end waits
     /// for the first.
-    private func conclude(as state: RecordingState = .finishing, _ work: @escaping () async -> Void) async {
+    private func conclude(_ work: @escaping () async -> Void) async {
         guard ending == nil else { return await waitUntilEnded() }
-        // The controls go before the wait for the encoder; a restart keeps them.
-        self.state = state
+        // The controls go before the wait for the encoder.
+        state = .finishing
         ticker.stop()
         watch.stop()
-        let task = Task { await work() }
+        let task = Task {
+            await work()
+            self.ending = nil
+        }
         ending = task
         await task.value
-        ending = nil
     }
 
     private func waitUntilEnded() async { await ending?.value }

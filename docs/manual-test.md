@@ -1128,7 +1128,8 @@ permission only when the microphone is turned on.
 4. Pause, wait five seconds, Resume, stop. The time stands still meanwhile,
    and the movie goes from the one moment straight to the other.
 5. Restart: the time begins at 0:00 again and the movie has only what came
-   after. Discard: no thumbnail, and nothing in Capture History.
+   after. Discard: no thumbnail, and nothing in Capture History. Restart and
+   Stop right after each other, a few times: nothing goes on recording.
 6. The thumbnail has no Annotate and no Pin. Copy, then ⌘V in Finder and in a
    chat app: the movie file. Save: "Recording" and the date in the save
    folder. Drag it into Finder: the same name. In Capture History it has its

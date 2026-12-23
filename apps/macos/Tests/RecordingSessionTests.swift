@@ -4,6 +4,23 @@ import ScreenCaptureKit
 import XCTest
 @testable import NotBoringScreenshot
 
+/// Holds whoever waits at it until it is opened.
+actor Gate {
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+}
+
 final class FakeFrameSource: FrameSource {
     var onVideo: ((CMSampleBuffer) -> Void)?
     var onAudio: ((CMSampleBuffer) -> Void)?
@@ -11,6 +28,8 @@ final class FakeFrameSource: FrameSource {
     var startError: Error?
     /// Runs while the source is starting.
     var whileStarting: (() async -> Void)?
+    /// Runs while it is stopping.
+    var whileStopping: (() async -> Void)?
     private(set) var isRunning = false, starts = 0, stops = 0
 
     func start() async throws {
@@ -22,6 +41,7 @@ final class FakeFrameSource: FrameSource {
 
     func stop() async {
         stops += 1
+        await whileStopping?()
         isRunning = false
     }
 }
@@ -222,6 +242,82 @@ final class RecordingSessionTests: XCTestCase {
         await session.restart()
         XCTAssertEqual(session.state, .recording)
         await session.discard()
+    }
+
+    // MARK: Ends that come during a restart
+
+    /// Records a second, asks for a restart and, while the first source is
+    /// still stopping, calls `end`; then lets it stop.
+    private func restart(andMeanwhile end: @escaping @MainActor (FakeFrameSource) async -> Void) async throws {
+        let gate = Gate()
+        await session.start(target, RecordingOptions())
+        try film(seconds: 1)
+        XCTAssertEqual(files.count, 1)
+        let first = try XCTUnwrap(maker.sources.last)
+        first.whileStopping = { await gate.wait() }
+        let restarting = Task { await session.restart() }
+        for _ in 0..<1000 where first.stops == 0 { await Task.yield() }
+        XCTAssertEqual(first.stops, 1); XCTAssertEqual(session.state, .starting)
+        let ending = Task { await end(first) }
+        for _ in 0..<20 { await Task.yield() }
+        await gate.open()
+        await restarting.value
+        await ending.value
+    }
+
+    private func assertNothingGoesOn(file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<500 where session.state != .idle { try await Task.sleep(for: .milliseconds(1)) }
+        // Nor does anything begin a moment later.
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(session.state, .idle, file: file, line: line)
+        XCTAssertFalse(maker.sources.contains { $0.isRunning }, "a source is running", file: file, line: line)
+        XCTAssertFalse(ticker.isRunning, "the clock is running", file: file, line: line)
+        XCTAssertNil(watch.watched, file: file, line: line)
+        XCTAssertEqual(files, [], "neither what was thrown away nor a movie of nothing", file: file, line: line)
+        await session.discard()
+    }
+
+    func testStopDuringARestartEndsTheNewRecording() async throws {
+        try await restart { _ in await self.session.stop() }
+        try await assertNothingGoesOn()
+        XCTAssertEqual(finished.count, 0)
+        XCTAssertEqual(notices.count, 1, "as when it is stopped before the first picture")
+    }
+
+    func testDiscardDuringARestartEndsTheNewRecording() async throws {
+        try await restart { _ in await self.session.discard() }
+        try await assertNothingGoesOn()
+        XCTAssertEqual(finished.count, 0); XCTAssertEqual(notices, [])
+    }
+
+    func testTheSystemsStopDuringARestartEndsTheNewRecording() async throws {
+        // It names the stream that was there when it was chosen.
+        try await restart { first in first.onStopped?(nil) }
+        try await assertNothingGoesOn()
+        // Or the new one, before that has begun.
+        maker.configure = { source in source.whileStarting = { source.onStopped?(nil) } }
+        await session.start(target, RecordingOptions())
+        try await assertNothingGoesOn()
+    }
+
+    func testTheOldStreamsErrorDoesNotEndTheNewRecording() async throws {
+        try await restart { first in first.onStopped?(CaptureError.failed("gone")) }
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(session.state, .recording); XCTAssertEqual(maker.sources.map(\.isRunning), [false, true])
+        XCTAssertEqual(notices, [])
+        await session.discard()
+    }
+
+    func testTheMacSleepingDuringARestartEndsTheNewRecording() async throws {
+        try await restart { _ in self.watch.onEnd?(.sleep) }
+        try await assertNothingGoesOn()
+    }
+
+    func testARestartThatCannotStartLeavesNothing() async throws {
+        maker.configure = { [unowned self] in if maker.sources.count == 1 { $0.startError = CaptureError.failed("no stream") } }
+        try await restart { _ in await self.session.stop() }
+        try await assertNothingGoesOn()
+        XCTAssertEqual(notices.count, 1)
     }
 
     // MARK: Other ends
@@ -477,6 +573,27 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(saved.count, 1); XCTAssertTrue(saved[0].hasSuffix(".mp4"), saved[0])
         XCTAssertEqual(env.history.entries.count, 1)
         XCTAssertEqual(env.history.entries.first?.savedURL?.lastPathComponent, saved[0])
+    }
+
+    func testQuittingDuringARestartWaitsUntilNothingIsRecorded() async throws {
+        let suite = "RecordingSessionTests.\(UUID().uuidString)"
+        let settings = AppSettings(defaults: UserDefaults(suiteName: suite)!)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        settings.saveFolder = tmp
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), historyRoot: tmp.appendingPathComponent("History"), captureRoot: store.root)
+        env.recorder = session
+        let done = expectation(description: "reply")
+        var atReply: (state: RecordingState, isRunning: Bool)?
+        try await restart { [unowned self] _ in
+            let answer = env.shouldTerminate {
+                atReply = (self.session.state, self.maker.sources.contains { $0.isRunning })
+                done.fulfill()
+            }
+            XCTAssertEqual(answer, .terminateLater)
+        }
+        await fulfillment(of: [done], timeout: 5)
+        XCTAssertEqual(atReply?.state, .idle); XCTAssertEqual(atReply?.isRunning, false)
+        try await assertNothingGoesOn()
     }
 
     func testQuittingDoesNotWaitForEver() async throws {
