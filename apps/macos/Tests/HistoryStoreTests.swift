@@ -41,7 +41,7 @@ final class HistoryStoreTests: XCTestCase {
 
     func testRecordAddsNewestFirst() throws {
         let old = try capture(ago: 60), new = try capture(ago: 5), middle = try capture(ago: 30)
-        [old, new, middle].forEach(history.record)
+        [old, new, middle].forEach { history.record($0) }
         XCTAssertEqual(history.entries.map(\.id), [new.id, middle.id, old.id])
         let entry = try XCTUnwrap(history.entries.first)
         XCTAssertEqual(entry.kind, .window); XCTAssertEqual(entry.pixelSize, CGSize(width: 20, height: 10)); XCTAssertEqual(entry.scale, 2)
@@ -129,7 +129,7 @@ final class HistoryStoreTests: XCTestCase {
 
     func testRemoveDeletesTheFile() throws {
         let a = try capture(), b = try capture(ago: 1)
-        [a, b].forEach(history.record)
+        [a, b].forEach { history.record($0) }
         history.remove(a.id)
         XCTAssertEqual(history.entries.map(\.id), [b.id]); XCTAssertFalse(filesOnDisk.contains("\(a.id.uuidString).png"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: a.fileURL.path), "the session's own file is not touched")
@@ -170,7 +170,7 @@ final class HistoryStoreTests: XCTestCase {
 
     func testIndexSurvivesRelaunch() throws {
         let a = try capture(ago: 10), b = try capture(ago: 5)
-        [a, b].forEach(history.record)
+        [a, b].forEach { history.record($0) }
         XCTAssertEqual(open().entries, history.entries)
         // A file removed by hand is not listed.
         try FileManager.default.removeItem(at: file(a.id))
@@ -179,7 +179,7 @@ final class HistoryStoreTests: XCTestCase {
 
     func testCorruptIndexIsRebuiltFromFilesNotACrash() throws {
         let a = try capture(ago: 600, width: 30), b = try capture(ago: 5)
-        [a, b].forEach(history.record)
+        [a, b].forEach { history.record($0) }
         try Data("not json".utf8).write(to: root.appendingPathComponent("index.json"))
         try Data("not a picture".utf8).write(to: file(UUID()))
         let again = open()

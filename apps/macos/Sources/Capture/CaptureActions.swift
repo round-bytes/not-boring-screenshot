@@ -44,9 +44,11 @@ final class CaptureActions {
     private let savePanel: SavePanelPresenting
     private let fileManager: FileManager
     private let exportCopies: ExportCopying?
+    let names: CaptureNames
 
     init(settings: AppSettings, pasteboard: NSPasteboard = .general, savePanel: SavePanelPresenting, fileManager: FileManager = .default,
-         exportCopies: ExportCopying? = nil) {
+         exportCopies: ExportCopying? = nil, names: CaptureNames? = nil) {
+        self.names = names ?? CaptureNames(settings: settings)
         self.settings = settings
         self.pasteboard = pasteboard
         self.savePanel = savePanel
@@ -93,6 +95,7 @@ final class CaptureActions {
     /// back to the Save panel when the folder is missing or not writable.
     /// Returns nil when the user cancels the panel.
     func save(_ capture: Capture) throws -> URL? {
+        names.settle(capture.id, isSaving: true)
         if let stale = replaceableStaleFile(of: capture) {
             try replace(stale, with: capture)
             return stale
@@ -108,6 +111,7 @@ final class CaptureActions {
     /// that is missing or not writable. For saves nobody is watching
     /// (auto-close's Save and Close).
     func saveToExportLocation(_ capture: Capture) throws -> URL {
+        names.settle(capture.id, isSaving: true)
         if let stale = replaceableStaleFile(of: capture) {
             try replace(stale, with: capture)
             return stale
@@ -173,16 +177,14 @@ final class CaptureActions {
         try? fileManager.removeItem(at: capture.fileURL)
     }
 
-    /// The generated name: date and time, "@2x" for a Retina capture when
-    /// that is on, and the export format's extension.
+    /// The capture's name, "@2x" for a Retina capture when that is on, and
+    /// the export format's extension.
     func suggestedName(for capture: Capture) -> String {
-        FileNaming.fileName(for: capture.createdAt, scale: capture.scale, retinaSuffix: settings.retinaSuffix,
-                            format: settings.fileFormat)
+        FileNaming.fileName(names.name(for: capture), scale: capture.scale, retinaSuffix: settings.retinaSuffix, format: settings.fileFormat)
     }
 
     /// The name a file of this capture gets when it leaves the app (drag,
-    /// clipboard): the name it was saved under if any, else the generated
-    /// one, with the export format's extension.
+    /// clipboard): the name it was saved under if any, else its own, with the export format's extension.
     func exportName(for capture: Capture) -> String {
         guard let saved = capture.savedName else { return suggestedName(for: capture) }
         return FileNaming.name(saved, as: settings.fileFormat)

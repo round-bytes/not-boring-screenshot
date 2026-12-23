@@ -35,7 +35,15 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// clipboard when the export format is not PNG.
     private(set) lazy var dragCopies = DragCopyJanitor(store: store)
     private(set) lazy var actions = CaptureActions(settings: settings, savePanel: SystemSavePanel(settings: settings),
-                                                   exportCopies: dragCopies)
+                                                   exportCopies: dragCopies, names: names)
+    /// What each capture is called.
+    private let names: CaptureNames
+    private(set) lazy var namePrompt: NamePromptController = {
+        let prompt = NamePromptController { [weak self] in self?.namePromptFrame(for: $0, size: $1) ?? CGRect(origin: .zero, size: $1) }
+        prompt.onEnd = { [weak self] in self?.quickAccess.nameWasSettled($0) }
+        names.prompt = prompt
+        return prompt
+    }()
     private lazy var selection = SelectionOverlayController(settings: settings)
     private lazy var errors: ErrorPresenting = AlertErrorPresenter()
     /// The Control copy-only variants. Replaceable before the shortcuts are
@@ -68,9 +76,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             store: store, settings: settings, actions: actions,
             currentDisplay: { AppEnvironment.displayUnderPointer() }, sound: sound, wallpaper: SystemWallpaper(),
             allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController(),
-            recognizeText: { [weak self] in self?.textCapture.begin($0, lineBreaks: $1) })
+            recognizeText: { [weak self] in self?.textCapture.begin($0, lineBreaks: $1) },
+            namePrompt: namePrompt)
         coordinator.onCaptured = { [weak self] in self?.recordCapture($0, disposition: $1) }
-        coordinator.onSaved = { [weak self] in self?.history.noteSaved($0) }
+        coordinator.onSaved = { [weak self] in self?.captureDidSave($0) }
         return coordinator
     }()
 
@@ -110,10 +119,12 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         editorShortcuts = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
         store = CaptureStore(root: captureRoot)
         history = HistoryStore(root: historyRoot ?? Self.historyRoot, retention: { [settings] in settings.historyRetention })
+        names = CaptureNames(settings: settings)
         // The new value arrives before the setting has it.
         historyRetention = settings.$historyRetention.dropFirst().removeDuplicates().sink { [weak self] retention in
             MainActor.assumeIsolated { self?.history.purge(keeping: retention) }
         }
+        names.onRename = { [weak self] id, name in MainActor.assumeIsolated { self?.history.rename(id, to: name) } }
     }
 
     /// The user's history, never under tests.
@@ -214,6 +225,12 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         ]
     }
 
+    /// The app is quitting: a name being typed is taken, and the save that
+    /// waited for it happens.
+    func finishBeforeQuitting() {
+        names.prompt?.finish(nil, isSaving: false)
+    }
+
     // MARK: Capture
 
     private func startCapture(_ kind: CaptureKind, trigger: CaptureTrigger = .menu, disposition: CaptureDisposition = .settings) {
@@ -237,10 +254,19 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Remembers a finished capture for the "Last Screenshot" actions and,
     /// unless it was only copied, in the history.
     func recordCapture(_ capture: Capture, disposition: CaptureDisposition = .settings) {
-        if disposition != .only(.copy) { history.record(capture) }
+        if disposition != .only(.copy) { history.record(capture, name: names.name(for: capture)) }
         recentCaptures.removeAll { $0.id == capture.id }
         recentCaptures.append(capture)
         if recentCaptures.count > 50 { recentCaptures.removeFirst(recentCaptures.count - 50) }
+    }
+
+    /// Beside the capture's card, or in the card's corner of the screen
+    /// when it has none.
+    private func namePromptFrame(for capture: Capture, size: CGSize) -> CGRect {
+        let card = quickAccess.isHidden ? nil : quickAccess.restingFrames[capture.id]
+        let screen = card.flatMap { card in NSScreen.screens.first { $0.frame.intersects(card) } }
+            ?? NSScreen.screen(for: capture.displayID) ?? NSScreen.main
+        return OverlayLayout.promptFrame(size: size, beside: card, visibleFrame: screen?.visibleFrame ?? .zero, side: settings.overlaySide)
     }
 
     /// The newest capture of this session whose file still exists, in its
@@ -276,6 +302,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         case .restore, .copy, .save, .annotate, .pin: break
         }
         do {
+            if let name = entry.name { names.adopt(name, for: entry.id) }
             let live = liveCapture(entry.id).flatMap { FileManager.default.fileExists(atPath: $0.fileURL.path) ? $0 : nil }
             let capture = try live ?? history.capture(for: entry.id, into: store, displayID: Self.displayUnderPointer().id)
             switch action {

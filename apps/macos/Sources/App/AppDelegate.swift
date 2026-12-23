@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         environment.start()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        environment?.finishBeforeQuitting()
+    }
+
     /// Opening the app again while it runs: with the menu bar icon hidden,
     /// Settings is the way back in.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

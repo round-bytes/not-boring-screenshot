@@ -799,7 +799,8 @@ behaviour behind it.
 **Advanced**
 
 1. File name: untick Add "@2x" suffix: a Retina capture saves as
-   `Screenshot … .png` without "@2x". Tick it again.
+   `Screenshot … .png` without "@2x". Tick it again. For Edit… and Ask for
+   name after every capture see 11g.
 2. Copy to clipboard: Image only, click Copy on a card, paste into Finder:
    nothing is pasted; paste into Notes: the picture. File only: Finder
    pastes the file; Preview's New from Clipboard has nothing. File & Image:
@@ -1077,3 +1078,27 @@ Capture Window has none of its own until you record one.
    holds no pictures. Back to 1 week: new captures are kept again.
 8. Clear History… asks first. Cancel keeps everything; Clear History empties
    the window and the folder, and files saved elsewhere are still there.
+
+### 11g. File names
+
+1. Settings › Advanced › File name › Edit…: a sheet shows the pattern, a
+   button for each token, and an example that follows what is typed. Click
+   into the middle of the pattern and press a token's button: it goes in at
+   the caret. Reset brings the standard pattern back; Cancel, or Esc, changes
+   nothing.
+2. Save the pattern `Client/{counter} {day}`, then save two captures from
+   their cards: the files are `Client-1 …` and `Client-2 …`, counting every
+   capture taken in between, and dragging a card into Finder gives the same
+   name. Put the standard pattern back.
+3. Tick Ask for name after every capture and take one: the thumbnail comes at
+   once, and a glass panel beside it has the name selected. Type straight
+   away, without clicking: the letters go into the panel. ⌘A, ⌘C and ⌘V work
+   in it. Return: the panel goes, the keyboard is back in the app that had it
+   (type to check), and Save uses the new name. Esc keeps the suggested one.
+4. With Save on under After capture as well: the file appears once the name
+   is given, under that name, and only one file does.
+5. Leave a name unfinished and take another capture: the panel is not in the
+   picture, the first capture has what was typed, and the panel asks about
+   the second. Leave one unfinished and quit: it is saved with what was typed.
+6. With Overlay side Right, and **[2 displays]** with the pointer on the other
+   display: the panel is beside its card and wholly on that display.

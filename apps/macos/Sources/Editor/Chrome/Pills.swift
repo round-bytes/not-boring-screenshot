@@ -60,6 +60,10 @@ enum ChromeDrawing {
     /// Its text wraps here.
     static let noticeTextWidth: CGFloat = 320
 
+    // The question for a capture's name.
+    /// Wide enough for the standard name.
+    static let namePromptFieldWidth: CGFloat = 260
+
     // The Capture History window.
     static let historyWindowSize = CGSize(width: 760, height: 520)
     static let historyWindowMinSize = CGSize(width: 480, height: 320)

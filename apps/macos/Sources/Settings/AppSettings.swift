@@ -65,6 +65,11 @@ final class AppSettings: ObservableObject {
     @Published var showMagnifier: Bool { didSet { defaults.set(showMagnifier, forKey: Key.showMagnifier) } }
     @Published var selfTimerInterval: SelfTimerInterval { didSet { defaults.set(selfTimerInterval.rawValue, forKey: Key.selfTimerInterval) } }
     @Published var retinaSuffix: Bool { didSet { defaults.set(retinaSuffix, forKey: Key.retinaSuffix) } }
+    /// See `NameTemplate`.
+    @Published var nameTemplate: String { didSet { defaults.set(nameTemplate, forKey: Key.nameTemplate) } }
+    /// What `{counter}` gives next.
+    @Published var nameCounter: Int { didSet { defaults.set(nameCounter, forKey: Key.nameCounter) } }
+    @Published var askForNameAfterCapture: Bool { didSet { defaults.set(askForNameAfterCapture, forKey: Key.askForNameAfterCapture) } }
     @Published var clipboardMode: ClipboardMode { didSet { defaults.set(clipboardMode.rawValue, forKey: Key.clipboardMode) } }
     /// All-In-One: Remember last selection. Off, it opens on the middle of
     /// the screen each time.
@@ -194,6 +199,9 @@ final class AppSettings: ObservableObject {
         showMagnifier = defaults.bool(forKey: Key.showMagnifier, default: false)
         selfTimerInterval = defaults.value(forKey: Key.selfTimerInterval, default: SelfTimerInterval.s5)
         retinaSuffix = defaults.bool(forKey: Key.retinaSuffix, default: true)
+        nameTemplate = defaults.string(forKey: Key.nameTemplate) ?? NameTemplate.standard.pattern
+        nameCounter = defaults.int(forKey: Key.nameCounter, default: 1, in: 0...Int.max)
+        askForNameAfterCapture = defaults.bool(forKey: Key.askForNameAfterCapture, default: false)
         clipboardMode = defaults.value(forKey: Key.clipboardMode, default: ClipboardMode.fileAndImage)
         rememberAllInOneSelection = defaults.bool(forKey: Key.rememberAllInOneSelection, default: true)
         movedWindowShortcut = defaults.bool(forKey: Key.movedWindowShortcut, default: false)
@@ -322,6 +330,9 @@ final class AppSettings: ObservableObject {
         static let showMagnifier = "showMagnifier"
         static let selfTimerInterval = "selfTimerInterval"
         static let retinaSuffix = "retinaSuffix"
+        static let nameTemplate = "nameTemplate"
+        static let nameCounter = "nameCounter"
+        static let askForNameAfterCapture = "askForNameAfterCapture"
         static let clipboardMode = "clipboardMode"
         static let rememberAllInOneSelection = "rememberAllInOneSelection"
         static let movedWindowShortcut = "movedWindowShortcut"

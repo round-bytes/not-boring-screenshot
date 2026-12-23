@@ -51,8 +51,9 @@ final class HistoryItem: NSCollectionViewItem {
         entryID = entry.id
         tile.picture = picture
         tile.caption = Self.time.string(from: entry.createdAt)
-        tile.toolTip = "\(Int(entry.pixelSize.width)) × \(Int(entry.pixelSize.height)) pixels"
-        tile.setAccessibilityLabel("Capture, \(tile.caption)")
+        let size = "\(Int(entry.pixelSize.width)) × \(Int(entry.pixelSize.height)) pixels"
+        tile.toolTip = entry.name.map { "\($0)\n\(size)" } ?? size
+        tile.setAccessibilityLabel("\(entry.name ?? "Capture"), \(tile.caption)")
     }
 
     /// "Today at 14:32", as the user's region writes it.

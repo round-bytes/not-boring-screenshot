@@ -55,6 +55,18 @@ enum OverlayLayout {
         }
     }
 
+    /// A small panel level with a card's foot, on the side of it that faces
+    /// the screen's middle; where the first card goes when there is none.
+    /// Always wholly on the screen.
+    static func promptFrame(size: CGSize, beside card: CGRect?, visibleFrame: CGRect, side: OverlaySide) -> CGRect {
+        var origin = CGPoint(x: side == .left ? visibleFrame.minX + margin : visibleFrame.maxX - margin - size.width,
+                             y: visibleFrame.minY + margin)
+        if let card { origin = CGPoint(x: side == .left ? card.maxX + spacing : card.minX - spacing - size.width, y: card.minY) }
+        return CGRect(x: max(min(origin.x, visibleFrame.maxX - margin - size.width), visibleFrame.minX + margin),
+                      y: max(min(origin.y, visibleFrame.maxY - margin - size.height), visibleFrame.minY + margin),
+                      width: size.width, height: size.height)
+    }
+
     /// Where a retired thumbnail slides to: off its frame toward the side
     /// the stack sits on.
     static func retiredFrame(from frame: CGRect, side: OverlaySide) -> CGRect {

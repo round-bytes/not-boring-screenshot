@@ -39,6 +39,8 @@ struct HistoryEntry: Codable, Identifiable, Equatable {
     var kind: CaptureKind
     var pixelSize: CGSize
     var scale: CGFloat
+    /// The capture's name, without "@2x" and extension.
+    var name: String?
     /// Where these exact pixels were saved.
     var savedPath: String?
     /// Where an earlier version was saved, for Save to replace.
@@ -96,8 +98,8 @@ final class HistoryStore {
 
     /// Adds the capture as its session file is now, or replaces its entry
     /// and pixels. When the new pixels cannot be kept the entry goes: it
-    /// must not be left with older ones.
-    func record(_ capture: Capture) {
+    /// must not be left with older ones. Without `name` it keeps the one it has.
+    func record(_ capture: Capture, name: String? = nil) {
         guard retention() != .never else { return }
         do {
             try prepareFolder()
@@ -110,9 +112,10 @@ final class HistoryStore {
             log.error("a capture was not recorded: \(error.localizedDescription, privacy: .public)")
             return remove(capture.id)
         }
+        let name = name ?? entries.first { $0.id == capture.id }?.name
         entries.removeAll { $0.id == capture.id }
         entries.append(HistoryEntry(id: capture.id, createdAt: capture.createdAt, kind: capture.kind, pixelSize: capture.pixelSize,
-                                    scale: capture.scale, savedPath: capture.savedURL?.path, staleSavedPath: capture.staleSavedURL?.path))
+                                    scale: capture.scale, name: name, savedPath: capture.savedURL?.path, staleSavedPath: capture.staleSavedURL?.path))
         entries.sort { $0.createdAt > $1.createdAt }
         changed([capture.id])
     }
@@ -122,6 +125,12 @@ final class HistoryStore {
         guard let place = entries.firstIndex(where: { $0.id == capture.id }) else { return }
         entries[place].savedPath = capture.savedURL?.path
         entries[place].staleSavedPath = capture.staleSavedURL?.path
+        changed()
+    }
+
+    func rename(_ id: UUID, to name: String) {
+        guard let place = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[place].name = name
         changed()
     }
 
@@ -202,7 +211,7 @@ final class HistoryStore {
         do {
             try make(temporary)
             try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
-            guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            guard Darwin.rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
         } catch {
             try? files.removeItem(at: temporary)
             throw error

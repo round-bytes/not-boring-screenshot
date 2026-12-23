@@ -45,6 +45,8 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
 
     private var stack = QuickAccessStack()
     private(set) var panels: [UUID: QuickAccessPanel] = [:]
+    /// Where each card is, or is on its way to.
+    private(set) var restingFrames: [UUID: CGRect] = [:]
     private var uploadStates: [UUID: UploadState] = [:]
     private var hovered: Set<UUID> = []
     /// Cancels for pending auto-close and close-after-upload timers.
@@ -238,6 +240,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     }
 
     private func forget(_ id: UUID) {
+        actions.names.settle(id)
         dragCopies.captureClosed(id)
         autoCloseTimers.removeValue(forKey: id)?()
         hovered.remove(id)
@@ -256,6 +259,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         autoCloseTimers[id] = nil
         guard let capture = stack.item(id: id) else { return }
         if hovered.contains(id) { return }                       // restarts when the pointer leaves
+        if actions.names.isAsking(for: id) { return }            // restarts when the name is given
         if case .uploading = uploadStates[id] { return }         // restarts when the upload ends
         switch settings.autoCloseAction {
         case .close:
@@ -273,6 +277,11 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
                 errors?.show("The capture could not be saved: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// The question for the capture's name ended.
+    func nameWasSettled(_ id: UUID) {
+        if autoCloseTimers[id] == nil, stack.item(id: id) != nil { scheduleAutoClose(id) }
     }
 
     /// Close after uploading: the card closes once "Link copied" was seen.
@@ -307,10 +316,12 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         }
 
         let cardSize = self.cardSize
+        restingFrames.removeAll()
         for (_, group) in byScreen {
             let frames = OverlayLayout.frames(count: group.captures.count, cardSize: cardSize,
                                               visibleFrame: group.screen.visibleFrame, side: settings.overlaySide)
             for (capture, frame) in zip(group.captures, frames) {
+                restingFrames[capture.id] = frame
                 if let panel = panels[capture.id] {
                     move(panel, to: frame, animated: animated)
                 } else {
@@ -506,6 +517,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// Removes the session file and the thumbnail; not restorable.
     private func delete(_ id: UUID) {
         guard let capture = stack.item(id: id) else { return }
+        actions.names.dropQuestion(for: id)
         forget(id)
         dragCopies.captureDeleted(id)
         stack.remove(id: id)

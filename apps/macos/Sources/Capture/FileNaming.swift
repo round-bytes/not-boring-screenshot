@@ -1,23 +1,22 @@
 import CoreGraphics
 import Foundation
 
-/// Names for saved captures: `Screenshot yyyy-MM-dd at HH.mm.ss.png`, with
-/// "@2x" before the extension for a Retina capture when that is on.
+/// Names for saved captures: the name its template gives (`NameTemplate`),
+/// `Screenshot yyyy-MM-dd at HH.mm.ss` unless changed, then "@2x" for a
+/// Retina capture when that is on, and the extension.
 enum FileNaming {
     static func fileName(for date: Date, timeZone: TimeZone = .current, scale: CGFloat = 1,
                          retinaSuffix: Bool = false, format: ExportFormat = .png) -> String {
-        let suffix = retinaSuffix && scale == 2 ? "@2x" : ""
-        return "\(baseName(for: date, timeZone: timeZone))\(suffix).\(format.fileExtension)"
+        fileName(baseName(for: date, timeZone: timeZone), scale: scale, retinaSuffix: retinaSuffix, format: format)
+    }
+
+    static func fileName(_ base: String, scale: CGFloat, retinaSuffix: Bool, format: ExportFormat) -> String {
+        "\(base)\(retinaSuffix && scale == 2 ? "@2x" : "").\(format.fileExtension)"
     }
 
     /// `Screenshot yyyy-MM-dd at HH.mm.ss`.
     static func baseName(for date: Date, timeZone: TimeZone = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        return "Screenshot \(formatter.string(from: date))"
+        NameTemplate.standard.name(date: date, kind: .area, counter: 1, timeZone: timeZone)
     }
 
     /// `name` with its extension replaced by `format`'s.

@@ -99,6 +99,8 @@ final class CaptureCoordinator {
     /// Takes a picture whose text is wanted, and whether to keep its line
     /// breaks (nil: as set).
     private let recognizeText: ((CGImage, Bool?) -> Void)?
+    /// Asks for the name of a new capture, when that is on.
+    private let namePrompt: NamePrompting?
     private let allDisplays: () -> [CGDirectDisplayID]
     /// How long Freeze screen waits for the displays' pictures.
     private let freezeLimit: @MainActor () async -> Void
@@ -126,6 +128,7 @@ final class CaptureCoordinator {
          selfTimer: CountingDown? = nil,
          snapshots: DisplaySnapshotting? = nil,
          recognizeText: ((CGImage, Bool?) -> Void)? = nil,
+         namePrompt: NamePrompting? = nil,
          allDisplays: @escaping () -> [CGDirectDisplayID] = { NSScreen.screens.compactMap(\.displayID) },
          freezeLimit: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(150)) },
          refreshDelay: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(1)) }) {
@@ -149,6 +152,7 @@ final class CaptureCoordinator {
         self.selfTimer = selfTimer
         self.snapshots = snapshots ?? CapturerSnapshots(capturer: capturer)
         self.recognizeText = recognizeText
+        self.namePrompt = namePrompt
         self.allDisplays = allDisplays
         self.freezeLimit = freezeLimit
         self.refreshDelay = refreshDelay
@@ -479,8 +483,12 @@ final class CaptureCoordinator {
     /// Runs the after-capture actions in a fixed order: Save (so the
     /// thumbnail knows where the file went), Copy, Upload, then exactly one
     /// of Pin (which takes the thumbnail's place) or the thumbnail. Annotate
-    /// opens the editor as well, whatever else runs.
+    /// opens the editor as well, whatever else runs. When the name is asked
+    /// for, Save waits for it, and nothing else does.
     private func afterCapture(_ capture: Capture, disposition: CaptureDisposition) {
+        // A name still being typed belongs to the capture before this one.
+        namePrompt?.finish(nil, isSaving: false)
+        let name = actions.names.name(for: capture)
         onCaptured?(capture, disposition)
         let cloud = presenter.isCloudAvailable
         let wanted: Set<AfterCaptureAction>
@@ -489,14 +497,9 @@ final class CaptureCoordinator {
         case .only(let action): wanted = [action]
         }
         var capture = capture
-        if wanted.contains(.save) {
-            do {
-                capture.savedURL = try actions.save(capture)
-                if capture.savedURL != nil { onSaved?(capture) }
-            } catch {
-                errors.show("The capture could not be saved: \(error.localizedDescription)")
-            }
-        }
+        // One that is only copied has no use for a name.
+        let asks = settings.askForNameAfterCapture && namePrompt != nil && !wanted.subtracting([.copy]).isEmpty
+        if wanted.contains(.save) && !asks { capture = save(capture) }
         if wanted.contains(.copy) {
             actions.copy(capture)
         }
@@ -510,6 +513,26 @@ final class CaptureCoordinator {
         }
         if wanted.contains(.annotate) {
             presenter.annotate(capture)
+        }
+        if asks {
+            namePrompt?.ask(capture, suggested: name) { [weak self] answer in
+                guard let self else { return }
+                if let name = answer.name { self.actions.names.rename(capture.id, to: name) }
+                if wanted.contains(.save) && !answer.isBeingSaved { _ = self.save(capture) }
+            }
+        }
+    }
+
+    /// The after-capture Save: the capture with where it went.
+    private func save(_ capture: Capture) -> Capture {
+        do {
+            guard let url = try actions.save(capture) else { return capture }
+            let saved = capture.saved(at: url)
+            onSaved?(saved)
+            return saved
+        } catch {
+            errors.show("The capture could not be saved: \(error.localizedDescription)")
+            return capture
         }
     }
 }

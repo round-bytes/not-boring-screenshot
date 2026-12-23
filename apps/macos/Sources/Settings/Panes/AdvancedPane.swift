@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AdvancedPane: View {
     @ObservedObject var settings: AppSettings
+    @State private var editsName = false
 
     /// Automatic, then every language this version of macOS reads, by name.
     private static let languages: [(title: String, value: String?)] = [("Detect Automatically", nil)]
@@ -11,6 +12,9 @@ struct AdvancedPane: View {
     var body: some View {
         Pane {
             PaneRow("File name:") {
+                Button("Edit…") { editsName = true }
+                    .accessibilityLabel("Edit file name")
+                Toggle("Ask for name after every capture", isOn: $settings.askForNameAfterCapture)
                 Toggle("Add “@2x” suffix to Retina screenshots", isOn: $settings.retinaSuffix)
             }
             PaneRow("Copy to clipboard:") {
@@ -42,5 +46,6 @@ struct AdvancedPane: View {
                 PaneNote("Text is read on this Mac. When it is a single link, the notice offers to open it.")
             }
         }
+        .sheet(isPresented: $editsName) { NameTemplateSheet(settings: settings) }
     }
 }

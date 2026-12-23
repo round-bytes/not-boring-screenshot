@@ -28,6 +28,8 @@ telemetry.
 - **Capture History** keeps recent captures on your Mac for a day, three days,
   a week or a month, or not at all: restore, copy, save, annotate or pin one,
   or clear them all. It holds a capture as last edited, never an older version.
+- **File names** follow a pattern of your own, with the date, the time and a
+  counter, or are asked for after each capture.
 - **Annotation editor**: arrow, line, rectangle, filled rectangle, ellipse,
   pencil, highlighter, text, counter and spotlight; blur, pixelate or
   black-out redaction; crop, rotate, flip and resize; undo and redo, zoom
@@ -93,8 +95,7 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-In roughly this order: file name templates; then screen recording and GIF;
-then scrolling capture. Later: uploading to your own Google Drive, update checks,
+In roughly this order: screen recording and GIF; then scrolling capture. Later: uploading to your own Google Drive, update checks,
 a video editor, editable project files, and the Windows and Linux apps on the
 same core.
 
