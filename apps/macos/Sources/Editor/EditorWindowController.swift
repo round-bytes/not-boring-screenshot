@@ -863,8 +863,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         let shown = isBackgroundPanelOpen && tool != .crop
         if backgroundPanel.isHidden == shown, let canvasLeading {
             backgroundPanel.isHidden = !shown
-            canvasLeading.toContent.isActive = !shown
-            canvasLeading.toPanel.isActive = shown
+            // The old one goes first: together they contradict each other.
+            (shown ? canvasLeading.toContent : canvasLeading.toPanel).isActive = false
+            (shown ? canvasLeading.toPanel : canvasLeading.toContent).isActive = true
             window?.contentView?.layoutSubtreeIfNeeded()
             // The canvas is narrower or wider: a view following Fit fits again.
             if canvas.followsFit { canvas.fitToWindow() }
