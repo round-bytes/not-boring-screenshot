@@ -283,7 +283,7 @@ final class AllInOneTests: XCTestCase {
             XCTAssertNotNil(Icon.image(mode.role, mode.title, for: .mode))
         }
         XCTAssertEqual(Set(AllInOneMode.allCases.map(\.key)).count, AllInOneMode.allCases.count)
-        for cased in allInOne.modePanel.buttons { XCTAssertFalse(cased.title.contains("Scroll") || cased.title.contains("Record")) }
+        for cased in allInOne.modePanel.buttons { XCTAssertFalse(cased.title.contains("Scroll")) }
     }
 
     func testOCRReadsTheSelectionAndKeepsNoCapture() async throws {

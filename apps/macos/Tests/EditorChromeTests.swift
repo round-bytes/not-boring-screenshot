@@ -194,6 +194,27 @@ final class EditorChromeTests: XCTestCase {
                        "names under the dots")
     }
 
+    /// A disabled button fades its symbols as much as its words.
+    func testADisabledButtonsSymbolIsFaint() throws {
+        let square = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            NSColor.black.setFill()
+            rect.fill()
+            return true
+        }
+        square.isTemplate = true
+        let body = PillBody(name: "Square")
+        body.parts = [.image(square)]
+        body.frame = NSRect(x: 0, y: 0, width: 40, height: ChromeDrawing.pillHeight)
+        func ink() throws -> CGFloat {
+            let rep = try XCTUnwrap(body.bitmapImageRepForCachingDisplay(in: body.bounds))
+            body.cacheDisplay(in: body.bounds, to: rep)
+            return try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)).alphaComponent
+        }
+        XCTAssertGreaterThan(try ink(), 0.8)
+        body.isEnabled = false
+        XCTAssertEqual(try ink(), ChromeDrawing.disabledAlpha, accuracy: 0.1)
+    }
+
     func testUnavailablePanelsAreAbsent() throws {
         let bar = bar(Self.state(.select))
         XCTAssertEqual(bar.visiblePanels, [.crop])

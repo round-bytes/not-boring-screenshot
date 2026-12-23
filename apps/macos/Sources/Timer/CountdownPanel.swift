@@ -3,7 +3,7 @@ import AppKit
 /// The seconds left, in large digits on glass. A click cancels.
 @MainActor
 final class CountdownPanel: CapturePanel {
-    private let digits = DigitsView(frame: CGRect(origin: .zero, size: ChromeDrawing.countdownSize))
+    private let digits: DigitsView
     var onClick: (() -> Void)? {
         get { digits.onClick }
         set { digits.onClick = newValue }
@@ -14,7 +14,8 @@ final class CountdownPanel: CapturePanel {
         set { digits.text = newValue }
     }
 
-    init() {
+    init(name: String = "Self-Timer") {
+        digits = DigitsView(name: name)
         super.init(content: digits, cornerRadius: ChromeDrawing.countdownCornerRadius)
     }
 
@@ -32,17 +33,19 @@ final class CountdownPanel: CapturePanel {
 @MainActor
 private final class DigitsView: NSView {
     var onClick: (() -> Void)?
+    private let name: String
     var text = "" {
         didSet {
             guard text != oldValue else { return }
             Motion.fadeNextDrawing(of: self)
             needsDisplay = true
-            setAccessibilityLabel("Self-Timer: \(text) seconds. Click to cancel.")
+            setAccessibilityLabel("\(name): \(text) seconds. Click to cancel.")
         }
     }
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(name: String) {
+        self.name = name
+        super.init(frame: CGRect(origin: .zero, size: ChromeDrawing.countdownSize))
         toolTip = "Click or press Esc to cancel"
         setAccessibilityElement(true)
         setAccessibilityRole(.button)

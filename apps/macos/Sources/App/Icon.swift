@@ -13,6 +13,8 @@ enum Icon {
         case card
         /// Beside a menu item's title.
         case menu
+        /// The app's item in the menu bar.
+        case menuBar
         /// The tabs of the settings window.
         case tab
         /// Above a mode's name in the capture panels.
@@ -28,6 +30,8 @@ enum Icon {
             case .toolbar: Typography.toolbarSize - 1
             case .card: 11
             case .mode: 18
+            // As tall as the app's own glyph there.
+            case .menuBar: 15
             case .menu, .tab: 0
             case .chevron: 9
             }
@@ -37,7 +41,7 @@ enum Icon {
             switch self {
             case .toolbar, .card, .chevron, .mode: .bold
             // Beside regular-weight text a bold glyph shouts; one step lighter.
-            case .menu, .tab: .semibold
+            case .menu, .menuBar, .tab: .semibold
             }
         }
     }
@@ -89,8 +93,8 @@ extension Icon {
              alignBottomRight
         // capture modes and their panels
         case captureArea, captureFullscreen, captureWindow, timer, recognizeText, expand
-        // a recording
-        case play
+        // a recording, and what can be done with one in progress
+        case play, record, stop, pause, restart, discard, stopRecording
 
         /// The SF Symbol for the role, where one fits; nil where the glyph
         /// is drawn here.
@@ -129,6 +133,12 @@ extension Icon {
             case .recognizeText: "text.viewfinder"
             case .expand: "arrow.up.left.and.arrow.down.right"
             case .play: "play.fill"
+            case .record: "record.circle"
+            case .stop: "stop.fill"
+            case .pause: "pause.fill"
+            case .restart: "arrow.counterclockwise"
+            case .discard: "trash"
+            case .stopRecording: "stop.circle.fill"
             default: nil
             }
         }

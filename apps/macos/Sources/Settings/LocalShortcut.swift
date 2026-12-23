@@ -1,8 +1,8 @@
 import AppKit
 import Combine
 
-/// A key combination that works only inside the editor. Unlike a global
-/// shortcut it may be a bare key ("K", "=").
+/// A key combination that works only in one place (the editor, the start of
+/// a recording). Unlike a global shortcut it may be a bare key ("K", "=").
 struct LocalShortcut: Codable, Equatable, Hashable {
     /// The character the key types, lower-cased (Shift is in `modifiers`).
     var key: String
@@ -19,7 +19,8 @@ struct LocalShortcut: Codable, Equatable, Hashable {
     /// The shortcut an event types, if it is a character key.
     init?(event: NSEvent) {
         guard event.type == .keyDown, let characters = event.charactersIgnoringModifiers, !characters.isEmpty else { return nil }
-        self.init(key: characters, modifiers: event.modifierFlags)
+        // The keypad's Enter is a Return.
+        self.init(key: characters == "\u{3}" ? "\r" : characters, modifiers: event.modifierFlags)
     }
 
     func matches(_ event: NSEvent) -> Bool {
@@ -74,8 +75,55 @@ struct LocalShortcut: Codable, Equatable, Hashable {
     }
 }
 
+/// Something a key does in one place of the app. The commands of two places
+/// may share a key.
+protocol LocalCommand: RawRepresentable, CaseIterable, Hashable where RawValue == String {
+    /// Where the user's changes are stored.
+    static var defaultsKey: String { get }
+    /// Whether Space and Return may be used without a modifier.
+    static var takesSpaceAndReturn: Bool { get }
+    var title: String { get }
+    /// The factory shortcut (Settings → Shortcuts → Restore Defaults).
+    var defaultShortcut: LocalShortcut? { get }
+    /// False for a feature this build does not have.
+    func isAvailable(isCloudAvailable: Bool) -> Bool
+}
+
+extension LocalCommand {
+    static var takesSpaceAndReturn: Bool { false }
+    func isAvailable(isCloudAvailable: Bool) -> Bool { true }
+
+    static func available(isCloudAvailable: Bool) -> [Self] {
+        allCases.filter { $0.isAvailable(isCloudAvailable: isCloudAvailable) }
+    }
+}
+
+/// What a key does while the area to record is being chosen.
+enum RecordingCommand: String, LocalCommand {
+    case selectWindow, startVideo
+
+    static let defaultsKey = "recordingShortcuts"
+    static let takesSpaceAndReturn = true
+
+    var title: String {
+        switch self {
+        case .selectWindow: return "Select Window"
+        case .startVideo: return "Start Video Recording"
+        }
+    }
+
+    var defaultShortcut: LocalShortcut? {
+        switch self {
+        case .selectWindow: return LocalShortcut(key: " ")
+        case .startVideo: return LocalShortcut(key: "\r")
+        }
+    }
+}
+
 /// Everything the editor can be told by a key.
-enum EditorCommand: String, CaseIterable {
+enum EditorCommand: String, LocalCommand {
+    static let defaultsKey = "editorShortcuts"
+
     case copyObject, duplicateObject, save, saveAs, copyScreenshot, upload, print, pin, addScreenshot, increaseToolSize, decreaseToolSize,
          backgroundTool, toolMove, toolCrop, toolDraw, toolHighlighter, toolLine, toolText, toolArrow, toolCounter, toolEllipse,
          toolRedaction, toolSpotlight, toolRectangle, toolFilledRectangle
@@ -110,7 +158,6 @@ enum EditorCommand: String, CaseIterable {
         }
     }
 
-    /// The factory shortcut (Settings → Shortcuts → Restore Defaults).
     var defaultShortcut: LocalShortcut? {
         let cmd: NSEvent.ModifierFlags = [.command], shiftCmd: NSEvent.ModifierFlags = [.shift, .command]
         switch self {
@@ -150,10 +197,6 @@ enum EditorCommand: String, CaseIterable {
         }
     }
 
-    static func available(isCloudAvailable: Bool) -> [EditorCommand] {
-        allCases.filter { $0.isAvailable(isCloudAvailable: isCloudAvailable) }
-    }
-
     /// The tool a tool command picks.
     var tool: Tool? {
         switch self {
@@ -175,15 +218,20 @@ enum EditorCommand: String, CaseIterable {
     }
 }
 
-/// The editor's shortcuts, stored as one dictionary under "editorShortcuts".
-/// Only commands whose shortcut differs from the default are stored, so new
+/// The editor's shortcuts.
+typealias LocalShortcutStore = CommandShortcutStore<EditorCommand>
+/// Those used while choosing what to record.
+typealias RecordingShortcutStore = CommandShortcutStore<RecordingCommand>
+
+/// The shortcuts of one place's commands, stored as one dictionary. Only
+/// commands whose shortcut differs from the default are stored, so new
 /// defaults reach existing users.
-final class LocalShortcutStore: ObservableObject {
-    static let defaultsKey = "editorShortcuts"
+final class CommandShortcutStore<Command: LocalCommand>: ObservableObject {
+    static var defaultsKey: String { Command.defaultsKey }
     private let defaults: UserDefaults
     private let isCloudAvailable: Bool
     /// The user's changes: a shortcut, or none (NSNull in storage).
-    private var overrides: [EditorCommand: LocalShortcut?] = [:]
+    private var overrides: [Command: LocalShortcut?] = [:]
     /// Sent after every change.
     let didChange = PassthroughSubject<Void, Never>()
 
@@ -193,11 +241,11 @@ final class LocalShortcutStore: ObservableObject {
         load()
     }
 
-    func defaultShortcut(for command: EditorCommand) -> LocalShortcut? {
+    func defaultShortcut(for command: Command) -> LocalShortcut? {
         command.isAvailable(isCloudAvailable: isCloudAvailable) ? command.defaultShortcut : nil
     }
 
-    func shortcut(for command: EditorCommand) -> LocalShortcut? {
+    func shortcut(for command: Command) -> LocalShortcut? {
         guard command.isAvailable(isCloudAvailable: isCloudAvailable) else { return nil }
         if let override = overrides[command] { return override }
         return command.defaultShortcut
@@ -205,10 +253,10 @@ final class LocalShortcutStore: ObservableObject {
 
     /// Assigns `shortcut` (nil clears). A shortcut already used by another
     /// command is cleared there.
-    func set(_ shortcut: LocalShortcut?, for command: EditorCommand) {
+    func set(_ shortcut: LocalShortcut?, for command: Command) {
         objectWillChange.send()
         if let shortcut {
-            for other in EditorCommand.allCases where other != command && self.shortcut(for: other) == shortcut {
+            for other in Command.allCases where other != command && self.shortcut(for: other) == shortcut {
                 overrides[other] = .some(nil)
             }
         }
@@ -219,9 +267,9 @@ final class LocalShortcutStore: ObservableObject {
     }
 
     /// The command an event types, among the available ones.
-    func command(matching event: NSEvent) -> EditorCommand? {
+    func command(matching event: NSEvent) -> Command? {
         guard let typed = LocalShortcut(event: event) else { return nil }
-        return EditorCommand.available(isCloudAvailable: isCloudAvailable).first { shortcut(for: $0) == typed }
+        return Command.available(isCloudAvailable: isCloudAvailable).first { shortcut(for: $0) == typed }
     }
 
     func restoreDefaults() {
@@ -241,7 +289,7 @@ final class LocalShortcutStore: ObservableObject {
     private func load() {
         guard let stored = defaults.dictionary(forKey: Self.defaultsKey) else { return }
         for (raw, value) in stored {
-            guard let command = EditorCommand(rawValue: raw) else { continue }
+            guard let command = Command(rawValue: raw) else { continue }
             if let dict = value as? [String: Any], let key = dict["key"] as? String, let mods = dict["modifiers"] as? NSNumber {
                 overrides[command] = .some(LocalShortcut(key: key, modifiers: NSEvent.ModifierFlags(rawValue: mods.uintValue)))
             } else {

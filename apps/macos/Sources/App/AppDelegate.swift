@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let environment = AppEnvironment()
         self.environment = environment
-        statusMenu = StatusMenuController(actions: environment, settings: environment.settings)
+        statusMenu = StatusMenuController(actions: environment, settings: environment.settings, recorder: environment.recorder)
         NSApp.mainMenu = MainMenu.build(actions: environment, shortcuts: environment.editorShortcuts)
         environment.start()
     }

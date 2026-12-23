@@ -38,6 +38,8 @@ enum ChromeDrawing {
     static let panelDotSide: CGFloat = 20
     /// An alignment button, three by three.
     static let alignmentButtonSide: CGFloat = 26
+    /// What a control shows while it cannot be used, faded this far.
+    static let disabledAlpha: CGFloat = 0.4
     /// A capture's thumbnail in the Add Screenshot menu, its longer side.
     static let menuThumbnailSide: CGFloat = 32
 
@@ -52,10 +54,16 @@ enum ChromeDrawing {
     static let capturePanelGap: CGFloat = 12
     /// A mode's button: its symbol above its name.
     static let modeButtonSize = CGSize(width: 78, height: 52)
+    /// Between a mode's name and the edges of its button, at least.
+    static let modeNameInset: CGFloat = 9
     /// Follows the panel's own corner, an inset further in.
     static let modeButtonCornerRadius = capturePanelCornerRadius - capturePanelInset
 
-    // The notice after Capture Text.
+    /// Over the parts of the screen that are not in the selection, or not
+    /// being recorded.
+    static let screenDim = NSColor.black.withAlphaComponent(0.25)
+
+    // A notice.
     static let noticeInset: CGFloat = 14
     /// Its text wraps here.
     static let noticeTextWidth: CGFloat = 320
@@ -295,8 +303,16 @@ class PillBody: ChromeButton {
             ink = .white
         }
         drawPointerFill(shape)
-        if !isEnabled { ink = ink.withAlphaComponent(0.35) }
+        guard !isEnabled, let context = NSGraphicsContext.current?.cgContext else {
+            return ChromeDrawing.draw(parts, in: bounds, ink: ink, scale: scale)
+        }
+        // Faded as one layer, so symbols fade as much as words.
+        context.saveGState()
+        context.setAlpha(ChromeDrawing.disabledAlpha)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
         ChromeDrawing.draw(parts, in: bounds, ink: ink, scale: scale)
+        context.endTransparencyLayer()
+        context.restoreGState()
     }
 
     func frames() -> [NSRect] { ChromeDrawing.frames(of: parts, in: bounds, scale: scale) }
@@ -704,7 +720,10 @@ final class LabelPill: Pill {
     override func layout() {
         super.layout()
         let size = label.intrinsicContentSize
-        label.frame = NSRect(x: 0, y: ((bounds.height - size.height) / 2).rounded(), width: bounds.width, height: size.height)
+        // The label's own frame is a little wider than its text; without
+        // that room the last letter is cut.
+        label.frame = label.frame(forAlignmentRect: NSRect(x: 0, y: ((bounds.height - size.height) / 2).rounded(),
+                                                           width: bounds.width, height: size.height))
     }
 }
 

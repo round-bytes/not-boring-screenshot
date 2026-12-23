@@ -1,9 +1,8 @@
 import AppKit
 import KeyboardShortcuts
 
-/// One line of the status menu. Later features (Scrolling
-/// Capture, Record Screen, Check for Updates) are added as one entry each, when
-/// they exist.
+/// One line of the status menu. Later features (Scrolling Capture, Check for
+/// Updates) are added as one entry each, when they exist.
 @MainActor
 enum StatusMenuEntry {
     struct Item {
@@ -14,6 +13,9 @@ enum StatusMenuEntry {
         var isEnabled: ((AppActions) -> Bool)?
         /// For an item that is on or off: whether it has a checkmark.
         var isOn: ((AppActions) -> Bool)?
+        /// For an item that stops what it started: what it is called and
+        /// looks like meanwhile; nil the rest of the time.
+        var meanwhile: ((AppActions) -> (title: String, symbol: String)?)?
         let run: (AppActions) -> Void
     }
 
@@ -53,6 +55,8 @@ enum StatusMenuLayout {
         .item(Item(title: "Capture Window", symbol: "macwindow", shortcut: .captureWindow) { $0.captureWindow() }),
         .item(Item(title: "Self-Timer", symbol: "timer", shortcut: .selfTimer) { $0.captureWithTimer() }),
         .item(Item(title: "Capture Text", symbol: "text.viewfinder", shortcut: .captureText) { $0.captureText(lineBreaks: nil) }),
+        .item(Item(title: "Record Screen", symbol: "record.circle", shortcut: .recordScreen,
+                   meanwhile: { $0.isRecording ? ("Stop Recording", "stop.circle.fill") : nil }) { $0.recordScreen() }),
         .separator,
         .item(Item(title: "Open…", symbol: "pencil", shortcut: .annotateOpenFile) { $0.openImage() }),
         .item(Item(title: "Pin to the Screen…", symbol: "pin", shortcut: .pinImageFromFile) { $0.pinImageFromFile() }),
@@ -106,8 +110,10 @@ enum StatusMenuLayout {
         return menu
     }
 
-    private static func image(_ symbol: String, _ label: String) -> NSImage? {
-        Icon.image(symbol, label, for: .menu)
+    fileprivate static func image(_ symbol: String, _ label: String) -> NSImage? {
+        let image = Icon.image(symbol, label, for: .menu)
+        image?.accessibilityDescription = label
+        return image
     }
 }
 
@@ -129,6 +135,13 @@ private final class StatusMenuTarget: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let actions else { return false }
+        if let meanwhile = spec.meanwhile {
+            let now = meanwhile(actions) ?? (spec.title, spec.symbol)
+            if menuItem.title != now.title {
+                menuItem.title = now.title
+                menuItem.image = StatusMenuLayout.image(now.symbol, now.title)
+            }
+        }
         if let isOn = spec.isOn { menuItem.state = isOn(actions) ? .on : .off }
         return spec.isEnabled?(actions) ?? true
     }

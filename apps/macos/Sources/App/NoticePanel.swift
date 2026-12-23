@@ -1,9 +1,30 @@
 import AppKit
 
+/// A few words about something that just happened.
+struct Notice {
+    struct Action {
+        let title: String
+        /// What it does, in full.
+        let name: String
+        let run: () -> Void
+    }
+
+    let title: String, detail: String
+    let role: Icon.Role
+    var action: Action?
+    var seconds: TimeInterval = 2.5
+    /// The detail wraps to this many lines at most.
+    var lines = 2
+}
+
+@MainActor
+protocol NoticePresenting: AnyObject {
+    func show(_ notice: Notice)
+}
+
 /// Shows one notice at a time near the top of the screen, for a moment.
 @MainActor
-final class NoticeController: TextNoticePresenting {
-    static let duration: TimeInterval = 2.5
+final class NoticeController: NoticePresenting, TextNoticePresenting {
     private(set) var panel: NoticePanel?
     private let screen: () -> CGRect
     private let open: (URL) -> Void
@@ -21,13 +42,19 @@ final class NoticeController: TextNoticePresenting {
     }
 
     func show(_ notice: TextNotice) {
+        switch notice {
+        case let .copied(text, link):
+            let action = link.map { link in Notice.Action(title: "Open", name: "Open \(link.absoluteString)") { [open] in open(link) } }
+            show(Notice(title: "Text copied", detail: Self.shorten(text), role: .recognizeText, action: action))
+        case .nothingFound:
+            show(Notice(title: "No text found", detail: "The clipboard is unchanged.", role: .recognizeText))
+        }
+    }
+
+    func show(_ notice: Notice) {
         dismiss()
         let panel = NoticePanel(notice)
         panel.onClick = { [weak self] in self?.dismiss() }
-        panel.onOpen = { [weak self] in
-            self?.open($0)
-            self?.dismiss()
-        }
         let area = screen(), size = panel.frame.size
         panel.place(CGRect(x: (area.midX - size.width / 2).rounded(), y: area.maxY - ChromeDrawing.capturePanelGap - size.height,
                            width: size.width, height: size.height))
@@ -35,7 +62,7 @@ final class NoticeController: TextNoticePresenting {
         ScreenPresence.orderFront(panel)
         NSAccessibility.post(element: panel, notification: .announcementRequested,
                              userInfo: [.announcement: "\(panel.title). \(panel.preview)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
-        after(Self.duration) { [weak self, weak panel] in
+        after(notice.seconds) { [weak self, weak panel] in
             guard let self, let panel, self.panel === panel else { return }
             self.dismiss()
         }
@@ -48,51 +75,44 @@ final class NoticeController: TextNoticePresenting {
         panel.ignoresMouseEvents = true
         Motion.animate({ panel.animator().alphaValue = 0 }, completion: { panel.orderOut(nil) })
     }
+
+    /// `text` on one line, at most 80 characters of it.
+    static func shorten(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.count > 80 ? line.prefix(80).trimmingCharacters(in: .whitespaces) + "…" : line
+    }
 }
 
-/// A glass panel with a symbol, a title, the text's beginning and, for a
-/// web address, Open. A click anywhere else dismisses it.
+/// A glass panel with a symbol, a title, a line or two under it and perhaps
+/// a button. A click dismisses it.
 @MainActor
 final class NoticePanel: CapturePanel {
     var onClick: (() -> Void)? {
         get { content.onClick }
         set { content.onClick = newValue }
     }
-    var onOpen: ((URL) -> Void)?
-    /// The text on one line, at most 80 characters of it.
+    /// What is under the title.
     let preview: String
     private(set) var openButton: PillButton?
     private let content = NoticeView()
 
-    init(_ notice: TextNotice) {
-        let title: String
-        var link: URL?
-        switch notice {
-        case let .copied(text, url):
-            title = "Text copied"
-            preview = Self.shorten(text)
-            link = url
-        case .nothingFound:
-            title = "No text found"
-            preview = "The clipboard is unchanged."
-        }
-        if let link {
-            let button = PillButton(name: "Open \(link.absoluteString)", parts: [.text("Open")], accent: true)
+    init(_ notice: Notice) {
+        preview = notice.detail
+        if let action = notice.action {
+            let button = PillButton(name: action.name, parts: [.text(action.title)], accent: true)
             button.body.worksWhileInactive = true
             openButton = button
         }
-        content.fill(title: title, preview: preview, button: openButton)
+        content.fill(notice, button: openButton)
         super.init(content: content)
-        self.title = title
-        if let link { openButton?.onPress = { [weak self] in self?.onOpen?(link) } }
+        title = notice.title
+        openButton?.onPress = { [weak self] in
+            notice.action?.run()
+            self?.click()
+        }
     }
 
     func click() { content.onClick?() }
-
-    static func shorten(_ text: String) -> String {
-        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return line.count > 80 ? line.prefix(80).trimmingCharacters(in: .whitespaces) + "…" : line
-    }
 }
 
 @MainActor
@@ -103,13 +123,13 @@ private final class NoticeView: NSView {
     override func mouseDown(with event: NSEvent) { onClick?() }
 
     /// Lays the parts out in a row and takes the size they need.
-    func fill(title: String, preview: String, button: PillButton?) {
+    func fill(_ notice: Notice, button: PillButton?) {
         let inset = ChromeDrawing.noticeInset, gap = ChromeDrawing.capturePanelGap
-        let icon = NSImageView(image: Icon.image(.recognizeText, "", for: .mode) ?? NSImage())
+        let icon = NSImageView(image: Icon.image(notice.role, "", for: .mode) ?? NSImage())
         icon.contentTintColor = .labelColor
-        let titleLabel = label(title, Typography.toolbarEmphasized, .labelColor)
-        let previewLabel = label(preview, Typography.toolbarSecondary, .secondaryLabelColor)
-        previewLabel.maximumNumberOfLines = 2
+        let titleLabel = label(notice.title, Typography.toolbarEmphasized, .labelColor)
+        let previewLabel = label(notice.detail, Typography.toolbarSecondary, .secondaryLabelColor)
+        previewLabel.maximumNumberOfLines = notice.lines
         previewLabel.lineBreakMode = .byWordWrapping
         previewLabel.cell?.truncatesLastVisibleLine = true
         previewLabel.preferredMaxLayoutWidth = ChromeDrawing.noticeTextWidth

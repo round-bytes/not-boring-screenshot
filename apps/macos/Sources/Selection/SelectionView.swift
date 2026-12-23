@@ -7,7 +7,6 @@ final class SelectionView: NSView {
     private let displayID: CGDirectDisplayID
     private unowned let controller: SelectionOverlayController
 
-    private static let dim = NSColor.black.withAlphaComponent(0.25)
     private static let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
 
     /// The size label: a system label on a glass (or HUD material) capsule.
@@ -137,7 +136,8 @@ final class SelectionView: NSView {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 53: MainActor.assumeIsolated { controller.cancel() }       // Esc
-        case 49: MainActor.assumeIsolated { controller.toggleMode() }   // Space
+        case 49:                                                        // Space
+            MainActor.assumeIsolated { if controller.onKey?(event) != true { controller.toggleMode() } }
         case 123...126: arrowKey(event)
         default:
             if !MainActor.assumeIsolated({ controller.onKey?(event) ?? false }) { super.keyDown(with: event) }
@@ -211,7 +211,7 @@ final class SelectionView: NSView {
 
     @MainActor
     private func drawArea() {
-        Self.dim.setFill()
+        ChromeDrawing.screenDim.setFill()
         bounds.fill()
 
         if let adjusted = controller.adjusted {

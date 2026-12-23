@@ -2,7 +2,7 @@ import KeyboardShortcuts
 
 /// What All-In-One can do with its selection, in the panel's order.
 enum AllInOneMode: CaseIterable {
-    case area, fullscreen, window, timer, ocr
+    case area, fullscreen, window, timer, ocr, recording
 
     var title: String {
         switch self {
@@ -11,6 +11,7 @@ enum AllInOneMode: CaseIterable {
         case .window: "Window"
         case .timer: "Timer"
         case .ocr: "OCR"
+        case .recording: "Recording"
         }
     }
 
@@ -21,6 +22,7 @@ enum AllInOneMode: CaseIterable {
         case .window: .captureWindow
         case .timer: .timer
         case .ocr: .recognizeText
+        case .recording: .record
         }
     }
 
@@ -32,11 +34,12 @@ enum AllInOneMode: CaseIterable {
         case .window: "w"
         case .timer: "t"
         case .ocr: "o"
+        case .recording: "r"
         }
     }
 
     /// The panel's groups; a thin line goes between two that have a button.
-    static let groups: [[AllInOneMode]] = [[.area, .fullscreen, .window, .timer], [.ocr]]
+    static let groups: [[AllInOneMode]] = [[.area, .fullscreen, .window, .timer], [.ocr], [.recording]]
 }
 
 /// All-In-One's own shortcut and how it came by its key.

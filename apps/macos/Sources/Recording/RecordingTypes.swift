@@ -31,6 +31,9 @@ enum RecordingState: Equatable {
     /// Asked for; the first picture has not been taken yet.
     case starting
     case recording, paused, finishing
+
+    /// There is something to stop.
+    var isRunning: Bool { self != .idle && self != .finishing }
 }
 
 /// The size of a movie, and the piece of the target it shows.

@@ -24,6 +24,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private var historyTimer: Timer?
     /// The editor's shortcuts (Settings → Shortcuts), beside the settings.
     let editorShortcuts: LocalShortcutStore
+    /// Those that work while choosing what to record.
+    let recordingShortcuts: RecordingShortcutStore
     /// The beep for an action with nothing to act on; tests count it.
     var beep: () -> Void = { NSSound.beep() }
     /// The pasteboard Open From Clipboard reads.
@@ -68,14 +70,15 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// The shutter sound and the Shutter sound popup's preview.
     let sound: SoundPlaying
     private lazy var desktopIcons = DesktopIconsController(settings: settings)
-    private lazy var textCapture = TextCapture(settings: settings, pasteboard: pasteboard, notice: NoticeController())
+    private lazy var notices = NoticeController()
+    private lazy var textCapture = TextCapture(settings: settings, pasteboard: pasteboard, notice: notices)
     private lazy var coordinator: CaptureCoordinator = {
         let coordinator = CaptureCoordinator(
             capturer: SCKScreenCapturer(hidesDesktopIcons: { [settings] in settings.hideDesktopIconsWhileCapturing }), permission: permission, permissionUI: self,
             selection: selection, presenter: self, errors: errors,
             store: store, settings: settings, actions: actions,
             currentDisplay: { AppEnvironment.displayUnderPointer() }, sound: sound, wallpaper: SystemWallpaper(),
-            allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController(),
+            allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController(), recording: recordingFlow,
             recognizeText: { [weak self] in self?.textCapture.begin($0, lineBreaks: $1) },
             namePrompt: namePrompt)
         coordinator.onCaptured = { [weak self] in self?.recordCapture($0, disposition: $1) }
@@ -99,6 +102,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         openSettings: { [weak self] in self?.settingsWindow.show(tab: .advanced) },
         onOpen: { [weak self] in self?.regularWindowDidOpen() }, onClose: { [weak self] in self?.regularWindowDidClose() })
     private var madeRecorder: RecordingSession?
+    /// Chooses what to record and shows the recording going on.
+    private(set) lazy var recordingFlow = RecordingFlow(session: recorder, overlay: selection, settings: settings, shortcuts: recordingShortcuts)
     private var isQuitting = false
     /// How long quitting waits for a movie to be completed.
     var quitLimit = Duration.seconds(20)
@@ -121,6 +126,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         self.isCloudAvailable = isCloudAvailable
         self.sound = sound ?? SoundPlayer()
         editorShortcuts = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
+        recordingShortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
         store = CaptureStore(root: captureRoot)
         history = HistoryStore(root: historyRoot ?? Self.historyRoot, retention: { [settings] in settings.historyRetention })
         names = CaptureNames(settings: settings)
@@ -216,6 +222,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             (.captureText, { $0.captureText(lineBreaks: nil) }),
             (.captureTextWithLineBreaks, { $0.captureText(lineBreaks: true) }),
             (.captureTextWithoutLineBreaks, { $0.captureText(lineBreaks: false) }),
+            (.recordScreen, { $0.recordScreen() }),
+            (.pauseResumeRecording, { $0.togglePauseRecording() }),
+            (.restartRecording, { $0.restartRecording() }),
             (.toggleOverlays, { $0.toggleOverlays() }),
             (.saveAllOverlays, { $0.saveAllOverlays() }),
             (.closeAllOverlays, { $0.closeAllOverlays() }),
@@ -238,7 +247,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     // MARK: Recording
 
     /// Made when it is first asked for; making it touches nothing outside
-    /// the app. Tests put their own in.
+    /// the app. Tests put their own in before anything else asks.
     var recorder: RecordingSession {
         get {
             if let madeRecorder { return madeRecorder }
@@ -251,7 +260,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         set {
             madeRecorder = newValue
             newValue.onFinished = { [weak self] in self?.recordingFinished($0) }
-            newValue.onNotice = { [weak self] in self?.errors.show($0) }
+            newValue.onNotice = { [weak self] in
+                self?.notices.show(Notice(title: "Screen Recording", detail: $0, role: .record, seconds: 8, lines: 4))
+            }
         }
     }
 
@@ -507,6 +518,13 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func captureWithTimer() { startSelfTimer() }
     func toggleDesktopIcons() { desktopIcons.toggle() }
     var desktopIconsHidden: Bool { desktopIcons.isHidden }
+    func recordScreen() {
+        guard !recordingFlow.stopIfRunning() else { return }
+        Task { await coordinator.startRecording() }
+    }
+    var isRecording: Bool { recorder.state.isRunning }
+    func togglePauseRecording() { recorder.togglePause() }
+    func restartRecording() { Task { await recorder.restart() } }
     func captureText(lineBreaks: Bool?) { Task { await coordinator.startText(lineBreaks: lineBreaks) } }
     func captureArea(then action: AfterCaptureAction) {
         guard action != .upload || isCloudAvailable else { return }

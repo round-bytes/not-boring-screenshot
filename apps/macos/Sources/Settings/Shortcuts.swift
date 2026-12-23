@@ -30,6 +30,9 @@ extension KeyboardShortcuts.Name {
     static let captureText = Self("captureText")
     static let captureTextWithLineBreaks = Self("captureTextWithLineBreaks")
     static let captureTextWithoutLineBreaks = Self("captureTextWithoutLineBreaks")
+    static let recordScreen = Self("recordScreen")
+    static let pauseResumeRecording = Self("pauseResumeRecording")
+    static let restartRecording = Self("restartRecording")
     static let toggleOverlays = Self("toggleOverlays")
     static let saveAllOverlays = Self("saveAllOverlays")
     static let closeAllOverlays = Self("closeAllOverlays")
@@ -69,11 +72,13 @@ extension KeyboardShortcuts.Name {
 enum ShortcutRow: Equatable {
     case global(KeyboardShortcuts.Name, String)
     case editor(EditorCommand)
+    case recording(RecordingCommand)
 
     var title: String {
         switch self {
         case .global(_, let title): return title
         case .editor(let command): return command.title
+        case .recording(let command): return command.title
         }
     }
 
@@ -117,6 +122,12 @@ enum ShortcutCatalogue {
                 .global(.openCaptureHistory, "Open Capture History"), .global(.restoreLastCapture, "Restore Last Capture"),
             ]),
             ShortcutGroup(title: "Screenshots", rows: screenshots),
+            ShortcutGroup(title: "Screen Recording", rows: [
+                .global(.recordScreen, "Record Screen / Stop Recording"),
+                .recording(.selectWindow), .recording(.startVideo),
+                .global(.pauseResumeRecording, "Pause/Resume Recording"),
+                .global(.restartRecording, "Restart Recording"),
+            ]),
             ShortcutGroup(title: "OCR", rows: [
                 .global(.captureText, "Capture Text"),
                 .global(.captureTextWithLineBreaks, "Capture Text With Line Breaks"),

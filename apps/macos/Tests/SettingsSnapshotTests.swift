@@ -25,7 +25,7 @@ final class SettingsSnapshotTests: XCTestCase {
                        to: URL(fileURLWithPath: dir).appendingPathComponent("settings-\(tab.rawValue)-dark.png"))
         }
         // The whole shortcut list, which scrolls in the window.
-        let fullList = ShortcutsPane(editorShortcuts: env.editorShortcuts, isCloudAvailable: true, listHeight: 1_900)
+        let fullList = ShortcutsPane(editorShortcuts: env.editorShortcuts, recordingShortcuts: env.recordingShortcuts, isCloudAvailable: true, listHeight: 1_900)
         try render(AnyView(fullList), to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-light.png"))
         try render(AnyView(fullList), appearance: .darkAqua, to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-dark.png"))
     }

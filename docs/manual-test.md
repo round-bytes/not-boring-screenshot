@@ -19,8 +19,8 @@ Shortcut presses are logged; to watch them, run
 2. The menu is a standard menu with an SF Symbol beside every item, in
    order: All-In-One (⌥⇧5), Capture Area (⌥⇧4), Capture Previous Area (its
    shortcut if set; disabled until an area has been captured), Capture
-   Fullscreen (⌥⇧3), Capture Window, Self-Timer and Capture Text (each with
-   its shortcut if set), a separator, Open…, Pin to the Screen…, a
+   Fullscreen (⌥⇧3), Capture Window, Self-Timer, Capture Text and Record
+   Screen (each with its shortcut if set), a separator, Open…, Pin to the Screen…, a
    separator, Hide Desktop Icons (its shortcut if set; a checkmark while it
    is on), Capture History… (its shortcut if set), Overlays ▸ (Restore Recently Closed, Close All Overlays,
    Hide/Show Pinned, Unlock All Pinned, Close All Pinned), a separator, About
@@ -1103,3 +1103,68 @@ Capture Window has none of its own until you record one.
    the second. Leave one unfinished and quit: it is saved with what was typed.
 6. With Overlay side Right, and **[2 displays]** with the pointer on the other
    display: the panel is beside its card and wholly on that display.
+
+## 12. Screen recording
+
+Recording needs no permission beyond Screen Recording.
+
+### 12a. An area, a window, a display
+
+1. Menu bar menu › Record Screen: the screen dims except an area in its
+   middle, with Record Video and Window beside the size panel. Move and
+   resize it, type a size, lock a shape: all as in All-In-One (11a). Esc
+   leaves.
+2. Put the area over a playing video and press Return. The rest of the
+   screen stays a little dimmed and can still be clicked and typed in. Below
+   the area is a small glass panel: Stop, Pause, Restart, Discard and the
+   time. The app's icon in the menu bar is a stop symbol. After ten seconds
+   click it: the panel and the dimming go, and a thumbnail appears with the
+   recording's length on it.
+3. Double-click the thumbnail. The movie is ten seconds long, plays without
+   stutter or jumps, and shows the pointer. Beside the original its colours
+   are the same. The controls, the dimming and the other thumbnails are not
+   in it; a pin and an open Settings window inside the area are.
+4. Pause, wait five seconds, Resume, stop. The time stands still meanwhile,
+   and the movie goes from the one moment straight to the other.
+5. Restart: the time begins at 0:00 again and the movie has only what came
+   after. Discard: no thumbnail, and nothing in Capture History.
+6. The thumbnail has no Annotate and no Pin. Copy, then ⌘V in Finder and in a
+   chat app: the movie file. Save: "Recording" and the date in the save
+   folder. Drag it into Finder: the same name. In Capture History it has its
+   length on it; Restore, Copy, Save and Delete work.
+7. Record Screen, then Space or Window, and click a window: it is recorded at
+   once, without what lies over it. Move it: the movie stays on the window.
+   Close it: the recording ends and is kept, and a notice says why.
+8. The button with two arrows, then Return: the whole display is recorded
+   and nothing is dimmed. The controls are inside its bottom edge, or on the
+   other display when there is one, and are not in the movie.
+9. All-In-One, R or Recording: the same choice, on the selection as it was.
+10. Settings › Shortcuts › Screen Recording: record keys for Record Screen,
+    Pause/Resume and Restart. Each works while another app is in front, and
+    Record Screen stops too. Give Start Video Recording another key: it
+    starts the recording, Return no longer does, and the tooltip of Record
+    Video names it. Restore the defaults.
+11. While recording, take a screenshot of the same area: it is taken as
+    usual, and its thumbnail is not in the movie.
+12. While recording, click the stop symbol with Control held or with the
+    right button: the menu opens, with Stop Recording in it.
+13. Settings › General › Show icon off, then record from the shortcut: the
+    stop symbol is in the menu bar while it records, and goes afterwards.
+14. With icons on the desktop and Hide while capturing on, record the whole
+    display: the icons are not in the movie; the wallpaper, the widgets and
+    an open Finder window are. Off: the icons are in it.
+15. All of the above in light and in dark: the controls are easy to read over
+    a white and over a black window.
+
+### 12b. Nothing is lost
+
+1. Quit the app while it records: it quits a moment later. The movie is in
+   the save folder, and in Capture History when the app is opened again.
+2. Put the Mac to sleep while it records, and wake it: the recording has
+   ended, its thumbnail is there, and a notice says why.
+3. **[2 displays]** Unplug the display being recorded: the same.
+4. Record ten minutes of something moving. In Activity Monitor the app's
+   memory is about the same after one minute and after ten, and picture and
+   time still agree at the end of the movie.
+5. On the largest display there is, record it whole for a minute with a video
+   playing. Note the Mac, the display and whether the movie stutters.

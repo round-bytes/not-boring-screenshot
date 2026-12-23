@@ -83,6 +83,20 @@ final class AppSettings: ObservableObject {
     /// How long Capture History keeps captures.
     @Published var historyRetention: HistoryRetention { didSet { defaults.set(historyRetention.rawValue, forKey: Key.historyRetention) } }
 
+    // MARK: Recording
+    /// Stop, Pause and the others in a panel beside what is being recorded.
+    @Published var showRecordingControls: Bool { didSet { defaults.set(showRecordingControls, forKey: Key.showRecordingControls) } }
+    @Published var showRecordingTimeInMenuBar: Bool {
+        didSet { defaults.set(showRecordingTimeInMenuBar, forKey: Key.showRecordingTimeInMenuBar) }
+    }
+    /// Off, choosing what to record starts from the middle of the screen
+    /// each time.
+    @Published var rememberRecordingSelection: Bool {
+        didSet { defaults.set(rememberRecordingSelection, forKey: Key.rememberRecordingSelection) }
+    }
+    @Published var dimScreenWhileRecording: Bool { didSet { defaults.set(dimScreenWhileRecording, forKey: Key.dimScreenWhileRecording) } }
+    @Published var showRecordingCountdown: Bool { didSet { defaults.set(showRecordingCountdown, forKey: Key.showRecordingCountdown) } }
+
     // MARK: Text recognition
     /// A language identifier the recogniser reads; nil detects it.
     @Published var ocrLanguage: String? { didSet { defaults.set(ocrLanguage, forKey: Key.ocrLanguage) } }
@@ -144,8 +158,12 @@ final class AppSettings: ObservableObject {
     }
     /// The last area captured on each display, the newest last: read and
     /// written through `LastSelectionStore`.
-    @Published private(set) var lastSelections: [PreviousArea] {
+    @Published var lastSelections: [PreviousArea] {
         didSet { defaults.set(try? JSONEncoder().encode(lastSelections), forKey: Key.lastSelections) }
+    }
+    /// The same for recordings, which have areas of their own.
+    @Published var lastRecordingSelections: [PreviousArea] {
+        didSet { defaults.set(try? JSONEncoder().encode(lastRecordingSelections), forKey: Key.lastRecordingSelections) }
     }
     /// The newest of them. Setting it replaces its display's own.
     var previousArea: PreviousArea? {
@@ -209,6 +227,11 @@ final class AppSettings: ObservableObject {
         pinShadow = defaults.bool(forKey: Key.pinShadow, default: true)
         pinBorder = defaults.bool(forKey: Key.pinBorder, default: true)
         historyRetention = defaults.value(forKey: Key.historyRetention, default: HistoryRetention.week1)
+        showRecordingControls = defaults.bool(forKey: Key.showRecordingControls, default: true)
+        showRecordingTimeInMenuBar = defaults.bool(forKey: Key.showRecordingTimeInMenuBar, default: false)
+        rememberRecordingSelection = defaults.bool(forKey: Key.rememberRecordingSelection, default: false)
+        dimScreenWhileRecording = defaults.bool(forKey: Key.dimScreenWhileRecording, default: true)
+        showRecordingCountdown = defaults.bool(forKey: Key.showRecordingCountdown, default: false)
         ocrLanguage = defaults.string(forKey: Key.ocrLanguage)
         ocrKeepLineBreaks = defaults.bool(forKey: Key.ocrKeepLineBreaks, default: false)
         ocrDetectLinks = defaults.bool(forKey: Key.ocrDetectLinks, default: true)
@@ -228,6 +251,8 @@ final class AppSettings: ObservableObject {
         onboardingRelaunching = defaults.bool(forKey: Key.onboardingRelaunching, default: false)
         claimedSystemShortcuts = defaults.stringArray(forKey: Key.claimedSystemShortcuts) ?? []
         lastSelections = defaults.data(forKey: Key.lastSelections).flatMap { try? JSONDecoder().decode([PreviousArea].self, from: $0) } ?? []
+        lastRecordingSelections = defaults.data(forKey: Key.lastRecordingSelections)
+            .flatMap { try? JSONDecoder().decode([PreviousArea].self, from: $0) } ?? []
         editorWindowFrame = defaults.string(forKey: Key.editorWindowFrame).map(NSRectFromString).flatMap { $0.isEmpty ? nil : $0 }
         editorStyleDefaults = defaults.data(forKey: Key.editorStyleDefaults).flatMap(EditorStyleDefaults.decode)
         migrateIfNeeded()
@@ -340,6 +365,12 @@ final class AppSettings: ObservableObject {
         static let pinShadow = "pinShadow"
         static let pinBorder = "pinBorder"
         static let historyRetention = "historyRetention"
+        static let showRecordingControls = "showRecordingControls"
+        static let showRecordingTimeInMenuBar = "showRecordingTimeInMenuBar"
+        static let rememberRecordingSelection = "rememberRecordingSelection"
+        static let dimScreenWhileRecording = "dimScreenWhileRecording"
+        static let showRecordingCountdown = "showRecordingCountdown"
+        static let lastRecordingSelections = "lastRecordingSelections"
         static let ocrLanguage = "ocrLanguage"
         static let ocrKeepLineBreaks = "ocrKeepLineBreaks"
         static let ocrDetectLinks = "ocrDetectLinks"

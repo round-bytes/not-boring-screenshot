@@ -21,7 +21,7 @@ enum LocalShortcutRecording: Equatable {
 
     /// Esc and Tab cancel and Delete clears, without modifiers; anything
     /// else that types a character becomes the shortcut, bare keys included.
-    static func result(for event: NSEvent) -> LocalShortcutRecording {
+    static func result(for event: NSEvent, takesSpaceAndReturn: Bool = false) -> LocalShortcutRecording {
         let modifiers = event.modifierFlags.intersection(LocalShortcut.relevantModifiers)
         if modifiers.isEmpty {
             switch event.keyCode {
@@ -31,14 +31,15 @@ enum LocalShortcutRecording: Equatable {
             }
         }
         guard let shortcut = LocalShortcut(event: event) else { return .refused }
-        return result(for: shortcut)
+        return result(for: shortcut, takesSpaceAndReturn: takesSpaceAndReturn)
     }
 
-    static func result(for shortcut: LocalShortcut) -> LocalShortcutRecording {
+    static func result(for shortcut: LocalShortcut, takesSpaceAndReturn: Bool = false) -> LocalShortcutRecording {
         guard !reserved.contains(shortcut), let scalar = shortcut.key.unicodeScalars.first else { return .refused }
         // Arrows, function keys and the like: the canvas keeps the arrows,
         // and the rest have no character to show.
         if (0xF700...0xF8FF).contains(scalar.value) { return .refused }
+        if takesSpaceAndReturn, [" ", "\r"].contains(shortcut.key) { return .set(shortcut) }
         // Space, Return, Tab and other invisible keys need a modifier.
         if shortcut.isTypable, CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains(scalar) {
             return .refused
@@ -47,7 +48,7 @@ enum LocalShortcutRecording: Equatable {
     }
 }
 
-/// The recorder for an editor command: click it, press a combination.
+/// The recorder for a command of one place: click it, press a combination.
 /// Built on the same search field as the global shortcuts' recorder, so the
 /// two kinds of row look alike: a centred shortcut, a clear button while one
 /// is set, "Record Shortcut" when none is. The field is never edited as text.
@@ -62,6 +63,8 @@ final class LocalShortcutRecorderField: NSSearchField {
 
     var shortcut: LocalShortcut? { didSet { refresh() } }
     var onChange: ((LocalShortcut?) -> Void)?
+    /// Space and Return count without a modifier.
+    var takesSpaceAndReturn = false
     private(set) var isRecording = false {
         didSet {
             guard isRecording != oldValue else { return }
@@ -154,7 +157,7 @@ final class LocalShortcutRecorderField: NSSearchField {
 
     /// A key press while listening.
     func handle(_ event: NSEvent) {
-        apply(LocalShortcutRecording.result(for: event))
+        apply(LocalShortcutRecording.result(for: event, takesSpaceAndReturn: takesSpaceAndReturn))
     }
 
     private func apply(_ result: LocalShortcutRecording) {
@@ -192,12 +195,13 @@ final class LocalShortcutRecorderField: NSSearchField {
 }
 
 /// The recorder in a SwiftUI pane, bound to one command of the store.
-struct LocalShortcutRecorder: NSViewRepresentable {
-    @ObservedObject var store: LocalShortcutStore
-    let command: EditorCommand
+struct LocalShortcutRecorder<Command: LocalCommand>: NSViewRepresentable {
+    @ObservedObject var store: CommandShortcutStore<Command>
+    let command: Command
 
     func makeNSView(context: Context) -> LocalShortcutRecorderField {
         let field = LocalShortcutRecorderField()
+        field.takesSpaceAndReturn = Command.takesSpaceAndReturn
         field.shortcut = store.shortcut(for: command)
         field.onChange = { [store, command] in store.set($0, for: command) }
         field.setAccessibilityLabel(command.title)

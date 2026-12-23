@@ -133,6 +133,94 @@ final class CaptureModeSnapshotTests: XCTestCase {
         }
     }
 
+    /// A panel's content, taken out of it, where the panel was.
+    private func content(of panel: NSPanel) throws -> NSView {
+        let content = try XCTUnwrap(panel.contentView), frame = panel.frame
+        panel.contentView = nil
+        content.frame = frame
+        return content
+    }
+
+    func testRenderTheRecordBar() async throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let screen = CGRect(x: 0, y: 0, width: 900, height: 560)
+        for (suffix, appearance) in Self.appearances {
+            for (name, rect) in [("normal", CGRect(x: 200, y: 200, width: 500, height: 280)), ("full", screen)] {
+                let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
+                let chooser = RecordChooser(overlay: overlay, shortcuts: RecordingShortcutStore(defaults: UserDefaults(suiteName: suite)!, isCloudAvailable: false))
+                let task = Task { await chooser.choose(from: (rect, 1, screen)) }
+                for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+                let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
+                try render([view, content(of: chooser.bar), content(of: chooser.panels.sizePanel)], size: screen.size, appearance: appearance,
+                           to: dir.appendingPathComponent("record-bar-\(name)-\(suffix).png"))
+                overlay.cancel()
+                _ = await task.value
+            }
+        }
+    }
+
+    func testRenderARecordingInProgress() throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let screen = CGRect(x: 0, y: 0, width: 900, height: 560)
+        let area: ChosenArea = (CGRect(x: 200, y: 200, width: 500, height: 280), 1, screen)
+        for (suffix, appearance) in Self.appearances {
+            for (name, state, elapsed) in [("recording", RecordingState.recording, 65.0), ("paused", .paused, 3725), ("starting", .starting, 0)] {
+                let stage = RecordingStage { [StageScreen(id: 1, frame: screen, visibleFrame: screen)] }
+                stage.dim(around: area)
+                stage.showControls(beside: area)
+                stage.show(state, elapsed: elapsed)
+                try render(stage.panels.map(content(of:)), size: screen.size, appearance: appearance,
+                           to: dir.appendingPathComponent("stage-\(name)-\(suffix).png"))
+            }
+            let stage = RecordingStage { [StageScreen(id: 1, frame: screen, visibleFrame: screen)] }
+            stage.dim(around: area)
+            let countdown = CountdownPanel(name: "Recording")
+            countdown.text = "3"
+            countdown.place(CountdownPanel.frame(over: area.rect, screen: screen))
+            let outline = OutlineView(frame: OutlinePanel.frame(around: area.rect, screen: screen))
+            try render(stage.panels.map(content(of:)) + [outline, content(of: countdown)], size: screen.size, appearance: appearance,
+                       to: dir.appendingPathComponent("stage-countdown-\(suffix).png"))
+        }
+    }
+
+    /// The menu bar's button, on a stand-in menu bar.
+    func testRenderTheMenuBarWhileRecording() throws {
+        let dir = try directory()
+        for (suffix, appearance) in Self.appearances {
+            var views: [NSView] = []
+            for (index, look) in [StatusItemLook.menu, .recording(time: nil), .recording(time: "1:05"), .recording(time: "1:02:05")].enumerated() {
+                let button = NSButton(frame: CGRect(x: 10 + 90 * index, y: 0, width: 80, height: 24))
+                button.isBordered = false
+                look.dress(button)
+                button.setFrameSize(CGSize(width: button.fittingSize.width + 12, height: 24))
+                views.append(button)
+            }
+            try render(views, size: CGSize(width: 380, height: 24), appearance: appearance, to: dir.appendingPathComponent("menu-bar-\(suffix).png"))
+        }
+    }
+
+    func testRenderARecordingsNotice() throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let screen = CGRect(x: 0, y: 0, width: 720, height: 200)
+        for (suffix, appearance) in Self.appearances {
+            for (name, detail) in [("short", RecordingEnd.sleep.notice!),
+                                   ("long", "The recording could not start. The operation couldn’t be completed because the disk is full, and there is no other place to put the file until some room is made.")] {
+                let controller = NoticeController(screen: { screen }, after: { _, _ in })
+                controller.show(Notice(title: "Screen Recording", detail: detail, role: .record, lines: 4))
+                try render([content(of: XCTUnwrap(controller.panel))], size: screen.size, appearance: appearance,
+                           to: dir.appendingPathComponent("notice-recording-\(name)-\(suffix).png"))
+            }
+        }
+    }
+
     func testRenderTheTextNotice() throws {
         let dir = try directory()
         Glass.usesSystemMaterials = false

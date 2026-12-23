@@ -1,0 +1,86 @@
+import AppKit
+
+/// A display as the panels round a recording need it.
+struct StageScreen: Equatable {
+    let id: CGDirectDisplayID
+    let frame: CGRect
+    /// Free of the menu bar and the Dock.
+    let visibleFrame: CGRect
+
+    @MainActor
+    static var connected: [StageScreen] {
+        NSScreen.screens.compactMap { screen in
+            screen.displayID.map { StageScreen(id: $0, frame: screen.frame, visibleFrame: screen.visibleFrame) }
+        }
+    }
+}
+
+/// What is on the screen round a recording in progress: the dimming and the
+/// controls. None of it is in the recording.
+@MainActor
+final class RecordingStage {
+    private(set) var dims: [DimPanel] = []
+    private(set) var controls: RecordingControlsPanel?
+    var onControl: ((RecordingControl) -> Void)?
+    private let screens: @MainActor () -> [StageScreen]
+    private var area: ChosenArea = (.zero, 0, .zero)
+
+    init(screens: @escaping @MainActor () -> [StageScreen] = { StageScreen.connected }) {
+        self.screens = screens
+    }
+
+    var panels: [CapturePanel] { dims + [controls].compactMap { $0 } }
+
+    /// Dims everything but `area`.
+    func dim(around area: ChosenArea) {
+        self.area = area
+        dims.forEach { $0.orderOut(nil) }
+        dims = screens().map { DimPanel(screenFrame: $0.frame) }
+        for dim in dims {
+            dim.hole = area.rect
+            ScreenPresence.orderFront(dim)
+        }
+    }
+
+    func showControls(beside area: ChosenArea) {
+        self.area = area
+        guard controls == nil else { return placeControls() }
+        let panel = RecordingControlsPanel()
+        panel.onControl = { [weak self] in self?.onControl?($0) }
+        controls = panel
+        placeControls()
+        ScreenPresence.orderFront(panel)
+    }
+
+    func show(_ state: RecordingState, elapsed: TimeInterval) {
+        guard let controls else { return }
+        controls.show(state, elapsed: elapsed)
+        // The time got a digit longer.
+        if controls.size != controls.frame.size { placeControls() }
+    }
+
+    func clear() {
+        for panel in panels where panel.isVisible {
+            panel.ignoresMouseEvents = true
+            Motion.animate({ panel.animator().alphaValue = 0 }, completion: { panel.orderOut(nil) })
+        }
+        dims = []
+        controls = nil
+    }
+
+    /// The displays were rearranged. The area stays where it is on its own.
+    func screensChanged() {
+        guard !panels.isEmpty, let screen = screens().first(where: { $0.id == area.displayID }) else { return }
+        area.rect = area.rect.offsetBy(dx: screen.frame.minX - area.screenFrame.minX, dy: screen.frame.minY - area.screenFrame.minY)
+        area.screenFrame = screen.frame
+        if !dims.isEmpty { dim(around: area) }
+        if controls != nil { placeControls() }
+    }
+
+    private func placeControls() {
+        guard let controls else { return }
+        let all = screens(), own = all.first { $0.id == area.displayID }
+        controls.place(ControlsPlacement.frame(size: controls.size, area: area.rect, screen: own?.visibleFrame ?? area.screenFrame,
+                                               others: all.filter { $0.id != area.displayID }.map(\.visibleFrame), gap: ChromeDrawing.capturePanelGap))
+    }
+}

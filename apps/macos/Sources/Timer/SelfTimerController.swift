@@ -38,13 +38,15 @@ protocol CountingDown: AnyObject {
     /// on screen; nil when it was cancelled or its display changed.
     func countDown(_ seconds: Int, area: CGRect, displayID: CGDirectDisplayID, screenFrame: CGRect) async
         -> (area: CGRect, screenFrame: CGRect)?
+    /// Ends a countdown as Esc does.
+    func cancel()
 }
 
 /// Shows the seconds left in the middle of the area and a thin line round
 /// it. The rest of the screen can be used meanwhile.
 @MainActor
 final class SelfTimerController: CountingDown {
-    let countdown = CountdownPanel()
+    let countdown: CountdownPanel
     let outline = OutlinePanel()
     private(set) var showsPanels = false
 
@@ -59,8 +61,11 @@ final class SelfTimerController: CountingDown {
     private var continuation: CheckedContinuation<Bool, Never>?
     private var screenObserver: NSObjectProtocol?
 
-    init(ticker: Ticking? = nil, cancelKey: CancelKeyRegistering = EscapeHotKey(), displays: DisplayIdentifying = SystemDisplays(),
+    /// `name` is what the countdown is to, for VoiceOver.
+    init(name: String = "Self-Timer", ticker: Ticking? = nil, cancelKey: CancelKeyRegistering = EscapeHotKey(),
+         displays: DisplayIdentifying = SystemDisplays(),
          settle: @escaping () async -> Void = { try? await Task.sleep(for: .milliseconds(50)) }) {
+        countdown = CountdownPanel(name: name)
         self.ticker = ticker ?? SecondTicker()
         self.cancelKey = cancelKey
         self.displays = displays
@@ -98,6 +103,8 @@ final class SelfTimerController: CountingDown {
         await settle()
         return (self.area, self.screenFrame)
     }
+
+    func cancel() { finish(false) }
 
     private func tick() {
         remaining -= 1

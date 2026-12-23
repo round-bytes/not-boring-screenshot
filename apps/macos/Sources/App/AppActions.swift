@@ -17,6 +17,14 @@ protocol AppActions: AnyObject {
     /// The text of an area, to the clipboard. `lineBreaks` nil follows the
     /// setting.
     func captureText(lineBreaks: Bool?)
+    /// Asks what to record and starts; stops a recording in progress.
+    func recordScreen()
+    /// Whether there is a recording to stop.
+    var isRecording: Bool { get }
+    /// Holds the recording, or goes on with it.
+    func togglePauseRecording()
+    /// Throws away what was recorded and starts again.
+    func restartRecording()
     /// An area capture that runs only `action` afterwards ("Capture Area & …").
     func captureArea(then action: AfterCaptureAction)
     /// Covers the desktop icons, or uncovers them.

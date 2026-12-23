@@ -170,6 +170,11 @@ final class FakeActions: AppActions {
     func captureFullscreen() {}
     func captureWithTimer() {}
     func captureText(lineBreaks: Bool?) {}
+    private(set) var recordScreenCount = 0
+    var isRecording = false
+    func recordScreen() { recordScreenCount += 1 }
+    func togglePauseRecording() {}
+    func restartRecording() {}
     func openImage() {}
     func showCaptureHistory() {}
     private(set) var desktopIconsHidden = false

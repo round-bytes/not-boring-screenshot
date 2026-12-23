@@ -95,6 +95,7 @@ final class CaptureCoordinator {
     private let modifierFlags: () -> NSEvent.ModifierFlags
     private let allInOne: AllInOneProviding?
     private let selfTimer: CountingDown?
+    private let recording: RecordingFlowing?
     private let snapshots: DisplaySnapshotting
     /// Takes a picture whose text is wanted, and whether to keep its line
     /// breaks (nil: as set).
@@ -126,6 +127,7 @@ final class CaptureCoordinator {
          modifierFlags: @escaping () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags },
          allInOne: AllInOneProviding? = nil,
          selfTimer: CountingDown? = nil,
+         recording: RecordingFlowing? = nil,
          snapshots: DisplaySnapshotting? = nil,
          recognizeText: ((CGImage, Bool?) -> Void)? = nil,
          namePrompt: NamePrompting? = nil,
@@ -150,6 +152,7 @@ final class CaptureCoordinator {
         self.modifierFlags = modifierFlags
         self.allInOne = allInOne
         self.selfTimer = selfTimer
+        self.recording = recording
         self.snapshots = snapshots ?? CapturerSnapshots(capturer: capturer)
         self.recognizeText = recognizeText
         self.namePrompt = namePrompt
@@ -309,6 +312,7 @@ final class CaptureCoordinator {
             let (copyOnly, flags) = endOfSelection(trigger)
             selection.dismiss()
             guard let chosen else { return }
+            if result == .recording { return await openRecording(from: chosen, on: (chosen.displayID, chosen.screenFrame)) }
             if result == .timer {
                 return try await captureAfterCountdown(chosen.rect, displayID: chosen.displayID, screenFrame: chosen.screenFrame,
                                                        copyOnly: copyOnly)
@@ -318,7 +322,7 @@ final class CaptureCoordinator {
             let image: CapturedImage, kind: CaptureKind
             var screenRect: CGRect?, displayID = chosen.displayID
             switch result {
-            case .cancelled, .timer:
+            case .cancelled, .timer, .recording:
                 return
             case .text:
                 let picture = try await takeArea(chosen.rect, displayID: chosen.displayID, screenFrame: chosen.screenFrame, frozen: frozen)
@@ -366,6 +370,20 @@ final class CaptureCoordinator {
             shutter()
             recognizeText?(picture.image, lineBreaks)
         }
+    }
+
+    // MARK: Recording
+
+    /// Choosing what to record, up to the recording's beginning. Captures
+    /// are ignored until then, and can be taken while it goes on.
+    func startRecording() async {
+        await run { await openRecording(from: nil, on: currentDisplay()) }
+    }
+
+    private func openRecording(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect)) async {
+        let windowsTask = listWindows()
+        await recording?.open(from: area, on: display)
+        windowsTask.cancel()
     }
 
     // MARK: Self-Timer

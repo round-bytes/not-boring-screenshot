@@ -1,0 +1,543 @@
+import AppKit
+import CoreMedia
+import KeyboardShortcuts
+import XCTest
+@testable import NotBoringScreenshot
+
+/// Where the controls go beside what is being recorded.
+final class ControlsPlacementTests: XCTestCase {
+    private let screen = CGRect(x: 0, y: 70, width: 1440, height: 805), other = CGRect(x: 1440, y: 0, width: 1920, height: 1055)
+    private let size = CGSize(width: 240, height: 40)
+
+    private func place(_ area: CGRect, others: [CGRect] = []) -> CGRect {
+        ControlsPlacement.frame(size: size, area: area, screen: screen, others: others, gap: 12)
+    }
+
+    func testControlsPanelPlacement() {
+        XCTAssertEqual(place(CGRect(x: 400, y: 300, width: 600, height: 400)), CGRect(x: 580, y: 248, width: 240, height: 40), "below, in the middle")
+        XCTAssertEqual(place(CGRect(x: 400, y: 100, width: 600, height: 400)), CGRect(x: 580, y: 512, width: 240, height: 40), "above")
+        let tall = CGRect(x: 0, y: 90, width: 1440, height: 760)
+        XCTAssertEqual(place(tall, others: [other]), CGRect(x: 2280, y: 12, width: 240, height: 40), "on the other display")
+        XCTAssertEqual(place(tall), CGRect(x: 600, y: 102, width: 240, height: 40), "inside, there is nowhere else")
+        XCTAssertEqual(place(CGRect(x: 0, y: 0, width: 1440, height: 900)), CGRect(x: 600, y: 82, width: 240, height: 40), "clear of the Dock")
+    }
+
+    func testTheyCoverTheAreaOnlyWhenThereIsNoRoom() {
+        for others in [[], [other]] {
+            for x in stride(from: CGFloat(0), to: 1400, by: 200) {
+                for y in stride(from: CGFloat(0), to: 880, by: 40) {
+                    for side in [CGSize(width: 20, height: 20), CGSize(width: 1440 - x, height: 900 - y), CGSize(width: 40, height: 900 - y)] {
+                        let area = CGRect(origin: CGPoint(x: x, y: y), size: side)
+                        let frame = place(area, others: others)
+                        XCTAssertEqual(frame.size, size)
+                        XCTAssertTrue(screen.contains(frame) || others.contains { $0.contains(frame) }, "\(area): \(frame)")
+                        guard frame.intersects(area) else { continue }
+                        XCTAssertTrue(others.isEmpty, "\(area): \(frame)")
+                        XCTAssertLessThan(area.minY - screen.minY, 60); XCTAssertLessThan(screen.maxY - area.maxY, 60)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Choosing what to record, the countdown, and what is on screen meanwhile,
+/// with the real overlay and panels (never shown under tests) and a made-up
+/// source.
+@MainActor
+final class RecordingFlowTests: XCTestCase {
+    private var tmp: URL!
+    private var suiteName: String!
+    private var settings: AppSettings!
+    private var shortcuts: RecordingShortcutStore!
+    private var maker: FakeSourceMaker!
+    private var clock: TestClock!
+    private var capturer: FakeCapturer!
+    private var key: FakeCancelKey!
+    private var timerKey: FakeCancelKey!
+    private var seconds: FakeTicker!
+    private var beat: FakeTicker!
+    private var displays: FakeDisplays!
+    private var overlay: SelectionOverlayController!
+    private var allInOne: AllInOneController!
+    private var session: RecordingSession!
+    private var flow: RecordingFlow!
+    private var coordinator: CaptureCoordinator!
+    private var finished: [Capture] = []
+    private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    private let half = CGRect(x: 288, y: 180, width: 864, height: 540)
+    private let w1 = WindowInfo(id: 7, frame: CGRect(x: 100, y: 200, width: 400, height: 300), appName: "A", title: "T")
+    private var stage: RecordingStage { flow.stage }
+    private var screens: [StageScreen] = []
+
+    override func setUp() async throws {
+        tmp = try makeTempFolder("RecordingFlowTests")
+        suiteName = "RecordingFlowTests.\(UUID().uuidString)"
+        settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
+        settings.saveFolder = tmp
+        shortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false)
+        maker = FakeSourceMaker(); clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
+        key = FakeCancelKey(); timerKey = FakeCancelKey(); seconds = FakeTicker(); beat = FakeTicker()
+        finished = []
+        screens = [StageScreen(id: 1, frame: screen, visibleFrame: CGRect(x: 0, y: 70, width: 1440, height: 805)),
+                   StageScreen(id: 2, frame: CGRect(x: 1440, y: 0, width: 800, height: 600), visibleFrame: CGRect(x: 1440, y: 0, width: 800, height: 575))]
+        overlay = SelectionOverlayController(screens: { [] }, cancelKey: key)
+        allInOne = AllInOneController(overlay: overlay)
+        let store = CaptureStore(root: tmp.appendingPathComponent("Captures"))
+        session = RecordingSession(store: store, sources: maker, watch: FakeRecordingWatch(), ticker: beat, now: { [clock] in clock!.now })
+        session.onFinished = { [unowned self] in finished.append($0) }
+        flow = RecordingFlow(session: session, overlay: overlay, settings: settings, shortcuts: shortcuts,
+                             countdown: SelfTimerController(name: "Recording", ticker: seconds, cancelKey: timerKey, displays: displays, settle: {}),
+                             displays: displays, stage: RecordingStage { [unowned self] in screens },
+                             windowDisplay: { _ in (1, CGRect(x: 0, y: 0, width: 1440, height: 900)) })
+        let permission = FakePermission(); permission.isGranted = true
+        coordinator = CaptureCoordinator(
+            capturer: capturer, permission: permission, permissionUI: FakePermissionUI(), selection: overlay, presenter: FakePresenter(),
+            errors: FakeErrors(), store: store, settings: settings,
+            actions: CaptureActions(settings: settings, pasteboard: makeTestPasteboard(), savePanel: FakeSavePanel()),
+            currentDisplay: { (id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900)) },
+            isControlDown: { false }, displays: displays, sound: FakeSound(), modifierFlags: { [] }, allInOne: allInOne, recording: flow)
+    }
+
+    override func tearDown() async throws {
+        await session.discard()
+        flow = nil; session = nil; coordinator = nil
+        try? FileManager.default.removeItem(at: tmp)
+        UserDefaults().removePersistentDomain(forName: suiteName)
+    }
+
+    // MARK: Helpers
+
+    /// Asks to record, runs `body` once the selection is up, and waits until
+    /// the recording has begun or the user left.
+    private func open(_ body: () async throws -> Void) async throws {
+        let task = Task { await coordinator.startRecording() }
+        for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+        guard overlay.isAdjusting else { return XCTFail("nothing to choose with") }
+        try await body()
+        if key.isEnabled { XCTFail("still choosing"); overlay.cancel() }
+        await task.value
+        XCTAssertFalse(overlay.isAdjusting, "taken down whatever happened")
+        XCTAssertFalse(flow.chooser.panels.isShown)
+    }
+
+    private func press(_ characters: String, _ modifiers: NSEvent.ModifierFlags = [], keyCode: UInt16 = 0) {
+        _ = overlay.onKey?(keyEvent(characters, modifiers, keyCode: keyCode))
+    }
+
+    private func pressReturn() { press("\r", keyCode: 36) }
+
+    private func record(_ area: CGRect? = nil) async throws {
+        try await open {
+            if let area { overlay.updateAdjusted { $0.beginAdjusting(area, in: screen) } }
+            pressReturn()
+        }
+        XCTAssertEqual(session.state, .recording)
+    }
+
+    private func film(seconds: Double) throws {
+        let picture = try TestMedia.pixelBuffer(width: 320, height: 180, tone: .warm)
+        for _ in 0..<Int((seconds * 10).rounded()) {
+            maker.sources.last?.onVideo?(try TestMedia.frame(picture, at: clock.now))
+            clock.advance(0.1)
+        }
+        beat.advance()
+    }
+
+    private func until(_ state: RecordingState) async throws {
+        for _ in 0..<3000 where session.state != state { try await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertEqual(session.state, state)
+    }
+
+    // MARK: Choosing
+
+    func testReturnStartsVideo() async throws {
+        try await open {
+            XCTAssertEqual(overlay.adjusted?.rect, half, "60% of the screen, centred")
+            XCTAssertTrue(flow.chooser.panels.isShown)
+            XCTAssertTrue(flow.chooser.bar.record.isLit, "what Return does")
+            XCTAssertEqual(flow.chooser.bar.record.toolTip, "Record Video (↩)")
+            press("\r", .option, keyCode: 36)
+            XCTAssertTrue(overlay.isSelecting, "⌥Return is not Return")
+            pressReturn()
+        }
+        XCTAssertEqual(session.state, .recording)
+        XCTAssertEqual(maker.requests.map(\.0), [.area(rect: half, displayID: 1)])
+        XCTAssertEqual(maker.requests.first?.1, RecordingOptions())
+        await session.discard()
+
+        try await open { press("\u{3}", keyCode: 76) }           // Enter
+        XCTAssertEqual(session.state, .recording)
+        await session.discard()
+        try await open { flow.chooser.bar.record.performClick(nil) }
+        XCTAssertEqual(session.state, .recording)
+        await session.discard()
+
+        shortcuts.set(LocalShortcut(key: "g"), for: .startVideo)
+        try await open {
+            XCTAssertEqual(flow.chooser.bar.record.toolTip, "Record Video (G)")
+            pressReturn()
+            XCTAssertTrue(overlay.isSelecting, "Return has nothing to do any more")
+            press("g")
+        }
+        XCTAssertEqual(session.state, .recording)
+    }
+
+    func testEscLeaves() async throws {
+        try await open { key.press() }
+        XCTAssertEqual(session.state, .idle); XCTAssertEqual(maker.requests.count, 0)
+        XCTAssertEqual(stage.panels.count, 0)
+        XCTAssertTrue(settings.lastRecordingSelections.isEmpty)
+    }
+
+    func testSpaceTogglesWindowPicking() async throws {
+        try await open {
+            overlay.setWindows([w1])
+            press(" ", keyCode: 49)
+            XCTAssertEqual(overlay.mode, .window); XCTAssertFalse(flow.chooser.panels.isShown, "out of the way while picking")
+            press(" ", keyCode: 49)
+            XCTAssertEqual(overlay.mode, .area); XCTAssertTrue(flow.chooser.panels.isShown)
+            flow.chooser.bar.window.performClick(nil)
+            XCTAssertEqual(overlay.mode, .window)
+            overlay.mouseDown(at: CGPoint(x: 150, y: 250), screenFrame: screen, displayID: 1)
+        }
+        XCTAssertEqual(session.state, .recording)
+        XCTAssertEqual(maker.requests.map(\.0), [.window(w1)])
+        await session.discard()
+
+        // The key is the user's to choose.
+        shortcuts.set(LocalShortcut(key: "w"), for: .selectWindow)
+        try await open {
+            let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
+            view.keyDown(with: keyEvent(" ", keyCode: 49))
+            XCTAssertEqual(overlay.mode, .area)
+            view.keyDown(with: keyEvent("w"))
+            XCTAssertEqual(overlay.mode, .window)
+            overlay.cancel()
+        }
+        // Everywhere else Space does it.
+        let task = Task { await overlay.select(mode: .area) }
+        for _ in 0..<100 where !overlay.isSelecting { await Task.yield() }
+        SelectionView(screenFrame: screen, displayID: 1, controller: overlay).keyDown(with: keyEvent(" ", keyCode: 49))
+        XCTAssertEqual(overlay.mode, .window)
+        overlay.cancel()
+        _ = await task.value
+    }
+
+    func testTheSizePanelSetsTheArea() async throws {
+        try await open {
+            let panel = flow.chooser.panels.sizePanel
+            panel.width.field.stringValue = "200"; panel.width.commit()
+            panel.height.field.stringValue = "100"; panel.height.commit()
+            pressReturn()
+        }
+        guard case .area(let rect, 1)? = maker.requests.first?.0 else { return XCTFail("\(maker.requests)") }
+        XCTAssertEqual(rect.size, CGSize(width: 200, height: 100))
+    }
+
+    func testRecordingSelectionIsRememberedSeparately() async throws {
+        let mine = CGRect(x: 100, y: 100, width: 300, height: 200), shot = CGRect(x: 10, y: 10, width: 50, height: 50)
+        LastSelectionStore(settings: settings, displays: displays).remember(shot, display: 1)
+        try await record(mine)
+        XCTAssertEqual(settings.previousArea?.globalRect, shot, "Capture Previous Area is about screenshots")
+        XCTAssertEqual(settings.lastRecordingSelections.map(\.globalRect), [mine])
+        await session.discard()
+
+        try await open { XCTAssertEqual(overlay.adjusted?.rect, half, "off: from the middle each time"); overlay.cancel() }
+        settings.rememberRecordingSelection = true
+        try await open { XCTAssertEqual(overlay.adjusted?.rect, mine); overlay.cancel() }
+        let task = Task { await coordinator.startAllInOne() }
+        for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+        XCTAssertEqual(overlay.adjusted?.rect, shot)
+        overlay.cancel()
+        await task.value
+        let again = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
+        XCTAssertTrue(again.rememberRecordingSelection); XCTAssertEqual(again.lastRecordingSelections, settings.lastRecordingSelections)
+    }
+
+    func testRecordingSettingsHaveTheirDefaults() {
+        XCTAssertTrue(settings.showRecordingControls); XCTAssertTrue(settings.dimScreenWhileRecording)
+        XCTAssertFalse(settings.showRecordingTimeInMenuBar); XCTAssertFalse(settings.rememberRecordingSelection)
+        XCTAssertFalse(settings.showRecordingCountdown)
+    }
+
+    // MARK: Countdown
+
+    func testCountdownRunsOnlyWhenEnabledAndCanBeCancelled() async throws {
+        try await record()
+        XCTAssertFalse(timerKey.enableCount > 0, "no countdown unless it is on")
+        await session.discard()
+        settings.showRecordingCountdown = true
+
+        try await open {
+            pressReturn()
+            for _ in 0..<200 where !seconds.isRunning { await Task.yield() }
+            XCTAssertTrue(seconds.isRunning)
+            XCTAssertEqual(stage.dims.count, 2, "what will be recorded shows already"); XCTAssertNil(stage.controls)
+            seconds.advance(2)
+            await Task.yield()
+            XCTAssertEqual(maker.requests.count, 1, "not yet")
+            seconds.advance()
+        }
+        XCTAssertEqual(session.state, .recording); XCTAssertEqual(maker.requests.count, 2)
+        await session.discard()
+
+        for cancel in [{ self.timerKey.press() }, { XCTAssertTrue(self.flow.stopIfRunning()) }] {
+            try await open {
+                pressReturn()
+                for _ in 0..<200 where !seconds.isRunning { await Task.yield() }
+                cancel()
+            }
+            XCTAssertEqual(session.state, .idle); XCTAssertEqual(maker.requests.count, 2)
+            XCTAssertEqual(stage.panels.count, 0); XCTAssertFalse(timerKey.isEnabled)
+        }
+        XCTAssertFalse(flow.stopIfRunning(), "nothing to stop")
+    }
+
+    // MARK: On the screen meanwhile
+
+    func testEverythingButTheAreaIsDimmed() async throws {
+        try await record()
+        XCTAssertEqual(stage.dims.map(\.frame), screens.map(\.frame), "every display")
+        for dim in stage.dims {
+            XCTAssertEqual(dim.hole, half)
+            XCTAssertTrue(dim.ignoresMouseEvents, "clicks go through")
+            XCTAssertLessThan(dim.level.rawValue, CapturePanel.usualLevel.rawValue, "under the controls")
+        }
+        await session.stop()
+        XCTAssertEqual(stage.panels.count, 0)
+
+        settings.dimScreenWhileRecording = false
+        try await record()
+        XCTAssertEqual(stage.dims.count, 0); XCTAssertNotNil(stage.controls)
+    }
+
+    func testNoDimmingForAFullDisplayRecording() async throws {
+        try await record(screen)
+        XCTAssertEqual(maker.requests.map(\.0), [.display(1)], "the whole display, not an area as large")
+        XCTAssertEqual(stage.dims.count, 0)
+        XCTAssertEqual(stage.controls.map { screens[1].visibleFrame.contains($0.frame) }, true, "where it is not in the way")
+        screens.removeLast()
+        stage.screensChanged()
+        XCTAssertEqual(stage.controls.map { screen.contains($0.frame) }, true)
+    }
+
+    func testAWindowIsLeftClear() async throws {
+        try await open {
+            overlay.setWindows([w1])
+            press(" ", keyCode: 49)
+            overlay.mouseDown(at: CGPoint(x: 150, y: 250), screenFrame: screen, displayID: 1)
+        }
+        XCTAssertEqual(stage.dims.map(\.hole), [w1.frame, w1.frame])
+        XCTAssertEqual(try XCTUnwrap(stage.controls).frame.midX, w1.frame.midX, accuracy: 0.5); XCTAssertEqual(stage.controls?.frame.maxY, w1.frame.minY - 12)
+    }
+
+    func testControlsAndDimmingAreExcludedFromTheFilter() async throws {
+        let countdown = SelfTimerController(ticker: seconds, cancelKey: timerKey, displays: displays)
+        let notice = NoticeController(screen: { [screen] in screen }, after: { _, _ in })
+        notice.show(Notice(title: "a", detail: "b", role: .record))
+        try await record()
+        let ours: [NSWindow] = stage.panels + [flow.chooser.bar, flow.chooser.panels.sizePanel, countdown.countdown, countdown.outline]
+            + [try XCTUnwrap(notice.panel)]
+        XCTAssertEqual(stage.panels.count, 3, "two dimmed displays and the controls")
+        for window in ours {
+            XCTAssertFalse(CaptureVisibility.appearsInCaptures(window), "\(type(of: window))")
+            XCTAssertTrue(window.styleMask.contains(.nonactivatingPanel)); XCTAssertFalse(window.canBecomeKey && !(window is SizePanel))
+        }
+        let listed = ours.indices.map { ListedWindow(id: CGWindowID($0 + 1), owner: "me", layer: 1000) }
+        let kept = Set(zip(ours, listed).filter { CaptureVisibility.appearsInCaptures($0.0) }.map(\.1.id))
+        let others = [ListedWindow(id: 99, owner: "other", layer: 0)]
+        for left in [CaptureExclusions(recording: listed + others, ownApp: "me", keptOwn: kept, hidesDesktopIcons: true),
+                     CaptureExclusions(windows: listed + others, ownApp: "me", keptOwn: kept, hidesDesktopIcons: true)] {
+            XCTAssertEqual(left.remaining(of: listed + others), others)
+        }
+    }
+
+    func testTheControlsDoWhatTheySay() async throws {
+        try await record()
+        var controls = try XCTUnwrap(stage.controls)
+        XCTAssertEqual(controls.buttons.count, RecordingControl.allCases.count)
+        XCTAssertTrue(controls.allowsToolTipsWhenApplicationIsInactive)
+        XCTAssertEqual(controls.time, "0:00")
+        try film(seconds: 65.5)
+        XCTAssertEqual(controls.time, "1:05")
+
+        controls.buttons[.pause]?.performClick()
+        XCTAssertEqual(session.state, .paused); XCTAssertEqual(controls.buttons[.pause]?.body.toolTip, "Resume")
+        controls.buttons[.pause]?.performClick()
+        XCTAssertEqual(session.state, .recording); XCTAssertEqual(controls.buttons[.pause]?.body.toolTip, "Pause")
+
+        controls.buttons[.restart]?.performClick()
+        for _ in 0..<3000 where maker.sources.count < 2 { try await Task.sleep(for: .milliseconds(1)) }
+        try await until(.recording)
+        XCTAssertTrue(stage.controls === controls, "they stay up through a restart"); XCTAssertEqual(controls.time, "0:00")
+        XCTAssertEqual(stage.dims.count, 2)
+
+        controls.buttons[.discard]?.performClick()
+        try await until(.idle)
+        XCTAssertEqual(finished.count, 0); XCTAssertEqual(stage.panels.count, 0)
+
+        try await record()
+        try film(seconds: 1)
+        controls = try XCTUnwrap(stage.controls)
+        controls.buttons[.stop]?.performClick()
+        try await until(.idle)
+        XCTAssertEqual(finished.count, 1); XCTAssertEqual(stage.panels.count, 0)
+    }
+
+    func testControlsCanBeOff() async throws {
+        settings.showRecordingControls = false
+        try await record()
+        XCTAssertNil(stage.controls); XCTAssertEqual(stage.dims.count, 2)
+    }
+
+    func testARecordingThatCannotStartLeavesNothingOnTheScreen() async throws {
+        var notices: [String] = []
+        session.onNotice = { notices.append($0) }
+        maker.error = CaptureError.windowNotFound
+        try await open { pressReturn() }
+        XCTAssertEqual(session.state, .idle); XCTAssertEqual(notices.count, 1); XCTAssertEqual(stage.panels.count, 0)
+    }
+
+    // MARK: Beside other captures
+
+    func testCapturesWaitForTheChoiceAndNotForTheRecording() async throws {
+        try await open {
+            await coordinator.start(.fullscreen)
+            XCTAssertEqual(capturer.calls.count, 0, "one thing at a time")
+            pressReturn()
+        }
+        await coordinator.start(.fullscreen)
+        XCTAssertEqual(capturer.calls.count, 1, "a screenshot while recording")
+        XCTAssertEqual(session.state, .recording)
+    }
+
+    func testAllInOneRecordingButtonUsesTheSelection() async throws {
+        let chosen = CGRect(x: 50, y: 60, width: 400, height: 300)
+        for ask in [{ self.press("r") }, { self.allInOne.modePanel.button(for: .recording)?.performClick(nil) }] {
+            let task = Task { await coordinator.startAllInOne() }
+            for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+            overlay.updateAdjusted { $0.beginAdjusting(chosen, in: screen) }
+            ask()
+            for _ in 0..<1000 where !flow.chooser.panels.isShown { await Task.yield() }
+            guard flow.chooser.panels.isShown else { overlay.cancel(); return XCTFail("the record bar did not come") }
+            XCTAssertFalse(allInOne.showsPanels)
+            XCTAssertEqual(overlay.adjusted?.rect, chosen)
+            pressReturn()
+            await task.value
+            XCTAssertEqual(session.state, .recording)
+            XCTAssertEqual(maker.requests.last?.0, .area(rect: chosen, displayID: 1))
+            await session.discard()
+        }
+        XCTAssertEqual(capturer.calls.count, 0); XCTAssertNil(settings.previousArea, "a recording's area is not a screenshot's")
+    }
+
+    // MARK: Menu bar
+
+    func testStatusItemBecomesStopAndStops() async throws {
+        let host = FakeStatusItemHost()
+        let menu = StatusMenuController(actions: FakeActions(isCloudAvailable: false), settings: settings, recorder: session, host: host,
+                                        iconWasHidden: {})
+        XCTAssertEqual(host.look, .menu)
+        try await record()
+        XCTAssertEqual(host.look, .recording(time: nil))
+        try film(seconds: 1)
+        host.onStop?()
+        try await until(.idle)
+        XCTAssertEqual(host.look, .menu); XCTAssertEqual(finished.count, 1)
+
+        // Hidden by the user, it is there while there is something to stop.
+        settings.showMenuBarIcon = false
+        XCTAssertFalse(host.isShown)
+        try await record()
+        XCTAssertTrue(host.isShown)
+        await session.discard()
+        XCTAssertFalse(host.isShown)
+        withExtendedLifetime(menu) {}
+    }
+
+    func testElapsedTimeShowsOnlyWithTheSetting() async throws {
+        let host = FakeStatusItemHost()
+        let menu = StatusMenuController(actions: FakeActions(isCloudAvailable: false), settings: settings, recorder: session, host: host)
+        try await record()
+        try film(seconds: 62.5)
+        XCTAssertEqual(host.look, .recording(time: nil))
+        settings.showRecordingTimeInMenuBar = true
+        XCTAssertEqual(host.look, .recording(time: "1:02"))
+        try film(seconds: 3)
+        XCTAssertEqual(host.look, .recording(time: "1:05"))
+        withExtendedLifetime(menu) {}
+    }
+
+    func testTheStatusItemsLook() {
+        let button = NSButton()
+        StatusItemLook.menu.dress(button)
+        XCTAssertEqual(button.image?.accessibilityDescription, "Not Boring Screenshot"); XCTAssertEqual(button.title, "")
+        XCTAssertNil(button.toolTip)
+        StatusItemLook.recording(time: nil).dress(button)
+        XCTAssertEqual(button.image?.accessibilityDescription, "Stop Recording"); XCTAssertEqual(button.title, "")
+        XCTAssertEqual(button.toolTip, "Stop Recording"); XCTAssertEqual(button.image?.isTemplate, true)
+        StatusItemLook.recording(time: "1:02").dress(button)
+        XCTAssertEqual(button.title, "1:02"); XCTAssertEqual(button.font, Typography.menuBarDigits); XCTAssertEqual(button.imagePosition, .imageLeading)
+        StatusItemLook.menu.dress(button)
+        XCTAssertEqual(button.title, ""); XCTAssertEqual(button.imagePosition, .imageOnly)
+    }
+
+    func testMenuTitleFollowsTheState() throws {
+        let actions = FakeActions(isCloudAvailable: false)
+        let menu = StatusMenuLayout.buildMenu(actions: actions)
+        let item = try XCTUnwrap(menu.items.first { $0.title == "Record Screen" })
+        actions.isRecording = true
+        menu.update()
+        XCTAssertEqual(item.title, "Stop Recording"); XCTAssertEqual(item.image?.accessibilityDescription, "Stop Recording")
+        actions.isRecording = false
+        menu.update()
+        XCTAssertEqual(item.title, "Record Screen"); XCTAssertEqual(item.image?.accessibilityDescription, "Record Screen")
+        menu.performActionForItem(at: menu.index(of: item))
+        XCTAssertEqual(actions.recordScreenCount, 1)
+    }
+
+    // MARK: The app
+
+    func testRecordScreenWhileRecordingStops() async throws {
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), historyRoot: tmp.appendingPathComponent("History"),
+                                 captureRoot: tmp.appendingPathComponent("Captures"))
+        env.recorder = session
+        XCTAssertFalse(env.isRecording)
+        await session.start(.display(1), RecordingOptions())
+        try film(seconds: 1)
+        XCTAssertTrue(env.isRecording)
+        env.togglePauseRecording()
+        XCTAssertEqual(session.state, .paused)
+        env.togglePauseRecording()
+        env.restartRecording()
+        for _ in 0..<3000 where maker.sources.count < 2 { try await Task.sleep(for: .milliseconds(1)) }
+        try await until(.recording)
+        try film(seconds: 1)
+        env.recordScreen()
+        try await until(.idle)
+        XCTAssertFalse(env.isRecording)
+        XCTAssertEqual(maker.requests.count, 2, "no new recording")
+        XCTAssertEqual(env.history.entries.count, 1)
+        XCTAssertEqual(env.quickAccess.panels.count, 1, "its thumbnail")
+        let names = env.otherShortcutActions().map(\.0)
+        for name in [KeyboardShortcuts.Name.recordScreen, .pauseResumeRecording, .restartRecording] {
+            XCTAssertTrue(names.contains(name), name.rawValue); XCTAssertNil(name.initialShortcut)
+        }
+        env.quickAccess.closeAll()
+    }
+
+    func testShortcutsForRecordingKeepToThemselves() {
+        XCTAssertEqual(shortcuts.shortcut(for: .selectWindow)?.displayString, "Space")
+        XCTAssertEqual(shortcuts.shortcut(for: .startVideo)?.displayString, "↩")
+        let editor = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false)
+        shortcuts.set(LocalShortcut(key: "k"), for: .startVideo)
+        XCTAssertEqual(editor.shortcut(for: .toolCrop), LocalShortcut(key: "k"), "the editor's Crop keeps its key")
+        XCTAssertEqual(RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false).shortcut(for: .startVideo), LocalShortcut(key: "k"))
+        // Here Space and Return are keys like any other.
+        for (key, code) in [(" ", UInt16(49)), ("\r", 36)] {
+            XCTAssertEqual(LocalShortcutRecording.result(for: keyEvent(key, keyCode: code), takesSpaceAndReturn: true), .set(LocalShortcut(key: key)))
+            XCTAssertEqual(LocalShortcutRecording.result(for: keyEvent(key, keyCode: code)), .refused)
+        }
+    }
+}

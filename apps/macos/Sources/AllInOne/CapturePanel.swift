@@ -1,10 +1,10 @@
 import AppKit
 
-/// A small glass panel over the selection overlay. Borderless and never
-/// marked `AppearsInCaptures`, so no capture shows it; it never activates
-/// the app.
+/// A panel over the screen, small and of glass unless said otherwise.
+/// Borderless and never marked `AppearsInCaptures`, so no capture shows it;
+/// it never activates the app.
 class CapturePanel: NSPanel {
-    init(content: NSView, cornerRadius: CGFloat = ChromeDrawing.capturePanelCornerRadius) {
+    init(content: NSView, cornerRadius: CGFloat = ChromeDrawing.capturePanelCornerRadius, glass: Bool = true) {
         super.init(contentRect: CGRect(origin: .zero, size: content.frame.size), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: true)
         isReleasedWhenClosed = false
@@ -15,10 +15,10 @@ class CapturePanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         backgroundColor = .clear
         isOpaque = false
-        hasShadow = true
+        hasShadow = glass
         isMovable = false
         animationBehavior = .none
-        contentView = Glass.panel(cornerRadius: cornerRadius, content: content)
+        contentView = glass ? Glass.panel(cornerRadius: cornerRadius, content: content) : content
     }
 
     /// Just above the selection overlay.

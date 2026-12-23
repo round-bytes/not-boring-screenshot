@@ -17,6 +17,10 @@ enum Typography {
     static let toolbarEmphasized = NSFont.systemFont(ofSize: toolbarSize, weight: .medium)
     static let toolbarSecondary = NSFont.systemFont(ofSize: toolbarSecondarySize)
     static let toolbarDigits = NSFont.monospacedDigitSystemFont(ofSize: toolbarSecondarySize, weight: .regular)
+    /// The recorded time in the panel beside what is being recorded.
+    static let recordingTime = NSFont.monospacedDigitSystemFont(ofSize: toolbarSize, weight: .medium)
+    /// The recorded time beside the menu bar's stop symbol.
+    static let menuBarDigits = NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
     static let card = NSFont.systemFont(ofSize: cardSize, weight: .medium)
     /// A mode's name under its symbol in the capture panels.
     static let modeLabel = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)

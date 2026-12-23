@@ -7,6 +7,8 @@ import XCTest
 final class FakeStatusItemHost: StatusItemHosting {
     private(set) var isShown = false
     private(set) var showCount = 0
+    var look = StatusItemLook.menu
+    var onStop: (() -> Void)?
     func show(menu: NSMenu) { isShown = true; showCount += 1 }
     func hide() { isShown = false }
 }
