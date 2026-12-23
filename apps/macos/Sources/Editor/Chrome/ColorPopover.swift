@@ -1,0 +1,157 @@
+import AppKit
+
+/// The palette the colour pill opens: the preset colours as a grid of
+/// dots, the current one ringed, names as tooltips or as labels under the
+/// dots, and "Other…" for the system colour panel.
+@MainActor
+final class ColorPaletteView: NSView {
+    static let columns = 3
+    static let dotSide: CGFloat = 22
+
+    let dots: [ColorDot]
+    let otherButton: NSButton
+    private var labels: [NSTextField] = []
+    var onChoose: ((FfiColor) -> Void)?
+    var onOther: (() -> Void)?
+    private let showsNames: Bool
+
+    init(current: FfiColor, showsNames: Bool) {
+        self.showsNames = showsNames
+        dots = EditorPalette.presets.map { ColorDot(preset: $0) }
+        otherButton = NSButton(title: "Other…", target: nil, action: nil)
+        super.init(frame: .zero)
+        for dot in dots {
+            dot.isCurrent = dot.preset.ffi == current
+            dot.onPress = { [weak self] preset in self?.choose(preset) }
+            addSubview(dot)
+            if showsNames {
+                let label = NSTextField(labelWithString: dot.preset.name)
+                label.font = Typography.toolbarSecondary
+                label.textColor = .secondaryLabelColor
+                label.alignment = .center
+                labels.append(label)
+                addSubview(label)
+            }
+        }
+        otherButton.bezelStyle = .push
+        otherButton.font = Typography.toolbar
+        otherButton.target = self
+        otherButton.action = #selector(other)
+        otherButton.toolTip = "Choose any colour"
+        addSubview(otherButton)
+        frame.size = fittingSize
+        layoutGrid()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private let padding: CGFloat = 12
+    private var cell: NSSize { showsNames ? NSSize(width: 64, height: 50) : NSSize(width: 34, height: 34) }
+    private var rows: Int { (dots.count + Self.columns - 1) / Self.columns }
+
+    override var fittingSize: NSSize {
+        let button = otherButton.fittingSize
+        let width = max(CGFloat(Self.columns) * cell.width, button.width) + padding * 2
+        return NSSize(width: width, height: padding * 2 + CGFloat(rows) * cell.height + 8 + button.height)
+    }
+
+    override var isFlipped: Bool { true }
+
+    private func layoutGrid() {
+        let size = fittingSize
+        let gridWidth = CGFloat(Self.columns) * cell.width
+        let left = ((size.width - gridWidth) / 2).rounded()
+        for (i, dot) in dots.enumerated() {
+            let column = CGFloat(i % Self.columns), row = CGFloat(i / Self.columns)
+            let x = left + column * cell.width, y = padding + row * cell.height
+            dot.frame = NSRect(x: x + ((cell.width - 30) / 2).rounded(), y: y + 2, width: 30, height: 30)
+            if showsNames, labels.indices.contains(i) {
+                labels[i].frame = NSRect(x: x, y: y + 32, width: cell.width, height: 16)
+            }
+        }
+        let button = otherButton.fittingSize
+        otherButton.frame = NSRect(x: ((size.width - button.width) / 2).rounded(),
+                                   y: padding + CGFloat(rows) * cell.height + 8, width: button.width, height: button.height)
+    }
+
+    override func layout() {
+        super.layout()
+        layoutGrid()
+    }
+
+    /// Picks a preset, as a click on its dot does.
+    func choose(_ preset: EditorPalette.Preset) {
+        for dot in dots { dot.isCurrent = dot.preset == preset }
+        onChoose?(preset.ffi)
+    }
+
+    @objc private func other() { onOther?() }
+}
+
+/// One dot of the palette: 22 points, ringed in the accent colour when
+/// current.
+@MainActor
+final class ColorDot: NSButton {
+    let preset: EditorPalette.Preset
+    var onPress: ((EditorPalette.Preset) -> Void)?
+    var isCurrent = false {
+        didSet {
+            needsDisplay = true
+            setAccessibilityValue(isCurrent ? 1 : 0)
+        }
+    }
+
+    init(preset: EditorPalette.Preset) {
+        self.preset = preset
+        super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        setButtonType(.momentaryPushIn)
+        target = self
+        action = #selector(pressed)
+        toolTip = preset.name
+        setAccessibilityLabel(preset.name)
+        setAccessibilityRole(.radioButton)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func pressed() { onPress?(preset) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let side = ColorPaletteView.dotSide
+        let dot = NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+        if isCurrent {
+            let ring = NSBezierPath(ovalIn: dot.insetBy(dx: -3, dy: -3))
+            ring.lineWidth = 2
+            NSColor.controlAccentColor.setStroke()
+            ring.stroke()
+        }
+        preset.color.setFill()
+        NSBezierPath(ovalIn: dot).fill()
+        let edge = NSBezierPath(ovalIn: dot.insetBy(dx: 0.25, dy: 0.25))
+        edge.lineWidth = 0.5
+        NSColor.tertiaryLabelColor.setStroke()
+        edge.stroke()
+        if isHighlighted {
+            NSColor.black.withAlphaComponent(0.15).setFill()
+            NSBezierPath(ovalIn: dot).fill()
+        }
+    }
+}
+
+/// The popover around the palette.
+@MainActor
+enum ColorPopover {
+    static func make(_ palette: ColorPaletteView) -> NSPopover {
+        let controller = NSViewController()
+        controller.view = palette
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = controller
+        popover.contentSize = palette.fittingSize
+        return popover
+    }
+}

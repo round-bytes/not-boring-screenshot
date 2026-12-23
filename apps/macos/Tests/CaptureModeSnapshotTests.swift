@@ -1,0 +1,170 @@
+import AppKit
+import XCTest
+@testable import NotBoringScreenshot
+
+/// Renders the capture overlays and panels to PNGs, to be looked at without
+/// launching the app. Skipped unless `NBS_SNAPSHOT_DIR` is set.
+@MainActor
+final class CaptureModeSnapshotTests: XCTestCase {
+    private func directory() throws -> URL {
+        guard let path = ProcessInfo.processInfo.environment["NBS_SNAPSHOT_DIR"] else { throw XCTSkip("NBS_SNAPSHOT_DIR is not set") }
+        return URL(fileURLWithPath: path)
+    }
+
+    private static let appearances: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)]
+
+    /// `views`, back to front, each its own window as on screen, over a
+    /// stand-in desktop, as a PNG. A view's frame is its place on the screen.
+    private func render(_ views: [NSView], size: NSSize, appearance: NSAppearance.Name, to url: URL) throws {
+        let desktop = Desktop(frame: NSRect(origin: .zero, size: size))
+        desktop.isDark = appearance == .darkAqua
+        var layers: [(NSBitmapImageRep, NSRect)] = []
+        for view in [desktop] + views {
+            let place = view.frame
+            let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: place.width, height: place.height),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.appearance = NSAppearance(named: appearance)
+            window.contentView = view
+            view.layoutSubtreeIfNeeded()
+            view.displayIfNeeded()
+            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            layers.append((rep, place))
+            window.contentView = nil
+        }
+        let all = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        all.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: all)
+        for (rep, place) in layers {
+            rep.draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        try XCTUnwrap(all.representation(using: .png, properties: [:])).write(to: url)
+    }
+
+    /// The panels with drawn plates: live materials cannot be drawn into a
+    /// bitmap.
+    func testRenderTheAllInOnePanels() async throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let screen = CGRect(x: 0, y: 0, width: 900, height: 560)
+        for (suffix, appearance) in Self.appearances {
+            for (name, rect, lock) in [("normal", CGRect(x: 200, y: 200, width: 500, height: 280), AspectLock.freeform),
+                                       ("locked", CGRect(x: 0, y: 60, width: 320, height: 180), .r16x9),
+                                       ("full", screen, .freeform), ("smallest", CGRect(x: 500, y: 300, width: 8, height: 8), .freeform)] {
+                let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
+                let controller = AllInOneController(overlay: overlay)
+                let task = Task { await controller.choose(from: rect, displayID: 1, screenFrame: screen) }
+                for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+                overlay.updateAdjusted { $0.aspect = lock }
+                if name == "smallest" { controller.sizePanel.expand.body.mouseEntered(with: try XCTUnwrap(NSApp.currentEvent ?? keyEvent("a"))) }
+                let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
+                let panels = [controller.modePanel, controller.sizePanel].map { panel -> NSView in
+                    let content = panel.contentView!
+                    let frame = panel.frame
+                    panel.contentView = nil
+                    content.frame = frame
+                    return content
+                }
+                try render([view] + panels, size: screen.size, appearance: appearance, to: dir.appendingPathComponent("all-in-one-\(name)-\(suffix).png"))
+                overlay.cancel()
+                _ = await task.value
+            }
+        }
+    }
+
+    /// The selection's size label is live glass, so it comes out blank here.
+    func testRenderTheMagnifier() async throws {
+        let dir = try directory()
+        let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: UserDefaults(suiteName: suite)!)
+        settings.crosshairMode = .enabled; settings.showMagnifier = true
+        let screen = CGRect(x: 0, y: 0, width: 720, height: 450)
+        for (suffix, appearance) in Self.appearances {
+            let desktop = Desktop(frame: screen)
+            desktop.isDark = appearance == .darkAqua
+            let rep = try XCTUnwrap(desktop.bitmapImageRepForCachingDisplay(in: screen))
+            desktop.cacheDisplay(in: screen, to: rep)
+            let picture = try XCTUnwrap(rep.cgImage)
+            for (name, from, to) in [("normal", nil, CGPoint(x: 181, y: 148)), ("corner", nil, CGPoint(x: 718, y: 2)),
+                                     ("drag", CGPoint(x: 60, y: 300), CGPoint(x: 330, y: 205)),
+                                     ("short-drag", CGPoint(x: 400, y: 300), CGPoint(x: 380, y: 280))] as [(String, CGPoint?, CGPoint)] {
+                let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey(), settings: settings)
+                overlay.freeze([1: picture])
+                let task = Task { await overlay.select(mode: .area) }
+                for _ in 0..<100 where !overlay.isSelecting { await Task.yield() }
+                overlay.mouseMoved(to: from ?? to)
+                if let from {
+                    overlay.mouseDown(at: from, screenFrame: screen, displayID: 1)
+                    overlay.mouseDragged(to: to)
+                }
+                try render([SelectionView(screenFrame: screen, displayID: 1, controller: overlay)], size: screen.size, appearance: appearance,
+                           to: dir.appendingPathComponent("magnifier-\(name)-\(suffix).png"))
+                overlay.cancel()
+                _ = await task.value
+            }
+        }
+    }
+
+    func testRenderTheCountdown() throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let screen = CGRect(x: 0, y: 0, width: 720, height: 450)
+        for (suffix, appearance) in Self.appearances {
+            for (name, area, text) in [("normal", CGRect(x: 180, y: 110, width: 360, height: 240), "5"),
+                                       ("two-digits", screen, "10"), ("smallest", CGRect(x: 4, y: 4, width: 12, height: 12), "1")] {
+                let outline = OutlineView(frame: OutlinePanel.frame(around: area, screen: screen))
+                let panel = CountdownPanel()
+                panel.text = text
+                let digits = try XCTUnwrap(panel.contentView)
+                panel.contentView = nil
+                digits.frame = CountdownPanel.frame(over: area, screen: screen)
+                try render([outline, digits], size: screen.size, appearance: appearance, to: dir.appendingPathComponent("countdown-\(name)-\(suffix).png"))
+            }
+        }
+    }
+
+    func testRenderTheAdjustableSelection() async throws {
+        let dir = try directory()
+        let screen = CGRect(x: 0, y: 0, width: 720, height: 450)
+        for (suffix, appearance) in Self.appearances {
+            for (name, rect) in [("normal", CGRect(x: 180, y: 130, width: 360, height: 200)), ("edges", screen),
+                                 ("small", CGRect(x: 320, y: 200, width: 60, height: 40)), ("smallest", CGRect(x: 360, y: 220, width: 8, height: 8))] {
+                let controller = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
+                let task = Task { await controller.adjust(rect, displayID: 1, screenFrame: screen) }
+                await Task.yield()
+                let view = SelectionView(screenFrame: screen, displayID: 1, controller: controller)
+                try render([view], size: screen.size, appearance: appearance, to: dir.appendingPathComponent("selection-\(name)-\(suffix).png"))
+                controller.cancel()
+                _ = await task.value
+            }
+        }
+    }
+}
+
+/// Stripes from white to black with a little text: whatever is drawn over it
+/// has to read on every tone.
+private final class Desktop: NSView {
+    var isDark = false
+
+    override func draw(_ dirtyRect: NSRect) {
+        let tones: [CGFloat] = isDark ? [0.05, 0.12, 0.2, 0.35] : [1, 0.93, 0.8, 0.6]
+        for (i, tone) in tones.enumerated() {
+            NSColor(white: tone, alpha: 1).setFill()
+            NSRect(x: bounds.width * CGFloat(i) / 4, y: 0, width: bounds.width / 4 + 1, height: bounds.height).fill()
+        }
+        for y in stride(from: CGFloat(20), to: bounds.height, by: 60) {
+            ("Quarterly notes and other words on the desktop" as NSString).draw(
+                at: NSPoint(x: 24, y: y), withAttributes: [.font: Typography.toolbar, .foregroundColor: NSColor.systemBlue])
+        }
+    }
+}

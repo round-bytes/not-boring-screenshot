@@ -1,0 +1,99 @@
+# Not Boring Screenshot
+
+An open-source screenshot app for macOS: capture an area, a window or a
+display, then copy, save, drag out, annotate or pin it. Captures stay on your
+machine. The app is native (AppKit and SwiftUI) on top of a shared Rust core
+that later Windows and Linux apps will use too. There is no server and no
+telemetry.
+
+## Features
+
+- **Capture** an area, a window (with or without its shadow) or the display
+  under the pointer, from global shortcuts (⌥⇧4 for an area and ⌥⇧3 for the
+  display by default, all rebindable) or the menu bar. Capture Previous Area
+  repeats the last area. Hold Control while capturing to copy straight to the
+  clipboard.
+- **All-In-One** (⌥⇧5): a selection you can move, resize, type a size for or
+  lock to a shape before choosing what to capture.
+- **Self-Timer**: select an area, then 3, 5 or 10 seconds to set it up.
+- **Freeze screen** keeps open menus and hover effects in the picture while
+  you select, and a **magnifier** shows the pixels under the crosshair.
+- **Quick-access thumbnails** after each capture: copy, save, Save As, drag
+  out into any app, annotate, pin, restore recently closed, optional
+  auto-close. ⌘C, ⌘S, ⌘W and ⌘E work on a clicked thumbnail.
+- **Annotation editor**: arrow, line, rectangle, filled rectangle, ellipse,
+  pencil, highlighter, text, counter and spotlight; blur, pixelate or
+  black-out redaction; crop, rotate, flip and resize; undo and redo, zoom
+  and pan. A redaction replaces the pixels under it, so it cannot be undone
+  by anyone who receives the image.
+- **Backgrounds**: put a capture on a gradient, a colour, a blurred copy of
+  itself or your own image, with padding, rounded corners, a shadow and a
+  fixed shape, and add more screenshots to the same canvas.
+- **Pinned captures**: float any capture or image file above all windows;
+  move, nudge, resize, fade, drag out into another app, or lock in place
+  click-through.
+- **Settings** for the save folder, after-capture actions, thumbnail side and
+  auto-close, shortcuts, window shadow and the pointer in fullscreen
+  captures, plus a welcome guide that sets up the permission and the
+  capture keys and walks through a first capture.
+
+## Building
+
+Requirements: Xcode 26 or later (the app runs on macOS 14 or later), Rust
+(via rustup) and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```sh
+scripts/bootstrap.sh      # builds the Rust core and generates the Xcode project
+scripts/build.sh          # Debug build; prints the path to the .app
+scripts/test.sh core      # Rust tests
+scripts/test.sh app       # Swift tests
+```
+
+The editor's timing test on a 6K image is slow in debug builds and runs only
+when asked: `NBS_SLOW_TESTS=1 cargo test -p nbs-core --test blur_drag` (in
+`core/`).
+
+### Permissions
+
+Capturing needs the Screen Recording permission, which macOS asks you to
+confirm again from time to time. No other permission is needed: the global
+shortcuts work without Accessibility access.
+
+### Signing
+
+macOS forgets the Screen Recording permission of an ad-hoc signed app every
+time it is rebuilt, so debug builds should be signed with an Apple Development
+identity. Copy `apps/macos/Config/Local.xcconfig.example` to
+`apps/macos/Config/Local.xcconfig` (gitignored) and set your team ID; the
+example file explains where to find it. Without it the app still builds, signed
+ad-hoc. Release builds are not notarized yet.
+
+### Testing by hand
+
+Capturing needs a screen and the permission grant, so it is checked by hand:
+see [docs/manual-test.md](docs/manual-test.md).
+
+## Known gaps
+
+- **Cloud upload is not available.** Uploading to your own Google Drive is
+  designed but deferred. Until it exists, no upload
+  control is shown anywhere; one switch, `AppEnvironment.isCloudAvailable`,
+  turns them on.
+- No Cloud tab in Settings, for the same reason.
+- No update checks and no notarized builds: both need a release channel and
+  a Developer ID certificate.
+
+## Roadmap
+
+In roughly this order: text recognition (OCR), hiding desktop icons, capture
+history and file name templates; then screen recording and GIF; then
+scrolling capture. Later: uploading to your own Google Drive, update checks,
+a video editor, editable project files, and the Windows and Linux apps on the
+same core.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Third-party software and the bundled Inter font
+are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), also shown in
+Settings › About › Acknowledgments.

@@ -1,0 +1,399 @@
+import AppKit
+import SwiftUI
+
+/// How every glyph in the app is drawn: minimal outline shapes at a heavy,
+/// even weight. Views ask here for an image and never set a symbol's
+/// weight or size themselves, so the whole app changes in one place.
+enum Icon {
+    /// Where a glyph is shown; decides its size and weight.
+    enum Place {
+        /// Editor toolbar and bottom bar.
+        case toolbar
+        /// Small round buttons on a quick-access card or a pinned image.
+        case card
+        /// Beside a menu item's title.
+        case menu
+        /// The tabs of the settings window.
+        case tab
+        /// Above a mode's name in the capture panels.
+        case mode
+        /// The small chevron after a pill's content in the editor's bars.
+        case chevron
+
+        /// Zero leaves the size to the system, which is what a menu and the
+        /// settings toolbar expect of a symbol.
+        var pointSize: CGFloat {
+            switch self {
+            // One point under the bars' text, so a glyph does not outweigh the label beside it.
+            case .toolbar: Typography.toolbarSize - 1
+            case .card: 11
+            case .mode: 18
+            case .menu, .tab: 0
+            case .chevron: 9
+            }
+        }
+
+        var weight: NSFont.Weight {
+            switch self {
+            case .toolbar, .card, .chevron, .mode: .bold
+            // Beside regular-weight text a bold glyph shouts; one step lighter.
+            case .menu, .tab: .semibold
+            }
+        }
+    }
+
+    /// The SF Symbol `symbol` drawn for `place`. `weight` overrides the
+    /// place's own only where weight carries meaning (stroke width samples).
+    static func image(_ symbol: String, _ label: String, for place: Place = .toolbar, weight: NSFont.Weight? = nil) -> NSImage? {
+        let configuration = NSImage.SymbolConfiguration(pointSize: place.pointSize, weight: weight ?? place.weight)
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(configuration)
+        image?.isTemplate = true
+        return image
+    }
+}
+
+/// A glyph in SwiftUI, at the app's weight.
+struct IconImage: View {
+    let symbol: String
+    var weight: Font.Weight = .bold
+
+    init(_ symbol: String, weight: Font.Weight = .bold) {
+        self.symbol = symbol
+        self.weight = weight
+    }
+
+    var body: some View {
+        Image(systemName: symbol).fontWeight(weight)
+    }
+}
+
+// MARK: Roles
+
+extension Icon {
+    /// Every glyph the editor shows, by what it stands for. Views ask for a
+    /// role; only this table names a symbol or draws one.
+    enum Role: String, CaseIterable {
+        // panels
+        case crop, addScreenshot, background
+        // tools, in strip order
+        case move, rectangle, filledRectangle, ellipse, line, arrow, text, redaction, spotlight, counter, draw, highlighter
+        // options
+        case chevronDown, strokeSample, arrowTapered, arrowStraight, arrowDouble, textPlain, textOutlined, textBoxed,
+             formRoundedRect, formRect, formEllipse, filledEllipse, swap, rotate, flip
+        // actions
+        case share, pin, copy, upload, undo, redo, close, save, grip
+        // a pinned image's controls: the open padlock locks, the closed one unlocks
+        case padlockOpen, padlockClosed, file
+        // the Background panel: add, and the card's nine places in the frame
+        case plus, alignTopLeft, alignTop, alignTopRight, alignLeft, alignCenter, alignRight, alignBottomLeft, alignBottom,
+             alignBottomRight
+        // capture modes and their panels
+        case captureArea, captureFullscreen, captureWindow, timer, recognizeText, expand
+
+        /// The SF Symbol for the role, where one fits; nil where the glyph
+        /// is drawn here.
+        var symbol: String? {
+            switch self {
+            case .crop: "crop"
+            case .addScreenshot: "photo.badge.plus"
+            case .move: "cursorarrow"
+            case .rectangle: "square"
+            case .filledRectangle: "square.fill"
+            case .ellipse: "circle"
+            case .filledEllipse: "circle.fill"
+            case .line: "line.diagonal"
+            case .arrow: "arrow.down.left"
+            case .counter: "1.circle.fill"
+            case .draw: "pencil"
+            case .chevronDown: "chevron.down"
+            case .swap: "arrow.left.and.right"
+            case .rotate: "rotate.left"
+            case .share: "square.and.arrow.up"
+            case .pin: "pin"
+            case .copy: "doc.on.doc"
+            case .upload: "icloud.and.arrow.up"
+            case .undo: "arrow.uturn.backward"
+            case .redo: "arrow.uturn.forward"
+            case .close: "xmark"
+            case .save: "square.and.arrow.down"
+            case .padlockOpen: "lock.open"
+            case .padlockClosed: "lock"
+            case .file: "doc.fill"
+            case .plus: "plus"
+            case .captureArea: "viewfinder"
+            case .captureFullscreen: "display"
+            case .captureWindow: "macwindow"
+            case .timer: "timer"
+            case .recognizeText: "text.viewfinder"
+            case .expand: "arrow.up.left.and.arrow.down.right"
+            default: nil
+            }
+        }
+    }
+
+    /// The glyph for `role` at `place`'s size and weight.
+    static func image(_ role: Role, _ label: String, for place: Place = .toolbar) -> NSImage? {
+        if let symbol = role.symbol {
+            let image = image(symbol, label, for: place)
+            image?.accessibilityDescription = label
+            return image
+        }
+        return drawn(label, for: place) { glyph in
+            switch role {
+            case .text, .textPlain: glyph.letterA()
+            case .redaction: glyph.checker()
+            case .spotlight: glyph.spotlight()
+            case .highlighter: glyph.highlighter()
+            case .background: glyph.framedPicture()
+            case .flip: glyph.flip()
+            case .grip: glyph.grip()
+            case .strokeSample: glyph.diagonal(width: 4)
+            case .arrowTapered: glyph.taperedArrow()
+            case .arrowStraight: glyph.straightArrow(double: false)
+            case .arrowDouble: glyph.straightArrow(double: true)
+            case .textOutlined: glyph.outlinedA()
+            case .textBoxed: glyph.boxedA()
+            case .formRoundedRect: glyph.form(radius: 4)
+            case .formRect: glyph.form(radius: 0)
+            case .formEllipse: glyph.form(radius: nil)
+            case .alignTopLeft: glyph.alignedCard(column: 0, row: 0)
+            case .alignTop: glyph.alignedCard(column: 1, row: 0)
+            case .alignTopRight: glyph.alignedCard(column: 2, row: 0)
+            case .alignLeft: glyph.alignedCard(column: 0, row: 1)
+            case .alignCenter: glyph.alignedCard(column: 1, row: 1)
+            case .alignRight: glyph.alignedCard(column: 2, row: 1)
+            case .alignBottomLeft: glyph.alignedCard(column: 0, row: 2)
+            case .alignBottom: glyph.alignedCard(column: 1, row: 2)
+            case .alignBottomRight: glyph.alignedCard(column: 2, row: 2)
+            default: break
+            }
+        }
+    }
+
+    /// A diagonal stroke `width` points wide (2...12, the core's widths),
+    /// for the stroke width pill and its menu.
+    static func strokeSample(width: CGFloat, _ label: String, for place: Place = .toolbar) -> NSImage {
+        drawn(label, for: place) { $0.diagonal(width: width) }
+    }
+
+    /// The side of a drawn glyph's square at `place`: as tall as an SF
+    /// Symbol drawn there.
+    static func drawnSide(for place: Place) -> CGFloat {
+        let points = place.pointSize > 0 ? place.pointSize : NSFont.systemFontSize
+        return (points * 18 / 14).rounded()
+    }
+
+    private static func drawn(_ label: String, for place: Place, _ draw: @escaping (DrawnGlyph) -> Void) -> NSImage {
+        let side = drawnSide(for: place)
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            // Drawn on an 18-point square, scaled to the place.
+            context.scaleBy(x: rect.width / 18, y: rect.height / 18)
+            draw(DrawnGlyph(context: context))
+            context.restoreGState()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = label
+        return image
+    }
+}
+
+/// The glyphs drawn here, on an 18-point square (y down) with 2-point
+/// strokes and round joins: the weight of a bold symbol at toolbar size.
+private struct DrawnGlyph {
+    let context: CGContext
+    private let ink = NSColor.black.cgColor
+    private static let stroke: CGFloat = 2
+
+    init(context: CGContext) {
+        self.context = context
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.setLineWidth(Self.stroke)
+        context.setStrokeColor(ink)
+        context.setFillColor(ink)
+    }
+
+    private func stroke(_ path: CGPath, width: CGFloat = stroke) {
+        context.setLineWidth(width)
+        context.addPath(path)
+        context.strokePath()
+    }
+
+    private func fill(_ path: CGPath, alpha: CGFloat = 1) {
+        context.setFillColor(NSColor.black.withAlphaComponent(alpha).cgColor)
+        context.addPath(path)
+        context.fillPath()
+        context.setFillColor(ink)
+    }
+
+    private func clear(_ draw: () -> Void) {
+        context.saveGState()
+        context.setBlendMode(.clear)
+        draw()
+        context.restoreGState()
+    }
+
+    private func polyline(_ points: [CGPoint], closed: Bool = false) -> CGPath {
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        if closed { path.closeSubpath() }
+        return path
+    }
+
+    private func letterPath(scale k: CGFloat = 1, dx: CGFloat = 0, dy: CGFloat = 0) -> CGPath {
+        let p = { (x: CGFloat, y: CGFloat) in CGPoint(x: 9 + (x - 9) * k + dx, y: 9 + (y - 9) * k + dy) }
+        let path = CGMutablePath()
+        path.addLines(between: [p(3.5, 15.5), p(9, 2.5), p(14.5, 15.5)])
+        path.move(to: p(5.6, 11))
+        path.addLine(to: p(12.4, 11))
+        return path
+    }
+
+    /// A capital A of two strokes and a bar.
+    func letterA() {
+        stroke(letterPath())
+    }
+
+    /// An A drawn as an outline: a wide stroke with its middle cleared.
+    func outlinedA() {
+        let a = letterPath(scale: 0.85)
+        stroke(a, width: 4.2)
+        clear { stroke(a, width: 1.4) }
+    }
+
+    /// A white A on a solid rounded block.
+    func boxedA() {
+        fill(CGPath(roundedRect: CGRect(x: 1.5, y: 1.5, width: 15, height: 15), cornerWidth: 4, cornerHeight: 4, transform: nil))
+        clear { stroke(letterPath(scale: 0.62), width: 1.8) }
+    }
+
+    /// A 3 x 3 checker in a rounded square.
+    func checker() {
+        let frame = CGRect(x: 2.5, y: 2.5, width: 13, height: 13)
+        let rounded = CGPath(roundedRect: frame, cornerWidth: 3, cornerHeight: 3, transform: nil)
+        context.saveGState()
+        context.addPath(rounded)
+        context.clip()
+        let cell = frame.width / 3
+        for row in 0..<3 {
+            for column in 0..<3 where (row + column) % 2 == 0 {
+                context.fill(CGRect(x: frame.minX + CGFloat(column) * cell, y: frame.minY + CGFloat(row) * cell, width: cell, height: cell))
+            }
+        }
+        context.restoreGState()
+        stroke(rounded)
+    }
+
+    /// A small rounded rectangle, clear, inside a larger shaded one.
+    func spotlight() {
+        let outer = CGPath(roundedRect: CGRect(x: 1.5, y: 3, width: 15, height: 12), cornerWidth: 3, cornerHeight: 3, transform: nil)
+        let inner = CGPath(roundedRect: CGRect(x: 5.5, y: 6.5, width: 7, height: 5), cornerWidth: 1.5, cornerHeight: 1.5, transform: nil)
+        fill(outer, alpha: 0.35)
+        clear { fill(inner) }
+        stroke(outer, width: 1.5)
+        stroke(inner)
+    }
+
+    /// A marker smear with a capital A over it.
+    func highlighter() {
+        let smear = CGMutablePath()
+        smear.addRoundedRect(in: CGRect(x: 1, y: 10.5, width: 16, height: 5.5), cornerWidth: 2.5, cornerHeight: 2.5)
+        fill(smear, alpha: 0.4)
+        stroke(letterPath(scale: 0.78, dy: -1.2))
+    }
+
+    /// A picture (hills and a sun) in a frame.
+    func framedPicture() {
+        stroke(CGPath(roundedRect: CGRect(x: 2, y: 2.5, width: 14, height: 13), cornerWidth: 3, cornerHeight: 3, transform: nil))
+        stroke(polyline([CGPoint(x: 4.5, y: 13), CGPoint(x: 8, y: 9), CGPoint(x: 10.5, y: 11.5), CGPoint(x: 13.5, y: 8)]))
+        fill(CGPath(ellipseIn: CGRect(x: 5, y: 5, width: 2.6, height: 2.6), transform: nil))
+    }
+
+    /// Two mirrored triangles about a dashed axis.
+    func flip() {
+        context.saveGState()
+        context.setLineDash(phase: 0, lengths: [1.6, 2])
+        stroke(polyline([CGPoint(x: 9, y: 1.5), CGPoint(x: 9, y: 16.5)]), width: 1.4)
+        context.restoreGState()
+        stroke(polyline([CGPoint(x: 6.5, y: 4), CGPoint(x: 6.5, y: 14), CGPoint(x: 1.5, y: 14)], closed: true), width: 1.6)
+        fill(polyline([CGPoint(x: 11.5, y: 4), CGPoint(x: 11.5, y: 14), CGPoint(x: 16.5, y: 14)], closed: true))
+    }
+
+    /// Three short grip lines.
+    func grip() {
+        for x in [5.5, 9, 12.5] as [CGFloat] {
+            stroke(polyline([CGPoint(x: x, y: 5), CGPoint(x: x, y: 13)]), width: 1.6)
+        }
+    }
+
+    /// A diagonal stroke as wide as `width` points would be drawn, scaled
+    /// into the square (2 points stays 2, 12 becomes 7).
+    func diagonal(width: CGFloat) {
+        let w = 1.5 + (min(max(width, 2), 12) - 2) * 0.55
+        stroke(polyline([CGPoint(x: 3.5, y: 14.5), CGPoint(x: 14.5, y: 3.5)]), width: w)
+    }
+
+    /// The tapered arrow: thin at the tail, widening into a solid head.
+    func taperedArrow() {
+        let tail = CGPoint(x: 15, y: 3), tip = CGPoint(x: 3, y: 15)
+        let length = hypot(tip.x - tail.x, tip.y - tail.y)
+        let u = CGPoint(x: (tip.x - tail.x) / length, y: (tip.y - tail.y) / length)
+        let n = CGPoint(x: -u.y, y: u.x)
+        let base = CGPoint(x: tip.x - u.x * 7, y: tip.y - u.y * 7)
+        let at = { (p: CGPoint, half: CGFloat) in CGPoint(x: p.x + n.x * half, y: p.y + n.y * half) }
+        let body = polyline([at(tail, 0.5), at(base, 1.4), at(base, 4), tip, at(base, -4), at(base, -1.4), at(tail, -0.5)], closed: true)
+        fill(body)
+        stroke(body, width: 0.8)
+    }
+
+    /// An even shaft with a solid head; `double` puts one at each end.
+    func straightArrow(double: Bool) {
+        let a = CGPoint(x: 15, y: 3), b = CGPoint(x: 3, y: 15)
+        let head: CGFloat = 5.5, half: CGFloat = 3.6
+        let length = hypot(b.x - a.x, b.y - a.y)
+        let u = CGPoint(x: (b.x - a.x) / length, y: (b.y - a.y) / length)
+        let n = CGPoint(x: -u.y, y: u.x)
+        func headPath(tip: CGPoint, direction d: CGFloat) -> CGPath {
+            let base = CGPoint(x: tip.x - u.x * head * d, y: tip.y - u.y * head * d)
+            return polyline([tip, CGPoint(x: base.x + n.x * half, y: base.y + n.y * half),
+                             CGPoint(x: base.x - n.x * half, y: base.y - n.y * half)], closed: true)
+        }
+        let start = double ? CGPoint(x: a.x + u.x * head, y: a.y + u.y * head) : a
+        let end = CGPoint(x: b.x - u.x * head, y: b.y - u.y * head)
+        stroke(polyline([start, end]))
+        let tipHead = headPath(tip: b, direction: 1)
+        fill(tipHead)
+        stroke(tipHead, width: 1)
+        if double {
+            let tailHead = headPath(tip: a, direction: -1)
+            fill(tailHead)
+            stroke(tailHead, width: 1)
+        }
+    }
+
+    /// A small solid card inside a frame, at `column` and `row` (0...2) of
+    /// the frame's free space: the Background panel's alignment.
+    func alignedCard(column: Int, row: Int) {
+        let frame = CGRect(x: 1.5, y: 1.5, width: 15, height: 15)
+        stroke(CGPath(roundedRect: frame, cornerWidth: 3, cornerHeight: 3, transform: nil), width: 1.5)
+        let card: CGFloat = 5, inset: CGFloat = 2.5
+        let travel = frame.width - 2 * inset - card
+        let origin = CGPoint(x: frame.minX + inset + travel * CGFloat(column) / 2, y: frame.minY + inset + travel * CGFloat(row) / 2)
+        fill(CGPath(roundedRect: CGRect(origin: origin, size: CGSize(width: card, height: card)), cornerWidth: 1.5,
+                    cornerHeight: 1.5, transform: nil))
+    }
+
+    /// A spotlight form: a rectangle with corners of `radius`, or an
+    /// ellipse when nil.
+    func form(radius: CGFloat?) {
+        let frame = CGRect(x: 2, y: 4, width: 14, height: 10)
+        if let radius {
+            stroke(CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        } else {
+            stroke(CGPath(ellipseIn: frame, transform: nil))
+        }
+    }
+}

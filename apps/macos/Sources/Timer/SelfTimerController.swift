@@ -1,0 +1,133 @@
+import AppKit
+
+/// Counts whole seconds.
+@MainActor
+protocol Ticking: AnyObject {
+    /// Calls `tick` once a second until `stop`.
+    func start(_ tick: @escaping @MainActor () -> Void)
+    func stop()
+}
+
+final class SecondTicker: Ticking {
+    private var timer: Timer?
+
+    func start(_ tick: @escaping @MainActor () -> Void) {
+        stop()
+        let timer = Timer(timeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated { tick() } }
+        // Common modes: an open menu does not hold the countdown up.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+}
+
+/// The countdown before a timed capture.
+@MainActor
+protocol CountingDown: AnyObject {
+    /// Counts `seconds` down over `area` (global points) and returns where
+    /// the area is when the time is up, with nothing of the countdown left
+    /// on screen; nil when it was cancelled or its display changed.
+    func countDown(_ seconds: Int, area: CGRect, displayID: CGDirectDisplayID, screenFrame: CGRect) async
+        -> (area: CGRect, screenFrame: CGRect)?
+}
+
+/// Shows the seconds left in the middle of the area and a thin line round
+/// it. The rest of the screen can be used meanwhile.
+@MainActor
+final class SelfTimerController: CountingDown {
+    let countdown = CountdownPanel()
+    let outline = OutlinePanel()
+    private(set) var showsPanels = false
+
+    private let ticker: Ticking
+    private let cancelKey: CancelKeyRegistering
+    private let displays: DisplayIdentifying
+    /// Waits until a frame without the panels has been on screen.
+    private let settle: () async -> Void
+    private var remaining = 0
+    private var area = CGRect.zero, screenFrame = CGRect.zero
+    private var displayID: CGDirectDisplayID = 0
+    private var continuation: CheckedContinuation<Bool, Never>?
+    private var screenObserver: NSObjectProtocol?
+
+    init(ticker: Ticking? = nil, cancelKey: CancelKeyRegistering = EscapeHotKey(), displays: DisplayIdentifying = SystemDisplays(),
+         settle: @escaping () async -> Void = { try? await Task.sleep(for: .milliseconds(50)) }) {
+        self.ticker = ticker ?? SecondTicker()
+        self.cancelKey = cancelKey
+        self.displays = displays
+        self.settle = settle
+        countdown.onClick = { [weak self] in self?.finish(false) }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.screensChanged() }
+        }
+    }
+
+    deinit {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+    }
+
+    func countDown(_ seconds: Int, area: CGRect, displayID: CGDirectDisplayID, screenFrame: CGRect) async
+        -> (area: CGRect, screenFrame: CGRect)? {
+        finish(false)                                            // never two at once
+        remaining = seconds
+        self.area = area
+        self.displayID = displayID
+        self.screenFrame = screenFrame
+        countdown.text = "\(seconds)"
+        place()
+        showsPanels = true
+        ScreenPresence.orderFront(outline)
+        ScreenPresence.orderFront(countdown)
+        // Esc cancels whichever app is being used meanwhile.
+        cancelKey.enable { [weak self] in
+            MainActor.assumeIsolated { self?.finish(false) }
+        }
+        ticker.start { [weak self] in self?.tick() }
+        guard await withCheckedContinuation({ continuation = $0 }) else { return nil }
+        await settle()
+        return (self.area, self.screenFrame)
+    }
+
+    private func tick() {
+        remaining -= 1
+        if remaining > 0 {
+            countdown.text = "\(remaining)"
+        } else {
+            finish(true)
+        }
+    }
+
+    /// Ends the countdown once: everything it held is given back first.
+    private func finish(_ timeIsUp: Bool) {
+        ticker.stop()
+        guard let continuation else { return }
+        self.continuation = nil
+        cancelKey.disable()
+        showsPanels = false
+        countdown.orderOut(nil)
+        outline.orderOut(nil)
+        continuation.resume(returning: timeIsUp)
+    }
+
+    /// The display went away or changed size: the area is no longer what was
+    /// chosen, so nothing is captured. One that only moved in the
+    /// arrangement keeps counting.
+    func screensChanged() {
+        guard continuation != nil else { return }
+        guard let frame = displays.frame(for: displayID), frame.size == screenFrame.size else { return finish(false) }
+        area = area.offsetBy(dx: frame.minX - screenFrame.minX, dy: frame.minY - screenFrame.minY)
+        screenFrame = frame
+        place()
+    }
+
+    private func place() {
+        countdown.place(CountdownPanel.frame(over: area, screen: screenFrame))
+        outline.setFrame(OutlinePanel.frame(around: area, screen: screenFrame), display: true)
+    }
+}

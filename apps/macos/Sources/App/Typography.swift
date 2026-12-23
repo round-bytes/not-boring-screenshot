@@ -1,0 +1,28 @@
+import AppKit
+
+/// The app's type sizes. Views take their fonts from here, not from
+/// literal sizes, so a change is made once.
+enum Typography {
+    /// Text in the editor's toolbar and bottom bar: one point above the
+    /// system's regular control text (13).
+    static let toolbarSize: CGFloat = NSFont.systemFontSize + 1
+    /// Secondary text in the same bars (image size, hints): one point above
+    /// the system's small size (11).
+    static let toolbarSecondarySize: CGFloat = NSFont.smallSystemFontSize + 1
+    /// Labels on the buttons of a quick-access card: one point under the
+    /// system's regular control text (13).
+    static let cardSize: CGFloat = NSFont.systemFontSize - 1
+
+    static let toolbar = NSFont.systemFont(ofSize: toolbarSize)
+    static let toolbarEmphasized = NSFont.systemFont(ofSize: toolbarSize, weight: .medium)
+    static let toolbarSecondary = NSFont.systemFont(ofSize: toolbarSecondarySize)
+    static let toolbarDigits = NSFont.monospacedDigitSystemFont(ofSize: toolbarSecondarySize, weight: .regular)
+    static let card = NSFont.systemFont(ofSize: cardSize, weight: .medium)
+    /// A mode's name under its symbol in the capture panels.
+    static let modeLabel = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+    /// The self-timer's seconds.
+    static let countdown = NSFont.monospacedDigitSystemFont(ofSize: 48, weight: .semibold)
+    static let cardStatus = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    /// The size readout on a pinned image.
+    static let pinReadout = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize + 1, weight: .semibold)
+}

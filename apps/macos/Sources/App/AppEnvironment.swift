@@ -1,0 +1,474 @@
+import AppKit
+import KeyboardShortcuts
+import os
+
+/// Constructs and holds the app's shared services. The one place where the
+/// concrete types are chosen; everything else receives what it needs.
+@MainActor
+final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, CaptureDestinations {
+    static let repositoryURL = URL(string: "https://github.com/round-bytes/not-boring-screenshot")!
+    static let issuesURL = repositoryURL.appendingPathComponent("issues")
+
+    let settings: AppSettings
+    let permission: ScreenCapturePermission
+    /// Whether an upload backend exists. Every upload control (thumbnail
+    /// button, ⌘U and menu item; editor button and menu item) reads this one
+    /// value and is absent while it is false, so the app shows no dead
+    /// controls. Google Drive is deferred; turning it on is this default.
+    let isCloudAvailable: Bool
+    let store = CaptureStore(root: CaptureStore.defaultRoot)
+    /// The editor's shortcuts (Settings → Shortcuts), beside the settings.
+    let editorShortcuts: LocalShortcutStore
+    /// The beep for an action with nothing to act on; tests count it.
+    var beep: () -> Void = { NSSound.beep() }
+    /// The pasteboard Open From Clipboard reads.
+    var pasteboard: NSPasteboard = .general
+    /// This session's captures, oldest first, for Pin and Annotate Last
+    /// Screenshot.
+    private(set) var recentCaptures: [Capture] = []
+    /// Readably named copies for dragging, and the converted file on the
+    /// clipboard when the export format is not PNG.
+    private(set) lazy var dragCopies = DragCopyJanitor(store: store)
+    private(set) lazy var actions = CaptureActions(settings: settings, savePanel: SystemSavePanel(settings: settings),
+                                                   exportCopies: dragCopies)
+    private lazy var selection = SelectionOverlayController(settings: settings)
+    private lazy var errors: ErrorPresenting = AlertErrorPresenter()
+    /// The Control copy-only variants. Replaceable before the shortcuts are
+    /// registered, for tests.
+    lazy var controlCopy = ControlCopyShortcuts()
+    private var controlVariantPauses: Set<ControlVariantPause> = []
+    private(set) lazy var quickAccess: QuickAccessController = {
+        let controller = QuickAccessController(settings: settings, actions: actions, hooks: self)
+        controller.errors = errors
+        controller.dragCopies = dragCopies
+        controller.onForgotten = { [weak self] id in self?.discardSessionIfUnused(id) }
+        return controller
+    }()
+    private(set) lazy var pins: PinController = {
+        let controller = PinController(actions: actions, hooks: self, settings: settings)
+        controller.errors = errors
+        controller.dragCopies = dragCopies
+        controller.onUnpinned = { [weak self] id in self?.discardSessionIfUnused(id) }
+        return controller
+    }()
+    /// The shutter sound and the Shutter sound popup's preview.
+    let sound: SoundPlaying
+    private lazy var coordinator: CaptureCoordinator = {
+        let coordinator = CaptureCoordinator(
+            capturer: SCKScreenCapturer(), permission: permission, permissionUI: self,
+            selection: selection, presenter: self, errors: errors,
+            store: store, settings: settings, actions: actions,
+            currentDisplay: { AppEnvironment.displayUnderPointer() }, sound: sound, wallpaper: SystemWallpaper(),
+            allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController())
+        coordinator.onCaptured = { [weak self] in self?.recordCapture($0) }
+        return coordinator
+    }()
+
+    private let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "app")
+    private(set) lazy var settingsWindow = SettingsWindowController(environment: self)
+    /// The welcome guide. Created at launch (in `start`), so it knows whether
+    /// the permission was granted before this process began.
+    private(set) lazy var onboarding = OnboardingModel(permission: permission, settings: settings)
+    private lazy var onboardingWindow = OnboardingWindowController(
+        model: onboarding,
+        onOpen: { [weak self] in self?.regularWindowDidOpen() },
+        onClose: { [weak self] in self?.regularWindowDidClose() }
+    )
+    private var openRegularWindows = 0
+    /// Editor sessions, kept after their window closes so a capture can be
+    /// re-edited.
+    private let editorSessions = EditorRegistry()
+    /// The Background panel's presets, added images and last used, for
+    /// every editor.
+    private lazy var backgrounds = BackgroundStore(directory: BackgroundStore.defaultDirectory, settings: settings)
+    private var editors: [UUID: EditorWindowController] = [:]
+    /// The open editors' captures, oldest first, so a new editor opens
+    /// offset from the newest.
+    private var editorOrder: [UUID] = []
+
+    init(settings: AppSettings = AppSettings(), permission: ScreenCapturePermission = SystemScreenCapturePermission(),
+         isCloudAvailable: Bool = false, sound: SoundPlaying? = nil) {
+        self.settings = settings
+        self.permission = permission
+        self.isCloudAvailable = isCloudAvailable
+        self.sound = sound ?? SoundPlayer()
+        editorShortcuts = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
+    }
+
+    /// The app was opened again (Finder, Spotlight, the Dock) while running.
+    /// With the menu bar icon hidden this is the way back in: Settings opens.
+    func handleReopen() {
+        guard !settings.showMenuBarIcon else { return }
+        showSettings()
+    }
+
+    /// First-run work that needs the UI. Never prompts for anything by itself.
+    func start() {
+        purgeOldCaptures()
+        // Build the selection panels now, so the first capture shows them instantly.
+        _ = selection
+        AllInOneShortcut.moveFromWindow(in: KeyboardShortcutsStore(), settings: settings)
+        registerShortcuts()
+        _ = onboarding
+        if OnboardingModel.shouldShowAtLaunch(settings: settings) {
+            onboarding.start(at: nil)
+            onboardingWindow.show()
+        }
+    }
+
+    /// Registers the global shortcuts. Called once at launch.
+    func registerShortcuts() {
+        var captures: [(KeyboardShortcuts.Name, String, (CaptureTrigger) -> Void)] = [
+            (.allInOne, "all-in-one", { [weak self] in self?.startAllInOne(trigger: $0) }),
+            (.captureArea, "area", { [weak self] in self?.startCapture(.area, trigger: $0) }),
+            (.capturePreviousArea, "previous area", { [weak self] trigger in
+                guard let self else { return }
+                Task { await self.coordinator.startPreviousArea(trigger: trigger) }
+            }),
+            (.captureWindow, "window", { [weak self] in self?.startCapture(.window, trigger: $0) }),
+            (.captureFullscreen, "fullscreen", { [weak self] in self?.startCapture(.fullscreen, trigger: $0) }),
+            (.selfTimer, "self-timer", { [weak self] in self?.startSelfTimer(trigger: $0) }),
+        ]
+        for name in KeyboardShortcuts.Name.captureNames {
+            guard let disposition = name.areaDisposition else { continue }
+            // Capture Area & Upload to Cloud exists only while uploads work.
+            if name == .captureAreaUpload && !isCloudAvailable { continue }
+            captures.append((name, name.rawValue, { [weak self] trigger in
+                self?.startCapture(.area, trigger: trigger, disposition: disposition)
+            }))
+        }
+        for (name, label, action) in captures {
+            KeyboardShortcuts.onKeyDown(for: name) { [log] in
+                log.notice("capture shortcut fired: \(label, privacy: .public)")
+                // Control in the user's own shortcut does not mean copy-only.
+                let includesControl = KeyboardShortcuts.getShortcut(for: name)?.modifiers.contains(.control) ?? false
+                action(.shortcut(includesControl: includesControl))
+            }
+        }
+        // The same keys with Control added copy to the clipboard only.
+        controlCopy.start(Dictionary(uniqueKeysWithValues: captures.map { name, label, action in
+            (name, { [log] in
+                log.notice("copy shortcut fired: \(label, privacy: .public)")
+                action(.copyShortcut)
+            })
+        }))
+        for (name, action) in otherShortcutActions() {
+            KeyboardShortcuts.onKeyDown(for: name) { [weak self] in
+                guard let self else { return }
+                action(self)
+            }
+        }
+    }
+
+    /// What each global shortcut that is not a capture does.
+    func otherShortcutActions() -> [(KeyboardShortcuts.Name, (AppEnvironment) -> Void)] {
+        [
+            (.restoreLastCapture, { $0.restoreRecentlyClosed() }),
+            (.toggleOverlays, { $0.toggleOverlays() }),
+            (.saveAllOverlays, { $0.saveAllOverlays() }),
+            (.closeAllOverlays, { $0.closeAllOverlays() }),
+            (.pinImageFromFile, { $0.pinImageFromFile() }),
+            (.togglePins, { $0.togglePinnedVisibility() }),
+            (.closeAllPins, { $0.closeAllPinned() }),
+            (.pinLastScreenshot, { $0.pinLastScreenshot() }),
+            (.annotateOpenFile, { $0.openImage() }),
+            (.annotateFromClipboard, { $0.annotateFromClipboard() }),
+            (.annotateLastScreenshot, { $0.annotateLastScreenshot() }),
+        ]
+    }
+
+    // MARK: Capture
+
+    private func startCapture(_ kind: CaptureKind, trigger: CaptureTrigger = .menu, disposition: CaptureDisposition = .settings) {
+        Task { await coordinator.start(kind, trigger: trigger, disposition: disposition) }
+    }
+
+    private func startAllInOne(trigger: CaptureTrigger = .menu) {
+        Task { await coordinator.startAllInOne(trigger: trigger) }
+    }
+
+    private func startSelfTimer(trigger: CaptureTrigger = .menu) {
+        Task { await coordinator.startSelfTimer(trigger: trigger) }
+    }
+
+    func setControlVariantsPaused(_ paused: Bool, for reason: ControlVariantPause) {
+        if paused { controlVariantPauses.insert(reason) } else { controlVariantPauses.remove(reason) }
+        // The status menu closing while Settings is still key keeps them off.
+        controlCopy.isPaused = !controlVariantPauses.isEmpty
+    }
+
+    /// Remembers a finished capture for the "Last Screenshot" actions.
+    func recordCapture(_ capture: Capture) {
+        recentCaptures.removeAll { $0.id == capture.id }
+        recentCaptures.append(capture)
+        if recentCaptures.count > 50 { recentCaptures.removeFirst(recentCaptures.count - 50) }
+    }
+
+    /// The newest capture of this session whose file still exists, in its
+    /// freshest form (an editor's, a thumbnail's or a pin's copy).
+    func lastScreenshot() -> Capture? {
+        freshSessionCaptures().reversed().first { FileManager.default.fileExists(atPath: $0.fileURL.path) }
+    }
+
+    /// This session's captures, oldest first, each in its freshest form:
+    /// for Annotate Last Screenshot and the editor's Add Screenshot menu.
+    func freshSessionCaptures() -> [Capture] {
+        recentCaptures.map { capture in
+            editors[capture.id]?.capture ?? quickAccess.capture(id: capture.id)
+                ?? pins.panels.first(where: { $0.capture.id == capture.id })?.capture ?? capture
+        }
+    }
+
+    /// Session captures and drag copies older than a day are removed at launch.
+    private func purgeOldCaptures() {
+        let store = self.store
+        let log = self.log
+        Task.detached(priority: .utility) {
+            do {
+                let removed = try store.purge(olderThan: 24 * 3600, now: Date())
+                if removed > 0 { log.notice("purged \(removed) old captures") }
+            } catch {
+                log.error("purge failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    static func displayUnderPointer() -> (id: CGDirectDisplayID, frame: CGRect) {
+        guard let screen = NSScreen.underPointer, let id = screen.displayID else {
+            return (CGMainDisplayID(), CGDisplayBounds(CGMainDisplayID()))
+        }
+        return (id, screen.frame)
+    }
+
+    // MARK: CaptureHooks
+
+    /// Opens the editor for this capture, or brings its open editor forward.
+    func annotate(_ capture: Capture) {
+        if let open = editors[capture.id] {
+            open.show()
+            return
+        }
+        do {
+            let newest = editorOrder.last.flatMap { editors[$0]?.window?.frame }
+            let controller = try EditorWindowController(capture: capture, registry: editorSessions, host: self,
+                                                        shortcuts: editorShortcuts, settings: settings,
+                                                        newestOpenEditor: newest, backgrounds: backgrounds,
+                                                        wallpaper: SystemWallpaper())
+            controller.onDone = { [weak self] capture in self?.editorDone(capture) }
+            controller.sessionCaptures = { [weak self] in self?.freshSessionCaptures() ?? [] }
+            controller.onClose = { [weak self] in
+                guard let self else { return }
+                self.editors[capture.id] = nil
+                self.editorOrder.removeAll { $0 == capture.id }
+                self.discardSessionIfUnused(capture.id)
+            }
+            editors[capture.id] = controller
+            editorOrder.append(capture.id)
+            controller.show()
+        } catch {
+            errors.show("The capture could not be opened for editing: \(error.localizedDescription)")
+        }
+    }
+
+    /// Back to the overlay with the thumbnail updated. An opened image that
+    /// never had a thumbnail gets one.
+    private func editorDone(_ capture: Capture) {
+        if quickAccess.contains(id: capture.id) {
+            quickAccess.update(capture)
+        } else {
+            quickAccess.present(capture)
+        }
+        pins.update(capture)
+    }
+
+    /// Forgets an editor session once nothing can reach its capture: no
+    /// thumbnail (shown or restorable), no pin, no open editor.
+    private func discardSessionIfUnused(_ id: UUID) {
+        guard editors[id] == nil, !quickAccess.contains(id: id), !pins.isPinned(id: id) else { return }
+        editorSessions.discard(id: id)
+    }
+
+    /// One capture saved from a thumbnail, a pin or the editor: every other
+    /// holder of a copy takes the saved location.
+    func captureDidSave(_ capture: Capture) {
+        editors[capture.id]?.captureWasSaved(capture)
+        quickAccess.adoptSavedLocation(of: capture)
+        pins.adoptSavedLocation(of: capture)
+    }
+
+    /// The open editor of a capture, if any.
+    func openEditor(for id: UUID) -> EditorWindowController? {
+        editors[id]
+    }
+
+    /// Google Drive upload is deferred; no control calls this while
+    /// `isCloudAvailable` is false.
+    func upload(_ capture: Capture) {
+        guard isCloudAvailable else { return }
+    }
+
+    /// Pins the capture. Its thumbnail, if it has one, stays where it is:
+    /// closing the pin later (Esc, its close button) leaves the capture in
+    /// reach.
+    func pin(_ capture: Capture) {
+        pins.pin(capture)
+    }
+
+    // MARK: Dock icon
+
+    /// The app is a menu bar agent; it shows a Dock icon only while a regular
+    /// window (settings, editor) is open. Call when such a window opens.
+    func regularWindowDidOpen() {
+        openRegularWindows += 1
+        if openRegularWindows == 1 {
+            ScreenPresence.setActivationPolicy(.regular)
+        }
+        ScreenPresence.activateApp()
+    }
+
+    /// Call when a regular window closes; the Dock icon hides after the last one.
+    func regularWindowDidClose() {
+        openRegularWindows = max(0, openRegularWindows - 1)
+        if openRegularWindows == 0 {
+            ScreenPresence.setActivationPolicy(.accessory)
+        }
+    }
+
+    // MARK: AppActions
+
+    func allInOne() { startAllInOne() }
+    func captureArea() { startCapture(.area) }
+    func captureAreaPrevious() { Task { await coordinator.startPreviousArea() } }
+    var canCapturePreviousArea: Bool { coordinator.canCapturePreviousArea }
+    func captureWindow() { startCapture(.window) }
+    func captureFullscreen() { startCapture(.fullscreen) }
+    func captureWithTimer() { startSelfTimer() }
+    func captureArea(then action: AfterCaptureAction) {
+        guard action != .upload || isCloudAvailable else { return }
+        startCapture(.area, disposition: .only(action))
+    }
+
+    func annotateFromClipboard() {
+        do {
+            guard let capture = try ImageImporter.importImage(from: pasteboard, into: store, displayID: Self.displayUnderPointer().id) else {
+                beep()
+                return
+            }
+            annotate(capture)
+        } catch {
+            errors.show(error.localizedDescription)
+        }
+    }
+
+    func pinLastScreenshot() {
+        guard let capture = lastScreenshot() else { return beep() }
+        pin(capture)
+    }
+
+    func annotateLastScreenshot() {
+        guard let capture = lastScreenshot() else { return beep() }
+        annotate(capture)
+    }
+    /// Copies a PNG or JPEG into the session folder and opens it in the editor.
+    func openImage() {
+        guard let url = ImageImporter.chooseFile(prompt: "Open") else { return }
+        do {
+            let capture = try ImageImporter.importImage(at: url, into: store, displayID: Self.displayUnderPointer().id)
+            annotate(capture)
+        } catch {
+            errors.show(error.localizedDescription)
+        }
+    }
+
+    func pinImageFromFile() {
+        guard let url = ImageImporter.chooseFile(prompt: "Pin") else { return }
+        do {
+            let capture = try ImageImporter.importImage(at: url, into: store, displayID: Self.displayUnderPointer().id)
+            pins.pin(capture)
+        } catch {
+            errors.show(error.localizedDescription)
+        }
+    }
+    func restoreRecentlyClosed() { quickAccess.restoreRecentlyClosed() }
+    func closeAllOverlays() { quickAccess.closeAll() }
+    func toggleOverlays() { quickAccess.toggleVisibility() }
+    func saveAllOverlays() { quickAccess.saveAll() }
+    func togglePinnedVisibility() { pins.toggleVisibility() }
+    func closeAllPinned() { pins.closeAll() }
+    func unlockAllPinned() { pins.unlockAll() }
+
+    func showSettings() {
+        settingsWindow.show()
+    }
+
+    func showAbout() {
+        settingsWindow.show(tab: .about)
+    }
+
+    /// A capture needs the permission, or Settings › About asked for it: the
+    /// guide opens at the permission step.
+    func showPermissions() {
+        onboarding.permissionNeeded()
+        onboardingWindow.show()
+    }
+
+    func showWelcomeGuide() {
+        onboarding.reopen()
+        onboardingWindow.show()
+    }
+
+    // MARK: CapturePresenting
+
+    /// A finished capture goes to the thumbnails; the welcome guide's Try it
+    /// step hears about it too.
+    func present(_ capture: Capture) {
+        quickAccess.present(capture)
+        onboarding.captureWasPresented()
+    }
+}
+
+// MARK: EditorHost
+
+extension AppEnvironment: EditorHost {
+    func editorDidFlatten(_ capture: Capture) {
+        quickAccess.update(capture)
+        pins.update(capture)
+    }
+
+    func editorCopy(_ capture: Capture) {
+        actions.copy(capture)
+    }
+
+    func editorSave(_ capture: Capture, askingWhere: Bool) -> Capture? {
+        do {
+            guard let url = try (askingWhere ? actions.saveAs(capture) : actions.save(capture)) else { return nil }
+            let saved = capture.saved(at: url)
+            quickAccess.update(saved)
+            pins.adoptSavedLocation(of: saved)
+            return saved
+        } catch {
+            errors.show("The capture could not be saved: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    func editorUpload(_ capture: Capture) {
+        upload(capture)
+    }
+
+    func editorPin(_ capture: Capture) {
+        pin(capture)
+    }
+
+    func editorDragCopy(_ capture: Capture) -> URL? {
+        dragCopies.copy(capture, name: actions.exportName(for: capture), format: settings.fileFormat)
+    }
+
+    func editorDragEnded(_ capture: Capture, succeeded: Bool) {
+        dragCopies.dragEnded(capture.id, succeeded: succeeded)
+    }
+
+    func showError(_ message: String) {
+        errors.show(message)
+    }
+}

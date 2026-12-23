@@ -1,0 +1,27 @@
+{
+  "fill": { "solid": "extended-srgb:0.16471,0.48235,1.00000,1.00000" },
+  "groups": [
+    { "name": "Flap",
+      "layers": [ { "name": "flap", "image-name": "flap.svg", "glass": true } ],
+      "shadow": { "kind": "neutral", "opacity": 0.6 },
+      "translucency": { "enabled": false, "value": 0.5 },
+      "specular": true },
+    { "name": "Sheet",
+      "layers": [ { "name": "sheet", "image-name": "sheet.svg", "glass": true,
+        "fill-specializations": [
+          { "value": { "linear-gradient": [ "extended-srgb:1.00000,1.00000,1.00000,1.00000", "extended-srgb:0.80000,0.92000,1.00000,1.00000" ],
+                       "orientation": { "start": { "x": 0.5, "y": 0.0 }, "stop": { "x": 0.5, "y": 1.0 } } } },
+          { "appearance": "dark",
+            "value": { "linear-gradient": [ "extended-srgb:0.20000,0.30000,0.55000,1.00000", "extended-srgb:0.05000,0.08000,0.20000,1.00000" ],
+                       "orientation": { "start": { "x": 0.5, "y": 0.0 }, "stop": { "x": 0.5, "y": 1.0 } } } } ] } ],
+      "shadow": { "kind": "neutral", "opacity": 0.5 },
+      "translucency": { "enabled": true, "value": 0.55 },
+      "specular": true },
+    { "name": "Ground",
+      "layers": [ { "name": "ground", "image-name": "ground.svg", "glass": false } ],
+      "shadow": { "kind": "none", "opacity": 0.5 },
+      "translucency": { "enabled": false, "value": 0.5 },
+      "specular": false }
+  ],
+  "supported-platforms": { "squares": [ "macOS" ] }
+}

@@ -1,0 +1,15 @@
+// Copy to Local.xcconfig (gitignored) and fill in your team ID.
+//
+// The team ID is the OU field of your Apple Development certificate, not the
+// ten characters in parentheses in the identity's name. If you have more than
+// one Apple Development certificate, read the one that is still valid:
+//
+//   security find-identity -v -p codesigning
+//   security find-certificate -a -c "Apple Development" -Z -p   (match the SHA-1, then)
+//   ... | openssl x509 -noout -subject
+//
+// Debug builds must be signed with a real identity, never ad-hoc, or macOS
+// forgets the Screen Recording permission on every rebuild.
+
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = <team id>

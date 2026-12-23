@@ -1,0 +1,333 @@
+import Combine
+import CoreGraphics
+import Foundation
+
+/// User preferences. Each property writes through to `UserDefaults` on change,
+/// under a key equal to the property name.
+final class AppSettings: ObservableObject {
+    private let defaults: UserDefaults
+    /// The store these settings live in, for other stores kept beside them.
+    var userDefaults: UserDefaults { defaults }
+
+    @Published var showOverlayAfterCapture: Bool { didSet { defaults.set(showOverlayAfterCapture, forKey: Key.showOverlayAfterCapture) } }
+    @Published var copyAfterCapture: Bool { didSet { defaults.set(copyAfterCapture, forKey: Key.copyAfterCapture) } }
+    @Published var saveAfterCapture: Bool { didSet { defaults.set(saveAfterCapture, forKey: Key.saveAfterCapture) } }
+    @Published var saveFolder: URL { didSet { defaults.set(saveFolder.path, forKey: Key.saveFolder) } }
+    @Published var overlaySide: OverlaySide { didSet { defaults.set(overlaySide.rawValue, forKey: Key.overlaySide) } }
+    @Published var windowShadow: Bool { didSet { defaults.set(windowShadow, forKey: Key.windowShadow) } }
+    @Published var showCursorInFullscreen: Bool { didSet { defaults.set(showCursorInFullscreen, forKey: Key.showCursorInFullscreen) } }
+
+    // MARK: General
+    @Published var playSounds: Bool { didSet { defaults.set(playSounds, forKey: Key.playSounds) } }
+    @Published var shutterSound: ShutterSound { didSet { defaults.set(shutterSound.rawValue, forKey: Key.shutterSound) } }
+    @Published var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: Key.showMenuBarIcon) } }
+    @Published var annotateAfterCapture: Bool { didSet { defaults.set(annotateAfterCapture, forKey: Key.annotateAfterCapture) } }
+    @Published var pinAfterCapture: Bool { didSet { defaults.set(pinAfterCapture, forKey: Key.pinAfterCapture) } }
+    /// Ignored while cloud upload is unavailable.
+    @Published var uploadAfterCapture: Bool { didSet { defaults.set(uploadAfterCapture, forKey: Key.uploadAfterCapture) } }
+
+    // MARK: Wallpaper (window captures)
+    @Published var windowBackground: WindowBackground { didSet { defaults.set(windowBackground.rawValue, forKey: Key.windowBackground) } }
+    /// 0…1; see `windowPaddingPoints`.
+    @Published var windowPadding: Double { didSet { defaults.set(windowPadding, forKey: Key.windowPadding) } }
+
+    // MARK: Quick Access
+    @Published var moveOverlayToActiveScreen: Bool { didSet { defaults.set(moveOverlayToActiveScreen, forKey: Key.moveOverlayToActiveScreen) } }
+    /// 0…4; see `overlayScale`.
+    @Published var overlaySize: Int { didSet { defaults.set(overlaySize, forKey: Key.overlaySize) } }
+    @Published var autoCloseEnabled: Bool { didSet { defaults.set(autoCloseEnabled, forKey: Key.autoCloseEnabled) } }
+    @Published var autoCloseAction: AutoCloseAction { didSet { defaults.set(autoCloseAction.rawValue, forKey: Key.autoCloseAction) } }
+    @Published var autoCloseInterval: AutoCloseInterval { didSet { defaults.set(autoCloseInterval.rawValue, forKey: Key.autoCloseInterval) } }
+    @Published var closeAfterDragging: Bool { didSet { defaults.set(closeAfterDragging, forKey: Key.closeAfterDragging) } }
+    @Published var closeAfterUploading: Bool { didSet { defaults.set(closeAfterUploading, forKey: Key.closeAfterUploading) } }
+    @Published var saveButtonBehavior: SaveButtonBehavior { didSet { defaults.set(saveButtonBehavior.rawValue, forKey: Key.saveButtonBehavior) } }
+
+    // MARK: Screenshots and Advanced
+    @Published var fileFormat: ExportFormat { didSet { defaults.set(fileFormat.rawValue, forKey: Key.fileFormat) } }
+    @Published var scaleRetinaTo1x: Bool { didSet { defaults.set(scaleRetinaTo1x, forKey: Key.scaleRetinaTo1x) } }
+    @Published var convertToSRGB: Bool { didSet { defaults.set(convertToSRGB, forKey: Key.convertToSRGB) } }
+    @Published var addBorder: Bool { didSet { defaults.set(addBorder, forKey: Key.addBorder) } }
+    @Published var crosshairMode: CrosshairMode { didSet { defaults.set(crosshairMode.rawValue, forKey: Key.crosshairMode) } }
+    @Published var freezeScreen: Bool { didSet { defaults.set(freezeScreen, forKey: Key.freezeScreen) } }
+    /// Shown only while crosshair mode is on.
+    @Published var showMagnifier: Bool { didSet { defaults.set(showMagnifier, forKey: Key.showMagnifier) } }
+    @Published var selfTimerInterval: SelfTimerInterval { didSet { defaults.set(selfTimerInterval.rawValue, forKey: Key.selfTimerInterval) } }
+    @Published var retinaSuffix: Bool { didSet { defaults.set(retinaSuffix, forKey: Key.retinaSuffix) } }
+    @Published var clipboardMode: ClipboardMode { didSet { defaults.set(clipboardMode.rawValue, forKey: Key.clipboardMode) } }
+    /// All-In-One: Remember last selection. Off, it opens on the middle of
+    /// the screen each time.
+    @Published var rememberAllInOneSelection: Bool {
+        didSet { defaults.set(rememberAllInOneSelection, forKey: Key.rememberAllInOneSelection) }
+    }
+    @Published var pinRoundedCorners: Bool { didSet { defaults.set(pinRoundedCorners, forKey: Key.pinRoundedCorners) } }
+    @Published var pinShadow: Bool { didSet { defaults.set(pinShadow, forKey: Key.pinShadow) } }
+    @Published var pinBorder: Bool { didSet { defaults.set(pinBorder, forKey: Key.pinBorder) } }
+
+    // MARK: Annotate
+    @Published var inverseArrowDirection: Bool { didSet { defaults.set(inverseArrowDirection, forKey: Key.inverseArrowDirection) } }
+    @Published var smoothDrawing: Bool { didSet { defaults.set(smoothDrawing, forKey: Key.smoothDrawing) } }
+    @Published var shadowOnObjects: Bool { didSet { defaults.set(shadowOnObjects, forKey: Key.shadowOnObjects) } }
+    /// Canvas: Automatically expand. An annotation drawn or moved past the
+    /// canvas grows it.
+    @Published var canvasAutoExpand: Bool { didSet { defaults.set(canvasAutoExpand, forKey: Key.canvasAutoExpand) } }
+    /// Background tool: Remember if tool was opened. A new editor opens
+    /// with the Background panel as the last one left it.
+    @Published var backgroundRememberOpen: Bool {
+        didSet { defaults.set(backgroundRememberOpen, forKey: Key.backgroundRememberOpen) }
+    }
+    /// Whether the Background panel was open when an editor last changed it.
+    @Published var backgroundPanelWasOpen: Bool {
+        didSet { defaults.set(backgroundPanelWasOpen, forKey: Key.backgroundPanelWasOpen) }
+    }
+    /// The Background panel's presets, as JSON; checked when read
+    /// (`BackgroundStore`).
+    @Published var backgroundPresets: Data? { didSet { defaults.set(backgroundPresets, forKey: Key.backgroundPresets) } }
+    /// The background applied last, as the core's JSON; checked when read.
+    @Published var backgroundLastUsed: String? { didSet { defaults.set(backgroundLastUsed, forKey: Key.backgroundLastUsed) } }
+    @Published var showColorNames: Bool { didSet { defaults.set(showColorNames, forKey: Key.showColorNames) } }
+    @Published var editorAlwaysOnTop: Bool { didSet { defaults.set(editorAlwaysOnTop, forKey: Key.editorAlwaysOnTop) } }
+    @Published var editorShowsDockIcon: Bool { didSet { defaults.set(editorShowsDockIcon, forKey: Key.editorShowsDockIcon) } }
+    @Published var hasCompletedOnboarding: Bool { didSet { defaults.set(hasCompletedOnboarding, forKey: Key.hasCompletedOnboarding) } }
+    /// The welcome guide's current step while the first run is in progress
+    /// (or just before a relaunch for the permission); nil otherwise.
+    @Published var onboardingStep: OnboardingStep? {
+        didSet { defaults.set(onboardingStep?.rawValue, forKey: Key.onboardingStep) }
+    }
+    /// Set just before Relaunch to Continue, so the guide opens once in the
+    /// new process even after the first run was finished.
+    @Published var onboardingRelaunching: Bool {
+        didSet { defaults.set(onboardingRelaunching, forKey: Key.onboardingRelaunching) }
+    }
+    /// The actions (shortcut names) the welcome guide moved onto ⇧⌘3, ⇧⌘4
+    /// and ⇧⌘5, so choosing "alongside" later can give back their defaults.
+    @Published var claimedSystemShortcuts: [String] {
+        didSet { defaults.set(claimedSystemShortcuts, forKey: Key.claimedSystemShortcuts) }
+    }
+    /// ⌥⇧5 went from Capture Window to All-In-One (`AllInOneShortcut`).
+    @Published var movedWindowShortcut: Bool { didSet { defaults.set(movedWindowShortcut, forKey: Key.movedWindowShortcut) } }
+    /// Where the user last left an editor window (moved or resized it); new
+    /// editors open there while it still fits a screen.
+    @Published var editorWindowFrame: NSRect? {
+        didSet { defaults.set(editorWindowFrame.map(NSStringFromRect), forKey: Key.editorWindowFrame) }
+    }
+    /// The colour, width, font size, arrow style and counter style last
+    /// used in an editor; new editors start from them. Stored as JSON and
+    /// checked field by field when read.
+    @Published var editorStyleDefaults: EditorStyleDefaults? {
+        didSet { defaults.set(editorStyleDefaults?.json, forKey: Key.editorStyleDefaults) }
+    }
+    /// The last area captured on each display, the newest last: read and
+    /// written through `LastSelectionStore`.
+    @Published private(set) var lastSelections: [PreviousArea] {
+        didSet { defaults.set(try? JSONEncoder().encode(lastSelections), forKey: Key.lastSelections) }
+    }
+    /// The newest of them. Setting it replaces its display's own.
+    var previousArea: PreviousArea? {
+        get { lastSelections.last }
+        set {
+            guard let newValue else { return lastSelections = [] }
+            lastSelections = lastSelections.filter { $0.displayUUID != newValue.displayUUID } + [newValue]
+        }
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        showOverlayAfterCapture = defaults.bool(forKey: Key.showOverlayAfterCapture, default: true)
+        copyAfterCapture = defaults.bool(forKey: Key.copyAfterCapture, default: false)
+        saveAfterCapture = defaults.bool(forKey: Key.saveAfterCapture, default: false)
+        if let path = defaults.string(forKey: Key.saveFolder), !path.isEmpty {
+            saveFolder = URL(fileURLWithPath: path, isDirectory: true)
+        } else {
+            saveFolder = Self.defaultSaveFolder
+        }
+        overlaySide = defaults.string(forKey: Key.overlaySide).flatMap(OverlaySide.init(rawValue:)) ?? .left
+        windowShadow = defaults.bool(forKey: Key.windowShadow, default: true)
+        showCursorInFullscreen = defaults.bool(forKey: Key.showCursorInFullscreen, default: false)
+        playSounds = defaults.bool(forKey: Key.playSounds, default: false)
+        shutterSound = defaults.value(forKey: Key.shutterSound, default: ShutterSound.standard)
+        showMenuBarIcon = defaults.bool(forKey: Key.showMenuBarIcon, default: true)
+        annotateAfterCapture = defaults.bool(forKey: Key.annotateAfterCapture, default: false)
+        pinAfterCapture = defaults.bool(forKey: Key.pinAfterCapture, default: false)
+        uploadAfterCapture = defaults.bool(forKey: Key.uploadAfterCapture, default: false)
+        windowBackground = defaults.value(forKey: Key.windowBackground, default: WindowBackground.wallpaper)
+        windowPadding = defaults.double(forKey: Key.windowPadding, default: 0.5, in: 0...1)
+        moveOverlayToActiveScreen = defaults.bool(forKey: Key.moveOverlayToActiveScreen, default: true)
+        overlaySize = defaults.int(forKey: Key.overlaySize, default: 2, in: 0...4)
+        autoCloseEnabled = defaults.bool(forKey: Key.autoCloseEnabled, default: false)
+        autoCloseAction = defaults.value(forKey: Key.autoCloseAction, default: AutoCloseAction.saveAndClose)
+        autoCloseInterval = defaults.value(forKey: Key.autoCloseInterval, default: AutoCloseInterval.s30)
+        closeAfterDragging = defaults.bool(forKey: Key.closeAfterDragging, default: true)
+        closeAfterUploading = defaults.bool(forKey: Key.closeAfterUploading, default: true)
+        saveButtonBehavior = defaults.value(forKey: Key.saveButtonBehavior, default: SaveButtonBehavior.exportLocation)
+        fileFormat = defaults.value(forKey: Key.fileFormat, default: ExportFormat.png)
+        scaleRetinaTo1x = defaults.bool(forKey: Key.scaleRetinaTo1x, default: false)
+        convertToSRGB = defaults.bool(forKey: Key.convertToSRGB, default: false)
+        addBorder = defaults.bool(forKey: Key.addBorder, default: false)
+        crosshairMode = defaults.value(forKey: Key.crosshairMode, default: CrosshairMode.disabled)
+        freezeScreen = defaults.bool(forKey: Key.freezeScreen, default: false)
+        showMagnifier = defaults.bool(forKey: Key.showMagnifier, default: false)
+        selfTimerInterval = defaults.value(forKey: Key.selfTimerInterval, default: SelfTimerInterval.s5)
+        retinaSuffix = defaults.bool(forKey: Key.retinaSuffix, default: true)
+        clipboardMode = defaults.value(forKey: Key.clipboardMode, default: ClipboardMode.fileAndImage)
+        rememberAllInOneSelection = defaults.bool(forKey: Key.rememberAllInOneSelection, default: true)
+        movedWindowShortcut = defaults.bool(forKey: Key.movedWindowShortcut, default: false)
+        pinRoundedCorners = defaults.bool(forKey: Key.pinRoundedCorners, default: true)
+        pinShadow = defaults.bool(forKey: Key.pinShadow, default: true)
+        pinBorder = defaults.bool(forKey: Key.pinBorder, default: true)
+        inverseArrowDirection = defaults.bool(forKey: Key.inverseArrowDirection, default: false)
+        smoothDrawing = defaults.bool(forKey: Key.smoothDrawing, default: true)
+        shadowOnObjects = defaults.bool(forKey: Key.shadowOnObjects, default: true)
+        canvasAutoExpand = defaults.bool(forKey: Key.canvasAutoExpand, default: false)
+        backgroundRememberOpen = defaults.bool(forKey: Key.backgroundRememberOpen, default: false)
+        backgroundPanelWasOpen = defaults.bool(forKey: Key.backgroundPanelWasOpen, default: false)
+        backgroundPresets = defaults.data(forKey: Key.backgroundPresets)
+        backgroundLastUsed = defaults.string(forKey: Key.backgroundLastUsed)
+        showColorNames = defaults.bool(forKey: Key.showColorNames, default: false)
+        editorAlwaysOnTop = defaults.bool(forKey: Key.editorAlwaysOnTop, default: false)
+        editorShowsDockIcon = defaults.bool(forKey: Key.editorShowsDockIcon, default: true)
+        hasCompletedOnboarding = defaults.bool(forKey: Key.hasCompletedOnboarding, default: false)
+        onboardingStep = defaults.string(forKey: Key.onboardingStep).flatMap(OnboardingStep.init(rawValue:))
+        onboardingRelaunching = defaults.bool(forKey: Key.onboardingRelaunching, default: false)
+        claimedSystemShortcuts = defaults.stringArray(forKey: Key.claimedSystemShortcuts) ?? []
+        lastSelections = defaults.data(forKey: Key.lastSelections).flatMap { try? JSONDecoder().decode([PreviousArea].self, from: $0) } ?? []
+        editorWindowFrame = defaults.string(forKey: Key.editorWindowFrame).map(NSRectFromString).flatMap { $0.isEmpty ? nil : $0 }
+        editorStyleDefaults = defaults.data(forKey: Key.editorStyleDefaults).flatMap(EditorStyleDefaults.decode)
+        migrateIfNeeded()
+    }
+
+    /// One-time moves of settings stored by earlier versions.
+    private func migrateIfNeeded() {
+        // The quick-access auto-close popup ("Never", "After 30 seconds", …)
+        // became an Enable checkbox, an interval and an action. Its users had
+        // only ever seen thumbnails close, so they keep Close.
+        if let old = defaults.string(forKey: Key.legacyOverlayAutoClose) {
+            if let interval = AutoCloseInterval(rawValue: old) {
+                autoCloseEnabled = true
+                autoCloseInterval = interval
+            } else {
+                autoCloseEnabled = false
+            }
+            autoCloseAction = .close
+            defaults.removeObject(forKey: Key.legacyOverlayAutoClose)
+        }
+        // One previous area became one per display.
+        if let old = defaults.data(forKey: Key.legacyPreviousArea) {
+            if lastSelections.isEmpty, let area = try? JSONDecoder().decode(PreviousArea.self, from: old) {
+                previousArea = area
+            }
+            defaults.removeObject(forKey: Key.legacyPreviousArea)
+        }
+    }
+
+    /// Seconds until a thumbnail closes itself; nil when auto-close is off.
+    var autoCloseSeconds: TimeInterval? {
+        autoCloseEnabled ? autoCloseInterval.seconds : nil
+    }
+
+    /// The space around a window capture on its wallpaper: 24 points at the
+    /// minimum, 64 at the default (the middle), 128 at the maximum, linear on
+    /// each half of the slider.
+    var windowPaddingPoints: CGFloat {
+        let t = min(max(windowPadding, 0), 1)
+        return t <= 0.5 ? CGFloat(24 + (64 - 24) * (t / 0.5)) : CGFloat(64 + (128 - 64) * ((t - 0.5) / 0.5))
+    }
+
+    /// The five overlay sizes as factors of the standard card size.
+    static let overlayScales: [CGFloat] = [0.7, 0.85, 1.0, 1.2, 1.4]
+
+    /// The quick-access card size factor for `overlaySize`.
+    var overlayScale: CGFloat {
+        Self.overlayScales[min(max(overlaySize, 0), Self.overlayScales.count - 1)]
+    }
+
+    static var defaultSaveFolder: URL {
+        FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
+    }
+
+    private enum Key {
+        static let showOverlayAfterCapture = "showOverlayAfterCapture"
+        static let copyAfterCapture = "copyAfterCapture"
+        static let saveAfterCapture = "saveAfterCapture"
+        static let saveFolder = "saveFolder"
+        static let overlaySide = "overlaySide"
+        /// Replaced by autoCloseEnabled, autoCloseAction and autoCloseInterval.
+        static let legacyOverlayAutoClose = "overlayAutoClose"
+        static let windowShadow = "windowShadow"
+        static let showCursorInFullscreen = "showCursorInFullscreen"
+        /// Replaced by lastSelections.
+        static let legacyPreviousArea = "previousArea"
+        static let lastSelections = "lastSelections"
+        static let hasCompletedOnboarding = "hasCompletedOnboarding"
+        static let onboardingStep = "onboardingStep"
+        static let claimedSystemShortcuts = "claimedSystemShortcuts"
+        static let onboardingRelaunching = "onboardingRelaunching"
+        static let playSounds = "playSounds"
+        static let shutterSound = "shutterSound"
+        static let showMenuBarIcon = "showMenuBarIcon"
+        static let annotateAfterCapture = "annotateAfterCapture"
+        static let pinAfterCapture = "pinAfterCapture"
+        static let uploadAfterCapture = "uploadAfterCapture"
+        static let windowBackground = "windowBackground"
+        static let windowPadding = "windowPadding"
+        static let moveOverlayToActiveScreen = "moveOverlayToActiveScreen"
+        static let overlaySize = "overlaySize"
+        static let autoCloseEnabled = "autoCloseEnabled"
+        static let autoCloseAction = "autoCloseAction"
+        static let autoCloseInterval = "autoCloseInterval"
+        static let closeAfterDragging = "closeAfterDragging"
+        static let closeAfterUploading = "closeAfterUploading"
+        static let saveButtonBehavior = "saveButtonBehavior"
+        static let fileFormat = "fileFormat"
+        static let scaleRetinaTo1x = "scaleRetinaTo1x"
+        static let convertToSRGB = "convertToSRGB"
+        static let addBorder = "addBorder"
+        static let crosshairMode = "crosshairMode"
+        static let freezeScreen = "freezeScreen"
+        static let showMagnifier = "showMagnifier"
+        static let selfTimerInterval = "selfTimerInterval"
+        static let retinaSuffix = "retinaSuffix"
+        static let clipboardMode = "clipboardMode"
+        static let rememberAllInOneSelection = "rememberAllInOneSelection"
+        static let movedWindowShortcut = "movedWindowShortcut"
+        static let pinRoundedCorners = "pinRoundedCorners"
+        static let pinShadow = "pinShadow"
+        static let pinBorder = "pinBorder"
+        static let inverseArrowDirection = "inverseArrowDirection"
+        static let smoothDrawing = "smoothDrawing"
+        static let shadowOnObjects = "shadowOnObjects"
+        static let canvasAutoExpand = "canvasAutoExpand"
+        static let backgroundRememberOpen = "backgroundRememberOpen"
+        static let backgroundPanelWasOpen = "backgroundPanelWasOpen"
+        static let backgroundPresets = "backgroundPresets"
+        static let backgroundLastUsed = "backgroundLastUsed"
+        static let showColorNames = "showColorNames"
+        static let editorAlwaysOnTop = "editorAlwaysOnTop"
+        static let editorShowsDockIcon = "editorShowsDockIcon"
+        static let editorWindowFrame = "editorWindowFrame"
+        static let editorStyleDefaults = "editorStyleDefaults"
+    }
+}
+
+private extension UserDefaults {
+    func bool(forKey key: String, default value: Bool) -> Bool {
+        object(forKey: key) == nil ? value : bool(forKey: key)
+    }
+
+    /// A stored number clamped into `range`; the default when none is stored.
+    func double(forKey key: String, default value: Double, in range: ClosedRange<Double>) -> Double {
+        guard object(forKey: key) != nil else { return value }
+        let stored = double(forKey: key)
+        return stored.isFinite ? min(max(stored, range.lowerBound), range.upperBound) : value
+    }
+
+    func int(forKey key: String, default value: Int, in range: ClosedRange<Int>) -> Int {
+        guard object(forKey: key) != nil else { return value }
+        return min(max(integer(forKey: key), range.lowerBound), range.upperBound)
+    }
+
+    /// A stored enum case; the default for a missing or unknown string.
+    func value<T: RawRepresentable>(forKey key: String, default value: T) -> T where T.RawValue == String {
+        string(forKey: key).flatMap(T.init(rawValue:)) ?? value
+    }
+}

@@ -1,0 +1,155 @@
+import KeyboardShortcuts
+
+// Defaults avoid the system's ⇧⌘3/4/5. Option+Shift shortcuts are allowed for
+// this app: KeyboardShortcuts only restricts them for sandboxed apps on
+// macOS 15.0 and 15.1, this app is not sandboxed, and RegisterEventHotKey
+// accepts ⌥⇧4 on macOS 26.
+extension KeyboardShortcuts.Name {
+    /// Default ⌥⇧4.
+    static let captureArea = Self("captureArea", initial: .init(.four, modifiers: [.option, .shift]))
+    /// Default ⌥⇧5, which was Capture Window's (`AllInOneShortcut`).
+    static let allInOne = Self("allInOne", initial: .init(.five, modifiers: [.option, .shift]))
+    /// No default.
+    static let captureWindow = Self("captureWindow")
+    /// Default ⌥⇧3.
+    static let captureFullscreen = Self("captureFullscreen", initial: .init(.three, modifiers: [.option, .shift]))
+
+    /// No default.
+    static let capturePreviousArea = Self("capturePreviousArea")
+
+    // The rest have no default.
+    static let selfTimer = Self("selfTimer")
+    static let restoreLastCapture = Self("restoreLastCapture")
+    static let captureAreaCopy = Self("captureAreaCopy")
+    static let captureAreaSave = Self("captureAreaSave")
+    static let captureAreaUpload = Self("captureAreaUpload")
+    static let captureAreaAnnotate = Self("captureAreaAnnotate")
+    static let captureAreaPin = Self("captureAreaPin")
+    static let toggleOverlays = Self("toggleOverlays")
+    static let saveAllOverlays = Self("saveAllOverlays")
+    static let closeAllOverlays = Self("closeAllOverlays")
+    static let pinImageFromFile = Self("pinImageFromFile")
+    static let togglePins = Self("togglePins")
+    static let closeAllPins = Self("closeAllPins")
+    static let pinLastScreenshot = Self("pinLastScreenshot")
+    static let annotateOpenFile = Self("annotateOpenFile")
+    static let annotateFromClipboard = Self("annotateFromClipboard")
+    static let annotateLastScreenshot = Self("annotateLastScreenshot")
+
+    /// Shortcuts that take a capture. Each also works with Control added,
+    /// copying to the clipboard only (`ControlCopyShortcuts`).
+    static let captureNames: [Self] = [
+        .allInOne, .captureArea, .capturePreviousArea, .captureWindow, .captureFullscreen, .selfTimer,
+        .captureAreaCopy, .captureAreaSave, .captureAreaUpload, .captureAreaAnnotate, .captureAreaPin,
+    ]
+
+    /// Every global shortcut, in the Shortcuts tab's order.
+    static let allNames: [Self] = ShortcutCatalogue.groups(isCloudAvailable: true).flatMap(\.rows).compactMap(\.globalName)
+
+    /// The after-capture action a "Capture Area & …" shortcut runs instead
+    /// of the After capture settings.
+    var areaDisposition: CaptureDisposition? {
+        switch self {
+        case .captureAreaCopy: return .only(.copy)
+        case .captureAreaSave: return .only(.save)
+        case .captureAreaUpload: return .only(.upload)
+        case .captureAreaAnnotate: return .only(.annotate)
+        case .captureAreaPin: return .only(.pin)
+        default: return nil
+        }
+    }
+}
+
+/// One line of the Shortcuts tab.
+enum ShortcutRow: Equatable {
+    case global(KeyboardShortcuts.Name, String)
+    case editor(EditorCommand)
+
+    var title: String {
+        switch self {
+        case .global(_, let title): return title
+        case .editor(let command): return command.title
+        }
+    }
+
+    var globalName: KeyboardShortcuts.Name? {
+        if case .global(let name, _) = self { return name }
+        return nil
+    }
+}
+
+struct ShortcutGroup: Equatable {
+    let title: String
+    let rows: [ShortcutRow]
+}
+
+/// The Shortcuts tab's groups and rows, in the order shown. Actions
+/// for features the app does not have are left out.
+enum ShortcutCatalogue {
+    static var groups: [ShortcutGroup] { groups(isCloudAvailable: false) }
+
+    static func groups(isCloudAvailable cloud: Bool) -> [ShortcutGroup] {
+        func editor(_ commands: [EditorCommand]) -> [ShortcutRow] {
+            commands.filter { $0.isAvailable(isCloudAvailable: cloud) }.map(ShortcutRow.editor)
+        }
+        var screenshots: [ShortcutRow] = [
+            .global(.captureArea, "Capture Area"),
+            .global(.capturePreviousArea, "Capture Previous Area"),
+            .global(.captureFullscreen, "Capture Fullscreen"),
+            .global(.captureWindow, "Capture Window"),
+            .global(.selfTimer, "Self-Timer"),
+            .global(.captureAreaCopy, "Capture Area & Copy to Clipboard"),
+            .global(.captureAreaSave, "Capture Area & Save"),
+        ]
+        if cloud { screenshots.append(.global(.captureAreaUpload, "Capture Area & Upload to Cloud")) }
+        screenshots += [
+            .global(.captureAreaAnnotate, "Capture Area & Annotate"),
+            .global(.captureAreaPin, "Capture Area & Pin to the Screen"),
+        ]
+        return [
+            ShortcutGroup(title: "General", rows: [
+                .global(.allInOne, "All-In-One"), .global(.restoreLastCapture, "Restore Last Capture"),
+            ]),
+            ShortcutGroup(title: "Screenshots", rows: screenshots),
+            ShortcutGroup(title: "Quick Access Overlay", rows: [
+                .global(.toggleOverlays, "Hide/Show Overlays"),
+                .global(.saveAllOverlays, "Save All Overlays"),
+                .global(.closeAllOverlays, "Close All Overlays"),
+            ]),
+            ShortcutGroup(title: "Pin", rows: [
+                .global(.pinImageFromFile, "Choose and Pin an Image"),
+                .global(.togglePins, "Toggle Pins Visibility"),
+                .global(.closeAllPins, "Close All Pins"),
+                .global(.pinLastScreenshot, "Pin Last Screenshot"),
+            ]),
+            ShortcutGroup(title: "Annotate", rows: [
+                .global(.annotateOpenFile, "Open File"),
+                .global(.annotateFromClipboard, "Open From Clipboard"),
+                .global(.annotateLastScreenshot, "Annotate Last Screenshot"),
+            ] + editor([.copyObject, .duplicateObject, .save, .saveAs, .copyScreenshot, .upload, .print, .pin, .addScreenshot])),
+            ShortcutGroup(title: "Annotate tools", rows: editor([
+                .increaseToolSize, .decreaseToolSize, .backgroundTool, .toolMove, .toolCrop, .toolDraw, .toolHighlighter, .toolLine,
+                .toolText, .toolArrow, .toolCounter, .toolEllipse, .toolRedaction, .toolSpotlight, .toolRectangle, .toolFilledRectangle,
+            ])),
+        ]
+    }
+}
+
+/// Reads and writes the app's global shortcuts. A protocol so the welcome
+/// guide can be tested without changing the real ones.
+@MainActor
+protocol ShortcutStoring: AnyObject {
+    func shortcut(for name: KeyboardShortcuts.Name) -> KeyboardShortcuts.Shortcut?
+    func setShortcut(_ shortcut: KeyboardShortcuts.Shortcut?, for name: KeyboardShortcuts.Name)
+}
+
+/// The real store: KeyboardShortcuts' own.
+final class KeyboardShortcutsStore: ShortcutStoring {
+    func shortcut(for name: KeyboardShortcuts.Name) -> KeyboardShortcuts.Shortcut? {
+        KeyboardShortcuts.getShortcut(for: name)
+    }
+
+    func setShortcut(_ shortcut: KeyboardShortcuts.Shortcut?, for name: KeyboardShortcuts.Name) {
+        KeyboardShortcuts.setShortcut(shortcut, for: name)
+    }
+}

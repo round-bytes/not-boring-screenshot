@@ -1,0 +1,23 @@
+// Shared build settings for every target. Machine-specific overrides, such as
+// the signing identity and team, go in the gitignored Local.xcconfig
+// (copy Local.xcconfig.example).
+
+MACOSX_DEPLOYMENT_TARGET = 14.0
+SWIFT_VERSION = 5
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+// The Rust core's generated C header and module map.
+SWIFT_INCLUDE_PATHS = $(inherited) $(PROJECT_DIR)/Generated/include
+
+// The pre-build phase runs cargo outside Xcode's script sandbox.
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+
+// Signing. Ad-hoc by default so a fresh checkout builds; Local.xcconfig switches
+// to an Apple Development identity, which macOS needs to remember the Screen
+// Recording grant across rebuilds.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+ENABLE_HARDENED_RUNTIME = YES
+
+#include? "Local.xcconfig"

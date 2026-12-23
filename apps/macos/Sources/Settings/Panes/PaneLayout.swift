@@ -1,0 +1,79 @@
+import SwiftUI
+
+/// Every settings pane is this wide; the window's height follows the pane.
+let settingsPaneWidth: CGFloat = 600
+/// Popups and sliders in a pane share one width, so they line up.
+let paneControlWidth: CGFloat = 220
+
+/// The label column is this wide in every pane, so labels and controls line
+/// up from one tab to the next.
+let paneLabelWidth: CGFloat = 180
+
+/// A settings pane in the classic preferences layout: a right-aligned label
+/// column ending in colons, the controls beside it, 20 points of padding,
+/// content from the top.
+struct Pane<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            content
+        }
+        .padding(20)
+        .frame(width: settingsPaneWidth, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One row of a pane: `PaneRow("Startup:") { Toggle(…) }`. The label sits
+/// in the right-aligned label column, on the baseline of the first control;
+/// the content is left-aligned beside it and may stack several controls.
+struct PaneRow<Content: View>: View {
+    let label: String
+    @ViewBuilder let content: Content
+
+    init(_ label: String, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .frame(width: paneLabelWidth, alignment: .trailing)
+                .accessibilityHidden(label.isEmpty)
+            VStack(alignment: .leading, spacing: 6) {
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A line of explanation under a control, in the secondary style.
+struct PaneNote: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A gap between groups of rows.
+struct PaneGap: View {
+    var body: some View {
+        Color.clear.frame(height: 8)
+    }
+}
+
+extension View {
+    /// A popup or slider at the pane's shared control width.
+    func paneControl() -> some View {
+        labelsHidden().frame(width: paneControlWidth)
+    }
+}

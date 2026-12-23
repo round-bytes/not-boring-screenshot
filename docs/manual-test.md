@@ -1,0 +1,998 @@
+# Manual test checklist (macOS)
+
+Run this after `scripts/bootstrap.sh && scripts/build.sh`, on a build signed
+with your Apple Development identity (see the README). Steps marked
+**[2 displays]** need a second display; steps marked **[mixed scale]** need
+one Retina and one non-Retina display. Skip those you cannot run and note it.
+
+Launch the app with `open apps/macos/.derived/Build/Products/Debug/NotBoringScreenshot.app`.
+Shortcut presses are logged; to watch them, run
+`log stream --predicate 'subsystem == "com.roundbytes.notboringscreenshot"'`.
+
+## 1. App shell
+
+1. The menu bar shows the app's glyph (a rounded pane outline with its
+   bottom-right corner curled and filled), legible in light and dark menu
+   bars; there is no Dock icon. In Finder, the app shows the glass pane icon
+   with the white peeling corner on a blue ground (and a navy pane in dark
+   mode on macOS 26).
+2. The menu is a standard menu with an SF Symbol beside every item, in
+   order: All-In-One (⌥⇧5), Capture Area (⌥⇧4), Capture Previous Area (its
+   shortcut if set; disabled until an area has been captured), Capture
+   Fullscreen (⌥⇧3), Capture Window and Self-Timer (each with its shortcut
+   if set), a separator, Open…, Pin to the Screen…, a
+   separator, Overlays ▸ (Restore Recently Closed, Close All Overlays,
+   Hide/Show Pinned, Unlock All Pinned, Close All Pinned), a separator, About
+   Not Boring Screenshot… (opens Settings on the About tab), Welcome Guide…
+   (section 2), Settings… (⌘,),
+   Quit Not Boring Screenshot (⌘Q). There is no separate version line; the
+   version is on the About tab. Check the icons in light and dark mode.
+3. Settings… opens the settings window and a Dock icon appears; closing the
+   window removes the Dock icon.
+4. Settings › Shortcuts: record a new shortcut for Capture Area. The menu item
+   shows the new shortcut and pressing it starts an area capture. Restore ⌥⇧4.
+5. Settings › General › Start at login: turn it on, check System Settings ›
+   General › Login Items lists the app, turn it off again.
+5a. The settings window shows these tabs, in order: General, Wallpaper,
+    Shortcuts, Quick Access, Screenshots, Annotate, Advanced, About (no
+    Recording or Cloud tab; Annotate and Advanced appear once their
+    settings exist). Every tab is 600 points wide with its labels in one
+    right-aligned column ending in colons; switching tabs resizes the
+    window to the pane, and popups in a pane are all the same width.
+6. Settings › About shows the app icon, the name, "Version 0.1.0 (1)", the
+   core version and the MIT licence, and Welcome Guide… and Open
+   Permissions… buttons; GitHub and Report an Issue open the
+   repository and its issues page in the browser; Acknowledgments… opens a
+   sheet listing the Inter font, KeyboardShortcuts and the Rust crates, and
+   Done closes it. There is no Check for Updates button.
+
+## 2. Welcome guide
+
+**From the menu (an existing user; do this first).** The guide does not
+open by itself for someone who finished the earlier first run.
+
+1. Quit and relaunch the app: no guide appears.
+2. Menu bar icon › Welcome Guide… (sparkles icon, just above Settings…): a
+   560-point window opens at step 1 of 5, centred, with step dots at the
+   bottom. Welcome shows the app icon, the name, one sentence and Get
+   Started; there is no Back button.
+3. Get Started → Allow Screen Recording. With the permission already
+   granted, the status dot is green, there is no Grant… button and Continue
+   is enabled (no Relaunch, because the permission was granted before this
+   launch).
+4. Continue → Choose your keys. Continue is enabled even with no card
+   chosen (a reopened guide can be passed freely). Back returns to the
+   permission step; Continue again.
+5. Click "Replace macOS shortcuts": the card is outlined, the three-line
+   checklist, Open Keyboard Shortcuts and one status line per key appear:
+   "⇧⌘3 — still used by macOS", "⇧⌘4 — still used by macOS".
+6. Open Keyboard Shortcuts opens System Settings with the Keyboard Shortcuts
+   sheet already showing. Choose Screenshots in its list and untick the
+   entries that use ⇧⌘3 and ⇧⌘4.
+7. Untick ⇧⌘3 too: both lines say "now yours", a sentence confirms it and
+   Continue is enabled. Tick ⇧⌘4 back on in System Settings: its line goes
+   back to "still used by macOS" (the app never claims a key macOS holds).
+   Untick it again. Now click "Keep macOS shortcuts": Settings › Shortcuts
+   shows ⌥⇧3 and ⌥⇧4 again for Capture Fullscreen and Capture Area (the app
+   gives back the keys it moved). Click "Replace macOS shortcuts" again:
+   both lines say "now yours" again.
+8. If Capture Area already had a shortcut you recorded yourself, its line
+   says that shortcut is kept and it is not replaced.
+9. Continue → Try it. The window moves to the top-right corner of the
+   screen. It shows the area key you have (⇧⌘4 after step 7, ⌥⇧4 if you
+   chose "Keep macOS's") in large type, and the button reads Skip. Press the
+   key and drag: the thumbnail appears, the guide shows a checkmark, "That's
+   a capture." and five rows (drag into another app, Copy, Save, Annotate,
+   Pin), and the button reads Continue. Open the capture: the guide window
+   is not in it. A capture started from the menu bar completes the step
+   too.
+10. Continue → Finish: the window returns to where it was before Try it
+    (its top-left corner in the same place). Throughout the guide, drag the
+    window somewhere else and step forward and back: steps of different
+    heights keep the window's top edge and left edge where they are; only
+    Try it moves the window. It shows the menu
+    bar glyph, "It lives in your menu bar.", Start at login and a Save
+    captures to popup (Desktop, Documents, Pictures, Other…). Change the
+    folder; Settings › General shows the same folder. Done closes the
+    window; relaunching shows no guide.
+11. Reopen the guide, go to Choose your keys and close the window. Quit
+    and relaunch: no guide appears (a guide reopened after the first run
+    keeps no progress). On a fresh install (step 13), closing the guide
+    midway does keep its step, and the next launch opens it there.
+12. Settings › About › Welcome Guide… opens the guide at Welcome too.
+    Check every step in light and dark appearance. Press Esc on any step:
+    the window closes as with its close button. Settings › About ›
+    Acknowledgments…: Esc closes the sheet, and so does Return (Done).
+
+**A fresh install.** This needs the app's settings removed. It does not
+touch System Settings or other apps.
+
+13. Quit the app and run
+    `defaults delete com.roundbytes.notboringscreenshot` (the app's own
+    domain only). Optional, for the full permission path: also
+    `tccutil reset ScreenCapture com.roundbytes.notboringscreenshot`.
+14. Launch: the guide opens at Welcome by itself.
+15. With the permission reset: on Allow Screen Recording, Continue is
+    disabled and the dot is orange. Grant… shows the macOS prompt; Grant…
+    again opens System Settings at Screen & System Audio Recording. Turn the
+    app on: within about a second the dot turns green and the main button
+    becomes Relaunch to Continue. Click it: the app restarts and the guide
+    opens at Choose your keys, not at Welcome.
+16. "Keep macOS shortcuts": Continue is enabled at once; Try it
+    shows ⌥⇧4.
+17. Skip for now (on the permission step, before granting) closes the
+    guide; the next launch shows it again.
+
+**Revoked later.**
+
+18. With the guide finished, turn the app's Screen Recording switch off in
+    System Settings. Press ⌥⇧3, ⌥⇧4 and ⌥⇧5 in turn (or the keys you
+    chose). Each opens the guide at the permission step; no overlay is left
+    on screen and nothing is captured. Settings › About › Open Permissions…
+    does the same. Turn the switch back on. If the guide shows Relaunch to
+    Continue, click it: the app restarts and the guide opens once more at
+    Choose your keys; close it and relaunch, and it does not come back. If
+    macOS itself offers Quit & Reopen instead, the app restarts without the
+    guide (the first run was finished).
+
+## 3. Fullscreen capture
+
+1. Press ⌥⇧3. A thumbnail appears at the bottom left of the display under the
+   pointer.
+2. Drag the thumbnail to the Desktop: the file is named
+   `Screenshot yyyy-MM-dd at HH.mm.ss.png` and shows the whole display at full
+   resolution, without the pointer and without any of this app's windows.
+3. In Finder › Get Info (or `mdls -name kMDItemResolutionWidthDPI <file>`), a
+   Retina capture reports 144 dpi; a non-Retina one 72 dpi.
+4. Settings › Screenshots › Show cursor on screenshots: on. Capture again;
+   the pointer is in the image. Turn it off.
+5. **[2 displays]** Move the pointer to the other display and press ⌥⇧3: that
+   display is captured and the thumbnail appears on it.
+
+## 4. Area capture
+
+1. Press ⌥⇧4. The overlay appears at once on every display: a light dim and
+   a small cross pointer with the pointer's position (x above y, in points
+   from the screen's top-left corner) beside it. No full-length lines.
+2. Drag a rectangle. The size label follows the selection in points. Release:
+   the overlay disappears and a thumbnail appears.
+3. Open the file: it contains exactly the selected pixels, at full resolution.
+4. Press ⌥⇧4, then Esc: the overlay closes, nothing is captured. Repeat with a
+   right-click. Repeat with another app's window active and its text field
+   focused, and once started from the menu bar icon: Esc cancels every time,
+   and Esc works normally in other apps again afterwards.
+5. Press ⌥⇧4 and click without dragging (or drag less than 3 points): the
+   capture is cancelled.
+6. Press ⌥⇧4 and drag past the edge of the display: the selection stops at the
+   edge of the display where the drag started.
+7. **[2 displays]** Arrange the second display to the left of and above the
+   primary (System Settings › Displays › Arrange). Capture an area on it and
+   check the file shows exactly what was under the selection.
+8. **[mixed scale]** Capture an area on each display; each file has that
+   display's native resolution (2× pixels on Retina, 1× otherwise) and shows
+   the right content.
+9. **Display change:** press ⌥⇧4, then connect or disconnect a display (or
+   change a display's resolution) while the overlay is up: the overlay closes
+   without capturing.
+10. **Capture Previous Area:** before any area capture (fresh defaults:
+    `defaults delete com.roundbytes.notboringscreenshot previousArea`), the
+    menu item is disabled. Capture an area, then choose Capture Previous Area:
+    the same area is captured again at once, with no overlay. Assign it a
+    shortcut in Settings › Shortcuts and use that. **[2 displays]** Capture an
+    area on the second display, disconnect it: the item is disabled.
+11. Over a full-screen app (for example a full-screen Safari window), press
+    ⌥⇧4: the overlay appears above it.
+
+## 5. Window capture
+
+1. Choose Capture Window from the menu bar menu (or press ⌥⇧5 and then W;
+   Capture Window has no key of its own until you record one). Move the
+   pointer over windows: the window under the pointer is tinted blue with a
+   blue border. Click: the window is captured alone, on a
+   transparent background, with its shadow.
+2. Settings › Wallpaper › Capture window shadow: off. Capture again: no shadow.
+   Turn it back on.
+3. Press ⌥⇧4, then Space: the overlay switches to window mode. Space again
+   returns to area mode.
+4. This app's own windows (Settings, the editor, a pinned image) are highlighted
+   and can be captured like any other window. The thumbnail cards never are.
+   An area capture over the open editor shows the editor, not what is behind it.
+
+## 6. After-capture settings
+
+1. Settings › General › After capture: turn off "Show Quick Access Overlay",
+   turn on "Copy file to clipboard". Capture: no thumbnail, and pasting into Preview (File › New
+   from Clipboard) shows the capture.
+2. Turn on "Save" and choose a folder in Export location (Other…). Capture: a file with the
+   generated name appears there. Right-click the thumbnail: Show in Finder is listed
+   and selects that file. Capture twice within one second: the second
+   file gets a " 2" suffix.
+3. **Save folder gone:** choose a folder, then delete it in
+   Finder. Capture with "Save" on: a Save panel appears instead of
+   losing the capture. Cancel it: nothing is written and no error is shown.
+4. **Hold Control to copy:** press ⌥⇧4 and hold Control while releasing the
+   drag: no thumbnail appears and the capture is on the clipboard (paste into
+   Preview). Repeat for a window (Control held while clicking) and for
+   fullscreen (Control held when choosing Capture Fullscreen from the menu).
+   Without Control, the after-capture settings apply as before.
+   **Control in the chord, as on macOS:** press the area shortcut with
+   Control added (⌃⌥⇧4, or ⌃⇧⌘4 if the app holds ⇧⌘4), let go of every key,
+   then drag. No thumbnail appears and the image is on the clipboard. The
+   same with the fullscreen and window shortcuts. (If macOS's own
+   "Copy picture of … to the clipboard" entries are still ticked for ⌃⇧⌘3 and
+   ⌃⇧⌘4, macOS answers those chords itself; the result is the same.)
+   **Letting go together:** hold Control, drag, and release the mouse and
+   Control at the same moment: still no thumbnail.
+   **A shortcut that uses Control:** in Settings › Shortcuts set Capture Area
+   to ⌃⇧4 and Capture Fullscreen to ⌃⇧3. Press ⌃⇧4 and drag while still
+   holding Control from the shortcut: a normal thumbnail appears (not
+   copy-only). Press ⌃⇧4, let go of all keys, then press Control again and
+   hold it while releasing the drag: copy-only. Press ⌃⇧3: a normal
+   thumbnail. This checks that the selection overlay receives Control key
+   changes, which the automated tests cannot. Restore the defaults afterwards.
+5. Restore the defaults: overlay on, copy off, save off, save folder Desktop.
+
+## 7. Quick-access overlay
+
+1. Take five captures: they stack upward from the bottom left, the oldest
+   at the bottom corner and the newest on top. Take a sixth: it appears on
+   top and the bottom (oldest) thumbnail slides out to the left, fades and
+   closes; the rest slide down. Restore Recently Closed brings it back on
+   top (retiring the then-oldest the same way). Close a middle thumbnail:
+   those above slide down and nothing else reappears. With Position set to
+   Bottom right, the retired thumbnail slides out to the right.
+2. Hover a thumbnail: Copy and Save appear in the centre, close (top left),
+   pin (top right) and annotate (bottom left) in the corners. There is no
+   upload button while cloud upload is off (Google Drive is deferred). Typing in another app while hovering still goes to that app.
+3. Copy: the thumbnail closes and the image is on the clipboard.
+4. Save: the thumbnail closes and the file is in the save folder.
+5. Click a thumbnail, then press ⌘C, ⌘S and ⌘W on fresh thumbnails: each acts
+   on the clicked thumbnail. The frontmost app stays frontmost. ⌘U does
+   nothing while cloud upload is off.
+   Click a thumbnail, then press Esc: the thumbnail closes and typing goes
+   to the previously frontmost app again. Restore Recently Closed brings it
+   back.
+6. Drag a thumbnail into Finder, Mail or Slack: the file arrives with its
+   readable name and the thumbnail closes. Start a drag and drop it back
+   where it started (no drop target): the thumbnail stays.
+7. Right-click: the menu shows Copy, Save, Save As…, Annotate, Pin,
+   Delete, Close, Close All (and Show in Finder for a saved capture). Save As…
+   shows a Save panel. Delete removes the thumbnail, and Restore Recently
+   Closed does not bring it back.
+8. Close three thumbnails, then use Restore Recently Closed three times: they
+   come back, most recently closed first.
+9. Close All Overlays (menu bar) closes every thumbnail.
+10. Settings › Quick Access › Position on screen: Bottom right. New thumbnails stack on the
+    right. Switch back.
+11. Settings › Quick Access › Auto-close: After 30 seconds. Capture and
+    leave the thumbnail alone: it closes after 30 seconds. Capture again and
+    keep the pointer on it for over 30 seconds: it stays, and closes about 30
+    seconds after the pointer leaves. Set it back to Never.
+12. Thumbnails appear over a full-screen app and on every Space.
+13. **[2 displays]** A capture from the second display shows its thumbnail on
+    that display.
+14. Annotate opens the editor (section 8a). No control anywhere offers Upload
+    (thumbnail, its menu, the editor's bottom bar, File menu, menu bar menu).
+
+## 8. Pinned captures
+
+1. Take an area capture and click the pin button on its card: the image floats
+   exactly where it was captured, at its natural size, with a thin border, a
+   shadow and corners rounded exactly like the card's. **The card stays at the bottom left.** Click the
+   card's pin button again: no second pin appears.
+2. Pin a fullscreen or window capture: it is centred on its display.
+3. Move the pointer onto the pin: a close button (top left), "100%" (top
+   centre), a lock button (top right) and a drag handle (bottom centre) fade
+   in; they fade out when the pointer leaves. Rest the pointer on each: a
+   tooltip appears, also while another app is in front. Rest it on each
+   button of a card too: each has a tooltip.
+4. Drag the pin to move it. Click it, then use the arrow keys (1 point) and
+   Shift+arrow keys (10 points).
+5. Scroll over it: opacity changes between about 20% and 100%.
+6. Click it, then ⌘+ and ⌘−: it grows and shrinks around its centre in 10%
+   steps and the readout follows. Click the readout: back to 100%.
+7. Drag the handle at the bottom into Finder or a chat window: the file is
+   dropped there with a readable name and the pin does not move.
+8. Click the lock button: the controls go away, the pin stays visible under
+   the pointer, and a closed padlock sits where the lock button was. Move the
+   pointer off the pin: the padlock goes. Move back onto it: the pin fades out
+   and the padlock shows again, with the tooltip "Unlock". Everywhere but on
+   the padlock, clicks reach the window beneath; the pin cannot be dragged and
+   the arrow keys and Esc do nothing. Click the padlock: the pin is back,
+   unlocked, with its controls. Lock it again and use Menu bar › Overlays ›
+   Unlock All Pinned: the same. Right-click › Lock does the same as the
+   button. Take a screenshot with the padlock showing: it is not in the image.
+9. Hide/Show Pinned hides and shows all pins; Close All Pinned closes them.
+10. With two cards showing, pin one, click the pin, then press Esc: only the
+    pin closes and both cards are still at the bottom left. Press Esc a second
+    time: the cards stay. Click a card's body first, then its pin button, then
+    Esc: again only the pin closes, and a second Esc leaves the cards alone.
+    (Without a click on the pin or the card, Esc goes to the app in front, as
+    it should.) The close button on the pin and a middle-click also close
+    only the pin. Pin from the editor's Pin button: ⌘Z and the arrow keys
+    still work in the editor.
+11. Make a very small area capture (about 50 × 30) and pin it: no controls
+    appear on hover; right-click still offers everything.
+
+12. **Pin to the Screen…:** choose a PNG, then a JPEG (a Retina screenshot
+   saved at 144 dpi shows at its point size). Each is pinned centred on the
+   display under the pointer. The original file is untouched; a copy lives in
+   the capture cache. Cancel the panel: nothing happens.
+
+## 8a. Annotation editor
+
+Do this section twice: once on a Retina capture and once on a capture from a
+non-Retina display (or an imported 72 dpi PNG). Selection handles are round,
+blue with a white rim, 10 points on screen in both. Check the bars in light
+and dark appearance.
+
+**Window**
+
+1. Annotate a thumbnail: a window opens with no title and two bars of our
+   own, each 52 points high, and the image centred between them at fit zoom
+   (never above 100%). A Dock icon shows while it is open and hides after it
+   closes (Settings › Annotate › Show Dock icon off: no Dock icon). The
+   window cannot be made smaller than 640×480.
+2. A transparent PNG (Open…, below) shows a checkerboard behind clear areas.
+3. Window size: annotate a tiny area capture (about 60×40), then a full
+   screen one: both windows are the same size (about 1100×720, less on a
+   small screen), centred on the screen under the pointer; the tiny one sits
+   at 100% in the middle, the large one fitted. Move and resize an editor,
+   close it, annotate again: it opens where you left it. With an editor
+   open, annotate another capture: the new window is 24 points down and
+   right of the first. Move an editor to a second display, close it, unplug
+   that display, annotate: the window opens at the default size on the
+   remaining screen.
+4. Dragging an empty part of either bar moves the window; double-clicking
+   it zooms the window (or minimises it, as System Settings › Desktop & Dock
+   says). In full screen the bar starts 12 points from the left edge.
+
+**Top bar**
+
+5. From the left: the traffic lights, centred in the bar's height; the Crop,
+   Add Screenshot and Background buttons (36-point capsules with one glyph
+   each; hovering shows "Crop (K)", "Add Screenshot (⇧⌘I)" and "Background
+   (B)"); the tool strip; the chosen tool's option pills;
+   then "Save As…" and the blue "Done" at the right edge. Pills are 28
+   points high capsules, all on one centre line with the traffic lights;
+   glyphs are 13-point bold outlines.
+6. The strip, in this order: Move, Rectangle, Filled Rectangle, Ellipse,
+   Line, Arrow, Text, Redaction, Spotlight, Counter, Draw, Highlighter. Each
+   segment is 36 points wide and the chosen one is lit. Hovering a segment
+   shows its name and key, for example "Arrow (A)". Keys (the defaults in
+   Settings › Shortcuts): Move V, Rectangle R, Filled Rectangle F, Ellipse
+   E, Line L, Arrow A, Text T, Redaction P, Spotlight H, Counter C, Draw D,
+   Highlighter M, Crop K. Change Arrow's key in Settings › Shortcuts with an
+   editor open: the tooltip shows the new key at once, and the new key picks
+   Arrow.
+6a. Motion: point at a segment, a pill or the Crop button: a faint fill fades
+   in, and out when the pointer leaves; pressing darkens it. Choosing a tool
+   fades the lit capsule out of the old segment and into the new one; the
+   Crop button lighting up or going out fades the same way. Every fade takes
+   0.4 s and slows at the end. With System Settings › Accessibility ›
+   Display › Reduce motion on, the changes are immediate.
+7. Option pills for each tool:
+   - Move: none, until an annotation is selected; then that annotation's
+     tool's pills.
+   - Rectangle, Line, Draw: colour and stroke width.
+   - Filled Rectangle and Highlighter: colour.
+   - Ellipse: colour, stroke width and Fill (outline or filled).
+   - Arrow: colour, stroke width and arrow style (Tapered, the default,
+     Straight, Double-Headed).
+   - Text: colour, font size and text style (Plain, Outlined, Filled Label).
+   - Counter: colour, stroke width (the badge grows with it) and numbering
+     (123, ABC, abc, I II III, and Restart Numbering: the next counter
+     starts at 1).
+   - Redaction: style (Pixelate, Blur, Black Out) and a strength slider
+     (none for Black Out); the slider only makes the effect stronger.
+   - Spotlight: shape (Rounded Rectangle, Rectangle, Ellipse) and a dimming
+     slider with one tick under it at the default.
+   The colour pill opens a grid of nine colours with the current one ringed
+   and "Other…" for the system colour panel; with Settings › Annotate ›
+   Show color names on, the pill reads the colour's name. Stroke widths are
+   2, 3, 4, 6, 8 and 12 points; font sizes 10 to 64.
+8. Narrow the window to 640: the option pills go first, then "Save As…"
+   becomes a glyph and the strip segments narrow to 28 points, and the
+   Crop, Add Screenshot and Background buttons close up; the strip and
+   "Done" never clip, with or without the Background panel open.
+9. "Save As…" asks where; "Done" (or ⌘Return) closes the editor and the
+   thumbnail shows the annotations. Both wait while text is being typed.
+
+**Bottom bar**
+
+10. At the left the zoom pill ("100%" and a chevron): its menu has Zoom to
+    Fit, 50%, 100%, 200%, 400%, Zoom In and Zoom Out, with a tick on the
+    current size. In the middle "Drag Me": drag it into Finder, Mail or
+    Slack and the annotated file drops with a readable name. At the right
+    Share, Pin and Copy, each a 36-point glyph capsule (Upload only when
+    cloud is available, never in this build). Hovering Pin shows "Pin to the
+    Screen", Copy "Copy (⇧⌘C)"; a key given to Pin in Settings › Shortcuts
+    shows too. Share opens the system sharing menu under the button.
+11. Undo and redo are in the Edit menu with ⌘Z and ⇧⌘Z; Save (⌘S), Save As
+    (⇧⌘S), Print (⌘P) are in the File menu.
+
+**Drawing**
+
+12. Rectangle, Filled Rectangle, Ellipse, Line, Arrow, Draw: drag to draw; a
+    click without a drag adds nothing. Each has a soft shadow (Settings ›
+    Annotate › Shadow on objects). Shift: squares and circles, lines and
+    arrows in 45° steps. Rectangle is always an outline, Filled Rectangle
+    always filled. Option while drawing an arrow turns it round (and
+    Settings › Annotate › Inverse arrow direction swaps the default).
+13. Highlighter: text under it stays readable (it darkens, it does not
+    cover).
+14. Counter: each click adds the next label from 1 (or A, a, I). Delete
+    number 2: the later ones renumber. Restart Numbering, then click: a new
+    run starts at 1.
+15. Redaction: Pixelate shows blocks, Blur is a strong blur, Black Out is
+    solid black, even over a transparent PNG. Draw a highlighter, then a
+    pixelate over part of it and a blur over part of that: nothing of the
+    original shows through any of them, at any zoom, including after Done
+    and in the saved file. Select a redaction: the pill shows its style;
+    pick another and it converts in place, never showing what is beneath,
+    and one ⌘Z turns it back. Raise the strength: blocks grow, the blur
+    widens.
+16. Spotlight: drag a region; everything outside it dims and the region
+    stays clear. Draw a second spotlight overlapping the first with another
+    strength: one dim layer, never darker where they overlap. Change the
+    shape and the dimming with a spotlight selected: it follows (one undo
+    step). Drag a spotlight past the image's edge: only the part on the
+    image stays clear, nothing breaks.
+17. = and - step the width (or the font size for text) of the tool, and of
+    the selected annotation too; they stop at either end.
+
+**Options remembered**
+
+18. Choose Arrow, make it blue and 8 points, Double-Headed. Choose
+    Rectangle, make it green and 2 points. Choose Arrow again: blue, 8,
+    Double-Headed. Choose Rectangle: green, 2. Choose Line for the first
+    time: it starts green and 2 (the last options used).
+19. Draw an arrow (it stays selected), then press R: the arrow is let go,
+    and keeps its own colour.
+20. Select an arrow with Move and make it pink; choose Arrow: it draws pink.
+21. Quit the app and launch it again, then annotate: the colour, width, font
+    size, arrow style and counter numbering last used come back. Text style,
+    fill and redaction strength start from their defaults.
+
+**Crop**
+
+22. Press K (or the Crop button): the Crop button lights, the strip, pills,
+    "Save As…" and "Done" give way to an Aspect Ratio popup ("Freeform"),
+    a width field, a swap button, a height field, the canvas fill colour
+    pill, Rotate Left and Flip, "Image size:" with a pill reading the
+    exported size (for example "890 × 572 px"), "Cancel" and a blue
+    "Crop". Add Screenshot and Background are hidden while cropping, and
+    so is the Background panel (it comes back when crop mode ends). The
+    bottom bar shows the zoom pill, "Snap to edges" with "Hold
+    Command ⌘ to disable snapping.", and "Revert to Original" at the right
+    (dimmed until a crop is applied). The canvas behind the image turns
+    near-black, the frame covers the whole image with corner brackets, edge
+    bars and a rule-of-thirds grid, and everything outside the frame dims.
+23. Drag inside the whole-image frame: a new frame. Drag a corner (anywhere
+    along its bracket) or an edge to resize, drag inside a smaller frame to
+    move it. A new frame or a resized one may reach past the image, up to
+    the image's own size again on every side; a moved frame stays over the
+    image. The width and height fields follow in pixels.
+24. Snapping: drag an edge near the image's edge, its centre line or an
+    annotation's edge: it pulls in within about 6 points. Hold ⌘ while
+    dragging: no pull. Untick "Snap to edges": no pull either.
+25. Aspect: pick 16:9: the frame takes that shape, centred, and keeps it
+    while resizing. Original keeps the image's own shape. "Custom Ratio…"
+    turns the fields into the ratio's two terms (the popup reads "Custom").
+    Swap exchanges the fields (or turns the ratio round). Shift while
+    resizing a freeform corner keeps its current shape.
+26. Type in the width field: 300, Return: the frame is 300 wide, the
+    keyboard goes back to the canvas, and a second Return crops. Type 0,
+    -4, abc, 1.5 or nothing: the field shows the frame's size again and the
+    frame does not change. A width the image holds stays inside it; type
+    99999: the frame reaches past the image to three times its width. Esc
+    in a field, or on the canvas, cancels crop mode without closing the
+    window; ⌘Return does not close the window while cropping.
+27. Crop: crop mode ends; outside the crop stays dimmed (at half) and
+    Copy, Done and Save give only the cropped part. Press K again: the frame
+    comes back on the current crop to adjust. "Revert to Original" removes
+    the crop; ⌘Z brings it back. Undo after a crop restores the previous
+    one.
+
+**Text**
+
+28. Text tool, click: a text field opens in place in the annotation font and
+    colour. Type two lines (Return makes a line break). ⌘Return, Esc or a
+    click outside commits; the core's rendering replaces the field without a
+    visible jump. An empty field adds nothing. While typing, letters (for
+    example A or R) type; they never switch tools.
+29. Double-click the text with Move to edit it again; a single click only
+    selects it. Clearing all its text removes it. One undo removes the whole
+    edit, never a character.
+30. Filled Label: the text sits on a rounded block of the colour; white text
+    on dark colours, black on light ones. Outlined: a contrasting outline
+    around the letters.
+31. Input method: switch to Japanese (or Pinyin) input, type a word and
+    choose a candidate with Return: the composition finishes and the text
+    stays open. Esc while composing cancels the composition only.
+
+**Editing**
+
+32. Move picks the front-most annotation; drag to move (Shift locks to an
+    axis), drag a handle or an edge to resize (Shift keeps the aspect ratio;
+    lines and arrows have two end handles). An outlined rectangle, ellipse
+    or spotlight also moves by its middle once selected. Arrow keys nudge 1
+    point, Shift+arrows 10. Delete removes it; ⌘D duplicates it, offset and
+    selected. Esc clears the selection.
+33. Selecting an annotation shows its pills with its colour, width, style
+    and fill; changing them restyles it (one undo step).
+34. ⌘Z and ⇧⌘Z undo and redo; the zoom never changes on undo or redo.
+
+**Zoom and pan**
+
+35. Pinch zooms around the pointer; ⌘+ (and ⌘=), ⌘−, ⌘0 fit, ⌘1 100%; the
+    zoom pill follows. Scroll pans; hold Space and drag to pan. Panning
+    always leaves part of the image in view. Annotations, handles and the
+    text field follow exactly.
+
+**Export**
+
+36. Copy: paste into Preview (⌘N from clipboard): the annotated, cropped
+    image. ⌘S writes it to the save folder; Save As… asks where. Pin pins
+    the annotated image.
+37. Done closes the editor; the thumbnail now shows the annotations. Annotate
+    it again: the annotations come back, still editable (not baked in), and
+    the crop can be widened again.
+38. **Stale file (security):** with Save after capture on (or after Save),
+    annotate a capture, draw a pixelate over something, then Copy. Paste into
+    a Finder window: the pasted file is the redacted one. Save again: the
+    earlier saved file is replaced by the redacted version, not left beside
+    it.
+39. Open the colour profile in Preview › Tools › Show Inspector for a Display
+    P3 capture: the saved file is still Display P3 and at 144 dpi for Retina.
+
+**Open and lifetime**
+
+40. Menu bar › Open… (and ⌘O while the editor is in front): choose a PNG and
+    a JPEG; each opens in the editor. Done gives it a thumbnail.
+41. Close a thumbnail and use Restore Recently Closed, then Annotate: the
+    earlier annotations are still there. Delete a capture from its thumbnail
+    menu, and close five newer ones so an old one falls off the recently
+    closed list: their editor sessions are let go (Activity Monitor memory
+    drops for a large capture). A pinned capture keeps its session.
+
+**Large images**
+
+42. A 6K capture (6016×3384 at 2x): zooming, panning and drawing stay smooth.
+    Drawing, moving or resizing a large blur follows the pointer without
+    stutter (the drag shows a reduced-resolution preview of the blur); on
+    release it settles to the exact blur after a short pause (about 0.2 s
+    for a full-screen blur on 6K).
+    Done, Copy and Save keep the window responsive (the canvas pauses while
+    writing) and finish within a couple of seconds.
+
+**Crop outward, rotate, flip, image size**
+
+43. Crop outward with a fill: press K, drag the frame's right edge past the
+    image and Crop. The new area is the canvas fill (black at first); in
+    crop mode pick another colour in the fill pill: the band takes it. Copy,
+    Save and Done give the image with the band, at the size the Image size
+    pill read. A crop inside the image still gives only the cropped part,
+    exactly as before.
+44. Rotate: press Rotate Left: the image and every annotation turn a
+    quarter to the left; text stays upright and readable. Four presses
+    bring it back. Flip mirrors it left to right; Option-click Flip mirrors
+    it top to bottom. "Revert to Original" lights after a rotate or a flip
+    and undoes all of it; ⌘Z undoes one step. The saved file is turned
+    too.
+45. Image size: the pill's menu has 100%, 75%, 50%, 25% and "Custom…", the
+    current one ticked. Pick 50%: the pill reads half the size and the
+    saved file is that size. "Custom…" opens a small sheet with width and
+    height in pixels, the ratio locked: typing one changes the other; a
+    size above 100% or below 5%, 0, letters or nothing keeps Set Size
+    dimmed. Cancel changes nothing.
+
+**Background panel**
+
+46. Press B (or the Background button): the button lights and a panel 250
+    points wide opens on the left of the canvas, in the bars' material,
+    with a hairline on its right edge; the canvas narrows and a picture
+    at Fit fits again. The first time, the picture gets gradient 3 with padding,
+    rounded corners and a shadow; later, the background used last. The
+    tools stay usable while it is open. Press B again: it closes.
+47. From the top: the Presets popup and a plus; "None"; Gradients (five to
+    a row, "Show less" folds them to one row and becomes "Show more");
+    Wallpapers (the desktop picture of this screen, your added images,
+    then a dashed plus tile); Blurred (Light, Mid and Dark, made from the
+    capture); Plain color (two rows of nine dots: the checker dot makes the
+    background transparent, the rainbow dot opens the colour panel);
+    Padding; Inset with Auto-balance; Shadow and Corners side by side;
+    Alignment (a 3 × 3 grid); Ratio (Auto, 1:1, 4:3, 3:2, 16:9, 9:16). The
+    chosen swatch has a ring just outside it. Nothing is clipped at the
+    panel's width; it scrolls when the window is short. Check light and
+    dark.
+48. Click each kind of fill: the picture follows at once; each click is
+    one undo step. Drag a slider: the picture follows during the drag and
+    one ⌘Z undoes the whole drag. Changing colour in the colour panel is
+    one undo step until the panel closes.
+49. Wallpapers: click the plus tile and choose a PNG and a JPEG: each
+    appears as a swatch and fills the background. A text file renamed .png
+    is refused. Right-click an added image: Remove. Quit and relaunch: the
+    added images are still there.
+50. Padding widens the background round the picture; Inset adds a card of
+    the picture's edge colour round it (Auto-balance evens the space round
+    the content); Shadow and Corners change the picture's shadow and
+    rounding; Alignment moves the picture inside a ratio; Ratio gives the
+    whole image that shape.
+51. Presets: set a background, press the plus, name it "Blue": it is in the
+    Presets popup. Set another, choose "Blue": it comes back. Delete Preset
+    › Blue removes it. Quit and relaunch: presets and the background used
+    last are kept.
+52. "None" removes the background; the panel stays open with its controls
+    dimmed. Click any fill: the background comes back with the settings
+    shown.
+53. **Security:** pixelate a password, crop part of the capture away, then
+    pick each Blurred swatch and each fill: nothing of the pixelated text or
+    of the cropped-out part shows anywhere in the background, in the
+    editor, in Copy and in the saved file.
+54. Copy, Save and Done give the picture with its background. A capture
+    with no background still saves exactly as before.
+
+**Automatic expansion**
+
+55. Settings › Annotate › Canvas: Automatically expand on. Draw an arrow
+    that ends past the right edge and release: the canvas grows to hold it,
+    the new area in the canvas fill. Move a rectangle past the bottom
+    edge: the canvas grows there on release. Arrow-key nudges, paste and
+    duplicate do not grow it. Off: annotations past the edge are cut off at
+    the edge, as before.
+56. **Security:** with it on, crop the capture inside on the right, then
+    draw an arrow past the right edge: the canvas does not grow on that
+    side and none of the cropped-out capture comes back.
+
+**Add screenshot**
+
+57. Take three captures. In the third one's editor, click Add Screenshot
+    (or ⇧⌘I): a menu lists the other two, newest first, each with a small
+    thumbnail and its time (and date when not today), then "From File…".
+    The capture being edited is not listed; at most eight are.
+58. Choose one: it appears to the right of the picture, 24 points away,
+    top-aligned, at its own size; the canvas grows to hold it whether or
+    not Automatically expand is on, and the gap is the canvas fill. It is
+    selected and the Move tool is chosen.
+    Pixelate and crop one of the other captures in its own editor, with
+    and without pressing Done, then add it: it comes in redacted and
+    cropped, as it looks in its editor.
+59. Drag it to move it; drag a corner or an edge: it keeps its shape. ⌘D
+    duplicates it, Delete removes it, ⌘Z brings it back. A shape drawn
+    after it lies over it. A pixelate drawn over it hides its pixels in
+    the editor and in the saved file. Rotate and Flip turn it with the
+    rest. It has the object shadow when that setting is on.
+60. "From File…" adds a PNG or JPEG the same way. A file over 8192 pixels
+    on a side says it can't be added; a text file says it could not be read
+    as an image. A thirteenth added image says a screenshot can hold at
+    most 12.
+61. **Security:** crop the capture inside on the right, then add a
+    screenshot: the gap between the crop edge and the added image is the
+    canvas fill, never the cropped-out capture, in the editor, in Copy and
+    in the saved file. Turn, flip and undo: still the fill. Press K: the
+    gap is the fill in crop mode too; Crop without moving anything changes
+    nothing, and a tighter crop keeps the gap filled. Only "Revert to
+    Original" brings the cropped-out part back.
+62. While cropping, the Add Screenshot button is hidden and ⇧⌘I does
+    nothing.
+
+## 8b. Native look (macOS 26 Liquid Glass; HUD material on 14 and 15)
+
+1. Thumbnail hover controls are system glass buttons (circles in the corners,
+   capsules for Copy and Save); the size label while dragging an area is a
+   glass capsule; a pin sits in a glass frame. Check each in light and dark
+   mode, with System Settings › Accessibility › Display › Reduce
+   transparency on, and with Increase contrast on: all follow the setting.
+   **Cards:** capture a wide area, a tall thin one and a very small one. All
+   three thumbnails are the same size (240 × 150, rounded corners). Each capture is shown
+   whole and centred, never stretched, the small one at its real size, over
+   a blurred copy of itself. Dragging a thumbnail shows the capture at its
+   own shape.
+   **Hover:** the card dims; Copy and Save are white capsules with dark
+   12-point labels, the corner buttons white circles 10 points in from the
+   edges. The buttons look the same over a light capture, a dark capture,
+   and in light and dark appearance.
+   **Edit:** the pencil opens the editor with the capture showing, never a
+   blank canvas.
+   **Icons and type:** glyphs on thumbnails and in the editor's toolbar are
+   bold outlines; menu glyphs are one step lighter. The editor's bottom-bar
+   buttons read at 14 points.
+2. The editor keeps the system traffic lights in a tall title bar; its top
+   and bottom bars are our own, with Liquid Glass pills on macOS 26 and
+   drawn translucent pills on 14 and 15. The main menu has the usual app, File, Edit, View and Window menus while
+   it is in front.
+
+## 9. Housekeeping
+
+1. Capture files live in `~/Library/Caches/com.roundbytes.notboringscreenshot/Captures`.
+   Files there older than 24 hours are removed at the next launch. Drag-out
+   copies live in its `Drag` subfolder: a dropped copy is removed about a
+   minute after the drop, a cancelled drag's copy at once.
+2. `codesign -dv --verbose=2 <app>` shows `Authority=Apple Development: …`
+   and no `Signature=adhoc`.
+
+## 10. Settings
+
+Each line is one control that needs eyes; the automated tests cover the
+behaviour behind it.
+
+**The window**
+
+1. The toolbar shows General, Wallpaper, Shortcuts, Quick Access,
+   Screenshots, Annotate, Advanced and About (no Recording; no Cloud while
+   the cloud is off), icon above label. General, Wallpaper, Quick Access,
+   Screenshots, Annotate and Advanced have the label column on the left,
+   right-aligned, with their controls beside it; Shortcuts is a grouped
+   list of rows with equal recorders; About's content sits in the controls
+   column. Check each
+   in light and in dark appearance.
+2. Click through the tabs: the window resizes to fit each one, staying on
+   screen, and nothing is clipped.
+
+**General**
+
+1. Play sounds on, Shutter sound Default: each capture plays macOS's own
+   screenshot sound once, as the picture is taken (also for a Control
+   copy-only capture). Choose each other sound in the popup: it plays once
+   as it is chosen. Play sounds off: the popup is greyed out and captures
+   are silent.
+2. Menu bar: untick Show icon. The icon leaves the menu bar at once and an
+   alert explains that the app keeps running. Close Settings. Press ⌥⇧4: the
+   capture still works. Open the app from Finder (or Spotlight): Settings
+   appears. Tick Show icon: the icon is back.
+3. After capture: tick Pin to the screen with Show Quick Access Overlay on:
+   a capture is pinned and no thumbnail appears. Untick Pin, tick Open
+   Annotate tool: the thumbnail appears and the editor opens. Tick Save and
+   Copy file to clipboard too: the file is in the export location and on
+   the clipboard. There is no Upload row (cloud upload is off). Restore the
+   defaults (only Show Quick Access Overlay).
+
+**Quick Access**
+
+1. Overlay size: with two cards open, drag the slider to Small, then Large.
+   Both cards change size at once and stay the same size as each other; the
+   capture inside stays whole and centred. Back to the middle step.
+2. Multi-display (needs two displays): tick Move to active screen. Put the
+   pointer on the second display and capture an area on the first: the card
+   appears on the second display. Untick it: the next card appears on the
+   display the capture came from.
+3. Auto-close: tick Enable, Action Save and Close, Interval 10 seconds. Take
+   a capture and leave the card alone: after 10 seconds it closes and the
+   file is in the export location. Hover a card for the whole interval: it
+   stays while the pointer is over it. Action Close: the card closes and no
+   file is written. Untick Enable: the popups grey out and cards stay.
+4. Drag & drop: drag a card into a Finder window. The card closes. Drag
+   another while holding Option as you drop: the card stays. Untick Close
+   after dragging: cards always stay.
+5. Save button, Save to “Export location”: click Save on a card; the file is
+   written without a dialog. Option-click Save: a save dialog opens. Switch
+   to Ask every time: click opens the dialog, Option-click saves straight to
+   the export location. Make the export location a folder you then delete:
+   Save and Close by auto-close shows an error and keeps the card.
+
+**Screenshots**
+
+1. File format JPEG: Save a capture from its card. The file in the export
+   location ends in `.jpg` and opens in Preview. Capture a window with a
+   shadow and save it as JPEG: the corners around the shadow are white, not
+   black. HEIC: the saved window keeps its transparent corners (Preview's
+   Inspector shows an alpha channel). Drag a card into Finder: the dropped
+   file has the chosen extension. Back to PNG.
+2. Retina (on a Retina display): tick Scale Retina screenshots to 1x and
+   capture an area. Get Info on the saved file: its pixel size equals the
+   area's size in points, and the name has no "@2x". The card, a pin and
+   the editor show it at the same size on screen as a 2x capture. Untick
+   it: the next capture is 2x and its name ends "@2x.png".
+3. Color management: tick Convert to sRGB profile; in Preview's Inspector
+   the saved file's profile is sRGB IEC61966-2.1. Untick: it is the
+   display's profile (Color LCD or Display P3).
+4. Frame: tick Add 1px border; zoom in on a saved capture: a faint dark
+   one-pixel line runs round the edge. Untick: no line.
+5. Crosshair mode Enabled: press ⌥⇧4. Thin lines cross the whole display
+   through the pointer and follow it; the pointer's coordinates are still
+   beside the cursor. Start dragging: the lines go. Disabled: no lines, only
+   the cursor. Esc cancels in both.
+
+**Advanced**
+
+1. File name: untick Add "@2x" suffix: a Retina capture saves as
+   `Screenshot … .png` without "@2x". Tick it again.
+2. Copy to clipboard: Image only, click Copy on a card, paste into Finder:
+   nothing is pasted; paste into Notes: the picture. File only: Finder
+   pastes the file; Preview's New from Clipboard has nothing. File & Image:
+   both work. With File format JPEG and File & Image, paste into Finder:
+   the pasted file ends in `.jpg`.
+3. Pinned screenshots: pin a capture, then untick Rounded corners, Shadow
+   and Border one at a time: the open pin becomes square, loses its shadow,
+   and loses its edge (on macOS 26 the glass edge too) as each is unticked.
+   Tick them again: the pin gets them back at once.
+
+**Wallpaper**
+
+1. Window screenshots With wallpaper (the default): with desktop icons and a
+   few windows around, choose Capture Window from the menu and click a
+   window. The capture shows the
+   window, with its shadow, centred on the real desktop picture that sits
+   behind it, with no desktop icons and no other windows in it. Capture a
+   window pushed against a screen edge: the backdrop is still the desktop
+   picture, taken from inside that display.
+2. Padding: drag the slider to Min, then Max, capturing the same window each
+   time: the space round the window grows from narrow to wide. Choose
+   Transparent: the Padding row disappears.
+3. Transparent: the capture is the window alone on transparent corners
+   (open it in Preview on a dark background to see). Back to With
+   wallpaper.
+4. Hold Shift as you click a window: that capture is transparent; the next
+   one is on the wallpaper again. Hold Option as you click: that capture has
+   no shadow. Hold Control too: it is copied only, with Shift and Option
+   still applied (paste into Preview to check).
+5. With a dynamic or photo-shuffle desktop picture the backdrop still
+   matches what is on screen. (If the wallpaper ever cannot be read, the
+   capture comes out transparent and no error appears.)
+
+**Shortcuts**
+
+1. The tab lists General, Screenshots, Quick Access Overlay, Pin, Annotate
+   and Annotate tools, in that order, and scrolls inside the window. Every
+   recorder, global or editor, is the same white field of the same width.
+   No row offers an action the app does not have (no All-In-One, scrolling,
+   recording, text capture or self-timer), and nothing mentions the cloud
+   while it is off.
+2. Give Capture Area & Save a shortcut (for example ⌥⌘1). Press it: the
+   selection appears; select an area: the file is saved and no card
+   appears. Do the same for Capture Area & Copy to Clipboard (copied, no
+   card), & Annotate (the editor opens), & Pin to the Screen (pinned).
+   Holding Control at the end of any of these copies only.
+3. Give Pin Last Screenshot, Annotate Last Screenshot, Open From
+   Clipboard, Hide/Show Overlays and Save All Overlays a shortcut each.
+   After a capture, each does what it says: Hide/Show hides every card and
+   shows them again; Save All saves every card's capture. With no capture
+   yet since the app started, the two "last screenshot" ones beep. Copy an image in Preview, then press Open From
+   Clipboard: the editor opens on it; with text on the clipboard it beeps.
+4. In an editor, press K: the crop tool; E: ellipse. Hover the Ellipse
+   button: its tooltip says "(E)". In Settings, click the Ellipse Tool
+   field: it says "Press Shortcut"; press O. The tooltip now says "(O)", O
+   picks the ellipse and E does nothing. Click the field and press Esc:
+   nothing changes. Click it and press Delete, or click its clear button:
+   the shortcut is cleared.
+5. Click the Crop Tool field and press T: Crop has T and Text Tool's T is
+   cleared. Click a field and press ⌘Q, ⌘W, ⌘, or ⌘Z: it beeps and keeps
+   listening. Space, Return or an arrow on their own also beep. Tab or a
+   click in another app stops listening.
+6. Open the Shortcuts tab and press ⌘W at once: the window closes (no field
+   was listening). Click a field and press ⌥⇧4 (Capture Area's key): the
+   field takes it as the editor shortcut and no selection appears.
+7. Rebind Save to ⌥⌘S: File ▸ Save shows ⌥⌘S and ⌥⌘S saves; ⌘S does
+   nothing in the editor. Rebind Save to a single letter: the menu shows no
+   key, and the letter saves from the canvas.
+8. In a text annotation, type "kevin": every letter goes into the text and
+   no tool changes. ⌘S still saves.
+9. Select an arrow and press ⌘C, click the canvas, press ⌘V: a second arrow
+   appears beside it. With nothing selected, ⌘C copies the whole
+   screenshot (paste into Preview). ⇧⌘C copies the screenshot even with an
+   arrow selected. ⌘P opens the print panel with the annotated image.
+10. = and - make the next arrow thicker and thinner.
+10a. Annotate tools lists Background Tool (B) after Decrease Tool Size, and
+    Annotate lists Add New Screenshot (⇧⌘I) after Pin. In an editor, B
+    opens and closes the Background panel and ⇧⌘I shows the Add Screenshot
+    menu; give either another key and the button's tooltip follows.
+11. Restore Defaults…: confirm. Every global and editor shortcut is back to
+    how the app came (⌥⇧4 for Capture Area, ⌥⇧3 for Capture Fullscreen,
+    ⌥⇧5 for All-In-One, none for Capture Window, K for Crop, E for
+    Ellipse), even if the welcome guide had moved Capture Area onto ⇧⌘4.
+12. In Settings, click Capture Area's field and press ⌃⌥⇧4 (its own key
+    with Control): the field takes it; nothing is captured. Put ⌥⇧4 back.
+    Close Settings, press ⌃⌥⇧4 and drag an area: it is copied only. Open
+    the menu bar menu, close it, press ⌃⌥⇧4 again: still copied only.
+
+**Annotate**
+
+1. The rows are Arrow tool, Pencil tool, Background tool ("Remember if
+   tool was opened"), Shadow, Canvas ("Automatically expand"),
+   Accessibility and Window, in that order.
+2. Inverse arrow direction on: drag an arrow left to right; its head is at
+   the left, where the drag started. Hold Option while drawing the next:
+   its head is at the end. Off again: back to the head at the end.
+3. Smooth drawing off: a quick zigzag with Draw has sharp corners; on, a
+   smooth curve. An editor that is open changes at once.
+4. Draw shadow on objects off: arrows, shapes, text and counters have no
+   soft shadow, in the editor and in the saved or copied file alike.
+5. Show color names on: the current colour's name (Red, Blue…, or a code
+   such as #123456 for one from the colour well) shows beside the swatches.
+6. Always on top on: an open editor stays above other apps' windows when
+   you click them. Off: it goes behind as usual.
+7. Show Dock icon off, then close Settings (Settings itself always shows
+   the icon). Open an editor from a thumbnail: no Dock icon, yet the editor
+   comes to the front and takes typing (draw a text). Open Settings, turn
+   it on and close Settings: the icon stays while the editor is open and
+   goes when it closes.
+8. Background tool: Remember if tool was opened on: open the Background
+   panel, close the editor, annotate another capture: the panel is open.
+   Close it, close the editor, annotate again: it stays closed. Off: the
+   panel always starts closed.
+9. Canvas: Automatically expand is off at first; see 8a step 55.
+
+## 11. Capture modes
+
+### 11a. All-In-One
+
+All-In-One has the ⌥⇧5 key now (or ⇧⌘5 after "Replace macOS shortcuts");
+Capture Window has none of its own until you record one.
+
+1. Coming from an earlier version with Capture Window on ⌥⇧5: after the
+   update ⌥⇧5 opens All-In-One and Capture Window's field is empty. With
+   another key recorded for Capture Window, that key still captures windows.
+2. Press ⌥⇧5. The screen dims except the selection (the last area taken on
+   this display, else the middle 60%). Eight white handles, no outline. The
+   two panels sit just below it, centred.
+3. Drag inside to move it, drag each handle to resize it, drag outside to
+   draw a new one. A click inside never reaches the window underneath. The
+   pointer is an arrow inside and over the panels, a resize pointer over the
+   handles and the cross outside.
+4. Arrow keys move it by a point, with Shift by ten; with Option they
+   resize it.
+5. Type a width and press Return: the selection takes it, and A or Return
+   works again at once. Type 99999: it becomes the screen's width.
+6. The button with two arrows fills the screen, with the panels inside the
+   bottom edge; again brings the selection back.
+7. The crop button's menu opens above the dimmed screen, not behind it.
+   Choose 16:9: resizing keeps the shape. Esc with the menu open closes only
+   the menu; Esc again leaves.
+8. A or Return captures the selection, F its display, W switches to picking
+   a window (Space goes back), ⌘C copies with no thumbnail. Holding Control
+   with a key or a click copies only.
+9. The panels, the handles and the dimming are never in the captured image,
+   with the selection filling the screen too.
+10. Repeat 2 and 7 in light and in dark. The panels are glass and their text
+    is easy to read over a white and over a black window.
+11. With two displays: it opens on the one with the pointer, each display
+    has its own last selection, and a new selection can be drawn on the
+    other one, with the panels following. Unplugging a display while it is
+    open closes it.
+12. Type in another app before and after: keys reach that app again as soon
+    as All-In-One closes, Esc included.
+13. Settings › Advanced › All-In-One: Remember last selection off: it always
+    opens on the middle of the screen.
+
+### 11b. Self-Timer
+
+1. Menu bar menu › Self-Timer: draw an area. Space does nothing here. On
+   mouse-up the dimming goes, a thin line stays round the area and a glass
+   panel in its middle counts 5, 4, 3, 2, 1. Then the capture is taken;
+   neither the panel nor the line is in it.
+2. While it counts, the app under the area can be clicked and typed in.
+   Open one of its menus just before the end: the menu is in the capture.
+3. Esc, from any app, or a click on the panel cancels: no thumbnail, no
+   sound. Esc then works in other apps again.
+4. In All-In-One, T or Timer counts down on the current selection.
+5. Settings › Screenshots: Self-Timer interval 3 and 10 seconds are kept to.
+   Show cursor on screenshots on: the pointer is in a timed capture.
+6. While it counts, the other capture shortcuts do nothing.
+7. With two displays, unplug the one being counted on: it cancels.
+
+### 11c. Freeze screen and magnifier
+
+1. Settings › Screenshots: Freeze screen on. Open a menu in another app and
+   press the Capture Area shortcut: the menu stays in the picture while you
+   select, and it is in the capture. The same with a hover effect, and with
+   a playing video, which stands still until the overlay closes.
+2. The screen freezes without a visible delay or flash. If it does not
+   freeze at all, the picture took too long and the capture is live: note
+   the Mac and its displays.
+3. With Freeze on, capture a window (Space during an area selection, and
+   Capture Window): it is as it was when the screen froze, without a shadow.
+   All-In-One freezes too, its Fullscreen included (without the pointer);
+   Capture Fullscreen, Previous Area and every timed capture do not.
+4. Thumbnails and the capture panels are never in a frozen capture; pinned
+   and editor windows are, as in a live one.
+5. Crosshair mode on, Show magnifier on: a round loupe follows the pointer
+   with the position below it, before and during a drag. Its marked pixel is
+   the one under the pointer. Crosshair mode off: Show magnifier is dimmed
+   and there is no loupe.
+6. Move to each edge and corner: the loupe stays on the screen, and beyond
+   the edge it shows plain grey. It never covers the size of the selection.
+7. With two displays, one of them not Retina: the loupe and the frozen
+   picture are right on both.
+8. The loupe is never in a capture, and it is not shown when picking a
+   window or in All-In-One.

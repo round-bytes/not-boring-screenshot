@@ -1,0 +1,473 @@
+import AppKit
+import QuartzCore
+
+/// What a thumbnail asks its controller to do.
+@MainActor
+protocol ThumbnailViewDelegate: AnyObject {
+    func thumbnailCopy(_ id: UUID)
+    func thumbnailSave(_ id: UUID)
+    func thumbnailClose(_ id: UUID)
+    func thumbnailPin(_ id: UUID)
+    func thumbnailAnnotate(_ id: UUID)
+    func thumbnailUpload(_ id: UUID)
+    func thumbnailMenu(_ id: UUID) -> NSMenu
+    func thumbnailHoverChanged(_ id: UUID, isInside: Bool)
+    /// A copy of the file with its user-facing name, for dragging out.
+    func thumbnailDragFileURL(_ id: UUID) -> URL?
+    func thumbnailDragEnded(_ id: UUID, operation: NSDragOperation)
+    /// Esc after a click: close the thumbnail (Restore Recently Closed
+    /// brings it back) and give the keyboard back to the app that had it.
+    func thumbnailEscape(_ id: UUID)
+}
+
+/// A button that works on the first click in a non-key panel.
+class FirstMouseButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// A button on a card's hover scrim: a solid light shape with dark content.
+/// Its colours are fixed, so it reads the same over any capture and in
+/// light or dark appearance. The fill is opaque: a material or a see-through
+/// fill would take on what lies under it.
+final class CardButton: FirstMouseButton {
+    enum Shape { case capsule, circle }
+    static let fill = NSColor(white: 1, alpha: 1)
+    static let pressedFill = NSColor(white: 0.82, alpha: 1)
+    static let ink = NSColor(white: 0.08, alpha: 1)
+
+    private let shape: Shape
+
+    /// A text capsule. `toolTip` says what the title cannot (its shortcut).
+    init(title: String, toolTip: String? = nil, target: AnyObject?, action: Selector) {
+        shape = .capsule
+        super.init(frame: .zero)
+        setUp(target: target, action: action)
+        attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: Typography.card, .foregroundColor: Self.ink,
+        ])
+        self.toolTip = toolTip
+    }
+
+    /// A round glyph button. A glyph alone always has a tooltip: `toolTip`,
+    /// or its `label`.
+    init(image: NSImage?, label: String, toolTip: String? = nil, target: AnyObject?, action: Selector) {
+        shape = .circle
+        super.init(frame: .zero)
+        setUp(target: target, action: action)
+        title = ""
+        self.image = image
+        imagePosition = .imageOnly
+        imageScaling = .scaleNone
+        contentTintColor = Self.ink
+        self.toolTip = toolTip ?? label
+        setAccessibilityLabel(label)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private func setUp(target: AnyObject?, action: Selector) {
+        self.target = target
+        self.action = action
+        isBordered = false
+        wantsLayer = true
+        layer?.backgroundColor = Self.fill.cgColor
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.18
+        layer?.shadowRadius = 3
+        layer?.shadowOffset = CGSize(width: 0, height: -1)
+        layer?.masksToBounds = false
+        // Fixed colours: never restyled by the window's appearance.
+        appearance = NSAppearance(named: .aqua)
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = min(bounds.width, bounds.height) / 2
+    }
+
+    /// The frame is the shape: no hidden margins around it.
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+
+    override func highlight(_ flag: Bool) {
+        layer?.backgroundColor = (flag ? Self.pressedFill : Self.fill).cgColor
+    }
+}
+
+/// A container whose own area does not take clicks; its subviews still do.
+final class PassThroughView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+}
+
+/// A display-only view: never takes clicks, nor do its subviews.
+final class NonHittableView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// An image view that lets clicks through to the thumbnail for drag and click.
+final class NonHittableImageView: NSImageView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// One quick-access card: the capture fitted inside a card of fixed size,
+/// over a blurred copy of itself, with a hover scrim and actions.
+final class ThumbnailView: NSView, NSDraggingSource {
+    let captureID: UUID
+    weak var delegate: ThumbnailViewDelegate?
+
+    private let backdropView = NonHittableView()
+    private let imageView = NonHittableImageView()
+    // Layered above the image: the scrim with its buttons, then the upload
+    // status, which is display-only so it never covers the buttons.
+    private let hoverLayer = PassThroughView()
+    private let statusContainer = NonHittableView()
+    private let progressTrack = CAShapeLayer()
+    private let progressRing = CAShapeLayer()
+    private let statusLabel = NSTextField(labelWithString: "")
+    private let errorBadge = NSImageView()
+    private var centerButtons: [NSButton] = []
+    private var cornerButtons: [NSButton] = []
+    private var uploadButton: NSButton?
+    /// False while there is no upload backend: no upload button, no ⌘U.
+    let showsUpload: Bool
+    private var mouseDownEvent: NSEvent?
+    private var isHovering = false
+    private var statusHideWork: DispatchWorkItem?
+
+
+    @MainActor
+    init(captureID: UUID, image: NSImage?, size: CGSize, showsUpload: Bool) {
+        self.captureID = captureID
+        self.showsUpload = showsUpload
+        super.init(frame: CGRect(origin: .zero, size: size))
+        wantsLayer = true
+        layer?.cornerRadius = OverlayLayout.cardCornerRadius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor.separatorColor.cgColor
+        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+
+        backdropView.frame = bounds
+        backdropView.autoresizingMask = [.width, .height]
+        backdropView.wantsLayer = true
+        backdropView.layer?.contentsGravity = .resizeAspectFill
+        addSubview(backdropView)
+
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        // Lifts the capture off its blurred fill where the two meet.
+        let lift = NSShadow()
+        lift.shadowColor = NSColor.black.withAlphaComponent(0.35)
+        lift.shadowBlurRadius = 6
+        lift.shadowOffset = NSSize(width: 0, height: -1)
+        imageView.wantsLayer = true
+        imageView.shadow = lift
+        addSubview(imageView)
+        setImage(image)
+
+        buildHoverLayer()
+        buildStatus()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    /// `image.size` is the capture's size in points; its pixels may be a
+    /// downsampled copy.
+    func setImage(_ image: NSImage?) {
+        imageView.image = image
+        var backdrop: CGImage?
+        if let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            backdrop = CardBackdrop.image(from: cgImage, card: bounds.size, scale: 2)
+        }
+        backdropView.layer?.contents = backdrop
+        needsLayout = true
+    }
+
+    /// The capture's frame inside the card.
+    var imageFrame: CGRect { imageView.frame }
+
+    override func layout() {
+        super.layout()
+        imageView.frame = OverlayLayout.imageFrame(for: imageView.image?.size ?? .zero, in: bounds.size)
+    }
+
+    // MARK: Hover
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        setHovering(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        setHovering(false)
+    }
+
+    private func setHovering(_ hovering: Bool) {
+        guard hovering != isHovering else { return }
+        isHovering = hovering
+        // The dim and every button sit in `hoverLayer`, so they move as one.
+        Motion.animate { hoverLayer.animator().alphaValue = hovering ? 1 : 0 }
+        MainActor.assumeIsolated { delegate?.thumbnailHoverChanged(captureID, isInside: hovering) }
+    }
+
+    private func buildHoverLayer() {
+        hoverLayer.frame = bounds
+        hoverLayer.autoresizingMask = [.width, .height]
+        hoverLayer.wantsLayer = true
+        // A dim strong enough that the light buttons read over any capture.
+        hoverLayer.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.38).cgColor
+        hoverLayer.alphaValue = 0
+        addSubview(hoverLayer)
+
+        let copy = textButton("Copy", "Copy (⌘C)", #selector(copyClicked))
+        let save = textButton("Save", "Save (⌘S)", #selector(saveClicked))
+        centerButtons = [copy, save]
+        let stack = NSStackView(views: centerButtons)
+        stack.orientation = .vertical
+        stack.spacing = Self.centerSpacing
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        hoverLayer.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: hoverLayer.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: hoverLayer.centerYAnchor),
+            copy.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
+            save.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
+        ])
+
+        let close = iconButton("xmark", "Close", "Close (⌘W)", #selector(closeClicked))
+        let pin = iconButton("pin", "Pin", "Pin to the Screen", #selector(pinClicked))
+        let annotate = iconButton("pencil", "Annotate", "Annotate (⌘E)", #selector(annotateClicked))
+        cornerButtons = [close, pin, annotate]
+        if showsUpload {
+            let upload = iconButton("icloud.and.arrow.up", "Upload", "Upload (⌘U)", #selector(uploadClicked))
+            uploadButton = upload
+            cornerButtons.append(upload)
+        }
+        let inset = Self.cornerInset
+        for (button, corner) in zip(cornerButtons, [(false, true), (true, true), (false, false), (true, false)]) {
+            button.translatesAutoresizingMaskIntoConstraints = false
+            hoverLayer.addSubview(button)
+            let (right, top) = corner
+            NSLayoutConstraint.activate([
+                button.widthAnchor.constraint(equalToConstant: Self.cornerButtonSize),
+                button.heightAnchor.constraint(equalToConstant: Self.cornerButtonSize),
+                right ? button.trailingAnchor.constraint(equalTo: hoverLayer.trailingAnchor, constant: -inset)
+                      : button.leadingAnchor.constraint(equalTo: hoverLayer.leadingAnchor, constant: inset),
+                top ? button.topAnchor.constraint(equalTo: hoverLayer.topAnchor, constant: inset)
+                    : button.bottomAnchor.constraint(equalTo: hoverLayer.bottomAnchor, constant: -inset),
+            ])
+        }
+    }
+
+    /// Copy and Save: 13-point labels in capsules taller than they are padded.
+    static let centerButtonSize = CGSize(width: 60, height: 26)
+    static let centerSpacing: CGFloat = 8
+    static let cornerButtonSize: CGFloat = 22
+    /// From the card's edge to a corner button.
+    static let cornerInset: CGFloat = 10
+
+    private func textButton(_ title: String, _ toolTip: String, _ action: Selector) -> NSButton {
+        let button = CardButton(title: title, toolTip: toolTip, target: self, action: action)
+        button.heightAnchor.constraint(equalToConstant: Self.centerButtonSize.height).isActive = true
+        return button
+    }
+
+    private func iconButton(_ symbol: String, _ label: String, _ toolTip: String, _ action: Selector) -> NSButton {
+        CardButton(image: Icon.image(symbol, label, for: .card), label: label, toolTip: toolTip, target: self, action: action)
+    }
+
+    /// Every button on the card, for tests.
+    var allButtons: [NSButton] { centerButtons + cornerButtons }
+
+    /// Shows or hides the hover scrim at once, for renders in tests.
+    func showHoverForSnapshot(_ shown: Bool) {
+        hoverLayer.alphaValue = shown ? 1 : 0
+    }
+
+    // MARK: Upload status
+
+    private func buildStatus() {
+        statusContainer.frame = bounds
+        statusContainer.autoresizingMask = [.width, .height]
+        statusContainer.wantsLayer = true
+        addSubview(statusContainer)
+
+        // A circle from 12 o'clock, clockwise (the layer is y-up).
+        let radius: CGFloat = 17
+        let path = CGMutablePath()
+        path.addArc(center: CGPoint(x: bounds.midX, y: bounds.midY), radius: radius,
+                    startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi, clockwise: true)
+        for (shape, color) in [(progressTrack, NSColor.white.withAlphaComponent(0.3)), (progressRing, Brand.accent)] {
+            shape.path = path
+            shape.fillColor = nil
+            shape.strokeColor = color.cgColor
+            shape.lineWidth = 4
+            shape.lineCap = .round
+            shape.isHidden = true
+            statusContainer.layer?.addSublayer(shape)
+        }
+
+        statusLabel.font = Typography.cardStatus
+        statusLabel.textColor = .white
+        statusLabel.alignment = .center
+        statusLabel.wantsLayer = true
+        statusLabel.drawsBackground = true
+        statusLabel.backgroundColor = Brand.accent
+        statusLabel.isHidden = true
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        statusContainer.addSubview(statusLabel)
+        NSLayoutConstraint.activate([
+            statusLabel.centerXAnchor.constraint(equalTo: statusContainer.centerXAnchor),
+            statusLabel.bottomAnchor.constraint(equalTo: statusContainer.bottomAnchor, constant: -8),
+        ])
+
+        errorBadge.image = Icon.image("exclamationmark.triangle.fill", "Upload failed", for: .toolbar)
+        errorBadge.contentTintColor = .systemYellow
+        errorBadge.isHidden = true
+        errorBadge.translatesAutoresizingMaskIntoConstraints = false
+        statusContainer.addSubview(errorBadge)
+        NSLayoutConstraint.activate([
+            errorBadge.centerXAnchor.constraint(equalTo: statusContainer.centerXAnchor),
+            errorBadge.centerYAnchor.constraint(equalTo: statusContainer.centerYAnchor),
+            errorBadge.widthAnchor.constraint(equalToConstant: 26),
+            errorBadge.heightAnchor.constraint(equalToConstant: 26),
+        ])
+    }
+
+    func setUploadState(_ state: UploadState) {
+        statusHideWork?.cancel()
+        progressTrack.isHidden = true
+        progressRing.isHidden = true
+        statusLabel.isHidden = true
+        errorBadge.isHidden = true
+        toolTip = nil
+        switch state {
+        case .idle:
+            break
+        case .uploading(let fraction):
+            progressTrack.isHidden = false
+            progressRing.isHidden = false
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            progressRing.strokeEnd = CGFloat(min(max(fraction, 0), 1))
+            CATransaction.commit()
+        case .done(_, let isPublic):
+            statusLabel.stringValue = isPublic ? "  Link copied  " : "  Private link copied  "
+            statusLabel.isHidden = false
+            let work = DispatchWorkItem { [weak self] in self?.statusLabel.isHidden = true }
+            statusHideWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+        case .failed(let message):
+            errorBadge.isHidden = false
+            toolTip = message
+        }
+    }
+
+    // MARK: Actions
+
+    @objc private func copyClicked() { MainActor.assumeIsolated { delegate?.thumbnailCopy(captureID) } }
+    @objc private func saveClicked() { MainActor.assumeIsolated { delegate?.thumbnailSave(captureID) } }
+    @objc private func closeClicked() { MainActor.assumeIsolated { delegate?.thumbnailClose(captureID) } }
+    @objc private func pinClicked() { MainActor.assumeIsolated { delegate?.thumbnailPin(captureID) } }
+    @objc private func annotateClicked() { MainActor.assumeIsolated { delegate?.thumbnailAnnotate(captureID) } }
+    @objc private func uploadClicked() { MainActor.assumeIsolated { delegate?.thumbnailUpload(captureID) } }
+
+    // MARK: Keyboard (only after a click made the panel key)
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+              let key = event.charactersIgnoringModifiers?.lowercased() else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch key {
+        case "c": copyClicked()
+        case "s": saveClicked()
+        case "w": closeClicked()
+        case "u" where showsUpload: uploadClicked()
+        case "e": annotateClicked()
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 {   // Esc
+            escape()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        escape()
+    }
+
+    private func escape() {
+        // Only a card that was clicked closes on Esc. One that was merely
+        // handed key status (a pin with the keyboard closed) stays.
+        if let panel = window as? QuickAccessPanel, !panel.hasKeyboardFromClick { return }
+        MainActor.assumeIsolated { delegate?.thumbnailEscape(captureID) }
+    }
+
+    // MARK: Mouse: click to take the keyboard, drag to export
+
+    override func mouseDown(with event: NSEvent) {
+        mouseDownEvent = event
+        if event.clickCount == 2 {
+            mouseDownEvent = nil
+            annotateClicked()
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let down = mouseDownEvent else { return }
+        let start = down.locationInWindow, now = event.locationInWindow
+        guard hypot(now.x - start.x, now.y - start.y) > 3 else { return }
+        mouseDownEvent = nil
+        beginDrag(with: down)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if mouseDownEvent != nil {
+            // A plain click: take the keyboard without activating the app.
+            (window as? QuickAccessPanel)?.takeKeyboard()
+            window?.makeFirstResponder(self)
+        }
+        mouseDownEvent = nil
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let menu = delegate?.thumbnailMenu(captureID)
+        if let menu {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        }
+    }
+
+    private func beginDrag(with event: NSEvent) {
+        guard let url = MainActor.assumeIsolated({ delegate?.thumbnailDragFileURL(captureID) }) else { return }
+        let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        // The drag shows the capture at its own shape, not the card's.
+        item.setDraggingFrame(imageView.frame.isEmpty ? bounds : imageView.frame, contents: imageView.image)
+        beginDraggingSession(with: [item], event: event, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? [.copy] : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        MainActor.assumeIsolated { delegate?.thumbnailDragEnded(captureID, operation: operation) }
+    }
+}
