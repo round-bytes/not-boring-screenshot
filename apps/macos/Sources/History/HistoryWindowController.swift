@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 
 /// What can be done with a capture in the history.
 enum HistoryAction: String, CaseIterable {
@@ -30,7 +29,11 @@ enum HistoryAction: String, CaseIterable {
     }
 
     func isAvailable(for entry: HistoryEntry) -> Bool {
-        self != .showInFinder || entry.savedURL != nil
+        switch self {
+        case .showInFinder: return entry.savedURL != nil
+        case .annotate, .pin: return !entry.media.isRecording
+        case .restore, .copy, .save, .delete: return true
+        }
     }
 }
 
@@ -303,15 +306,9 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
     func thumbnail(for id: UUID) async -> NSImage? {
         if let picture = pictures[id] { return picture }
         guard let entry = shown.first(where: { $0.id == id }) else { return nil }
-        let version = versions[id, default: 0], url = history.fileURL(for: id)
+        let version = versions[id, default: 0], url = history.fileURL(for: id), media = entry.media
         let longest = max(ChromeDrawing.historyTileSize.width, ChromeDrawing.historyTileSize.height) * (window?.backingScaleFactor ?? 2)
-        let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-            return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: longest,
-            ] as CFDictionary)
-        }.value
+        let image = await Task.detached(priority: .userInitiated) { try? PosterFrame.image(for: url, media: media, maxPixels: Int(longest)) }.value
         guard let image else { return nil }
         guard version == versions[id, default: 0] else { return await thumbnail(for: id) }
         let picture = NSImage(cgImage: image, size: entry.pointSize)

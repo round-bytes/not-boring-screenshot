@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 
 /// Asks the user where to save. A protocol so tests never show a panel.
 protocol SavePanelPresenting {
-    /// nil when the user cancels.
+    /// nil when the user cancels. The file keeps the type its suggested
+    /// name has.
     func chooseURL(suggestedName: String) -> URL?
 }
 
@@ -15,7 +16,7 @@ struct SystemSavePanel: SavePanelPresenting {
         MainActor.assumeIsolated {
             let panel = NSSavePanel()
             panel.nameFieldStringValue = suggestedName
-            panel.allowedContentTypes = [settings.fileFormat.utType]
+            panel.allowedContentTypes = [UTType(filenameExtension: (suggestedName as NSString).pathExtension) ?? settings.fileFormat.utType]
             panel.canCreateDirectories = true
             panel.isExtensionHidden = false
             var isDirectory: ObjCBool = false
@@ -28,11 +29,11 @@ struct SystemSavePanel: SavePanelPresenting {
     }
 }
 
-/// Makes the converted file Copy offers when the export format is not PNG
-/// (the drag-copy janitor, which also cleans it up).
+/// Makes the file Copy offers for a recording, and when the export format is
+/// not PNG (the drag-copy janitor, which also cleans it up).
 @MainActor
 protocol ExportCopying: AnyObject {
-    func clipboardCopy(_ capture: Capture, name: String, format: ExportFormat) -> URL?
+    func clipboardCopy(_ capture: Capture, name: String, format: ExportFormat?) -> URL?
 }
 
 extension DragCopyJanitor: ExportCopying {}
@@ -61,22 +62,48 @@ final class CaptureActions {
     /// always describe the same pixels. With PNG the saved file's URL is
     /// used only when its bytes match the session file, else the session
     /// file's own. With another format the file is a converted copy.
+    ///
+    /// A recording is only ever its file, whatever the setting says.
     func copy(_ capture: Capture) {
+        guard !capture.media.isRecording else { return copyFile(capture) }
         let mode = settings.clipboardMode
         let data = try? Data(contentsOf: capture.fileURL)
         var url: URL?
         if mode.includesFile {
             url = fileToOffer(for: capture, sessionData: data)
         }
+        offer(picture: mode.includesImage ? data : nil, file: url)
+    }
+
+    private func offer(picture: Data?, file: URL?) {
         pasteboard.clearContents()
         let item = NSPasteboardItem()
-        if mode.includesImage, let data {
-            item.setData(data, forType: .png)
+        if let picture {
+            item.setData(picture, forType: .png)
         }
-        if let url {
-            item.setString(url.absoluteString, forType: .fileURL)
+        if let file {
+            item.setString(file.absoluteString, forType: .fileURL)
         }
         pasteboard.writeObjects([item])
+    }
+
+    /// The saved file, or a copy under the recording's name. The bytes are
+    /// never read: a recording may be larger than memory.
+    private func copyFile(_ capture: Capture) {
+        let saved = capture.savedURL.flatMap { fileManager.fileExists(atPath: $0.path) ? $0 : nil }
+        let name = exportName(for: capture)
+        let url = saved ?? MainActor.assumeIsolated { exportCopies?.clipboardCopy(capture, name: name, format: nil) } ?? capture.fileURL
+        offer(picture: nil, file: url)
+    }
+
+    /// The format this capture leaves the app in; nil for a recording, whose
+    /// file is copied as it is.
+    func exportFormat(for capture: Capture) -> ExportFormat? {
+        capture.media.isRecording ? nil : settings.fileFormat
+    }
+
+    private func fileExtension(for capture: Capture) -> String {
+        exportFormat(for: capture)?.fileExtension ?? capture.media.fileExtension
     }
 
     private func fileToOffer(for capture: Capture, sessionData: Data?) -> URL? {
@@ -132,7 +159,7 @@ final class CaptureActions {
             throw CaptureError.failed("The export location “\(folder.lastPathComponent)” is missing or cannot be written to.")
         }
         let destination = FileNaming.uniqueURL(in: folder, name: suggestedName(for: capture)) { fileManager.fileExists(atPath: $0.path) }
-        try write(capture, as: settings.fileFormat, to: destination)
+        try write(capture, as: exportFormat(for: capture), to: destination)
         return destination
     }
 
@@ -143,19 +170,19 @@ final class CaptureActions {
         if fileManager.fileExists(atPath: destination.path) {
             try fileManager.removeItem(at: destination)
         }
-        try write(capture, as: format(of: destination), to: destination)
+        try write(capture, as: format(of: destination, for: capture), to: destination)
         return destination
     }
 
-    /// The capture's pixels, from its session file, written as `format`.
-    private func write(_ capture: Capture, as format: ExportFormat, to destination: URL) throws {
+    /// The capture's session file, written as `format`.
+    private func write(_ capture: Capture, as format: ExportFormat?, to destination: URL) throws {
         try ExportFormat.export(capture.fileURL, scale: capture.scale, as: format, to: destination, fileManager: fileManager)
     }
 
-    /// The format a file's name asks for; the export format when its
-    /// extension is not one of ours.
-    private func format(of url: URL) -> ExportFormat {
-        ExportFormat(fileExtension: url.pathExtension) ?? settings.fileFormat
+    /// The format a screenshot's file name asks for; the export format when
+    /// its extension is not one of ours.
+    private func format(of url: URL, for capture: Capture) -> ExportFormat? {
+        exportFormat(for: capture).map { ExportFormat(fileExtension: url.pathExtension) ?? $0 }
     }
 
     /// Replaces `destination` with the capture in one step. The file keeps
@@ -164,7 +191,7 @@ final class CaptureActions {
         let temp = destination.deletingLastPathComponent()
             .appendingPathComponent(".\(UUID().uuidString)-\(destination.lastPathComponent)", isDirectory: false)
         do {
-            try write(capture, as: format(of: destination), to: temp)
+            try write(capture, as: format(of: destination, for: capture), to: temp)
             _ = try fileManager.replaceItemAt(destination, withItemAt: temp)
         } catch {
             try? fileManager.removeItem(at: temp)
@@ -178,16 +205,17 @@ final class CaptureActions {
     }
 
     /// The capture's name, "@2x" for a Retina capture when that is on, and
-    /// the export format's extension.
+    /// the extension of the format it leaves the app in.
     func suggestedName(for capture: Capture) -> String {
-        FileNaming.fileName(names.name(for: capture), scale: capture.scale, retinaSuffix: settings.retinaSuffix, format: settings.fileFormat)
+        FileNaming.fileName(names.name(for: capture), scale: capture.scale, retinaSuffix: settings.retinaSuffix,
+                            fileExtension: fileExtension(for: capture))
     }
 
     /// The name a file of this capture gets when it leaves the app (drag,
-    /// clipboard): the name it was saved under if any, else its own, with the export format's extension.
+    /// clipboard): the name it was saved under if any, else its own, with that same extension.
     func exportName(for capture: Capture) -> String {
         guard let saved = capture.savedName else { return suggestedName(for: capture) }
-        return FileNaming.name(saved, as: settings.fileFormat)
+        return FileNaming.name(saved, as: fileExtension(for: capture))
     }
 
     private func isUsableFolder(_ url: URL) -> Bool {

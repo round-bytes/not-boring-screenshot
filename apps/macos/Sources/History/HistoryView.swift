@@ -50,6 +50,7 @@ final class HistoryItem: NSCollectionViewItem {
     func show(_ entry: HistoryEntry, picture: NSImage?) {
         entryID = entry.id
         tile.picture = picture
+        tile.badge = MediaBadge(media: entry.media, duration: entry.duration)
         tile.caption = Self.time.string(from: entry.createdAt)
         let size = "\(Int(entry.pixelSize.width)) × \(Int(entry.pixelSize.height)) pixels"
         tile.toolTip = entry.name.map { "\($0)\n\(size)" } ?? size
@@ -69,6 +70,8 @@ final class HistoryItem: NSCollectionViewItem {
 @MainActor
 final class HistoryTile: NSView {
     var picture: NSImage? { didSet { needsDisplay = true } }
+    /// On a recording: over the plate's lower left corner.
+    var badge: MediaBadge? { didSet { needsDisplay = true } }
     var caption = "" { didSet { needsDisplay = true } }
     var isSelected = false {
         didSet {
@@ -109,6 +112,7 @@ final class HistoryTile: NSView {
         NSColor.separatorColor.setStroke()
         shape.lineWidth = 1
         shape.stroke()
+        badge?.draw(at: CGPoint(x: plate.minX + MediaBadge.inset, y: plate.minY + MediaBadge.inset))
         if isSelected {
             let inset = ChromeDrawing.ringWidth / 2
             let outline = NSBezierPath(roundedRect: plate.insetBy(dx: inset - ring, dy: inset - ring), xRadius: radius + ring - inset,

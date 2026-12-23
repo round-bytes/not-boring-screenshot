@@ -9,6 +9,8 @@ protocol ThumbnailViewDelegate: AnyObject {
     func thumbnailClose(_ id: UUID)
     func thumbnailPin(_ id: UUID)
     func thumbnailAnnotate(_ id: UUID)
+    /// Double-click on a recording: open it in its app.
+    func thumbnailOpen(_ id: UUID)
     func thumbnailUpload(_ id: UUID)
     func thumbnailMenu(_ id: UUID) -> NSMenu
     func thumbnailHoverChanged(_ id: UUID, isInside: Bool)
@@ -133,15 +135,20 @@ final class ThumbnailView: NSView, NSDraggingSource {
     private var uploadButton: NSButton?
     /// False while there is no upload backend: no upload button, no ⌘U.
     let showsUpload: Bool
+    /// A recording can be neither annotated nor pinned, and shows its badge.
+    private let isRecording: Bool
+    private let badgeView: MediaBadgeView?
     private var mouseDownEvent: NSEvent?
     private var isHovering = false
     private var statusHideWork: DispatchWorkItem?
 
 
     @MainActor
-    init(captureID: UUID, image: NSImage?, size: CGSize, showsUpload: Bool) {
+    init(captureID: UUID, image: NSImage?, size: CGSize, showsUpload: Bool, media: MediaType = .image, duration: TimeInterval? = nil) {
         self.captureID = captureID
         self.showsUpload = showsUpload
+        isRecording = media.isRecording
+        badgeView = MediaBadge(media: media, duration: duration).map(MediaBadgeView.init)
         super.init(frame: CGRect(origin: .zero, size: size))
         wantsLayer = true
         layer?.cornerRadius = OverlayLayout.cardCornerRadius
@@ -167,6 +174,10 @@ final class ThumbnailView: NSView, NSDraggingSource {
         imageView.shadow = lift
         addSubview(imageView)
         setImage(image)
+        if let badgeView {
+            badgeView.setFrameOrigin(CGPoint(x: MediaBadge.inset, y: MediaBadge.inset))
+            addSubview(badgeView)
+        }
 
         buildHoverLayer()
         buildStatus()
@@ -247,9 +258,11 @@ final class ThumbnailView: NSView, NSDraggingSource {
         ])
 
         let close = iconButton("xmark", "Close", "Close (⌘W)", #selector(closeClicked))
-        let pin = iconButton("pin", "Pin", "Pin to the Screen", #selector(pinClicked))
-        let annotate = iconButton("pencil", "Annotate", "Annotate (⌘E)", #selector(annotateClicked))
-        cornerButtons = [close, pin, annotate]
+        cornerButtons = [close]
+        if !isRecording {
+            cornerButtons.append(iconButton("pin", "Pin", "Pin to the Screen", #selector(pinClicked)))
+            cornerButtons.append(iconButton("pencil", "Annotate", "Annotate (⌘E)", #selector(annotateClicked)))
+        }
         if showsUpload {
             let upload = iconButton("icloud.and.arrow.up", "Upload", "Upload (⌘U)", #selector(uploadClicked))
             uploadButton = upload
@@ -287,6 +300,9 @@ final class ThumbnailView: NSView, NSDraggingSource {
     private func iconButton(_ symbol: String, _ label: String, _ toolTip: String, _ action: Selector) -> NSButton {
         CardButton(image: Icon.image(symbol, label, for: .card), label: label, toolTip: toolTip, target: self, action: action)
     }
+
+    /// What the recording's badge says; nil on a screenshot's card.
+    var badgeText: String? { badgeView?.badge.text }
 
     /// Every button on the card, for tests.
     var allButtons: [NSButton] { centerButtons + cornerButtons }
@@ -382,6 +398,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
     @objc private func closeClicked() { MainActor.assumeIsolated { delegate?.thumbnailClose(captureID) } }
     @objc private func pinClicked() { MainActor.assumeIsolated { delegate?.thumbnailPin(captureID) } }
     @objc private func annotateClicked() { MainActor.assumeIsolated { delegate?.thumbnailAnnotate(captureID) } }
+    private func openClicked() { MainActor.assumeIsolated { delegate?.thumbnailOpen(captureID) } }
     @objc private func uploadClicked() { MainActor.assumeIsolated { delegate?.thumbnailUpload(captureID) } }
 
     // MARK: Keyboard (only after a click made the panel key)
@@ -396,7 +413,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         case "s": saveClicked()
         case "w": closeClicked()
         case "u" where showsUpload: uploadClicked()
-        case "e": annotateClicked()
+        case "e" where !isRecording: annotateClicked()
         default: return super.performKeyEquivalent(with: event)
         }
         return true
@@ -427,7 +444,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         mouseDownEvent = event
         if event.clickCount == 2 {
             mouseDownEvent = nil
-            annotateClicked()
+            isRecording ? openClicked() : annotateClicked()
         }
     }
 

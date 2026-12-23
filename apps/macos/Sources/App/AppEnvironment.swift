@@ -28,7 +28,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     var beep: () -> Void = { NSSound.beep() }
     /// The pasteboard Open From Clipboard reads.
     var pasteboard: NSPasteboard = .general
-    /// This session's captures, oldest first, for Pin and Annotate Last
+    /// This session's screenshots, oldest first, for Pin and Annotate Last
     /// Screenshot.
     private(set) var recentCaptures: [Capture] = []
     /// Readably named copies for dragging, and the converted file on the
@@ -251,10 +251,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         controlCopy.isPaused = !controlVariantPauses.isEmpty
     }
 
-    /// Remembers a finished capture for the "Last Screenshot" actions and,
-    /// unless it was only copied, in the history.
+    /// Remembers a finished capture in the history, unless it was only
+    /// copied, and a screenshot for the "Last Screenshot" actions.
     func recordCapture(_ capture: Capture, disposition: CaptureDisposition = .settings) {
         if disposition != .only(.copy) { history.record(capture, name: names.name(for: capture)) }
+        guard !capture.media.isRecording else { return }
         recentCaptures.removeAll { $0.id == capture.id }
         recentCaptures.append(capture)
         if recentCaptures.count > 50 { recentCaptures.removeFirst(recentCaptures.count - 50) }
@@ -345,6 +346,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
 
     /// Opens the editor for this capture, or brings its open editor forward.
     func annotate(_ capture: Capture) {
+        guard !capture.media.isRecording else { return }
         if let open = editors[capture.id] {
             open.show()
             return
@@ -413,6 +415,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// closing the pin later (Esc, its close button) leaves the capture in
     /// reach.
     func pin(_ capture: Capture) {
+        guard !capture.media.isRecording else { return }
         pins.pin(capture)
     }
 

@@ -32,7 +32,8 @@ enum HistoryRetention: String, CaseIterable {
 
 extension CaptureKind: Codable {}
 
-/// One capture in history. Its file is `<id>.png`.
+/// One capture in history. Its file is `<id>.png`, or a recording's
+/// `<id>.mp4` or `<id>.gif`.
 struct HistoryEntry: Codable, Identifiable, Equatable {
     let id: UUID
     var createdAt: Date
@@ -45,6 +46,9 @@ struct HistoryEntry: Codable, Identifiable, Equatable {
     var savedPath: String?
     /// Where an earlier version was saved, for Save to replace.
     var staleSavedPath: String?
+    var media = MediaType.image
+    /// How long a recording plays.
+    var duration: TimeInterval?
 
     var pointSize: CGSize { scale > 0 ? CGSize(width: pixelSize.width / scale, height: pixelSize.height / scale) : pixelSize }
 
@@ -57,9 +61,26 @@ struct HistoryEntry: Codable, Identifiable, Equatable {
     }
 }
 
+extension HistoryEntry {
+    /// An index written before there were recordings has no media.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        createdAt = try values.decode(Date.self, forKey: .createdAt)
+        kind = try values.decode(CaptureKind.self, forKey: .kind)
+        pixelSize = try values.decode(CGSize.self, forKey: .pixelSize)
+        scale = try values.decode(CGFloat.self, forKey: .scale)
+        name = try values.decodeIfPresent(String.self, forKey: .name)
+        savedPath = try values.decodeIfPresent(String.self, forKey: .savedPath)
+        staleSavedPath = try values.decodeIfPresent(String.self, forKey: .staleSavedPath)
+        media = try values.decodeIfPresent(MediaType.self, forKey: .media) ?? .image
+        duration = try values.decodeIfPresent(TimeInterval.self, forKey: .duration)
+    }
+}
+
 /// Past captures, kept on this Mac for as long as the setting says.
 ///
-/// The folder holds one PNG per capture and an index. Only the user can read
+/// The folder holds one file per capture and an index. Only the user can read
 /// them, and backups leave them out. A capture has one file, replaced whole
 /// when the capture is edited: what an edit removed or covered up is not
 /// kept anywhere here.
@@ -90,7 +111,11 @@ final class HistoryStore {
         entries = load()
     }
 
-    func fileURL(for id: UUID) -> URL { root.appendingPathComponent("\(id.uuidString).png", isDirectory: false) }
+    func fileURL(for id: UUID) -> URL { fileURL(for: id, media: entries.first { $0.id == id }?.media ?? .image) }
+
+    private func fileURL(for id: UUID, media: MediaType) -> URL {
+        root.appendingPathComponent("\(id.uuidString).\(media.fileExtension)", isDirectory: false)
+    }
 
     func contains(_ id: UUID) -> Bool { entries.contains { $0.id == id } }
 
@@ -103,7 +128,7 @@ final class HistoryStore {
         guard retention() != .never else { return }
         do {
             try prepareFolder()
-            try put(at: fileURL(for: capture.id)) { temporary in
+            try put(at: fileURL(for: capture.id, media: capture.media)) { temporary in
                 try files.copyItem(at: capture.fileURL, to: temporary)
                 // The index can be rebuilt from the file's date.
                 try files.setAttributes([.modificationDate: capture.createdAt], ofItemAtPath: temporary.path)
@@ -115,7 +140,8 @@ final class HistoryStore {
         let name = name ?? entries.first { $0.id == capture.id }?.name
         entries.removeAll { $0.id == capture.id }
         entries.append(HistoryEntry(id: capture.id, createdAt: capture.createdAt, kind: capture.kind, pixelSize: capture.pixelSize,
-                                    scale: capture.scale, name: name, savedPath: capture.savedURL?.path, staleSavedPath: capture.staleSavedURL?.path))
+                                    scale: capture.scale, name: name, savedPath: capture.savedURL?.path, staleSavedPath: capture.staleSavedURL?.path,
+                                    media: capture.media, duration: capture.duration))
         entries.sort { $0.createdAt > $1.createdAt }
         changed([capture.id])
     }
@@ -142,7 +168,7 @@ final class HistoryStore {
     /// Removes everything in the folder, whatever it is.
     func clear() {
         for url in contents() { try? files.removeItem(at: url) }
-        entries.removeAll { !files.fileExists(atPath: fileURL(for: $0.id).path) }
+        entries.removeAll { !files.fileExists(atPath: fileURL(for: $0.id, media: $0.media).path) }
         entries.isEmpty ? onChange?([]) : changed()
     }
 
@@ -152,7 +178,7 @@ final class HistoryStore {
         guard let age = (keeping ?? retention()).seconds else { return clear() }
         let oldest = now().addingTimeInterval(-age)
         // Files the index does not know (unreadable ones) age as well.
-        let known = Set(entries.map { fileURL(for: $0.id).lastPathComponent } + [index.lastPathComponent])
+        let known = Set(entries.map { fileURL(for: $0.id, media: $0.media).lastPathComponent } + [index.lastPathComponent])
         for url in contents() where !known.contains(url.lastPathComponent) {
             let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             if date.map({ $0 < oldest }) ?? true { try? files.removeItem(at: url) }
@@ -166,7 +192,7 @@ final class HistoryStore {
     private func delete(where condition: (HistoryEntry) -> Bool) {
         entries.removeAll { entry in
             guard condition(entry) else { return false }
-            let url = fileURL(for: entry.id)
+            let url = fileURL(for: entry.id, media: entry.media)
             try? files.removeItem(at: url)
             return !files.fileExists(atPath: url.path)
         }
@@ -178,13 +204,13 @@ final class HistoryStore {
     /// The entry as a capture of this session, on a copy of its file.
     func capture(for id: UUID, into store: CaptureStore, displayID: CGDirectDisplayID = CGMainDisplayID()) throws -> Capture {
         guard let entry = entries.first(where: { $0.id == id }) else { throw CaptureError.failed("This capture is no longer in the history.") }
-        let url = store.newFileURL(id: id)
+        let url = store.newFileURL(id: id, media: entry.media)
         if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
-        try files.copyItem(at: fileURL(for: id), to: url)
+        try files.copyItem(at: fileURL(for: id, media: entry.media), to: url)
         // Session files are removed a day after this date.
         try files.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
         var capture = Capture(id: id, fileURL: url, pixelSize: entry.pixelSize, scale: entry.scale, kind: entry.kind, screenRect: nil,
-                              displayID: displayID, createdAt: entry.createdAt, savedURL: entry.savedURL)
+                              displayID: displayID, createdAt: entry.createdAt, savedURL: entry.savedURL, media: entry.media, duration: entry.duration)
         capture.staleSavedURL = HistoryEntry.existing(entry.staleSavedPath)
         return capture
     }
@@ -233,25 +259,34 @@ final class HistoryStore {
     }
 
     /// The index, checked against the folder: entries without a file are
-    /// left out, and pictures it does not list (it is damaged, or was not
+    /// left out, and captures it does not list (it is damaged, or was not
     /// written in time) are added from what their files say.
     private func load() -> [HistoryEntry] {
         let listed = (try? Data(contentsOf: index)).flatMap { try? JSONDecoder().decode([HistoryEntry].self, from: $0) } ?? []
         var found = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var entries: [HistoryEntry] = []
-        for url in contents() where url.pathExtension == "png" {
-            guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent) else { continue }
-            if let entry = found.removeValue(forKey: id) ?? Self.entry(id, from: url) { entries.append(entry) }
+        for url in contents() {
+            guard let media = MediaType(fileExtension: url.pathExtension),
+                  let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent) else { continue }
+            if let entry = found.removeValue(forKey: id) ?? Self.entry(id, from: url, media: media) { entries.append(entry) }
         }
         return entries.sorted { $0.createdAt > $1.createdAt }
     }
 
-    private static func entry(_ id: UUID, from url: URL) -> HistoryEntry? {
+    private static func entry(_ id: UUID, from url: URL, media: MediaType) -> HistoryEntry? {
+        guard !media.isRecording else { return recording(id, from: url, media: media) }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
               let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
         let dpi = properties[kCGImagePropertyDPIWidth] as? Double ?? 72
         return HistoryEntry(id: id, createdAt: date, kind: .area, pixelSize: CGSize(width: width, height: height), scale: ImageCodec.scale(dpi: dpi))
+    }
+
+    /// A recording's file does not say its scale; its length is left unknown.
+    private static func recording(_ id: UUID, from url: URL, media: MediaType) -> HistoryEntry? {
+        guard let frame = try? PosterFrame.image(for: url, media: media),
+              let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
+        return HistoryEntry(id: id, createdAt: date, kind: .recording, pixelSize: CGSize(width: frame.width, height: frame.height), scale: 1, media: media)
     }
 }

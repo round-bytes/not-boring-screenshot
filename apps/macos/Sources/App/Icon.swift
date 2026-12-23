@@ -89,6 +89,8 @@ extension Icon {
              alignBottomRight
         // capture modes and their panels
         case captureArea, captureFullscreen, captureWindow, timer, recognizeText, expand
+        // a recording
+        case play
 
         /// The SF Symbol for the role, where one fits; nil where the glyph
         /// is drawn here.
@@ -126,6 +128,7 @@ extension Icon {
             case .timer: "timer"
             case .recognizeText: "text.viewfinder"
             case .expand: "arrow.up.left.and.arrow.down.right"
+            case .play: "play.fill"
             default: nil
             }
         }

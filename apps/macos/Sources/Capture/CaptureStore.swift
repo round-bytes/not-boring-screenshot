@@ -18,10 +18,10 @@ struct CaptureStore {
             .appendingPathComponent("Captures", isDirectory: true)
     }
 
-    /// `root/<uuid>.png`. Creates `root` if needed.
-    func newFileURL(id: UUID) -> URL {
+    /// `root/<uuid>.<extension>`. Creates `root` if needed.
+    func newFileURL(id: UUID, media: MediaType = .image) -> URL {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return root.appendingPathComponent("\(id.uuidString).png", isDirectory: false)
+        return root.appendingPathComponent("\(id.uuidString).\(media.fileExtension)", isDirectory: false)
     }
 
     /// Removes capture files and drag copies last modified more than `age`
@@ -66,17 +66,18 @@ struct CaptureStore {
 
     /// Copies `file` to `Drag/<id>/<name>`, replacing an earlier copy, and
     /// dates it now so the age limit counts from the drag. A format other
-    /// than PNG re-encodes the pixels (`scale` sets the file's DPI).
-    func dragCopy(of file: URL, id: UUID, name: String, format: ExportFormat = .png, scale: CGFloat = 1) throws -> URL {
+    /// than PNG re-encodes the pixels (`scale` sets the file's DPI); without
+    /// a format the file is copied as it is.
+    func dragCopy(of file: URL, id: UUID, name: String, format: ExportFormat? = .png, scale: CGFloat = 1) throws -> URL {
         try exportCopy(of: file, into: dragRoot.appendingPathComponent(id.uuidString, isDirectory: true),
                        name: name, format: format, scale: scale)
     }
 
-    /// The converted file put on the clipboard when the export format is
-    /// not PNG. There is one at a time: making a new one removes the last.
+    /// The file put on the clipboard when the session file will not do: a
+    /// converted screenshot, or a recording under its name. There is one at a time: making a new one removes the last.
     var clipboardFolder: URL { dragRoot.appendingPathComponent("Clipboard", isDirectory: true) }
 
-    func clipboardCopy(of file: URL, name: String, format: ExportFormat, scale: CGFloat) throws -> URL {
+    func clipboardCopy(of file: URL, name: String, format: ExportFormat?, scale: CGFloat) throws -> URL {
         try exportCopy(of: file, into: clipboardFolder, name: name, format: format, scale: scale)
     }
 
@@ -84,7 +85,7 @@ struct CaptureStore {
         try? FileManager.default.removeItem(at: clipboardFolder)
     }
 
-    private func exportCopy(of file: URL, into folder: URL, name: String, format: ExportFormat, scale: CGFloat) throws -> URL {
+    private func exportCopy(of file: URL, into folder: URL, name: String, format: ExportFormat?, scale: CGFloat) throws -> URL {
         let fm = FileManager.default
         if fm.fileExists(atPath: folder.path) {
             try fm.removeItem(at: folder)

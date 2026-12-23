@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// Names for saved captures: the name its template gives (`NameTemplate`),
-/// `Screenshot yyyy-MM-dd at HH.mm.ss` unless changed, then "@2x" for a
+/// `Screenshot yyyy-MM-dd at HH.mm.ss` (`Recording …`) unless changed, then "@2x" for a
 /// Retina capture when that is on, and the extension.
 enum FileNaming {
     static func fileName(for date: Date, timeZone: TimeZone = .current, scale: CGFloat = 1,
@@ -11,7 +11,11 @@ enum FileNaming {
     }
 
     static func fileName(_ base: String, scale: CGFloat, retinaSuffix: Bool, format: ExportFormat) -> String {
-        "\(base)\(retinaSuffix && scale == 2 ? "@2x" : "").\(format.fileExtension)"
+        fileName(base, scale: scale, retinaSuffix: retinaSuffix, fileExtension: format.fileExtension)
+    }
+
+    static func fileName(_ base: String, scale: CGFloat, retinaSuffix: Bool, fileExtension: String) -> String {
+        "\(base)\(retinaSuffix && scale == 2 ? "@2x" : "").\(fileExtension)"
     }
 
     /// `Screenshot yyyy-MM-dd at HH.mm.ss`.
@@ -19,9 +23,9 @@ enum FileNaming {
         NameTemplate.standard.name(date: date, kind: .area, counter: 1, timeZone: timeZone)
     }
 
-    /// `name` with its extension replaced by `format`'s.
-    static func name(_ name: String, as format: ExportFormat) -> String {
-        "\((name as NSString).deletingPathExtension).\(format.fileExtension)"
+    /// `name` with its extension replaced by `fileExtension`.
+    static func name(_ name: String, as fileExtension: String) -> String {
+        "\((name as NSString).deletingPathExtension).\(fileExtension)"
     }
 
     /// `folder/name`, or `folder/<base> 2.<ext>`, `… 3.<ext>` and so on when

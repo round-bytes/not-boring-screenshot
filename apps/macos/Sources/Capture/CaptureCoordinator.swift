@@ -201,8 +201,8 @@ final class CaptureCoordinator {
     /// Control, as `trigger` reads it, was down when the capture was taken.
     private func takeImage(_ kind: CaptureKind, trigger: CaptureTrigger) async throws -> (CapturedImage, CGRect?, CGDirectDisplayID, copyOnly: Bool)? {
         switch kind {
-        case .imported:
-            return nil                                   // not a screen capture
+        case .imported, .recording:
+            return nil                                   // not taken here
         case .fullscreen:
             let copyOnly = trigger.isCopyOnly(controlDown: isControlDown(), pressedAfterOverlay: false)
             let display = currentDisplay()

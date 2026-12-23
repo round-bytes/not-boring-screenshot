@@ -34,17 +34,17 @@ final class DragCopyJanitor {
     private var clipboardOwner: UUID?
 
     /// A copy for dragging, in `format` (PNG is a byte copy of the session
-    /// file; the others are re-encoded from it).
-    func copy(_ capture: Capture, name: String, format: ExportFormat = .png) -> URL? {
+    /// file, and so is no format; the others are re-encoded from it).
+    func copy(_ capture: Capture, name: String, format: ExportFormat? = .png) -> URL? {
         generations[capture.id, default: 0] += 1
         pendingRemoval.remove(capture.id)
         return try? store.dragCopy(of: capture.fileURL, id: capture.id, name: name, format: format, scale: capture.scale)
     }
 
-    /// The file Copy puts on the clipboard when the export format is not
-    /// PNG. It stays while it may still be pasted: until the next such copy
+    /// The file Copy puts on the clipboard for a recording, and when the
+    /// export format is not PNG. It stays while it may still be pasted: until the next such copy
     /// replaces it, the capture is deleted, or the launch purge.
-    func clipboardCopy(_ capture: Capture, name: String, format: ExportFormat) -> URL? {
+    func clipboardCopy(_ capture: Capture, name: String, format: ExportFormat?) -> URL? {
         clipboardOwner = capture.id
         return try? store.clipboardCopy(of: capture.fileURL, name: name, format: format, scale: capture.scale)
     }

@@ -5,9 +5,35 @@ enum CaptureKind: String {
     case area, window, fullscreen
     /// An image file the user opened or pinned, copied into the store.
     case imported
+    /// A screen recording.
+    case recording
 }
 
-/// One capture, stored as a PNG in the session folder.
+/// What kind of file a capture is.
+enum MediaType: String, Codable, CaseIterable {
+    case image, video, gif
+
+    /// Of the session file, and of what a recording leaves the app as.
+    var fileExtension: String {
+        switch self {
+        case .image: return "png"
+        case .video: return "mp4"
+        case .gif: return "gif"
+        }
+    }
+
+    init?(fileExtension: String) {
+        guard let media = Self.allCases.first(where: { $0.fileExtension == fileExtension.lowercased() }) else { return nil }
+        self = media
+    }
+
+    /// A movie or a GIF leaves the app as it is, whatever the format for
+    /// screenshots, and can be neither annotated nor pinned.
+    var isRecording: Bool { self != .image }
+}
+
+/// One capture, stored in the session folder: a PNG, or a recording's movie
+/// or GIF.
 struct Capture: Identifiable, Equatable {
     let id: UUID
     var fileURL: URL
@@ -24,13 +50,16 @@ struct Capture: Identifiable, Equatable {
     /// Where an earlier version was saved, before the pixels changed. Used
     /// only for its name and so that Save replaces that file; never read.
     var staleSavedURL: URL? = nil
+    var media: MediaType = .image
+    /// How long a recording plays.
+    var duration: TimeInterval? = nil
 
     /// The same capture after its session file was rewritten with new pixels
     /// (`pixelSize` may change with a crop). The saved location becomes
     /// stale.
     func rewritten(pixelSize: CGSize) -> Capture {
         var c = Capture(id: id, fileURL: fileURL, pixelSize: pixelSize, scale: scale, kind: kind, screenRect: screenRect,
-                        displayID: displayID, createdAt: createdAt, savedURL: nil)
+                        displayID: displayID, createdAt: createdAt, savedURL: nil, media: media, duration: duration)
         c.staleSavedURL = savedURL ?? staleSavedURL
         return c
     }

@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import ImageIO
 
 enum UploadState: Equatable {
     case idle
@@ -62,6 +61,8 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     }
     /// The keyboard modifiers now (Option at drop, Option-click on Save).
     var modifierFlags: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
+    /// Opens a recording in the app its kind of file opens in.
+    var openFile: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// The display under the pointer.
     var pointerDisplay: () -> CGDirectDisplayID? = { NSScreen.underPointer?.displayID }
 
@@ -356,7 +357,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// A thumbnail view for `capture`, wired to this controller.
     func makeThumbnail(for capture: Capture, size: CGSize) -> ThumbnailView {
         let thumbnail = ThumbnailView(captureID: capture.id, image: Self.thumbnailImage(for: capture, cardSize: size), size: size,
-                                      showsUpload: isUploadAvailable)
+                                      showsUpload: isUploadAvailable && !capture.media.isRecording, media: capture.media, duration: capture.duration)
         thumbnail.delegate = self
         return thumbnail
     }
@@ -390,13 +391,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         let size = OverlayLayout.imageFrame(for: capture.pointSize, in: cardSize).size
         let backingScale = NSScreen.screen(for: capture.displayID)?.backingScaleFactor ?? 2
         let maxPixels = Int(ceil(max(size.width, size.height) * backingScale))
-        guard let source = CGImageSourceCreateWithURL(capture.fileURL as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(maxPixels, 1),
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let image = try? PosterFrame.image(for: capture.fileURL, media: capture.media, maxPixels: max(maxPixels, 1)) else { return nil }
         return NSImage(cgImage: image, size: capture.pointSize)
     }
 
@@ -449,6 +444,13 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         hooks?.annotate(capture)
     }
 
+    /// The saved file, which has a readable name, if there is one.
+    func thumbnailOpen(_ id: UUID) {
+        guard let capture = stack.item(id: id) else { return }
+        let saved = capture.savedURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        openFile(saved ?? capture.fileURL)
+    }
+
     func thumbnailUpload(_ id: UUID) {
         guard isUploadAvailable, let capture = stack.item(id: id) else { return }
         hooks?.upload(capture)
@@ -469,7 +471,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// not see a UUID.
     func thumbnailDragFileURL(_ id: UUID) -> URL? {
         guard let capture = stack.item(id: id) else { return nil }
-        return dragCopies.copy(capture, name: actions.exportName(for: capture), format: settings.fileFormat)
+        return dragCopies.copy(capture, name: actions.exportName(for: capture), format: actions.exportFormat(for: capture))
     }
 
     /// A drop somewhere closes the card when Close after dragging is on,
@@ -498,13 +500,16 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         add("Copy") { [weak self] in self?.thumbnailCopy($0) }
         add("Save") { [weak self] in self?.thumbnailSave($0) }
         add("Save As…") { [weak self] in self?.saveAs($0) }
-        menu.addItem(.separator())
-        add("Annotate") { [weak self] in self?.thumbnailAnnotate($0) }
-        add("Pin") { [weak self] in self?.thumbnailPin($0) }
-        if isUploadAvailable {
-            add("Upload") { [weak self] in self?.thumbnailUpload($0) }
+        let isRecording = capture?.media.isRecording ?? false, saved = capture?.savedURL
+        if !isRecording || saved != nil { menu.addItem(.separator()) }
+        if !isRecording {
+            add("Annotate") { [weak self] in self?.thumbnailAnnotate($0) }
+            add("Pin") { [weak self] in self?.thumbnailPin($0) }
+            if isUploadAvailable {
+                add("Upload") { [weak self] in self?.thumbnailUpload($0) }
+            }
         }
-        if let saved = capture?.savedURL {
+        if let saved {
             add("Show in Finder") { _ in NSWorkspace.shared.activateFileViewerSelecting([saved]) }
         }
         menu.addItem(.separator())

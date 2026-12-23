@@ -7,10 +7,12 @@ struct NameTemplate: Equatable {
     var pattern: String
 
     static let standard = NameTemplate(pattern: "Screenshot {year}-{month}-{day} at {hour}.{minute}.{second}")
+    /// What the standard pattern becomes for a recording.
+    private static let standardForRecordings = "{kind} {year}-{month}-{day} at {hour}.{minute}.{second}"
 
     static let tokens: [(token: String, meaning: String)] = [
         ("{year}", "Year"), ("{month}", "Month"), ("{day}", "Day"), ("{hour}", "Hour"), ("{minute}", "Minute"), ("{second}", "Second"),
-        ("{kind}", "Screenshot, or Image for an opened file"), ("{counter}", "A number that goes up by one with every capture"),
+        ("{kind}", "Screenshot, Recording, or Image for an opened file"), ("{counter}", "A number that goes up by one with every capture"),
     ]
 
     /// Never empty, and always allowed as a file name. A token this version
@@ -26,10 +28,19 @@ struct NameTemplate: Equatable {
         let values = [
             "{year}": digits(parts.year, 4), "{month}": digits(parts.month), "{day}": digits(parts.day),
             "{hour}": digits(parts.hour), "{minute}": digits(parts.minute), "{second}": digits(parts.second),
-            "{kind}": kind == .imported ? "Image" : "Screenshot", "{counter}": String(counter),
+            "{kind}": Self.word(for: kind), "{counter}": String(counter),
         ]
+        let pattern = kind == .recording && self == .standard ? Self.standardForRecordings : pattern
         let filled = values.reduce(pattern) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
         return Self.fileName(from: filled) ?? Self.standard.name(date: date, kind: kind, counter: counter, timeZone: timeZone)
+    }
+
+    private static func word(for kind: CaptureKind) -> String {
+        switch kind {
+        case .area, .window, .fullscreen: return "Screenshot"
+        case .imported: return "Image"
+        case .recording: return "Recording"
+        }
     }
 
     /// `text` as a file name without an extension: what a name cannot hold,
@@ -50,10 +61,11 @@ struct NameTemplate: Equatable {
         return name.isEmpty ? nil : name
     }
 
-    /// A name someone typed, which may end in an image extension of its own.
+    /// A name someone typed, which may end in an extension of ours.
     static func fileName(typed text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let known = ExportFormat(fileExtension: (text as NSString).pathExtension) != nil
+        let ending = (text as NSString).pathExtension
+        let known = ExportFormat(fileExtension: ending) != nil || MediaType(fileExtension: ending) != nil
         return fileName(from: known ? (text as NSString).deletingPathExtension : text)
     }
 }

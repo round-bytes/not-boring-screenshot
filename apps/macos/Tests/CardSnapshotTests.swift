@@ -23,8 +23,9 @@ final class CardSnapshotTests: XCTestCase {
         return image
     }
 
-    private func card(_ captureSize: CGSize) -> ThumbnailView {
-        let view = ThumbnailView(captureID: UUID(), image: sample(captureSize), size: OverlayLayout.cardSize, showsUpload: false)
+    private func card(_ captureSize: CGSize, media: MediaType = .image, duration: TimeInterval? = nil) -> ThumbnailView {
+        let view = ThumbnailView(captureID: UUID(), image: sample(captureSize), size: OverlayLayout.cardSize, showsUpload: false, media: media,
+                                 duration: duration)
         view.layoutSubtreeIfNeeded()
         return view
     }
@@ -51,10 +52,13 @@ final class CardSnapshotTests: XCTestCase {
         guard let dir = ProcessInfo.processInfo.environment["NBS_SNAPSHOT_DIR"] else {
             throw XCTSkip("set NBS_SNAPSHOT_DIR to write the card renders")
         }
-        let shapes: [(String, CGSize)] = [("wide", CGSize(width: 1440, height: 900)), ("tall", CGSize(width: 300, height: 1200)),
-                                          ("tiny", CGSize(width: 60, height: 40)), ("strip", CGSize(width: 2000, height: 200))]
-        for (name, size) in shapes {
-            let view = card(size)
+        let wide = CGSize(width: 1440, height: 900), strip = CGSize(width: 2000, height: 200)
+        let shapes: [(String, CGSize, MediaType)] = [
+            ("wide", wide, .image), ("tall", CGSize(width: 300, height: 1200), .image), ("tiny", CGSize(width: 60, height: 40), .image),
+            ("strip", strip, .image), ("recording", wide, .video), ("recording-strip", strip, .video), ("gif", wide, .gif),
+        ]
+        for (name, size, media) in shapes {
+            let view = card(size, media: media, duration: media == .video ? 65 : nil)
             let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: view.frame.size),
                                   styleMask: .borderless, backing: .buffered, defer: false)
             window.contentView = view

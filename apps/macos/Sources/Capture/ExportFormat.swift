@@ -4,7 +4,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// The file format pixels leave the app in (Save, Save As, drag-out, the
-/// file on the clipboard, upload). The session file is always PNG.
+/// file on the clipboard, upload). A screenshot's session file is always PNG.
 enum ExportFormat: String, CaseIterable {
     case png, jpeg, heic
 
@@ -93,14 +93,12 @@ enum ExportFormat: String, CaseIterable {
     }
 
     /// Writes the capture file at `source` to `destination` as `format`: a
-    /// byte copy for PNG (the session file already is one), else re-encoded.
-    static func export(_ source: URL, scale: CGFloat, as format: ExportFormat, to destination: URL,
+    /// byte copy for PNG (the session file already is one) and without a
+    /// format (a recording), else re-encoded.
+    static func export(_ source: URL, scale: CGFloat, as format: ExportFormat?, to destination: URL,
                        fileManager: FileManager = .default) throws {
-        if format == .png {
-            try fileManager.copyItem(at: source, to: destination)
-        } else {
-            try encodeFile(at: source, scale: scale, as: format).write(to: destination, options: .withoutOverwriting)
-        }
+        guard let format, format != .png else { return try fileManager.copyItem(at: source, to: destination) }
+        try encodeFile(at: source, scale: scale, as: format).write(to: destination, options: .withoutOverwriting)
     }
 
     /// The image on an opaque white background, in its own colour space when
