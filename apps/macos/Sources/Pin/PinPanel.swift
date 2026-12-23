@@ -196,9 +196,7 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
             // controls away here, and give the keyboard back.
             controls.setShown(false, animated: false)
             releaseKeyboard()
-            isArmedToHide = false
         } else {
-            setHiddenUnderPointer(false)
             removeUnlockButton()
         }
         MainActor.assumeIsolated { pinDelegate?.pinLockChanged(self) }
@@ -213,23 +211,10 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
         ScreenPresence.orderFront(self)
     }
 
-    /// Whether a locked pin is hidden because the pointer is over it.
-    private(set) var isHiddenUnderPointer = false
-    /// A pin is locked with the pointer on it (on its lock button, or its
-    /// menu). It starts hiding only once the pointer has been away, so
-    /// locking does not look like closing.
-    private var isArmedToHide = false
-
     /// Where the pointer is now, for a locked pin: over it or not. Over it,
-    /// the pin hides and its unlock button shows.
+    /// its unlock button shows; the pin itself looks the same either way.
     func pointerSeen(inside: Bool) {
-        guard model.isLocked else {
-            setHiddenUnderPointer(false)
-            removeUnlockButton()
-            return
-        }
-        if !inside { isArmedToHide = true }
-        setHiddenUnderPointer(inside && isArmedToHide)
+        guard model.isLocked else { return removeUnlockButton() }
         setUnlockShown(inside)
     }
 
@@ -287,20 +272,8 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
         self.unlockPanel = nil
     }
 
-    /// Hides a locked pin while the pointer is over it, so what is beneath
-    /// can be seen and clicked, and shows it again afterwards.
-    func setHiddenUnderPointer(_ hidden: Bool) {
-        let hidden = hidden && model.isLocked
-        guard hidden != isHiddenUnderPointer else { return }
-        isHiddenUnderPointer = hidden
-        Motion.animate { animator().alphaValue = shownAlpha }
-    }
-
-    /// The opacity the pin should have now.
-    var shownAlpha: CGFloat { isHiddenUnderPointer ? 0 : CGFloat(model.opacity) }
-
     private func apply() {
-        alphaValue = shownAlpha
+        alphaValue = CGFloat(model.opacity)
         if frame != model.frame {
             setFrame(model.frame, display: true)
             // A pin resized past the point where the radius fits takes the

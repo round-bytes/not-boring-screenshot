@@ -296,13 +296,14 @@ touch System Settings or other apps.
    dropped there with a readable name and the pin does not move.
 8. Click the lock button: the controls go away, the pin stays visible under
    the pointer, and a closed padlock sits where the lock button was. Move the
-   pointer off the pin: the padlock goes. Move back onto it: the pin fades out
-   and the padlock shows again, with the tooltip "Unlock". Everywhere but on
-   the padlock, clicks reach the window beneath; the pin cannot be dragged and
-   the arrow keys and Esc do nothing. Click the padlock: the pin is back,
-   unlocked, with its controls. Lock it again and use Menu bar › Overlays ›
-   Unlock All Pinned: the same. Right-click › Lock does the same as the
-   button. Take a screenshot with the padlock showing: it is not in the image.
+   pointer off the pin: the padlock goes. Move back onto it: the picture stays
+   exactly as it was and the padlock shows again, with the tooltip "Unlock".
+   Everywhere but on the padlock, clicks reach the window beneath; the pin
+   cannot be dragged and the arrow keys and Esc do nothing. Click the padlock:
+   the pin is unlocked, with its controls. Lock it again and use Menu bar ›
+   Overlays › Unlock All Pinned: the same. Right-click › Lock does the same as
+   the button. Take a screenshot with the padlock showing: it is not in the
+   image.
 9. Hide/Show Pinned hides and shows all pins; Close All Pinned closes them.
 10. With two cards showing, pin one, click the pin, then press Esc: only the
     pin closes and both cards are still at the bottom left. Press Esc a second

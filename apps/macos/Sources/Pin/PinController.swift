@@ -139,7 +139,7 @@ final class PinController: PinPanelDelegate {
 
     // MARK: Locked pins
 
-    /// Hides each locked pin the pointer is over and shows the others.
+    /// Shows the unlock button of each locked pin the pointer is over.
     func checkPointer() {
         let pointer = pointerLocation()
         panels.forEach { $0.pointerSeen(inside: $0.hoverRegion.contains(pointer)) }

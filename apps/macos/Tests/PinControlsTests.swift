@@ -175,28 +175,21 @@ final class PinControlsTests: XCTestCase {
         XCTAssertEqual(panel.frame.origin.y, origin.y + 10)
     }
 
-    func testLockingWithThePointerOnThePinDoesNotHideItUntilThePointerHasLeft() throws {
+    func testLockingAPinNeverMakesItDisappear() throws {
         let panel = try pin()
         let onLock = try XCTUnwrap(panel.controls.layoutInUse.lock)
-        let pointer = CGPoint(x: panel.frame.minX + onLock.midX, y: panel.frame.minY + onLock.midY)
-        env.pins.pointerLocation = { pointer }
+        let onPin = CGPoint(x: panel.frame.minX + onLock.midX, y: panel.frame.minY + onLock.midY)
+        env.pins.pointerLocation = { onPin }
         panel.pointerChanged(inside: true, animated: false)
         panel.controls.lockButton.performClick(nil)
         XCTAssertTrue(panel.isLocked)
-        XCTAssertFalse(panel.isHiddenUnderPointer, "locking must not look like closing")
-        env.pins.checkPointer()
-        XCTAssertFalse(panel.isHiddenUnderPointer, "still under the click")
-        env.pins.pointerLocation = { Self.farAway }
-        env.pins.checkPointer()
-        XCTAssertFalse(panel.isHiddenUnderPointer)
-        env.pins.pointerLocation = { pointer }
-        env.pins.checkPointer()
-        XCTAssertTrue(panel.isHiddenUnderPointer, "from now on it hides under the pointer")
-
-        // Locking again starts over.
-        env.pins.unlockAll()
-        panel.setLocked(true)
-        XCTAssertFalse(panel.isHiddenUnderPointer)
+        // Under the click, away, and back again.
+        for pointer in [onPin, Self.farAway, onPin] {
+            env.pins.pointerLocation = { pointer }
+            env.pins.checkPointer()
+            letFadesEnd()
+            XCTAssertEqual(panel.alphaValue, 1, accuracy: 0.001)
+        }
     }
 
     func testTheDefaultLookTakesClicksOnItsControls() throws {
@@ -214,6 +207,12 @@ final class PinControlsTests: XCTestCase {
         XCTAssertTrue(content.hitTest(CGPoint(x: onLock.midX, y: onLock.midY)) === panel.controls.lockButton)
     }
 
+    /// Runs until a fade started now is over, so that what is read is what
+    /// stays on screen.
+    private func letFadesEnd() {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: Motion.duration + 0.1))
+    }
+
     // MARK: Unlocking from the pin
 
     func testHoveringALockedPinShowsAnUnlockButtonWhereTheLockWas() throws {
@@ -228,7 +227,6 @@ final class PinControlsTests: XCTestCase {
         XCTAssertEqual(unlock.frame, lock.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY), "where the lock button was")
         XCTAssertFalse(unlock.ignoresMouseEvents, "the one part of a locked pin that takes a click")
         XCTAssertTrue(panel.ignoresMouseEvents, "the pin itself still lets clicks through")
-        XCTAssertTrue(panel.isHiddenUnderPointer)
 
         env.pins.pointerLocation = { Self.farAway }
         env.pins.checkPointer()
@@ -246,8 +244,6 @@ final class PinControlsTests: XCTestCase {
         XCTAssertFalse(panel.isLocked)
         XCTAssertFalse(panel.ignoresMouseEvents)
         XCTAssertTrue(panel.isMovable)
-        XCTAssertFalse(panel.isHiddenUnderPointer)
-        XCTAssertEqual(panel.shownAlpha, 1)
         XCTAssertNil(panel.unlockPanel)
         XCTAssertFalse(panel.isUnlockShown)
         XCTAssertTrue(panel.controls.isShown, "the pointer is on the pin, so its controls are back")
@@ -264,7 +260,6 @@ final class PinControlsTests: XCTestCase {
         panel.controls.lockButton.performClick(nil)
         XCTAssertTrue(panel.isLocked)
         XCTAssertTrue(panel.isUnlockShown)
-        XCTAssertFalse(panel.isHiddenUnderPointer)
         XCTAssertTrue(try XCTUnwrap(panel.unlockPanel).frame.contains(pointer))
         try XCTUnwrap(panel.unlockPanel).button.performClick(nil)
         XCTAssertFalse(panel.isLocked)
@@ -340,21 +335,21 @@ final class PinControlsTests: XCTestCase {
         XCTAssertEqual(PinPanel(capture: panel.capture, origin: .zero, style: PinStyle(settings: settings)).imageCornerRadius, 0)
     }
 
-    func testALockedPinHidesUnderThePointerAndComesBack() throws {
+    func testALockedPinKeepsItsOpacityUnderThePointer() throws {
         let panel = try pin()
+        let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0))
+        panel.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
+        let chosen = CGFloat(panel.model.opacity)
+        XCTAssertLessThan(chosen, 1)
         panel.setLocked(true)
-        XCTAssertFalse(panel.isHiddenUnderPointer)
         env.pins.pointerLocation = { CGPoint(x: panel.frame.midX, y: panel.frame.midY) }
         env.pins.checkPointer()
-        XCTAssertTrue(panel.isHiddenUnderPointer)
-        XCTAssertEqual(panel.shownAlpha, 0)
-        env.pins.pointerLocation = { Self.farAway }
-        env.pins.checkPointer()
-        XCTAssertFalse(panel.isHiddenUnderPointer)
-        XCTAssertEqual(panel.shownAlpha, 1)
+        letFadesEnd()
+        XCTAssertTrue(panel.isUnlockShown, "only the unlock button appears")
+        XCTAssertEqual(panel.alphaValue, chosen, accuracy: 0.001)
     }
 
-    func testOnlyTheLockedPinUnderThePointerHides() throws {
+    func testOnlyTheLockedPinUnderThePointerShowsItsUnlockButton() throws {
         let unlocked = try pin()
         let locked = try pin()
         let elsewhere = try pin()
@@ -364,20 +359,20 @@ final class PinControlsTests: XCTestCase {
         elsewhere.setLocked(true)
         env.pins.pointerLocation = { CGPoint(x: locked.frame.midX, y: locked.frame.midY) }
         env.pins.checkPointer()
-        XCTAssertTrue(locked.isHiddenUnderPointer)
-        XCTAssertFalse(unlocked.isHiddenUnderPointer, "an unlocked pin never hides")
-        XCTAssertFalse(elsewhere.isHiddenUnderPointer)
+        XCTAssertTrue(locked.isUnlockShown)
+        XCTAssertFalse(unlocked.isUnlockShown)
+        XCTAssertFalse(elsewhere.isUnlockShown)
     }
 
-    func testUnlockingShowsAPinThatWasHiddenUnderThePointer() throws {
+    func testUnlockingFromTheMenuTakesTheUnlockButtonAway() throws {
         let panel = try pin()
         panel.setLocked(true)
         env.pins.pointerLocation = { CGPoint(x: panel.frame.midX, y: panel.frame.midY) }
         env.pins.checkPointer()
-        XCTAssertTrue(panel.isHiddenUnderPointer)
+        XCTAssertTrue(panel.isUnlockShown)
         env.unlockAllPinned()
-        XCTAssertFalse(panel.isHiddenUnderPointer)
-        XCTAssertEqual(panel.shownAlpha, 1)
+        XCTAssertFalse(panel.isUnlockShown)
+        XCTAssertNil(panel.unlockPanel)
     }
 
     func testUnlockingUnderThePointerShowsTheControls() throws {
@@ -500,7 +495,7 @@ final class PinControlsTests: XCTestCase {
     func testEveryPinControlHasAToolTip() throws {
         let controls = try pin().controls
         XCTAssertEqual(controls.closeButton.toolTip, "Close (Esc)")
-        XCTAssertEqual(controls.lockButton.toolTip, "Lock in place and hide under the pointer")
+        XCTAssertEqual(controls.lockButton.toolTip, "Lock in place and click through it")
         XCTAssertEqual(controls.sizeReadout.toolTip, "Size. Click for actual size")
         XCTAssertEqual(controls.dragHandle.toolTip, "Drag into another app")
     }

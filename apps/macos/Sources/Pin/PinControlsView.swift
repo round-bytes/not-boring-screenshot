@@ -6,7 +6,7 @@ import AppKit
 final class PinControlsView: NSView {
     static let closeTip = "Close (Esc)"
     static let sizeTip = "Size. Click for actual size"
-    static let lockTip = "Lock in place and hide under the pointer"
+    static let lockTip = "Lock in place and click through it"
     static let unlockTip = "Unlock"
     static let dragTip = "Drag into another app"
 
