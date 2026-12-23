@@ -29,10 +29,10 @@ final class StatusMenuLayoutTests: XCTestCase {
         XCTAssertEqual(titles, [
             "All-In-One", "Capture Area", "Capture Previous Area", "Capture Fullscreen", "Capture Window", "Self-Timer", "Capture Text", "---",
             "Open…", "Pin to the Screen…", "---",
-            "Hide Desktop Icons", "Overlays", "---",
+            "Hide Desktop Icons", "Capture History…", "Overlays", "---",
             "About Not Boring Screenshot…", "Welcome Guide…", "Settings…", "Quit Not Boring Screenshot",
         ])
-        guard case let .submenu(_, _, overlays) = StatusMenuLayout.entries[12] else { return XCTFail("Overlays is a submenu") }
+        guard case let .submenu(_, _, overlays) = StatusMenuLayout.entries[13] else { return XCTFail("Overlays is a submenu") }
         XCTAssertEqual(overlays.compactMap(\.title), [
             "Restore Recently Closed", "Close All Overlays", "Hide/Show Pinned", "Unlock All Pinned", "Close All Pinned",
         ])

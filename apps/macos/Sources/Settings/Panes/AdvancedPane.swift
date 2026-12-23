@@ -23,6 +23,12 @@ struct AdvancedPane: View {
                 Toggle("Shadow", isOn: $settings.pinShadow)
                 Toggle("Border", isOn: $settings.pinBorder)
             }
+            PaneGap()
+            PaneRow("Keep history:") {
+                PaneStops(selection: $settings.historyRetention, title: \.title)
+                PaneNote("Captures stay in Capture History on this Mac only, for this long. A shorter time deletes older ones at once; Never deletes them all.")
+            }
+            PaneGap()
             PaneRow("All-In-One:") {
                 Toggle("Remember last selection", isOn: $settings.rememberAllInOneSelection)
             }

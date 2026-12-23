@@ -20,6 +20,7 @@ extension KeyboardShortcuts.Name {
     // The rest have no default.
     static let selfTimer = Self("selfTimer")
     static let toggleDesktopIcons = Self("toggleDesktopIcons")
+    static let openCaptureHistory = Self("openCaptureHistory")
     static let restoreLastCapture = Self("restoreLastCapture")
     static let captureAreaCopy = Self("captureAreaCopy")
     static let captureAreaSave = Self("captureAreaSave")
@@ -113,7 +114,7 @@ enum ShortcutCatalogue {
         return [
             ShortcutGroup(title: "General", rows: [
                 .global(.allInOne, "All-In-One"), .global(.toggleDesktopIcons, "Toggle Desktop Icons"),
-                .global(.restoreLastCapture, "Restore Last Capture"),
+                .global(.openCaptureHistory, "Open Capture History"), .global(.restoreLastCapture, "Restore Last Capture"),
             ]),
             ShortcutGroup(title: "Screenshots", rows: screenshots),
             ShortcutGroup(title: "OCR", rows: [

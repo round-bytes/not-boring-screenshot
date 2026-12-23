@@ -117,7 +117,7 @@ final class TextCaptureTests: XCTestCase {
             currentDisplay: { (id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900)) },
             isControlDown: { false }, displays: FakeDisplays(), sound: FakeSound(),
             recognizeText: { [unowned self] in running = textCapture.begin($0, lineBreaks: $1) })
-        coordinator.onCaptured = { [unowned self] in recorded.append($0) }
+        coordinator.onCaptured = { [unowned self] capture, _ in recorded.append(capture) }
     }
 
     override func tearDown() async throws {

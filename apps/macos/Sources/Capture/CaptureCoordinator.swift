@@ -106,8 +106,11 @@ final class CaptureCoordinator {
     private let refreshDelay: @MainActor () async -> Void
     private let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "capture")
     private var inFlight = false
-    /// Hears of every finished capture, before its after-capture actions.
-    var onCaptured: ((Capture) -> Void)?
+    /// Hears of every finished capture, before its after-capture actions,
+    /// which `CaptureDisposition` says.
+    var onCaptured: ((Capture, CaptureDisposition) -> Void)?
+    /// Hears where the after-capture Save put it.
+    var onSaved: ((Capture) -> Void)?
 
     init(capturer: ScreenCapturer, permission: ScreenCapturePermission, permissionUI: PermissionPresenting,
          selection: SelectionProviding, presenter: CaptureDestinations, errors: ErrorPresenting,
@@ -478,7 +481,7 @@ final class CaptureCoordinator {
     /// of Pin (which takes the thumbnail's place) or the thumbnail. Annotate
     /// opens the editor as well, whatever else runs.
     private func afterCapture(_ capture: Capture, disposition: CaptureDisposition) {
-        onCaptured?(capture)
+        onCaptured?(capture, disposition)
         let cloud = presenter.isCloudAvailable
         let wanted: Set<AfterCaptureAction>
         switch disposition {
@@ -489,6 +492,7 @@ final class CaptureCoordinator {
         if wanted.contains(.save) {
             do {
                 capture.savedURL = try actions.save(capture)
+                if capture.savedURL != nil { onSaved?(capture) }
             } catch {
                 errors.show("The capture could not be saved: \(error.localizedDescription)")
             }

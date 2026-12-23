@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import KeyboardShortcuts
 import os
 
@@ -16,7 +17,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// value and is absent while it is false, so the app shows no dead
     /// controls. Google Drive is deferred; turning it on is this default.
     let isCloudAvailable: Bool
-    let store = CaptureStore(root: CaptureStore.defaultRoot)
+    let store: CaptureStore
+    /// Past captures, for the Capture History window.
+    let history: HistoryStore
+    private var historyRetention: AnyCancellable?
+    private var historyTimer: Timer?
     /// The editor's shortcuts (Settings → Shortcuts), beside the settings.
     let editorShortcuts: LocalShortcutStore
     /// The beep for an action with nothing to act on; tests count it.
@@ -42,6 +47,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         controller.errors = errors
         controller.dragCopies = dragCopies
         controller.onForgotten = { [weak self] id in self?.discardSessionIfUnused(id) }
+        controller.onDeleted = { [weak self] id in self?.history.remove(id) }
         return controller
     }()
     private(set) lazy var pins: PinController = {
@@ -63,7 +69,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             currentDisplay: { AppEnvironment.displayUnderPointer() }, sound: sound, wallpaper: SystemWallpaper(),
             allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController(),
             recognizeText: { [weak self] in self?.textCapture.begin($0, lineBreaks: $1) })
-        coordinator.onCaptured = { [weak self] in self?.recordCapture($0) }
+        coordinator.onCaptured = { [weak self] in self?.recordCapture($0, disposition: $1) }
+        coordinator.onSaved = { [weak self] in self?.history.noteSaved($0) }
         return coordinator
     }()
 
@@ -77,6 +84,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         onOpen: { [weak self] in self?.regularWindowDidOpen() },
         onClose: { [weak self] in self?.regularWindowDidClose() }
     )
+    private lazy var historyWindow = HistoryWindowController(
+        history: history, isOff: { [settings] in settings.historyRetention == .never },
+        perform: { [weak self] in self?.perform($0, on: $1) },
+        openSettings: { [weak self] in self?.settingsWindow.show(tab: .advanced) },
+        onOpen: { [weak self] in self?.regularWindowDidOpen() }, onClose: { [weak self] in self?.regularWindowDidClose() })
     private var openRegularWindows = 0
     /// Editor sessions, kept after their window closes so a capture can be
     /// re-edited.
@@ -90,12 +102,24 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private var editorOrder: [UUID] = []
 
     init(settings: AppSettings = AppSettings(), permission: ScreenCapturePermission = SystemScreenCapturePermission(),
-         isCloudAvailable: Bool = false, sound: SoundPlaying? = nil) {
+         isCloudAvailable: Bool = false, sound: SoundPlaying? = nil, historyRoot: URL? = nil, captureRoot: URL = CaptureStore.defaultRoot) {
         self.settings = settings
         self.permission = permission
         self.isCloudAvailable = isCloudAvailable
         self.sound = sound ?? SoundPlayer()
         editorShortcuts = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
+        store = CaptureStore(root: captureRoot)
+        history = HistoryStore(root: historyRoot ?? Self.historyRoot, retention: { [settings] in settings.historyRetention })
+        // The new value arrives before the setting has it.
+        historyRetention = settings.$historyRetention.dropFirst().removeDuplicates().sink { [weak self] retention in
+            MainActor.assumeIsolated { self?.history.purge(keeping: retention) }
+        }
+    }
+
+    /// The user's history, never under tests.
+    private static var historyRoot: URL {
+        guard AppDelegate.isRunningTests else { return HistoryStore.defaultRoot }
+        return FileManager.default.temporaryDirectory.appendingPathComponent("nbs-tests-history-\(UUID().uuidString)", isDirectory: true)
     }
 
     /// The app was opened again (Finder, Spotlight, the Dock) while running.
@@ -108,6 +132,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// First-run work that needs the UI. Never prompts for anything by itself.
     func start() {
         purgeOldCaptures()
+        history.purge()
+        let timer = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.history.purge() } }
+        timer.tolerance = 60
+        RunLoop.main.add(timer, forMode: .common)
+        historyTimer = timer
         // Build the selection panels now, so the first capture shows them instantly.
         _ = selection
         AllInOneShortcut.moveFromWindow(in: KeyboardShortcutsStore(), settings: settings)
@@ -167,6 +196,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func otherShortcutActions() -> [(KeyboardShortcuts.Name, (AppEnvironment) -> Void)] {
         [
             (.toggleDesktopIcons, { $0.toggleDesktopIcons() }),
+            (.openCaptureHistory, { $0.showCaptureHistory() }),
             (.restoreLastCapture, { $0.restoreRecentlyClosed() }),
             (.captureText, { $0.captureText(lineBreaks: nil) }),
             (.captureTextWithLineBreaks, { $0.captureText(lineBreaks: true) }),
@@ -204,8 +234,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         controlCopy.isPaused = !controlVariantPauses.isEmpty
     }
 
-    /// Remembers a finished capture for the "Last Screenshot" actions.
-    func recordCapture(_ capture: Capture) {
+    /// Remembers a finished capture for the "Last Screenshot" actions and,
+    /// unless it was only copied, in the history.
+    func recordCapture(_ capture: Capture, disposition: CaptureDisposition = .settings) {
+        if disposition != .only(.copy) { history.record(capture) }
         recentCaptures.removeAll { $0.id == capture.id }
         recentCaptures.append(capture)
         if recentCaptures.count > 50 { recentCaptures.removeFirst(recentCaptures.count - 50) }
@@ -220,9 +252,44 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// This session's captures, oldest first, each in its freshest form:
     /// for Annotate Last Screenshot and the editor's Add Screenshot menu.
     func freshSessionCaptures() -> [Capture] {
-        recentCaptures.map { capture in
-            editors[capture.id]?.capture ?? quickAccess.capture(id: capture.id)
-                ?? pins.panels.first(where: { $0.capture.id == capture.id })?.capture ?? capture
+        recentCaptures.map { liveCapture($0.id) ?? $0 }
+    }
+
+    /// The capture as an open editor, a thumbnail (shown or restorable) or
+    /// a pin has it.
+    private func liveCapture(_ id: UUID) -> Capture? {
+        editors[id]?.capture ?? quickAccess.capture(id: id) ?? pins.panels.first { $0.capture.id == id }?.capture
+    }
+
+    // MARK: Capture History
+
+    func showCaptureHistory() { historyWindow.show() }
+
+    /// Does `action` with a capture from the history. A capture still in use
+    /// is used as it is; any other becomes one of this session's again.
+    func perform(_ action: HistoryAction, on entry: HistoryEntry) {
+        switch action {
+        case .delete: return history.remove(entry.id)
+        case .showInFinder:
+            if let url = entry.savedURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            return
+        case .restore, .copy, .save, .annotate, .pin: break
+        }
+        do {
+            let live = liveCapture(entry.id).flatMap { FileManager.default.fileExists(atPath: $0.fileURL.path) ? $0 : nil }
+            let capture = try live ?? history.capture(for: entry.id, into: store, displayID: Self.displayUnderPointer().id)
+            switch action {
+            case .restore: quickAccess.present(capture)
+            case .copy: actions.copy(capture)
+            case .save:
+                let asks = settings.saveButtonBehavior == .askEveryTime
+                if let url = try (asks ? actions.saveAs(capture) : actions.save(capture)) { captureDidSave(capture.saved(at: url)) }
+            case .annotate: annotate(capture)
+            case .pin: pin(capture)
+            case .delete, .showInFinder: break
+            }
+        } catch {
+            errors.show("The capture could not be used: \(error.localizedDescription)")
         }
     }
 
@@ -298,6 +365,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// One capture saved from a thumbnail, a pin or the editor: every other
     /// holder of a copy takes the saved location.
     func captureDidSave(_ capture: Capture) {
+        history.noteSaved(capture)
         editors[capture.id]?.captureWasSaved(capture)
         quickAccess.adoptSavedLocation(of: capture)
         pins.adoptSavedLocation(of: capture)
@@ -440,7 +508,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
 // MARK: EditorHost
 
 extension AppEnvironment: EditorHost {
+    /// The history takes the new pixels in place of the old, if it has the
+    /// capture at all.
     func editorDidFlatten(_ capture: Capture) {
+        if history.contains(capture.id) { history.record(capture) }
         quickAccess.update(capture)
         pins.update(capture)
     }
@@ -455,6 +526,7 @@ extension AppEnvironment: EditorHost {
             let saved = capture.saved(at: url)
             quickAccess.update(saved)
             pins.adoptSavedLocation(of: saved)
+            history.noteSaved(saved)
             return saved
         } catch {
             errors.show("The capture could not be saved: \(error.localizedDescription)")

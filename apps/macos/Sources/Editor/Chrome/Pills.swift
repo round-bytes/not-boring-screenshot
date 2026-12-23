@@ -60,6 +60,15 @@ enum ChromeDrawing {
     /// Its text wraps here.
     static let noticeTextWidth: CGFloat = 320
 
+    // The Capture History window.
+    static let historyWindowSize = CGSize(width: 760, height: 520)
+    static let historyWindowMinSize = CGSize(width: 480, height: 320)
+    /// A capture with its time under it.
+    static let historyTileSize = CGSize(width: 220, height: 164)
+    static let historyCaptionHeight: CGFloat = 24
+    static let historySpacing: CGFloat = 12
+    static let historyInset: CGFloat = 16
+
     // The self-timer.
     static let countdownSize = CGSize(width: 96, height: 96)
     static let countdownCornerRadius = CornerRadius.floating

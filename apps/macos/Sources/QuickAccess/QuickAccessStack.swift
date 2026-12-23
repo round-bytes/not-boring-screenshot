@@ -25,6 +25,7 @@ struct QuickAccessStack {
     @discardableResult
     mutating func add(_ c: Capture) -> Capture? {
         items.removeAll { $0.id == c.id }
+        recentlyClosed.removeAll { $0.id == c.id }
         items.append(c)
         return enforceLimit()
     }

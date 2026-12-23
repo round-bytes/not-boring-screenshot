@@ -22,7 +22,7 @@ Shortcut presses are logged; to watch them, run
    Fullscreen (⌥⇧3), Capture Window, Self-Timer and Capture Text (each with
    its shortcut if set), a separator, Open…, Pin to the Screen…, a
    separator, Hide Desktop Icons (its shortcut if set; a checkmark while it
-   is on), Overlays ▸ (Restore Recently Closed, Close All Overlays,
+   is on), Capture History… (its shortcut if set), Overlays ▸ (Restore Recently Closed, Close All Overlays,
    Hide/Show Pinned, Unlock All Pinned, Close All Pinned), a separator, About
    Not Boring Screenshot… (opens Settings on the About tab), Welcome Guide…
    (section 2), Settings… (⌘,),
@@ -809,6 +809,7 @@ behaviour behind it.
    and Border one at a time: the open pin becomes square, loses its shadow,
    and loses its edge (on macOS 26 the glass edge too) as each is unticked.
    Tick them again: the pin gets them back at once.
+4. Keep history: see 11f.
 
 **Wallpaper**
 
@@ -1049,3 +1050,30 @@ Capture Window has none of its own until you record one.
    does and never lies over an app.
 8. **[2 displays]** Plug a display in and out while the icons are hidden:
    the new one is covered, and nothing is left behind.
+
+### 11f. Capture History
+
+1. Take four captures of different shapes, then Menu bar menu › Capture
+   History…: the window lists them newest first, each under the time it was
+   taken, wide and tall ones whole. A Dock icon appears while it is open.
+   Take another capture: it joins the grid at once.
+2. Select one and try each toolbar button and each item of its right-click
+   menu: Restore brings its thumbnail back, Copy, Save, Annotate and Pin do
+   what they do on a card, and Show in Finder is only offered for a capture
+   whose saved file still exists. Return and a double-click restore, ⌫
+   deletes, ⌘C copies and the arrow keys move the selection.
+3. The toolbar is readable in light and in dark, with the window in front
+   and behind another one.
+4. Annotate a capture, black out part of it and copy or save. In the history
+   the picture shows the black-out, and Restore gives the edited capture.
+5. Close a thumbnail: its capture stays in the history. Delete a thumbnail:
+   it leaves the history too. A capture made with Control held, one made
+   with Capture Text and an image opened from a file are not in it.
+6. Quit and reopen the app: the history is as it was.
+7. Settings › Advanced › Keep history: drag the knob across to Never without
+   letting go and back again: nothing is deleted. Let go on Never: the
+   window says the history is off and offers Open Settings, and
+   `~/Library/Application Support/com.roundbytes.notboringscreenshot/History`
+   holds no pictures. Back to 1 week: new captures are kept again.
+8. Clear History… asks first. Cancel keeps everything; Clear History empties
+   the window and the folder, and files saved elsewhere are still there.

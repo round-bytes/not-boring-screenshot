@@ -22,6 +22,7 @@ protocol AppActions: AnyObject {
     /// Covers the desktop icons, or uncovers them.
     func toggleDesktopIcons()
     var desktopIconsHidden: Bool { get }
+    func showCaptureHistory()
     func openImage()
     /// The image on the clipboard, opened in the editor; a beep when there
     /// is none.

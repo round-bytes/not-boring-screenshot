@@ -32,6 +32,8 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// Called with captures that can no longer come back: deleted, or fallen
     /// off the recently closed list.
     var onForgotten: ((UUID) -> Void)?
+    /// Called when the user deletes a capture (not when a card closes).
+    var onDeleted: ((UUID) -> Void)?
 
     /// Temporary copies for drag-out. `AppEnvironment` points this at its
     /// own `CaptureStore`.
@@ -510,6 +512,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         actions.delete(capture)
         layout(animated: true)
         onForgotten?(id)
+        onDeleted?(id)
     }
 }
 

@@ -2,7 +2,7 @@ import AppKit
 import KeyboardShortcuts
 
 /// One line of the status menu. Later features (Scrolling
-/// Capture, Record Screen, Capture History, Check for Updates) are added as one entry each, when
+/// Capture, Record Screen, Check for Updates) are added as one entry each, when
 /// they exist.
 @MainActor
 enum StatusMenuEntry {
@@ -59,6 +59,7 @@ enum StatusMenuLayout {
         .separator,
         .item(Item(title: "Hide Desktop Icons", symbol: "eye.slash", shortcut: .toggleDesktopIcons,
                    isOn: { $0.desktopIconsHidden }) { $0.toggleDesktopIcons() }),
+        .item(Item(title: "Capture History…", symbol: "clock.arrow.circlepath", shortcut: .openCaptureHistory) { $0.showCaptureHistory() }),
         .submenu(title: "Overlays", symbol: "square.stack", [
             .item(Item(title: "Restore Recently Closed", symbol: "arrow.uturn.backward", shortcut: .restoreLastCapture) {
                 $0.restoreRecentlyClosed()

@@ -75,6 +75,9 @@ final class AppSettings: ObservableObject {
     @Published var pinShadow: Bool { didSet { defaults.set(pinShadow, forKey: Key.pinShadow) } }
     @Published var pinBorder: Bool { didSet { defaults.set(pinBorder, forKey: Key.pinBorder) } }
 
+    /// How long Capture History keeps captures.
+    @Published var historyRetention: HistoryRetention { didSet { defaults.set(historyRetention.rawValue, forKey: Key.historyRetention) } }
+
     // MARK: Text recognition
     /// A language identifier the recogniser reads; nil detects it.
     @Published var ocrLanguage: String? { didSet { defaults.set(ocrLanguage, forKey: Key.ocrLanguage) } }
@@ -197,6 +200,7 @@ final class AppSettings: ObservableObject {
         pinRoundedCorners = defaults.bool(forKey: Key.pinRoundedCorners, default: true)
         pinShadow = defaults.bool(forKey: Key.pinShadow, default: true)
         pinBorder = defaults.bool(forKey: Key.pinBorder, default: true)
+        historyRetention = defaults.value(forKey: Key.historyRetention, default: HistoryRetention.week1)
         ocrLanguage = defaults.string(forKey: Key.ocrLanguage)
         ocrKeepLineBreaks = defaults.bool(forKey: Key.ocrKeepLineBreaks, default: false)
         ocrDetectLinks = defaults.bool(forKey: Key.ocrDetectLinks, default: true)
@@ -324,6 +328,7 @@ final class AppSettings: ObservableObject {
         static let pinRoundedCorners = "pinRoundedCorners"
         static let pinShadow = "pinShadow"
         static let pinBorder = "pinBorder"
+        static let historyRetention = "historyRetention"
         static let ocrLanguage = "ocrLanguage"
         static let ocrKeepLineBreaks = "ocrKeepLineBreaks"
         static let ocrDetectLinks = "ocrDetectLinks"
