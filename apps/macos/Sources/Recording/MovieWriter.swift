@@ -27,11 +27,12 @@ final class MovieWriter: @unchecked Sendable {
     private let writer: AVAssetWriter
     private let pictures: AVAssetWriterInput
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
-    private let sound: SoundTrack?
     private let frame: CMTime
     /// The clock the samples' times are from.
     private let now: () -> CMTime
     // Only on `queue`.
+    /// The sounds that still come.
+    private var sounds: [SoundSource: SoundTrack] = [:]
     private var timeline = RecordingTimeline()
     private var newest: CVPixelBuffer?
     private var lastTime: CMTime?
@@ -46,7 +47,10 @@ final class MovieWriter: @unchecked Sendable {
     private static let lowestRate = 1_000_000.0
     private static let timescale: CMTimeScale = 60000
 
-    init(url: URL, size: CGSize, fps: Int, hasAudio: Bool = false, now: @escaping () -> CMTime = { CMClockGetTime(CMClockGetHostTimeClock()) }) throws {
+    /// `sounds` are the sources there will be sound from; each has a track of
+    /// its own.
+    init(url: URL, size: CGSize, fps: Int, sounds: [SoundSource] = [], isMono: Bool = false,
+         now: @escaping () -> CMTime = { CMClockGetTime(CMClockGetHostTimeClock()) }) throws {
         self.url = url
         self.now = now
         frame = CMTime(value: 1, timescale: CMTimeScale(max(fps, 1)))
@@ -68,9 +72,12 @@ final class MovieWriter: @unchecked Sendable {
         pictures.expectsMediaDataInRealTime = true
         pictures.mediaTimeScale = Self.timescale
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: pictures, sourcePixelBufferAttributes: nil)
-        sound = hasAudio ? try SoundTrack(channels: 2) : nil
         writer.add(pictures)
-        if let sound { writer.add(sound.input) }
+        for source in SoundSource.allCases where sounds.contains(source) {
+            let track = try SoundTrack(channels: isMono ? 1 : 2)
+            writer.add(track.input)
+            self.sounds[source] = track
+        }
         guard writer.startWriting() else {
             try? FileManager.default.removeItem(at: url)
             throw writer.error ?? Failure.unsupported
@@ -80,7 +87,7 @@ final class MovieWriter: @unchecked Sendable {
 
     /// Whether the encoder would take a picture and sound now.
     var isReady: Bool {
-        queue.sync { pictures.isReadyForMoreMediaData && sound?.input.isReadyForMoreMediaData ?? true }
+        queue.sync { pictures.isReadyForMoreMediaData && sounds.values.allSatisfy(\.input.isReadyForMoreMediaData) }
     }
 
     /// Recorded time so far, without the pauses.
@@ -104,19 +111,29 @@ final class MovieWriter: @unchecked Sendable {
         }
     }
 
-    func append(audio sample: CMSampleBuffer) {
+    func append(audio sample: CMSampleBuffer, from source: SoundSource) {
         queue.sync {
-            guard canWrite, let sound else { return }
+            guard canWrite, let sound = sounds[source] else { return }
             if !sound.write(sample, on: timeline) { gaveUp() }
         }
     }
 
-    /// Keeps the sound track as long as the movie while nothing is heard.
-    /// Called now and then.
+    /// Nothing more comes from `source`: its track ends here, and the rest
+    /// of the movie goes on.
+    func endSound(from source: SoundSource) {
+        queue.sync {
+            guard canWrite, let sound = sounds.removeValue(forKey: source) else { return }
+            sound.input.markAsFinished()
+        }
+    }
+
+    /// Keeps the sound as long as the movie while nothing is heard. Called
+    /// now and then.
     func keepUp() {
         queue.sync {
-            guard canWrite, let sound else { return }
-            if !sound.keepUp(with: timeline.recorded(at: now())) { gaveUp() }
+            guard canWrite else { return }
+            let time = timeline.recorded(at: now())
+            if !sounds.values.allSatisfy({ $0.keepUp(with: time) }) { gaveUp() }
         }
     }
 
@@ -153,7 +170,7 @@ final class MovieWriter: @unchecked Sendable {
                 let end = CMTimeMaximum(timeline.recorded(at: now()), frame)
                 writer.endSession(atSourceTime: end)
                 pictures.markAsFinished()
-                sound?.input.markAsFinished()
+                sounds.values.forEach { $0.input.markAsFinished() }
                 return end
             }
             await writer.finishWriting()

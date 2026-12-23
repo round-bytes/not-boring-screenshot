@@ -151,7 +151,10 @@ final class CaptureModeSnapshotTests: XCTestCase {
         for (suffix, appearance) in Self.appearances {
             for (name, rect) in [("normal", CGRect(x: 200, y: 200, width: 500, height: 280)), ("full", screen)] {
                 let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
-                let chooser = RecordChooser(overlay: overlay, shortcuts: RecordingShortcutStore(defaults: UserDefaults(suiteName: suite)!, isCloudAvailable: false))
+                let defaults = UserDefaults(suiteName: suite)!, settings = AppSettings(defaults: defaults)
+                (settings.recordMicrophone, settings.recordComputerAudio) = (name == "full", name == "full")
+                let chooser = RecordChooser(overlay: overlay, settings: settings, shortcuts: RecordingShortcutStore(defaults: defaults, isCloudAvailable: false),
+                                            microphones: FakeMicrophones())
                 let task = Task { await chooser.choose(from: (rect, 1, screen)) }
                 for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
                 let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
@@ -160,6 +163,37 @@ final class CaptureModeSnapshotTests: XCTestCase {
                 overlay.cancel()
                 _ = await task.value
             }
+        }
+    }
+
+    /// The microphone was turned on where macOS does not allow it.
+    func testRenderTheMicrophoneRefused() async throws {
+        let dir = try directory(), tmp = try makeTempFolder("CaptureModeSnapshotTests")
+        Glass.usesSystemMaterials = false
+        let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
+        defer {
+            Glass.usesSystemMaterials = true
+            UserDefaults().removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: tmp)
+        }
+        let screen = CGRect(x: 0, y: 0, width: 900, height: 560), microphones = FakeMicrophones()
+        microphones.status = .denied
+        for (suffix, appearance) in Self.appearances {
+            let settings = AppSettings(defaults: UserDefaults(suiteName: suite)!), notices = NoticeController(screen: { screen }, after: { _, _ in })
+            let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
+            let session = RecordingSession(store: CaptureStore(root: tmp), sources: FakeSourceMaker(), microphones: microphones,
+                                           watch: FakeRecordingWatch(), ticker: FakeTicker())
+            let flow = RecordingFlow(session: session, overlay: overlay, settings: settings,
+                                     shortcuts: RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false),
+                                     microphones: microphones, notices: notices, openMicrophoneSettings: {})
+            let task = Task { await flow.open(from: (CGRect(x: 200, y: 160, width: 500, height: 280), 1, screen), on: (1, screen)) }
+            for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+            flow.chooser.bar.microphone.performClick(nil)
+            let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
+            try render([view, content(of: flow.chooser.bar), content(of: flow.chooser.panels.sizePanel), content(of: XCTUnwrap(notices.panel))],
+                       size: screen.size, appearance: appearance, to: dir.appendingPathComponent("record-bar-refused-\(suffix).png"))
+            overlay.cancel()
+            await task.value
         }
     }
 

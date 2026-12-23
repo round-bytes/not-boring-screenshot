@@ -17,6 +17,12 @@ enum RecordingTarget: Equatable {
     }
 }
 
+/// Where a movie's sound comes from. Each source has a track of its own, in
+/// this order: a player that plays only one track plays the first.
+enum SoundSource: CaseIterable {
+    case microphone, computer
+}
+
 struct RecordingOptions: Equatable {
     var fps = 60
     /// The most pixels a movie is high; nil keeps the target's own.
@@ -24,6 +30,17 @@ struct RecordingOptions: Equatable {
     /// One pixel per point on a Retina display.
     var scaleTo1x = false
     var showsCursor = true
+    /// What the Mac plays, but for this app's own sounds.
+    var recordsComputerAudio = false
+    var recordsMicrophone = false
+    /// nil is the microphone chosen in System Settings.
+    var microphoneID: String?
+    /// One channel for each source instead of two.
+    var isMono = false
+
+    var sounds: [SoundSource] {
+        SoundSource.allCases.filter { $0 == .microphone ? recordsMicrophone : recordsComputerAudio }
+    }
 }
 
 enum RecordingState: Equatable {

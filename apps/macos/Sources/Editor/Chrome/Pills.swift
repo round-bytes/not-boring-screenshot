@@ -408,6 +408,9 @@ final class MenuPill: Pill {
     let body: PillBody
     /// Builds the menu from the current state when the pill is clicked.
     var makeMenu: () -> NSMenu = { NSMenu() }
+    /// Runs the block that opens the menu, for a panel that has to get out
+    /// of its way.
+    var aroundMenu: (() -> Void) -> Void = { $0() }
 
     init(name: String, glass: Bool = true) {
         body = PillBody(name: name)
@@ -415,7 +418,7 @@ final class MenuPill: Pill {
         super.init(content: body, glass: glass)
         body.onPress = { [weak self] in
             guard let self else { return }
-            ScreenPresence.popUp(self.makeMenu(), below: self)
+            self.aroundMenu { ScreenPresence.popUp(self.makeMenu(), below: self) }
         }
     }
 

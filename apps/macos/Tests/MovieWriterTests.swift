@@ -24,8 +24,8 @@ final class MovieWriterTests: XCTestCase {
         try? FileManager.default.removeItem(at: tmp)
     }
 
-    private func makeWriter(hasAudio: Bool = false) throws -> MovieWriter {
-        try MovieWriter(url: url, size: size, fps: 30, hasAudio: hasAudio, now: { [clock] in clock!.now })
+    private func makeWriter(sounds: [SoundSource] = [], isMono: Bool = false) throws -> MovieWriter {
+        try MovieWriter(url: url, size: size, fps: 30, sounds: sounds, isMono: isMono, now: { [clock] in clock!.now })
     }
 
     /// The encoder drops what comes faster than it can take; a test hands it
@@ -210,13 +210,13 @@ final class MovieWriterTests: XCTestCase {
                 writer.append(video: try TestMedia.frame(loud ? cool : warm, at: clock.now))
                 picture += 1.0 / 30
             }
-            writer.append(audio: try buffer(at: clock.now, loud: loud))
+            writer.append(audio: try buffer(at: clock.now, loud: loud), from: .computer)
             clock.advance(960.0 / 48000)
         }
     }
 
     func testAudioIsShiftedWithVideoAcrossAPause() async throws {
-        let writer = try makeWriter(hasAudio: true)
+        let writer = try makeWriter(sounds: [.computer])
         for _ in 0..<12 {
             try await film(writer, seconds: 0.2, loud: false)
             clock.advance(0.011)
@@ -242,7 +242,7 @@ final class MovieWriterTests: XCTestCase {
     }
 
     func testMissingSoundIsSilenceNotAShift() async throws {
-        let writer = try makeWriter(hasAudio: true)
+        let writer = try makeWriter(sounds: [.computer])
         try await film(writer, warm, seconds: 3)                 // pictures alone
         XCTAssertEqual(writer.recordedTime, 3, accuracy: 0.001)
         try await film(writer, seconds: 0.5, loud: true)
@@ -257,11 +257,11 @@ final class MovieWriterTests: XCTestCase {
     }
 
     func testSoundGoesOnOverAStillScreen() async throws {
-        let writer = try makeWriter(hasAudio: true)
+        let writer = try makeWriter(sounds: [.computer])
         writer.append(video: try TestMedia.frame(warm, at: clock.now))
         for index in 0..<1500 {                                  // half a minute
             try await untilReady(writer)
-            writer.append(audio: try buffer(at: clock.now, loud: index >= 1450))
+            writer.append(audio: try buffer(at: clock.now, loud: index >= 1450), from: .computer)
             clock.advance(960.0 / 48000)
         }
         let length = try await writer.finish()
@@ -271,7 +271,7 @@ final class MovieWriterTests: XCTestCase {
     }
 
     func testAQuietSourceKeepsItsPlace() async throws {
-        let writer = try makeWriter(hasAudio: true)
+        let writer = try makeWriter(sounds: [.computer])
         writer.append(video: try TestMedia.frame(warm, at: clock.now))
         for _ in 0..<40 {                                        // ten seconds, nothing heard, nothing moving
             clock.advance(0.25)
@@ -279,7 +279,7 @@ final class MovieWriterTests: XCTestCase {
         }
         for _ in 0..<50 {
             try await untilReady(writer)
-            writer.append(audio: try buffer(at: clock.now, loud: true))
+            writer.append(audio: try buffer(at: clock.now, loud: true), from: .computer)
             clock.advance(960.0 / 48000)
         }
         _ = try await writer.finish()
@@ -287,17 +287,95 @@ final class MovieWriterTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(onset(of: sound[0][0])), 10, accuracy: 1.0 / 30)
     }
 
+    // MARK: More than one source
+
+    /// A tone as loud as `level`; a buffer is a whole number of its waves.
+    private func tone(_ level: Float) -> [Float] { (0..<960).map { level * sinf(Float($0) * 2 * .pi * 500 / 48000) } }
+
+    /// Pictures, and from each source a tone of the given loudness on each
+    /// of its channels.
+    private func film(_ writer: MovieWriter, seconds: Double, _ levels: [SoundSource: [Float]]) async throws {
+        for _ in 0..<Int((seconds * 50).rounded()) {
+            try await untilReady(writer)
+            writer.append(video: try TestMedia.frame(warm, at: clock.now))
+            for (source, channels) in levels { writer.append(audio: try TestMedia.sound(at: clock.now, channels: channels.map(tone)), from: source) }
+            clock.advance(0.02)
+        }
+    }
+
+    /// How loud each channel of a track is in the middle of its first second.
+    private func levels(_ track: [[Float]]) -> [Float] {
+        track.map { $0.count > 36000 ? $0[12000..<36000].map(abs).max() ?? 0 : 0 }
+    }
+
+    private func assertLevels(_ track: [[Float]], _ expected: [Float], _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+        let found = levels(track)
+        XCTAssertEqual(found.count, expected.count, message, file: file, line: line)
+        for (a, b) in zip(found, expected) { XCTAssertEqual(a, b, accuracy: 0.04, message, file: file, line: line) }
+    }
+
+    func testMovieHasOneAudioTrackPerSource() async throws {
+        let writer = try makeWriter(sounds: [.microphone, .computer])
+        try await film(writer, seconds: 1, [.computer: [0.4, 0.1], .microphone: [0.7]])
+        _ = try await writer.finish()
+        let sound = try await TestMedia.sound(of: url)
+        XCTAssertEqual(sound.count, 2)
+        guard sound.count == 2 else { return }
+        assertLevels(sound[0], [0.7, 0.7], "the microphone first: some players play one track only")
+        assertLevels(sound[1], [0.4, 0.1], "the computer's sides stay apart")
+        for track in sound { XCTAssertEqual(Double(track[0].count) / 48000, 1, accuracy: 0.05) }
+    }
+
+    func testOnlyWhatIsRecordedHasATrack() async throws {
+        for (sounds, count) in [([], 0), ([.microphone], 1), ([.computer], 1)] as [([SoundSource], Int)] {
+            let writer = try makeWriter(sounds: sounds)
+            try await film(writer, seconds: 0.5, [.computer: [0.4, 0.4], .microphone: [0.4]])
+            _ = try await writer.finish()
+            let found = try await tracks(.audio).count
+            XCTAssertEqual(found, count, "\(sounds)")
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    func testMonoWritesOneChannel() async throws {
+        let writer = try makeWriter(sounds: [.microphone, .computer], isMono: true)
+        try await film(writer, seconds: 1, [.computer: [0.6, 0], .microphone: [0.7]])
+        _ = try await writer.finish()
+        let sound = try await TestMedia.sound(of: url)
+        XCTAssertEqual(sound.map(\.count), [1, 1])
+        guard sound.count == 2 else { return }
+        assertLevels(sound[0], [0.7], "one channel is as loud as it was")
+        assertLevels(sound[1], [0.3], "both sides are mixed")
+    }
+
+    func testASourceThatEndsLeavesTheRest() async throws {
+        let writer = try makeWriter(sounds: [.microphone, .computer])
+        try await film(writer, seconds: 1, [.computer: [0.4, 0.4], .microphone: [0.7]])
+        writer.endSound(from: .microphone)
+        // What still comes from it is not written, and the encoder does not
+        // wait for more.
+        try await film(writer, seconds: 9, [.computer: [0.4, 0.4], .microphone: [0.7]])
+        writer.keepUp()
+        let length = try await writer.finish()
+        XCTAssertEqual(length, 10, accuracy: 0.001)
+        let sound = try await TestMedia.sound(of: url)
+        XCTAssertEqual(sound.count, 2)
+        guard sound.count == 2 else { return }
+        XCTAssertEqual(Double(sound[0][0].count) / 48000, 1, accuracy: 0.05)
+        XCTAssertEqual(Double(sound[1][0].count) / 48000, 10, accuracy: 0.05)
+    }
+
     // MARK: Length
 
     func testWriterMemoryIsFlat() async throws {
-        let writer = try makeWriter(hasAudio: true)
+        let writer = try makeWriter(sounds: [.computer])
         try await film(writer, seconds: 5, loud: true)
         let before = Self.footprint()
         for index in 0..<3000 {
             try await untilReady(writer)
             try autoreleasepool {
                 writer.append(video: try TestMedia.frame(index % 2 == 0 ? warm : cool, at: clock.now))
-                writer.append(audio: try TestMedia.sound(at: clock.now, frames: 1600, level: 0.1))
+                writer.append(audio: try TestMedia.sound(at: clock.now, frames: 1600, level: 0.1), from: .computer)
             }
             clock.advance(1.0 / 30)
         }

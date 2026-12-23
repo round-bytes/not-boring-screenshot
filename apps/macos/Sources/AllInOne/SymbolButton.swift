@@ -39,6 +39,9 @@ class SymbolButton: ChromeButton {
 
     override var isFlipped: Bool { false }
 
+    /// The symbol's own colour; nil draws it like the name.
+    var symbolTint: NSColor? { nil }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let radius = ChromeDrawing.modeButtonCornerRadius
@@ -60,12 +63,34 @@ class SymbolButton: ChromeButton {
         let top = baseline + font.capHeight, middle = top + (bounds.height - top) / 2
         ChromeDrawing.draw(image, in: CGRect(x: ((bounds.width - image.size.width) / 2).rounded(),
                                              y: (middle - image.size.height / 2).rounded(),
-                                             width: image.size.width, height: image.size.height), tint: ink)
+                                             width: image.size.width, height: image.size.height), tint: isLit ? ink : symbolTint ?? ink)
     }
 }
 
+/// A button that is on or off: its symbol has the accent colour when it is
+/// on, and is struck through when it is off.
+@MainActor
+final class SymbolToggle: SymbolButton {
+    private let on: Icon.Role, off: Icon.Role
+    var isOn = false {
+        didSet {
+            role = isOn ? on : off
+            setAccessibilityValue(isOn ? 1 : 0)
+        }
+    }
+
+    init(title: String, on: Icon.Role, off: Icon.Role) {
+        (self.on, self.off) = (on, off)
+        super.init(title: title, role: off, key: nil)
+        setAccessibilityRole(.checkBox)
+        setAccessibilityValue(0)
+    }
+
+    override var symbolTint: NSColor? { isOn ? .controlAccentColor : nil }
+}
+
 /// Buttons side by side, a thin line between two groups; as large as it
-/// needs to be.
+/// needs to be. A menu's arrow belongs to the button before it.
 @MainActor
 final class SymbolRow: NSView {
     init(_ groups: [[NSView]]) {
@@ -80,9 +105,10 @@ final class SymbolRow: NSView {
                 x += BarDivider.width
             }
             for view in group {
-                view.setFrameOrigin(CGPoint(x: x, y: inset))
+                view.setFrameOrigin(CGPoint(x: x, y: ((ChromeDrawing.capturePanelHeight - view.frame.height) / 2).rounded()))
                 addSubview(view)
                 x += view.frame.width
+                if view is MenuPill && view !== group.last { x += ChromeDrawing.capturePanelSpacing }
             }
         }
         frame.size = CGSize(width: x + inset, height: ChromeDrawing.capturePanelHeight)

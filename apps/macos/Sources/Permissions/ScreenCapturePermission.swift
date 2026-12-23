@@ -21,6 +21,8 @@ protocol PermissionPresenting: AnyObject {
 enum SystemSettingsLinks {
     /// Privacy & Security › Screen & System Audio Recording.
     static let screenRecording = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")!
+    /// Privacy & Security › Microphone.
+    static let microphone = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Microphone")!
     /// Privacy & Security, the parent pane.
     static let privacy = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!
     /// Keyboard, the parent pane.

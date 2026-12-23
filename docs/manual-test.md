@@ -1106,14 +1106,15 @@ Capture Window has none of its own until you record one.
 
 ## 12. Screen recording
 
-Recording needs no permission beyond Screen Recording.
+Recording needs no permission beyond Screen Recording, and the Microphone
+permission only when the microphone is turned on.
 
 ### 12a. An area, a window, a display
 
 1. Menu bar menu › Record Screen: the screen dims except an area in its
-   middle, with Record Video and Window beside the size panel. Move and
-   resize it, type a size, lock a shape: all as in All-In-One (11a). Esc
-   leaves.
+   middle, with Record Video, Window, Microphone and Computer Audio beside
+   the size panel. Move and resize it, type a size, lock a shape: all as in
+   All-In-One (11a). Esc leaves.
 2. Put the area over a playing video and press Return. The rest of the
    screen stays a little dimmed and can still be clicked and typed in. Below
    the area is a small glass panel: Stop, Pause, Restart, Discard and the
@@ -1168,3 +1169,42 @@ Recording needs no permission beyond Screen Recording.
    time still agree at the end of the movie.
 5. On the largest display there is, record it whole for a minute with a video
    playing. Note the Mac, the display and whether the movie stutters.
+
+### 12c. Sound
+
+Play the movies in QuickTime Player, which plays both tracks at once. Many
+browsers and chat apps play only the first: the microphone, if there is one.
+
+1. Both off, the symbols struck through: the movie is silent. Quit and open
+   the app again: each is as it was left.
+2. Computer Audio on, its symbol in the accent colour; no permission is asked
+   for. Record a video that plays with sound: the sound is clear and in step
+   with the lips from beginning to end. Take a screenshot meanwhile with Play
+   sounds on: the shutter sound is not in the movie.
+3. Record one window with Computer Audio while another app plays music: only
+   the sound of the window's own app is in the movie.
+4. Microphone, the first time: the dimming and the panels go, and macOS asks
+   for the microphone with a sentence that says what it is for. Nothing covers
+   the question. Allow: the selection is back as it was and the symbol has
+   the accent colour. This question comes once, and never before the click.
+5. Clap in view of a camera or click something that sounds, speaking as you
+   go: the voice is clear and in step with the picture, from the first word.
+   Pause, talk, Resume: what was said in the pause is not in the movie, and
+   the rest is still in step.
+6. Both on, for ten minutes: both are heard, and both are still in step at the
+   end.
+7. System Settings › Privacy & Security › Microphone: turn the app off and
+   open it again. Record Screen: the microphone is off, and a notice says that
+   macOS does not allow it. Turn it on: the same notice, and it stays off.
+   Return still records. Open Settings leaves the selection and opens the
+   Microphone list.
+8. The arrow beside Microphone lists System Default and each microphone, with
+   a check on the one in use. The menu is over the panels, and Esc closes the
+   menu alone. Choosing one turns the microphone on and that one is recorded:
+   tap on each to hear which it is.
+9. Record with a USB microphone and unplug it: a notice says so, the recording
+   goes on, and the movie has the voice up to that moment and the picture to
+   the end. Unplugged before recording, the system's own choice is used.
+10. Record with Bluetooth headphones as the microphone: the voice is at the
+    right speed and pitch and in step. Note how long the start takes.
+11. An audio interface with several inputs: the first two are recorded.

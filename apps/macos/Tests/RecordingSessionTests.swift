@@ -64,6 +64,7 @@ final class RecordingSessionTests: XCTestCase {
     private var store: CaptureStore!
     private var clock: TestClock!
     private var maker: FakeSourceMaker!
+    private var microphones: FakeMicrophones!
     private var watch: FakeRecordingWatch!
     private var ticker: FakeTicker!
     private var session: RecordingSession!
@@ -76,6 +77,7 @@ final class RecordingSessionTests: XCTestCase {
         store = CaptureStore(root: tmp.appendingPathComponent("Captures"))
         clock = TestClock()
         maker = FakeSourceMaker()
+        microphones = FakeMicrophones()
         watch = FakeRecordingWatch()
         ticker = FakeTicker()
         finished = []
@@ -89,7 +91,7 @@ final class RecordingSessionTests: XCTestCase {
     }
 
     private func makeSession(store: CaptureStore) -> RecordingSession {
-        let session = RecordingSession(store: store, sources: maker, watch: watch, ticker: ticker, now: { [clock] in clock!.now })
+        let session = RecordingSession(store: store, sources: maker, microphones: microphones, watch: watch, ticker: ticker, now: { [clock] in clock!.now })
         session.onFinished = { [unowned self] in finished.append($0) }
         session.onNotice = { [unowned self] in notices.append($0) }
         return session
@@ -298,6 +300,100 @@ final class RecordingSessionTests: XCTestCase {
         await session.start(target, RecordingOptions())
         XCTAssertEqual(session.state, .recording, "and the next one is not held up")
         await session.discard()
+    }
+
+    // MARK: Sound
+
+    /// Pictures, and a steady tone from the microphone and the computer.
+    private func filmWithSound(seconds: Double) async throws {
+        let source = try XCTUnwrap(maker.sources.last)
+        let picture = try TestMedia.pixelBuffer(width: 320, height: 180, tone: .warm)
+        let wave = (0..<4800).map { 0.5 * sinf(Float($0) * 2 * .pi * 500 / 48000) }
+        for _ in 0..<Int((seconds * 10).rounded()) {
+            for _ in 0..<2000 where session.writer?.isReady == false { try await Task.sleep(for: .milliseconds(1)) }
+            source.onVideo?(try TestMedia.frame(picture, at: clock.now))
+            source.onAudio?(try TestMedia.sound(at: clock.now, channels: [wave, wave]))
+            microphones.opened.last?.onAudio(try TestMedia.sound(at: clock.now, channels: [wave]))
+            clock.advance(0.1)
+        }
+    }
+
+    /// How long each of a movie's sounds is, in seconds.
+    private func sounds(of capture: Capture?) async throws -> [Double] {
+        try await TestMedia.sound(of: XCTUnwrap(capture).fileURL).map { Double($0.first?.count ?? 0) / 48000 }
+    }
+
+    func testComputerAudioConfiguresTheStream() {
+        let options = RecordingOptions(recordsComputerAudio: true)
+        let size = MovieSize(points: CGSize(width: 100, height: 100), displayScale: 1, options: options)
+        let heard = StreamSource.configuration(for: size, origin: nil, options: options)
+        XCTAssertTrue(heard.capturesAudio)
+        XCTAssertTrue(heard.excludesCurrentProcessAudio, "not the app's own shutter sound")
+        XCTAssertEqual(heard.sampleRate, 48000); XCTAssertEqual(heard.channelCount, 2)
+        let silent = StreamSource.configuration(for: size, origin: nil, options: RecordingOptions(recordsMicrophone: true))
+        XCTAssertFalse(silent.capturesAudio, "the microphone comes another way")
+    }
+
+    func testEachSoundIsRecordedOnlyWhenAsked() async throws {
+        for (options, count) in [(RecordingOptions(), 0), (RecordingOptions(recordsComputerAudio: true), 1),
+                                 (RecordingOptions(recordsMicrophone: true, microphoneID: "usb"), 1),
+                                 (RecordingOptions(recordsComputerAudio: true, recordsMicrophone: true), 2)] {
+            let before = microphones.opened.count
+            await session.start(target, options)
+            XCTAssertEqual(microphones.opened.count - before, options.recordsMicrophone ? 1 : 0)
+            if options.recordsMicrophone { XCTAssertEqual(microphones.opened.last?.deviceID, options.microphoneID) }
+            try await filmWithSound(seconds: 1)
+            await session.stop()
+            let found = try await sounds(of: finished.last)
+            XCTAssertEqual(found.count, count)
+            for length in found { XCTAssertEqual(length, 1, accuracy: 0.05) }
+            XCTAssertFalse(microphones.opened.contains { $0.isRunning })
+        }
+        XCTAssertEqual(finished.count, 4); XCTAssertEqual(notices, [])
+    }
+
+    func testTheMicrophoneStopsHoweverTheRecordingEnds() async throws {
+        let options = RecordingOptions(recordsMicrophone: true)
+        await session.start(target, options)
+        XCTAssertEqual(microphones.opened.map(\.isRunning), [true])
+        await session.restart()
+        XCTAssertEqual(microphones.opened.map(\.isRunning), [false, true])
+        await session.discard()
+        XCTAssertEqual(microphones.opened.map(\.isRunning), [false, false])
+        maker.configure = { $0.startError = CaptureError.failed("no stream") }
+        await session.start(target, options)
+        XCTAssertEqual(microphones.opened.count, 3); XCTAssertEqual(microphones.opened.last?.isRunning, false, "nor when nothing starts")
+    }
+
+    func testDeviceRemovalEndsTheTrackOnly() async throws {
+        await session.start(target, RecordingOptions(recordsComputerAudio: true, recordsMicrophone: true))
+        try await filmWithSound(seconds: 1)
+        let microphone = try XCTUnwrap(microphones.opened.first)
+        microphone.onLost()
+        microphone.onLost()                                      // told twice, reported once
+        for _ in 0..<1000 where microphone.isRunning { try await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertFalse(microphone.isRunning)
+        XCTAssertEqual(session.state, .recording); XCTAssertEqual(notices.count, 1)
+        try await filmWithSound(seconds: 1)
+        ticker.advance()
+        await session.stop()
+        XCTAssertEqual(notices.count, 1); XCTAssertEqual(finished.count, 1)
+        XCTAssertEqual(try XCTUnwrap(finished.first?.duration), 2, accuracy: 0.01)
+        let found = try await sounds(of: finished.first)
+        XCTAssertEqual(found.count, 2)
+        guard found.count == 2 else { return }
+        XCTAssertEqual(found[0], 1, accuracy: 0.05); XCTAssertEqual(found[1], 2, accuracy: 0.05)
+    }
+
+    func testARecordingGoesOnWithoutAMicrophoneThatCannotStart() async throws {
+        microphones.startError = CaptureError.failed("It is in use.")
+        await session.start(target, RecordingOptions(recordsComputerAudio: true, recordsMicrophone: true))
+        XCTAssertEqual(session.state, .recording)
+        XCTAssertEqual(notices.count, 1); XCTAssertTrue(notices.first?.contains("It is in use.") ?? false, "\(notices)")
+        try await filmWithSound(seconds: 1)
+        await session.stop()
+        let found = try await sounds(of: finished.first)
+        XCTAssertEqual(found.count, 1, "the computer's alone")
     }
 
     // MARK: Size and stream

@@ -63,6 +63,17 @@ final class SelectionPanels {
         [leading, sizePanel].forEach { $0.level = CapturePanel.usualLevel }
     }
 
+    /// Takes the selection and its panels off the screen until `work` is
+    /// done: a question the system asks would be under them, unseen.
+    func stepAside(for work: () async -> Void) async {
+        sizePanel.endEditing()
+        overlay.stepAside(true)
+        hide()
+        await work()
+        overlay.stepAside(false)
+        follow()
+    }
+
     private func handle(_ event: NSEvent) -> Bool { isOpen && onKey?(event) == true }
 
     /// The selection changed, or window picking began or ended.
@@ -104,7 +115,7 @@ final class SelectionPanels {
         panel.onDone = { [weak self] in self?.overlay.takeKeyboard() }
         panel.onCancel = { [weak self] in self?.overlay.cancel() }
         panel.onKey = { [weak self] in self?.handle($0) ?? false }
-        panel.aroundMenu = { [weak self] in self?.openMenu($0) }
+        panel.aspect.aroundMenu = { [weak self] in self?.openMenu($0) }
         return panel
     }
 }

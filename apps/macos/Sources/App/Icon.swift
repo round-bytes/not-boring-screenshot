@@ -95,6 +95,8 @@ extension Icon {
         case captureArea, captureFullscreen, captureWindow, timer, recognizeText, expand
         // a recording, and what can be done with one in progress
         case play, record, stop, pause, restart, discard, stopRecording
+        // where its sound comes from, on and off
+        case microphone, microphoneOff, computerAudio, computerAudioOff
 
         /// The SF Symbol for the role, where one fits; nil where the glyph
         /// is drawn here.
@@ -139,6 +141,10 @@ extension Icon {
             case .restart: "arrow.counterclockwise"
             case .discard: "trash"
             case .stopRecording: "stop.circle.fill"
+            case .microphone: "mic"
+            case .microphoneOff: "mic.slash"
+            case .computerAudio: "speaker.wave.2"
+            case .computerAudioOff: "speaker.slash"
             default: nil
             }
         }

@@ -96,6 +96,11 @@ final class AppSettings: ObservableObject {
     }
     @Published var dimScreenWhileRecording: Bool { didSet { defaults.set(dimScreenWhileRecording, forKey: Key.dimScreenWhileRecording) } }
     @Published var showRecordingCountdown: Bool { didSet { defaults.set(showRecordingCountdown, forKey: Key.showRecordingCountdown) } }
+    @Published var recordComputerAudio: Bool { didSet { defaults.set(recordComputerAudio, forKey: Key.recordComputerAudio) } }
+    @Published var recordMicrophone: Bool { didSet { defaults.set(recordMicrophone, forKey: Key.recordMicrophone) } }
+    /// nil is the microphone chosen in System Settings.
+    @Published var microphoneDeviceID: String? { didSet { defaults.set(microphoneDeviceID, forKey: Key.microphoneDeviceID) } }
+    @Published var recordAudioInMono: Bool { didSet { defaults.set(recordAudioInMono, forKey: Key.recordAudioInMono) } }
 
     // MARK: Text recognition
     /// A language identifier the recogniser reads; nil detects it.
@@ -232,6 +237,10 @@ final class AppSettings: ObservableObject {
         rememberRecordingSelection = defaults.bool(forKey: Key.rememberRecordingSelection, default: false)
         dimScreenWhileRecording = defaults.bool(forKey: Key.dimScreenWhileRecording, default: true)
         showRecordingCountdown = defaults.bool(forKey: Key.showRecordingCountdown, default: false)
+        recordComputerAudio = defaults.bool(forKey: Key.recordComputerAudio, default: false)
+        recordMicrophone = defaults.bool(forKey: Key.recordMicrophone, default: false)
+        microphoneDeviceID = defaults.string(forKey: Key.microphoneDeviceID)
+        recordAudioInMono = defaults.bool(forKey: Key.recordAudioInMono, default: false)
         ocrLanguage = defaults.string(forKey: Key.ocrLanguage)
         ocrKeepLineBreaks = defaults.bool(forKey: Key.ocrKeepLineBreaks, default: false)
         ocrDetectLinks = defaults.bool(forKey: Key.ocrDetectLinks, default: true)
@@ -370,6 +379,10 @@ final class AppSettings: ObservableObject {
         static let rememberRecordingSelection = "rememberRecordingSelection"
         static let dimScreenWhileRecording = "dimScreenWhileRecording"
         static let showRecordingCountdown = "showRecordingCountdown"
+        static let recordComputerAudio = "recordComputerAudio"
+        static let recordMicrophone = "recordMicrophone"
+        static let microphoneDeviceID = "microphoneDeviceID"
+        static let recordAudioInMono = "recordAudioInMono"
         static let lastRecordingSelections = "lastRecordingSelections"
         static let ocrLanguage = "ocrLanguage"
         static let ocrKeepLineBreaks = "ocrKeepLineBreaks"

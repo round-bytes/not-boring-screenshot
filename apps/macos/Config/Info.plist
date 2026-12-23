@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Not Boring Screenshot contributors. MIT License.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Your voice is added to the screen recordings you make with the microphone turned on.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

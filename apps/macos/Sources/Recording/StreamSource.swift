@@ -1,7 +1,7 @@
 import CoreMedia
 import ScreenCaptureKit
 
-/// The screen's pictures, through ScreenCaptureKit.
+/// The screen's pictures and what the Mac plays, through ScreenCaptureKit.
 final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     var onVideo: ((CMSampleBuffer) -> Void)?
     var onAudio: ((CMSampleBuffer) -> Void)?
@@ -9,7 +9,8 @@ final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
     private let filter: SCContentFilter
     private let configuration: SCStreamConfiguration
-    private let queue = DispatchQueue(label: "com.roundbytes.notboringscreenshot.stream", qos: .userInteractive)
+    private let pictures = DispatchQueue(label: "com.roundbytes.notboringscreenshot.stream", qos: .userInteractive)
+    private let sound = DispatchQueue(label: "com.roundbytes.notboringscreenshot.stream.sound", qos: .userInteractive)
     private var stream: SCStream?
 
     init(filter: SCContentFilter, configuration: SCStreamConfiguration) {
@@ -30,6 +31,10 @@ final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         configuration.colorSpaceName = CGColorSpace.sRGB
         configuration.queueDepth = 5
         configuration.showsCursor = options.showsCursor
+        configuration.capturesAudio = options.recordsComputerAudio
+        configuration.excludesCurrentProcessAudio = true
+        configuration.sampleRate = SoundTrack.rate
+        configuration.channelCount = 2
         // A movie has no transparency for a shadow to fade into.
         configuration.ignoreShadowsSingleWindow = true
         return configuration
@@ -37,7 +42,8 @@ final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
     func start() async throws {
         let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
-        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: pictures)
+        if configuration.capturesAudio { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sound) }
         self.stream = stream
         try await stream.startCapture()
     }
@@ -50,7 +56,11 @@ final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        if type == .screen { onVideo?(sampleBuffer) }
+        switch type {
+        case .screen: onVideo?(sampleBuffer)
+        case .audio: onAudio?(sampleBuffer)
+        default: break
+        }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

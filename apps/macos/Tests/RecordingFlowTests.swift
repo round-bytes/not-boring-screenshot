@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CoreMedia
 import KeyboardShortcuts
 import XCTest
@@ -41,6 +42,12 @@ final class ControlsPlacementTests: XCTestCase {
     }
 }
 
+@MainActor
+final class FakeNotices: NoticePresenting {
+    private(set) var shown: [Notice] = []
+    func show(_ notice: Notice) { shown.append(notice) }
+}
+
 /// Choosing what to record, the countdown, and what is on screen meanwhile,
 /// with the real overlay and panels (never shown under tests) and a made-up
 /// source.
@@ -51,6 +58,9 @@ final class RecordingFlowTests: XCTestCase {
     private var settings: AppSettings!
     private var shortcuts: RecordingShortcutStore!
     private var maker: FakeSourceMaker!
+    private var microphones: FakeMicrophones!
+    private var notices: FakeNotices!
+    private var settingsOpened = 0
     private var clock: TestClock!
     private var capturer: FakeCapturer!
     private var key: FakeCancelKey!
@@ -76,7 +86,7 @@ final class RecordingFlowTests: XCTestCase {
         settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         settings.saveFolder = tmp
         shortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false)
-        maker = FakeSourceMaker(); clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
+        maker = FakeSourceMaker(); microphones = FakeMicrophones(); notices = FakeNotices(); settingsOpened = 0; clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
         key = FakeCancelKey(); timerKey = FakeCancelKey(); seconds = FakeTicker(); beat = FakeTicker()
         finished = []
         screens = [StageScreen(id: 1, frame: screen, visibleFrame: CGRect(x: 0, y: 70, width: 1440, height: 805)),
@@ -84,9 +94,10 @@ final class RecordingFlowTests: XCTestCase {
         overlay = SelectionOverlayController(screens: { [] }, cancelKey: key)
         allInOne = AllInOneController(overlay: overlay)
         let store = CaptureStore(root: tmp.appendingPathComponent("Captures"))
-        session = RecordingSession(store: store, sources: maker, watch: FakeRecordingWatch(), ticker: beat, now: { [clock] in clock!.now })
+        session = RecordingSession(store: store, sources: maker, microphones: microphones, watch: FakeRecordingWatch(), ticker: beat, now: { [clock] in clock!.now })
         session.onFinished = { [unowned self] in finished.append($0) }
         flow = RecordingFlow(session: session, overlay: overlay, settings: settings, shortcuts: shortcuts,
+                             microphones: microphones, notices: notices, openMicrophoneSettings: { [unowned self] in settingsOpened += 1 },
                              countdown: SelfTimerController(name: "Recording", ticker: seconds, cancelKey: timerKey, displays: displays, settle: {}),
                              displays: displays, stage: RecordingStage { [unowned self] in screens },
                              windowDisplay: { _ in (1, CGRect(x: 0, y: 0, width: 1440, height: 900)) })
@@ -259,6 +270,175 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertTrue(settings.showRecordingControls); XCTAssertTrue(settings.dimScreenWhileRecording)
         XCTAssertFalse(settings.showRecordingTimeInMenuBar); XCTAssertFalse(settings.rememberRecordingSelection)
         XCTAssertFalse(settings.showRecordingCountdown)
+        XCTAssertFalse(settings.recordComputerAudio); XCTAssertFalse(settings.recordMicrophone)
+        XCTAssertNil(settings.microphoneDeviceID); XCTAssertFalse(settings.recordAudioInMono)
+    }
+
+    // MARK: Sound
+
+    private var bar: RecordBar { flow.chooser.bar }
+    /// What the last recording was started with.
+    private var asked: RecordingOptions? { maker.requests.last?.1 }
+
+    private func settle() async { for _ in 0..<50 { await Task.yield() } }
+
+    func testTheSoundsAreChosenInTheRecordBar() async throws {
+        try await open {
+            XCTAssertFalse(bar.computerAudio.isOn); XCTAssertFalse(bar.microphone.isOn)
+            bar.computerAudio.performClick(nil)
+            bar.microphone.performClick(nil)
+            await settle()
+            XCTAssertTrue(bar.computerAudio.isOn); XCTAssertTrue(bar.microphone.isOn)
+            pressReturn()
+        }
+        XCTAssertEqual(asked, RecordingOptions(recordsComputerAudio: true, recordsMicrophone: true))
+        XCTAssertEqual(microphones.opened.map(\.isRunning), [true]); XCTAssertEqual(microphones.requests, 0, "allowed already")
+        await session.discard()
+
+        // As they were left, for the next recording and the next launch.
+        let again = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
+        XCTAssertTrue(again.recordComputerAudio); XCTAssertTrue(again.recordMicrophone)
+        settings.recordAudioInMono = true
+        try await open {
+            XCTAssertTrue(bar.computerAudio.isOn); XCTAssertTrue(bar.microphone.isOn)
+            bar.computerAudio.performClick(nil)
+            XCTAssertFalse(bar.computerAudio.isOn)
+            pressReturn()
+        }
+        XCTAssertEqual(asked, RecordingOptions(recordsMicrophone: true, isMono: true))
+        await session.discard()
+        try await open {
+            bar.microphone.performClick(nil)
+            await settle()
+            XCTAssertFalse(bar.microphone.isOn)
+            pressReturn()
+        }
+        XCTAssertEqual(asked, RecordingOptions(isMono: true))
+        XCTAssertEqual(notices.shown.count, 0)
+    }
+
+    func testTheMicrophoneIsAskedForWhenItIsTurnedOn() async throws {
+        microphones.status = .notDetermined
+        capturer.windowList = [w1]
+        var asking = 0
+        microphones.whileAsking = { [unowned self] in
+            asking += 1
+            // The question is the system's, and nothing of ours covers it.
+            XCTAssertFalse(flow.chooser.panels.isShown); XCTAssertTrue(overlay.isAside); XCTAssertFalse(key.isEnabled, "Esc is not ours")
+            XCTAssertTrue(overlay.isAdjusting, "the choice is not over")
+            await coordinator.start(.fullscreen)
+            XCTAssertEqual(capturer.calls.count, 0)
+        }
+        try await open {
+            XCTAssertEqual(microphones.requests, 0, "not before")
+            let area = overlay.adjusted?.rect
+            bar.microphone.performClick(nil)
+            for _ in 0..<1000 where !bar.microphone.isOn { await Task.yield() }
+            XCTAssertEqual(asking, 1)
+            XCTAssertTrue(bar.microphone.isOn); XCTAssertTrue(settings.recordMicrophone)
+            XCTAssertTrue(flow.chooser.panels.isShown); XCTAssertFalse(overlay.isAside); XCTAssertTrue(key.isEnabled)
+            XCTAssertEqual(overlay.adjusted?.rect, area, "as it was")
+            press(" ", keyCode: 49)
+            overlay.mouseDown(at: CGPoint(x: 150, y: 250), screenFrame: screen, displayID: 1)    // the windows are still known
+        }
+        XCTAssertEqual(maker.requests.last?.0, .window(w1)); XCTAssertEqual(asked, RecordingOptions(recordsMicrophone: true))
+        XCTAssertEqual(notices.shown.count, 0)
+    }
+
+    func testMicrophoneRefusedTurnsTheToggleOffAndStillRecords() async throws {
+        microphones.status = .notDetermined; microphones.answer = false
+        try await open {
+            bar.microphone.performClick(nil)
+            for _ in 0..<1000 where notices.shown.isEmpty { await Task.yield() }
+            XCTAssertFalse(bar.microphone.isOn); XCTAssertFalse(settings.recordMicrophone)
+            XCTAssertTrue(flow.chooser.panels.isShown, "the choice goes on")
+            pressReturn()
+        }
+        XCTAssertEqual(session.state, .recording)
+        XCTAssertEqual(asked, RecordingOptions()); XCTAssertEqual(microphones.opened.count, 0)
+        let notice = try XCTUnwrap(notices.shown.first)
+        XCTAssertEqual(notices.shown.count, 1)
+        XCTAssertEqual(notice.detail.filter { $0 == "." }.count, 1, "one sentence: \(notice.detail)")
+        XCTAssertEqual(notice.action?.title, "Open Settings")
+        XCTAssertEqual(settingsOpened, 0)
+        notice.action?.run()
+        XCTAssertEqual(settingsOpened, 1)
+        XCTAssertEqual(session.state, .recording, "it goes on")
+    }
+
+    func testMicrophoneIsNotAskedAgainInTheSameSession() async throws {
+        microphones.status = .notDetermined; microphones.answer = false; microphones.remembersRefusal = false
+        for time in 1...2 {
+            try await open {
+                for click in 1...2 {
+                    bar.microphone.performClick(nil)
+                    for _ in 0..<1000 where notices.shown.count < (time - 1) * 2 + click { await Task.yield() }
+                    XCTAssertFalse(bar.microphone.isOn)
+                }
+                overlay.cancel()
+            }
+        }
+        XCTAssertEqual(microphones.requests, 1); XCTAssertEqual(notices.shown.count, 4, "but each click has its answer")
+        // Allowed in System Settings: a click is enough.
+        microphones.status = .authorized
+        try await open {
+            bar.microphone.performClick(nil)
+            await settle()
+            XCTAssertTrue(bar.microphone.isOn)
+            overlay.cancel()
+        }
+        XCTAssertEqual(microphones.requests, 1); XCTAssertEqual(notices.shown.count, 4)
+    }
+
+    func testTheSettingsAreNotCoveredByTheOverlay() async throws {
+        microphones.status = .denied
+        try await open {
+            bar.microphone.performClick(nil)
+            for _ in 0..<1000 where notices.shown.isEmpty { await Task.yield() }
+            notices.shown.first?.action?.run()
+            XCTAssertFalse(overlay.isSelecting)
+        }
+        XCTAssertEqual(settingsOpened, 1); XCTAssertEqual(session.state, .idle); XCTAssertEqual(microphones.requests, 0)
+    }
+
+    func testAPermissionTakenAwayTurnsTheMicrophoneOff() async throws {
+        for status in [AVAuthorizationStatus.denied, .notDetermined] {
+            settings.recordMicrophone = true
+            microphones.status = status
+            let before = notices.shown.count
+            try await open {
+                XCTAssertFalse(bar.microphone.isOn)
+                XCTAssertEqual(notices.shown.count, before + 1, "or a voice would be missing without a word")
+                XCTAssertEqual(notices.shown.last?.action?.title, status == .denied ? "Open Settings" : nil, "the app is listed there once it has asked")
+                pressReturn()
+            }
+            XCTAssertEqual(asked, RecordingOptions()); XCTAssertFalse(settings.recordMicrophone)
+            XCTAssertEqual(microphones.requests, 0, "asked only when it is turned on")
+            await session.discard()
+        }
+    }
+
+    func testTheMicrophoneMenu() async throws {
+        try await open {
+            var menu = bar.devices.menu()
+            XCTAssertEqual(menu.items.map(\.title), ["System Default", "", "Built-in Microphone", "USB Microphone"])
+            XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["System Default"])
+            (menu.items.last as? ActionMenuItem)?.fire()
+            await settle()
+            XCTAssertEqual(settings.microphoneDeviceID, "usb")
+            XCTAssertTrue(bar.microphone.isOn, "choosing one turns it on")
+            menu = bar.devices.menu()
+            XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["USB Microphone"])
+            pressReturn()
+        }
+        XCTAssertEqual(microphones.opened.last?.deviceID, "usb")
+        await session.discard()
+        // Unplugged: the system's choice is what will be used.
+        microphones.connected.removeLast()
+        XCTAssertEqual(bar.devices.menu().items.filter { $0.state == .on }.map(\.title), ["System Default"])
+        microphones.connected = []
+        XCTAssertEqual(bar.devices.menu().items.map(\.title), ["No Microphone Connected"])
+        XCTAssertEqual(bar.devices.menu().items.map(\.isEnabled), [false])
     }
 
     // MARK: Countdown

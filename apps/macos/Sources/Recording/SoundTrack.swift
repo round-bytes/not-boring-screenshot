@@ -16,6 +16,7 @@ final class SoundTrack {
     private static let longestSilence = Int64(rate)
 
     let input: AVAssetWriterInput
+    /// One or two.
     private let channels: Int
     private let format: CMAudioFormatDescription
     /// Frames of sound in the track.
@@ -111,7 +112,9 @@ final class SoundTrack {
     }
 
     /// The sound as this track's channels, interleaved; nil for a kind it
-    /// does not take. A single channel goes to both sides.
+    /// does not take. Of a source with more than two channels the first two
+    /// are heard. A single one goes to both sides, and two are mixed for a
+    /// track with one.
     private func frames(of sample: CMSampleBuffer) -> [Float]? {
         guard let kind = CMSampleBufferGetFormatDescription(sample)?.audioStreamBasicDescription, kind.mFormatID == kAudioFormatLinearPCM,
               kind.mFormatFlags & kAudioFormatFlagIsFloat != 0, kind.mBitsPerChannel == 32, kind.mSampleRate == Double(Self.rate) else { return nil }
@@ -120,17 +123,24 @@ final class SoundTrack {
         guard count > 0, sources > 0 else { return nil }
         return try? sample.withAudioBufferList { list, _ -> [Float]? in
             // Where each side's values are, and how far apart.
-            let sides: [(UnsafePointer<Float>, Int)] = (0..<channels).compactMap { side in
+            let sides: [(UnsafePointer<Float>, Int)] = (0..<2).compactMap { side in
                 let source = min(side, sources - 1), buffer = isInterleaved ? 0 : source
                 guard buffer < list.count, let data = list[buffer].mData else { return nil }
                 let step = isInterleaved ? sources : 1
                 guard Int(list[buffer].mDataByteSize) >= count * step * 4 else { return nil }
                 return (UnsafePointer(data.assumingMemoryBound(to: Float.self)) + (isInterleaved ? source : 0), step)
             }
-            guard sides.count == channels else { return nil }
+            guard sides.count == 2 else { return nil }
+            let (left, step) = sides[0], (right, _) = sides[1]
             return [Float](unsafeUninitializedCapacity: count * channels) { out, size in
                 for frame in 0..<count {
-                    for (side, (values, step)) in sides.enumerated() { out[frame * channels + side] = values[frame * step] }
+                    let (one, other) = (left[frame * step], right[frame * step])
+                    if channels == 1 {
+                        out[frame] = (one + other) / 2
+                    } else {
+                        out[frame * 2] = one
+                        out[frame * 2 + 1] = other
+                    }
                 }
                 size = count * channels
             }

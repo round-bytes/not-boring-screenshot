@@ -22,7 +22,8 @@ telemetry.
   at up to 60 frames a second. Pause, restart or discard it from a small panel
   or with shortcuts; the menu bar icon stops it. The panel and the dimming
   round the area are never in the movie, and a recording is kept when the Mac
-  sleeps, a display goes away or the app quits.
+  sleeps, a display goes away or the app quits. What the Mac plays and a
+  microphone can be recorded with it, each on a track of its own.
 - **Desktop icons** are left out of captures and recordings, and can be
   covered on screen with your wallpaper, a picture or a colour.
 - **Freeze screen** keeps open menus and hover effects in the picture while
@@ -71,8 +72,10 @@ when asked: `NBS_SLOW_TESTS=1 cargo test -p nbs-core --test blur_drag` (in
 ### Permissions
 
 Capturing needs the Screen Recording permission, which macOS asks you to
-confirm again from time to time. No other permission is needed: the global
-shortcuts work without Accessibility access.
+confirm again from time to time. The Microphone permission is asked for only
+when you turn the microphone on for a recording; without it everything else
+works. No other permission is needed: the global shortcuts work without
+Accessibility access.
 
 ### Signing
 
@@ -95,14 +98,14 @@ see [docs/manual-test.md](docs/manual-test.md).
   control is shown anywhere; one switch, `AppEnvironment.isCloudAvailable`,
   turns them on.
 - No Cloud tab in Settings, for the same reason.
-- **Recordings have no sound yet**, and no tab of their own in Settings.
+- **Recordings have no tab of their own in Settings** yet.
 - No update checks and no notarized builds: both need a release channel and
   a Developer ID certificate.
 
 ## Roadmap
 
-In roughly this order: the rest of screen recording (sound, GIF, clicks and
-keys in the picture, the camera); then scrolling capture. Later: uploading to
+In roughly this order: the rest of screen recording (GIF, clicks and keys in
+the picture, the camera); then scrolling capture. Later: uploading to
 your own Google Drive, update checks, a video editor, editable project files,
 and the Windows and Linux apps on the same core.
 

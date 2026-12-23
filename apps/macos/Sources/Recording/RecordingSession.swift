@@ -67,17 +67,20 @@ final class RecordingSession: ObservableObject {
         let id = UUID(), createdAt = Date()
         let target: RecordingTarget, options: RecordingOptions, media: MediaType
         let source: FrameSource, writer: MovieWriter, size: MovieSize, url: URL
+        /// While it listens.
+        var microphone: MicrophoneListening?
 
         init(target: RecordingTarget, options: RecordingOptions, media: MediaType, source: FrameSource, size: MovieSize, store: CaptureStore,
              now: @escaping () -> CMTime) throws {
             (self.target, self.options, self.media, self.source, self.size) = (target, options, media, source, size)
             url = store.newFileURL(id: id, media: media)
-            writer = try MovieWriter(url: url, size: size.pixels, fps: options.fps, now: now)
+            writer = try MovieWriter(url: url, size: size.pixels, fps: options.fps, sounds: options.sounds, isMono: options.isMono, now: now)
         }
     }
 
     private let store: CaptureStore
     private let sources: FrameSourceMaking
+    private let microphones: MicrophoneProviding
     private let watch: RecordingWatching
     private let ticker: Ticking
     private let now: () -> CMTime
@@ -87,10 +90,11 @@ final class RecordingSession: ObservableObject {
     /// While one is being ended.
     private var ending: Task<Void, Never>?
 
-    init(store: CaptureStore, sources: FrameSourceMaking, watch: RecordingWatching, ticker: Ticking,
+    init(store: CaptureStore, sources: FrameSourceMaking, microphones: MicrophoneProviding, watch: RecordingWatching, ticker: Ticking,
          now: @escaping () -> CMTime = { CMClockGetTime(CMClockGetHostTimeClock()) }) {
         self.store = store
         self.sources = sources
+        self.microphones = microphones
         self.watch = watch
         self.ticker = ticker
         self.now = now
@@ -154,6 +158,8 @@ final class RecordingSession: ObservableObject {
             let run = try Run(target: target, options: options, media: media, source: source, size: size, store: store, now: now)
             opened = run
             connect(run)
+            // First, so that nothing said at the start is missing.
+            await listen(for: run)
             try await source.start()
             self.run = run
             state = .recording
@@ -169,7 +175,7 @@ final class RecordingSession: ObservableObject {
     private func connect(_ run: Run) {
         let writer = run.writer, id = run.id
         run.source.onVideo = { writer.append(video: $0) }
-        run.source.onAudio = { writer.append(audio: $0) }
+        run.source.onAudio = { writer.append(audio: $0, from: .computer) }
         run.source.onStopped = { [weak self] error in
             let end = error.map { RecordingEnd.failed($0.localizedDescription) } ?? .stopped
             Task { @MainActor in self?.ended(end, run: id) }
@@ -177,6 +183,33 @@ final class RecordingSession: ObservableObject {
         writer.onFailure = { [weak self] error in
             Task { @MainActor in self?.ended(.failed(error.localizedDescription), run: id) }
         }
+    }
+
+    /// Starts the microphone, if one is wanted. Without it a recording is
+    /// still worth having: it goes on, and says what is missing.
+    private func listen(for run: Run) async {
+        guard run.options.recordsMicrophone else { return }
+        let writer = run.writer, id = run.id
+        let microphone = microphones.microphone(run.options.microphoneID, onAudio: { writer.append(audio: $0, from: .microphone) }, onLost: { [weak self] in
+            Task { @MainActor in await self?.lostMicrophone(run: id) }
+        })
+        do {
+            try await microphone.start()
+            run.microphone = microphone
+        } catch {
+            writer.endSound(from: .microphone)
+            onNotice?("The microphone could not be used, and the recording goes on without it. \(error.localizedDescription)")
+        }
+    }
+
+    /// The microphone of the recording `id` was disconnected or gave up.
+    private func lostMicrophone(run id: UUID) async {
+        await starting?.value
+        guard let run, run.id == id, let microphone = run.microphone else { return }
+        run.microphone = nil
+        run.writer.endSound(from: .microphone)
+        onNotice?("The microphone was disconnected. The recording goes on without it.")
+        await microphone.stop()
     }
 
     private func showTime() {
@@ -219,9 +252,7 @@ final class RecordingSession: ObservableObject {
     private func waitUntilEnded() async { await ending?.value }
 
     private func finish(_ run: Run, _ end: RecordingEnd) async {
-        // The movie ends now, however long the stream takes to stop.
-        run.writer.pause()
-        await run.source.stop()
+        await halt(run)
         do {
             let duration = try await run.writer.finish()
             close()
@@ -233,9 +264,19 @@ final class RecordingSession: ObservableObject {
         }
     }
 
-    private func drop(_ run: Run) async {
+    /// Stops the pictures and the sound.
+    private func halt(_ run: Run) async {
+        // The movie ends now, however long they take to stop.
         run.writer.pause()
+        // One that is lost from here on is no news.
+        let microphone = run.microphone
+        run.microphone = nil
         await run.source.stop()
+        await microphone?.stop()
+    }
+
+    private func drop(_ run: Run) async {
+        await halt(run)
         await run.writer.cancel()
         self.run = nil
         elapsed = 0

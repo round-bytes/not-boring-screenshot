@@ -20,6 +20,8 @@ final class RecordingFlow: RecordingFlowing {
     let stage: RecordingStage
     private let overlay: SelectionOverlayController
     private let settings: AppSettings
+    private let notices: NoticePresenting
+    private let openMicrophoneSettings: () -> Void
     private let selections: LastSelectionStore
     private let countdown: CountingDown
     private var isCountingDown = false
@@ -29,16 +31,21 @@ final class RecordingFlow: RecordingFlowing {
     private var screenObserver: NSObjectProtocol?
 
     init(session: RecordingSession, overlay: SelectionOverlayController, settings: AppSettings, shortcuts: RecordingShortcutStore,
+         microphones: MicrophoneProviding, notices: NoticePresenting,
+         openMicrophoneSettings: @escaping () -> Void = { SystemSettingsLinks.open(SystemSettingsLinks.microphone, fallback: SystemSettingsLinks.privacy) },
          countdown: CountingDown? = nil, displays: DisplayIdentifying = SystemDisplays(), stage: RecordingStage? = nil,
          windowDisplay: @escaping (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)? = CaptureCoordinator.displayContaining) {
         self.session = session
         self.overlay = overlay
         self.settings = settings
+        self.notices = notices
+        self.openMicrophoneSettings = openMicrophoneSettings
         self.countdown = countdown ?? SelfTimerController(name: "Recording")
         self.stage = stage ?? RecordingStage()
-        chooser = RecordChooser(overlay: overlay, shortcuts: shortcuts, windowDisplay: windowDisplay)
+        chooser = RecordChooser(overlay: overlay, settings: settings, shortcuts: shortcuts, microphones: microphones, windowDisplay: windowDisplay)
         selections = LastSelectionStore(settings: settings, displays: displays, slot: \.lastRecordingSelections)
         self.stage.onControl = { [weak self] in self?.perform($0) }
+        chooser.onMicrophoneRefused = { [weak self] in self?.tellMicrophoneIsRefused() }
         // `@Published` sends each value before the session has it.
         sessionObserver = session.$state.combineLatest(session.$elapsed).dropFirst().sink { [weak self] state, elapsed in
             MainActor.assumeIsolated { self?.follow(state, elapsed: elapsed) }
@@ -76,7 +83,23 @@ final class RecordingFlow: RecordingFlowing {
         if case .window = target {} else {
             selections.remember(self.area.rect, display: self.area.displayID, screenFrame: self.area.screenFrame)
         }
-        await session.start(target, RecordingOptions())
+        await session.start(target, options)
+    }
+
+    private var options: RecordingOptions {
+        RecordingOptions(recordsComputerAudio: settings.recordComputerAudio, recordsMicrophone: settings.recordMicrophone,
+                         microphoneID: settings.microphoneDeviceID, isMono: settings.recordAudioInMono)
+    }
+
+    private func tellMicrophoneIsRefused() {
+        let open = Notice.Action(title: "Open Settings", name: "Open the Microphone Settings") { [weak self] in
+            // The overlay would cover them.
+            self?.overlay.cancel()
+            self?.openMicrophoneSettings()
+        }
+        // This app is not listed there before it has asked.
+        notices.show(Notice(title: "Microphone Off", detail: "macOS does not allow this app to use the microphone, so it is not recorded.",
+                            role: .microphoneOff, action: chooser.canAskForMicrophone ? nil : open, seconds: 8))
     }
 
     /// Stops what is being recorded, or ends the countdown to it; false when

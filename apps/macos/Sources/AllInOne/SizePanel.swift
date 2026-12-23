@@ -16,8 +16,6 @@ final class SizePanel: CapturePanel {
     var onCancel: (() -> Void)?
     /// A key no field took.
     var onKey: ((NSEvent) -> Bool)?
-    /// Runs the block that opens the menu, with the panels out of its way.
-    var aroundMenu: (() -> Void) -> Void = { $0() }
 
     private let times = LabelPill(text: "×")
     private let divider = BarDivider()
@@ -47,8 +45,6 @@ final class SizePanel: CapturePanel {
         height.field.nextKeyView = width.field
         expand.onPress = { [weak self] in self?.onExpand?() }
         aspect.makeMenu = { [weak self] in self?.aspectMenu() ?? NSMenu() }
-        let open = aspect.body.onPress
-        aspect.body.onPress = { [weak self] in self?.aroundMenu { open?() } }
         show(.zero, aspect: .freeform)
     }
 

@@ -186,10 +186,7 @@ final class SelectionOverlayController: SelectionProviding {
         }
         frozen = [:]
         recent = [:]
-        if cursorPushed {
-            NSCursor.pop()
-            cursorPushed = false
-        }
+        popCursor()
         drag = nil
         adjusted = nil
         gesture = nil
@@ -251,6 +248,24 @@ final class SelectionOverlayController: SelectionProviding {
             cancelKey.disable()
         } else {
             listenForCancel()
+        }
+    }
+
+    /// Whether the overlay is off the screen for a while.
+    private(set) var isAside = false
+
+    /// Takes the overlay off the screen with its selection kept, and Esc and
+    /// the pointer given back; then puts it up again.
+    func stepAside(_ aside: Bool) {
+        guard continuation != nil, aside != isAside else { return }
+        isAside = aside
+        if aside {
+            cancelKey.disable()
+            for panel in panels { panel.orderOut(nil) }
+            popCursor()
+        } else {
+            listenForCancel()
+            showPanels()
         }
     }
 
@@ -421,6 +436,7 @@ final class SelectionOverlayController: SelectionProviding {
     private func resolve(_ result: SelectionResult) {
         guard let continuation else { return }
         self.continuation = nil
+        isAside = false
         // The selection is over: give Esc back to every other app at once.
         cancelKey.disable()
         continuation.resume(returning: result)
@@ -457,6 +473,12 @@ final class SelectionOverlayController: SelectionProviding {
             cursorPushed = true
         }
         redraw()
+    }
+
+    private func popCursor() {
+        guard cursorPushed else { return }
+        NSCursor.pop()
+        cursorPushed = false
     }
 
     private func redraw() {

@@ -49,6 +49,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.roundbytes.notboringscreenshot
         LIBRARY_SEARCH_PATHS: ["$(inherited)", "$(PROJECT_DIR)/Generated"]
         INFOPLIST_FILE: Config/Info.plist
+        # The hardened runtime keeps the microphone from an app without it.
+        CODE_SIGN_ENTITLEMENTS: Config/NotBoringScreenshot.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Config/Info.plist
@@ -61,6 +63,8 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         LSUIElement: true
         NSPrincipalClass: NSApplication
+        # Under the system's question, the first time the microphone is turned on.
+        NSMicrophoneUsageDescription: "Your voice is added to the screen recordings you make with the microphone turned on."
         NSHumanReadableCopyright: "Copyright © 2026 Not Boring Screenshot contributors. MIT License."
     scheme:
       testTargets:
@@ -77,6 +81,10 @@ targets:
       # the checkout, which macOS may have to ask a person for.
       - path: Sources
         type: folder
+        buildPhase: resources
+      # Read by MicrophoneTests, for the same reason.
+      - path: Config/NotBoringScreenshot.entitlements
+        type: file
         buildPhase: resources
     dependencies:
       - target: NotBoringScreenshot
