@@ -16,6 +16,8 @@ telemetry.
 - **All-In-One** (⌥⇧5): a selection you can move, resize, type a size for or
   lock to a shape before choosing what to capture.
 - **Self-Timer**: select an area, then 3, 5 or 10 seconds to set it up.
+- **Capture Text** (OCR) puts the text of an area on the clipboard, read on
+  your Mac by the system's recogniser, with or without its line breaks.
 - **Freeze screen** keeps open menus and hover effects in the picture while
   you select, and a **magnifier** shows the pixels under the crosshair.
 - **Quick-access thumbnails** after each capture: copy, save, Save As, drag
@@ -86,7 +88,7 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-In roughly this order: text recognition (OCR), hiding desktop icons, capture
+In roughly this order: hiding desktop icons, capture
 history and file name templates; then screen recording and GIF; then
 scrolling capture. Later: uploading to your own Google Drive, update checks,
 a video editor, editable project files, and the Windows and Linux apps on the

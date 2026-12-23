@@ -53,13 +53,15 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     }()
     /// The shutter sound and the Shutter sound popup's preview.
     let sound: SoundPlaying
+    private lazy var textCapture = TextCapture(settings: settings, pasteboard: pasteboard, notice: NoticeController())
     private lazy var coordinator: CaptureCoordinator = {
         let coordinator = CaptureCoordinator(
             capturer: SCKScreenCapturer(), permission: permission, permissionUI: self,
             selection: selection, presenter: self, errors: errors,
             store: store, settings: settings, actions: actions,
             currentDisplay: { AppEnvironment.displayUnderPointer() }, sound: sound, wallpaper: SystemWallpaper(),
-            allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController())
+            allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController(),
+            recognizeText: { [weak self] in self?.textCapture.begin($0, lineBreaks: $1) })
         coordinator.onCaptured = { [weak self] in self?.recordCapture($0) }
         return coordinator
     }()
@@ -164,6 +166,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func otherShortcutActions() -> [(KeyboardShortcuts.Name, (AppEnvironment) -> Void)] {
         [
             (.restoreLastCapture, { $0.restoreRecentlyClosed() }),
+            (.captureText, { $0.captureText(lineBreaks: nil) }),
+            (.captureTextWithLineBreaks, { $0.captureText(lineBreaks: true) }),
+            (.captureTextWithoutLineBreaks, { $0.captureText(lineBreaks: false) }),
             (.toggleOverlays, { $0.toggleOverlays() }),
             (.saveAllOverlays, { $0.saveAllOverlays() }),
             (.closeAllOverlays, { $0.closeAllOverlays() }),
@@ -343,6 +348,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func captureWindow() { startCapture(.window) }
     func captureFullscreen() { startCapture(.fullscreen) }
     func captureWithTimer() { startSelfTimer() }
+    func captureText(lineBreaks: Bool?) { Task { await coordinator.startText(lineBreaks: lineBreaks) } }
     func captureArea(then action: AfterCaptureAction) {
         guard action != .upload || isCloudAvailable else { return }
         startCapture(.area, disposition: .only(action))

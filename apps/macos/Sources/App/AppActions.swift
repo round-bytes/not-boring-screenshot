@@ -14,6 +14,9 @@ protocol AppActions: AnyObject {
     func captureFullscreen()
     /// An area capture taken after a countdown.
     func captureWithTimer()
+    /// The text of an area, to the clipboard. `lineBreaks` nil follows the
+    /// setting.
+    func captureText(lineBreaks: Bool?)
     /// An area capture that runs only `action` afterwards ("Capture Area & …").
     func captureArea(then action: AfterCaptureAction)
     func openImage()

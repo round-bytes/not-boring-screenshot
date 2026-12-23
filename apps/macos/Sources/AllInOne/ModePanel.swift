@@ -17,7 +17,7 @@ final class ModePanel: CapturePanel {
         let content = NSView()
         var x = inset
         var buttons: [ModeButton] = []
-        for (index, group) in AllInOneMode.availableGroups.enumerated() {
+        for (index, group) in AllInOneMode.groups.enumerated() {
             if index > 0 {
                 let divider = BarDivider()
                 divider.frame = CGRect(x: x, y: inset, width: BarDivider.width, height: side.height)

@@ -9,6 +9,7 @@ class CapturePanel: NSPanel {
                    backing: .buffered, defer: true)
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
+        allowsToolTipsWhenApplicationIsInactive = true
         becomesKeyOnlyIfNeeded = true
         level = Self.usualLevel
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]

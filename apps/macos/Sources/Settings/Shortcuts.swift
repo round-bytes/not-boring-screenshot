@@ -25,6 +25,9 @@ extension KeyboardShortcuts.Name {
     static let captureAreaUpload = Self("captureAreaUpload")
     static let captureAreaAnnotate = Self("captureAreaAnnotate")
     static let captureAreaPin = Self("captureAreaPin")
+    static let captureText = Self("captureText")
+    static let captureTextWithLineBreaks = Self("captureTextWithLineBreaks")
+    static let captureTextWithoutLineBreaks = Self("captureTextWithoutLineBreaks")
     static let toggleOverlays = Self("toggleOverlays")
     static let saveAllOverlays = Self("saveAllOverlays")
     static let closeAllOverlays = Self("closeAllOverlays")
@@ -111,6 +114,11 @@ enum ShortcutCatalogue {
                 .global(.allInOne, "All-In-One"), .global(.restoreLastCapture, "Restore Last Capture"),
             ]),
             ShortcutGroup(title: "Screenshots", rows: screenshots),
+            ShortcutGroup(title: "OCR", rows: [
+                .global(.captureText, "Capture Text"),
+                .global(.captureTextWithLineBreaks, "Capture Text With Line Breaks"),
+                .global(.captureTextWithoutLineBreaks, "Capture Text Without Line Breaks"),
+            ]),
             ShortcutGroup(title: "Quick Access Overlay", rows: [
                 .global(.toggleOverlays, "Hide/Show Overlays"),
                 .global(.saveAllOverlays, "Save All Overlays"),

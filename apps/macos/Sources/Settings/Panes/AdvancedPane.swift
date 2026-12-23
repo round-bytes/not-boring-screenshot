@@ -3,6 +3,11 @@ import SwiftUI
 struct AdvancedPane: View {
     @ObservedObject var settings: AppSettings
 
+    /// Automatic, then every language this version of macOS reads, by name.
+    private static let languages: [(title: String, value: String?)] = [("Detect Automatically", nil)]
+        + VisionTextRecognizer.languages.map { (Locale.current.localizedString(forIdentifier: $0) ?? $0, $0) }
+        .sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
+
     var body: some View {
         Pane {
             PaneRow("File name:") {
@@ -20,6 +25,15 @@ struct AdvancedPane: View {
             }
             PaneRow("All-In-One:") {
                 Toggle("Remember last selection", isOn: $settings.rememberAllInOneSelection)
+            }
+            PaneGap()
+            PaneRow("Text recognition:") {
+                PanePopUp(selection: Binding(get: { VisionTextRecognizer.usable(settings.ocrLanguage) }, set: { settings.ocrLanguage = $0 }),
+                          options: Self.languages)
+                    .accessibilityLabel("Language")
+                Toggle("Keep line breaks", isOn: $settings.ocrKeepLineBreaks)
+                Toggle("Detect links", isOn: $settings.ocrDetectLinks)
+                PaneNote("Text is read on this Mac. When it is a single link, the notice offers to open it.")
             }
         }
     }

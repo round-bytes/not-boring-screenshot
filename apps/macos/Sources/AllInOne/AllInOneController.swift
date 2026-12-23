@@ -5,6 +5,8 @@ enum AllInOneResult: Equatable {
     case area, fullscreen, timer
     /// ⌘C: to the clipboard, no thumbnail.
     case copy
+    /// The text in the selection, to the clipboard.
+    case text
     case window(WindowInfo)
     case cancelled
 }
@@ -79,7 +81,7 @@ final class AllInOneController: AllInOneProviding {
 
     /// `modifiers` are those of the click or key that asked for it.
     func perform(_ mode: AllInOneMode, modifiers: NSEvent.ModifierFlags? = nil) {
-        guard isOpen, AllInOneMode.available.contains(mode) else { return }
+        guard isOpen else { return }
         sizePanel.endEditing()
         switch mode {
         case .area: finish(.area, modifiers)
@@ -88,7 +90,7 @@ final class AllInOneController: AllInOneProviding {
         case .window:
             highlighted = .window
             if overlay.mode == .area { overlay.toggleMode() }
-        case .ocr: break
+        case .ocr: finish(.text, modifiers)
         }
     }
 
@@ -114,12 +116,12 @@ final class AllInOneController: AllInOneProviding {
             perform(highlighted, modifiers: flags)
             return true
         case 48:                                                 // Tab
-            let modes = AllInOneMode.available
+            let modes = AllInOneMode.allCases
             let index = modes.firstIndex(of: highlighted) ?? 0
             highlighted = modes[(index + (flags.contains(.shift) ? modes.count - 1 : 1)) % modes.count]
             return true
         default:
-            guard let mode = AllInOneMode.available.first(where: { String($0.key) == character }) else { return false }
+            guard let mode = AllInOneMode.allCases.first(where: { String($0.key) == character }) else { return false }
             perform(mode, modifiers: flags)
             return true
         }

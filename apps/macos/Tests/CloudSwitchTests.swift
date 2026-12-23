@@ -169,6 +169,7 @@ final class FakeActions: AppActions {
     func captureWindow() {}
     func captureFullscreen() {}
     func captureWithTimer() {}
+    func captureText(lineBreaks: Bool?) {}
     func openImage() {}
     func pinImageFromFile() {}
     func restoreRecentlyClosed() {}

@@ -67,6 +67,8 @@ final class AllInOneTests: XCTestCase {
     private var allInOne: AllInOneController!
     private var coordinator: CaptureCoordinator!
     private var last: LastSelectionStore!
+    /// The line-break choice of every picture handed over for its text.
+    private var read: [Bool?] = []
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private let half = CGRect(x: 288, y: 180, width: 864, height: 540)
     private let w1 = WindowInfo(id: 7, frame: CGRect(x: 0, y: 0, width: 100, height: 100), appName: "A", title: "T")
@@ -91,7 +93,8 @@ final class AllInOneTests: XCTestCase {
             errors: FakeErrors(), store: CaptureStore(root: tmp.appendingPathComponent("Captures")), settings: settings,
             actions: CaptureActions(settings: settings, pasteboard: pasteboard, savePanel: FakeSavePanel()),
             currentDisplay: { (id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900)) },
-            isControlDown: { false }, displays: displays, sound: FakeSound(), modifierFlags: { [] }, allInOne: allInOne)
+            isControlDown: { false }, displays: displays, sound: FakeSound(), modifierFlags: { [] }, allInOne: allInOne,
+            recognizeText: { [unowned self] _, lineBreaks in read.append(lineBreaks) })
     }
 
     override func tearDown() async throws {
@@ -133,7 +136,7 @@ final class AllInOneTests: XCTestCase {
             press("\u{19}", .shift, keyCode: 48)
             XCTAssertEqual(allInOne.highlighted, .area)
             press("\u{19}", .shift, keyCode: 48)
-            XCTAssertEqual(allInOne.highlighted, AllInOneMode.available.last, "round the end")
+            XCTAssertEqual(allInOne.highlighted, AllInOneMode.allCases.last, "round the end")
             press("\t", keyCode: 48); press("\t", keyCode: 48)
             press("\r", keyCode: 36)
         }
@@ -273,14 +276,24 @@ final class AllInOneTests: XCTestCase {
         }
     }
 
-    func testUnavailableModesHaveNoButton() {
-        XCTAssertFalse(AllInOneMode.available.contains(.ocr))
+    func testEveryModeHasAButtonAndAKeyOfItsOwn() {
+        XCTAssertEqual(AllInOneMode.groups.flatMap { $0 }, AllInOneMode.allCases)
         for mode in AllInOneMode.allCases {
-            XCTAssertEqual(allInOne.modePanel.button(for: mode) != nil, AllInOneMode.available.contains(mode), mode.title)
+            XCTAssertNotNil(allInOne.modePanel.button(for: mode), mode.title)
             XCTAssertNotNil(Icon.image(mode.role, mode.title, for: .mode))
         }
         XCTAssertEqual(Set(AllInOneMode.allCases.map(\.key)).count, AllInOneMode.allCases.count)
         for cased in allInOne.modePanel.buttons { XCTAssertFalse(cased.title.contains("Scroll") || cased.title.contains("Record")) }
+    }
+
+    func testOCRReadsTheSelectionAndKeepsNoCapture() async throws {
+        await open { press("o") }
+        try await open { try XCTUnwrap(allInOne.modePanel.button(for: .ocr)).performClick(nil) }
+        XCTAssertEqual(capturer.calls, Array(repeating: .rect(local(half), id: 1, showsCursor: false), count: 2))
+        XCTAssertEqual(read.count, 2); XCTAssertEqual(read, [nil, nil], "line breaks as set")
+        XCTAssertEqual(presenter.log, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tmp.appendingPathComponent("Captures").path), "no session file")
+        XCTAssertEqual(last.rect(for: 1, screenFrame: screen), half, "the selection is remembered, as for every mode")
     }
 
     func testThePanelsNeverAppearInCaptures() {

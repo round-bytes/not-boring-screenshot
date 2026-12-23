@@ -133,6 +133,27 @@ final class CaptureModeSnapshotTests: XCTestCase {
         }
     }
 
+    func testRenderTheTextNotice() throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let screen = CGRect(x: 0, y: 0, width: 720, height: 200)
+        let long = "The meeting moved to Thursday at 10:30, and the notes from last week are in the shared folder with the rest."
+        for (suffix, appearance) in Self.appearances {
+            for (name, notice) in [("short", .copied("Hello 123", link: nil)), ("long", .copied(long, link: nil)), ("none", .nothingFound),
+                                   ("link", .copied("https://example.com/a/page", link: URL(string: "https://example.com/a/page")))] as [(String, TextNotice)] {
+                let controller = NoticeController(screen: { screen }, open: { _ in }, after: { _, _ in })
+                controller.show(notice)
+                let panel = try XCTUnwrap(controller.panel)
+                let content = try XCTUnwrap(panel.contentView)
+                let frame = panel.frame
+                panel.contentView = nil
+                content.frame = frame
+                try render([content], size: screen.size, appearance: appearance, to: dir.appendingPathComponent("notice-\(name)-\(suffix).png"))
+            }
+        }
+    }
+
     func testRenderTheAdjustableSelection() async throws {
         let dir = try directory()
         let screen = CGRect(x: 0, y: 0, width: 720, height: 450)

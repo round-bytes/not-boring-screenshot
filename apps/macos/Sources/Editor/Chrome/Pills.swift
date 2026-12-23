@@ -55,6 +55,11 @@ enum ChromeDrawing {
     /// Follows the panel's own corner, an inset further in.
     static let modeButtonCornerRadius = capturePanelCornerRadius - capturePanelInset
 
+    // The notice after Capture Text.
+    static let noticeInset: CGFloat = 14
+    /// Its text wraps here.
+    static let noticeTextWidth: CGFloat = 320
+
     // The self-timer.
     static let countdownSize = CGSize(width: 96, height: 96)
     static let countdownCornerRadius = CornerRadius.floating

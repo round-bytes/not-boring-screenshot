@@ -19,8 +19,8 @@ Shortcut presses are logged; to watch them, run
 2. The menu is a standard menu with an SF Symbol beside every item, in
    order: All-In-One (⌥⇧5), Capture Area (⌥⇧4), Capture Previous Area (its
    shortcut if set; disabled until an area has been captured), Capture
-   Fullscreen (⌥⇧3), Capture Window and Self-Timer (each with its shortcut
-   if set), a separator, Open…, Pin to the Screen…, a
+   Fullscreen (⌥⇧3), Capture Window, Self-Timer and Capture Text (each with
+   its shortcut if set), a separator, Open…, Pin to the Screen…, a
    separator, Overlays ▸ (Restore Recently Closed, Close All Overlays,
    Hide/Show Pinned, Unlock All Pinned, Close All Pinned), a separator, About
    Not Boring Screenshot… (opens Settings on the About tab), Welcome Guide…
@@ -833,11 +833,11 @@ behaviour behind it.
 
 **Shortcuts**
 
-1. The tab lists General, Screenshots, Quick Access Overlay, Pin, Annotate
-   and Annotate tools, in that order, and scrolls inside the window. Every
+1. The tab lists General, Screenshots, OCR, Quick Access Overlay, Pin,
+   Annotate and Annotate tools, in that order, and scrolls inside the window. Every
    recorder, global or editor, is the same white field of the same width.
-   No row offers an action the app does not have (no All-In-One, scrolling,
-   recording, text capture or self-timer), and nothing mentions the cloud
+   No row offers an action the app does not have (no scrolling or
+   recording), and nothing mentions the cloud
    while it is off.
 2. Give Capture Area & Save a shortcut (for example ⌥⌘1). Press it: the
    selection appears; select an area: the file is saved and no card
@@ -996,3 +996,26 @@ Capture Window has none of its own until you record one.
    picture are right on both.
 8. The loupe is never in a capture, and it is not shown when picking a
    window or in All-In-One.
+
+### 11d. Capture Text
+
+1. Menu bar menu › Capture Text: draw an area over a paragraph in another
+   app. There is no thumbnail; a glass notice near the top of the screen says
+   "Text copied" with the beginning of it, and fades after 2.5 seconds or on
+   a click. Paste: the text is right, on one line.
+2. The same over a picture with nothing written in it: "No text found", and
+   the clipboard still has what was there before.
+3. Settings › Advanced › Text recognition: Keep line breaks on: the lines
+   stay lines, and an empty line separates paragraphs. In Settings ›
+   Shortcuts › OCR, record keys for "With Line Breaks" and "Without Line
+   Breaks": each does as it says whatever the setting.
+4. Read a paragraph in a second language with "Detect Automatically", then
+   with that language chosen. Note any language that only works when chosen.
+5. Over a single web address: the notice has an Open button, which opens it
+   in the browser. Over two addresses, or an address in a sentence, it does
+   not. Detect links off: it never does.
+6. All-In-One: O or the OCR button reads the selection.
+7. The notice is glass, readable over a white and over a black window, in
+   light and in dark, and is never in a capture. It takes neither the
+   keyboard nor the front app's focus.
+8. While a large area is being read, another capture can be started.

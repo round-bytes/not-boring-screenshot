@@ -36,17 +36,7 @@ enum AllInOneMode: CaseIterable {
     }
 
     /// The panel's groups; a thin line goes between two that have a button.
-    private static let groups: [[AllInOneMode]] = [[.area, .fullscreen, .window, .timer], [.ocr]]
-
-    /// Modes whose feature does not exist yet. They have no button and no key.
-    private static let unavailable: Set<AllInOneMode> = [.ocr]
-
-    /// The groups as shown, only with modes that work.
-    static var availableGroups: [[AllInOneMode]] {
-        groups.map { $0.filter { !unavailable.contains($0) } }.filter { !$0.isEmpty }
-    }
-
-    static var available: [AllInOneMode] { availableGroups.flatMap { $0 } }
+    static let groups: [[AllInOneMode]] = [[.area, .fullscreen, .window, .timer], [.ocr]]
 }
 
 /// All-In-One's own shortcut and how it came by its key.

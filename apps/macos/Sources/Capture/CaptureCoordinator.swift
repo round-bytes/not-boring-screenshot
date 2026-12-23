@@ -96,6 +96,9 @@ final class CaptureCoordinator {
     private let allInOne: AllInOneProviding?
     private let selfTimer: CountingDown?
     private let snapshots: DisplaySnapshotting
+    /// Takes a picture whose text is wanted, and whether to keep its line
+    /// breaks (nil: as set).
+    private let recognizeText: ((CGImage, Bool?) -> Void)?
     private let allDisplays: () -> [CGDirectDisplayID]
     /// How long Freeze screen waits for the displays' pictures.
     private let freezeLimit: @MainActor () async -> Void
@@ -119,6 +122,7 @@ final class CaptureCoordinator {
          allInOne: AllInOneProviding? = nil,
          selfTimer: CountingDown? = nil,
          snapshots: DisplaySnapshotting? = nil,
+         recognizeText: ((CGImage, Bool?) -> Void)? = nil,
          allDisplays: @escaping () -> [CGDirectDisplayID] = { NSScreen.screens.compactMap(\.displayID) },
          freezeLimit: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(150)) },
          refreshDelay: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(1)) }) {
@@ -141,6 +145,7 @@ final class CaptureCoordinator {
         self.allInOne = allInOne
         self.selfTimer = selfTimer
         self.snapshots = snapshots ?? CapturerSnapshots(capturer: capturer)
+        self.recognizeText = recognizeText
         self.allDisplays = allDisplays
         self.freezeLimit = freezeLimit
         self.refreshDelay = refreshDelay
@@ -308,6 +313,12 @@ final class CaptureCoordinator {
             switch result {
             case .cancelled, .timer:
                 return
+            case .text:
+                let picture = try await takeArea(chosen.rect, displayID: chosen.displayID, screenFrame: chosen.screenFrame, frozen: frozen)
+                lastSelections.remember(chosen.rect, display: chosen.displayID, screenFrame: chosen.screenFrame)
+                shutter()
+                recognizeText?(picture.image, nil)
+                return
             case .area, .copy:
                 (kind, screenRect) = (.area, chosen.rect)
                 image = try await takeArea(chosen.rect, displayID: chosen.displayID, screenFrame: chosen.screenFrame, frozen: frozen)
@@ -328,6 +339,25 @@ final class CaptureCoordinator {
             shutter()
             let capture = try await writeFile(image, kind: kind, screenRect: screenRect, displayID: displayID)
             afterCapture(capture, disposition: disposition)
+        }
+    }
+
+    // MARK: Capture Text
+
+    /// An area whose text goes to the clipboard. The picture is handed over
+    /// as it is: no file, no after-capture actions, and another capture can
+    /// begin while it is being read.
+    func startText(lineBreaks: Bool? = nil) async {
+        await run {
+            let frozen = await freezeScreen()
+            let pixelsTask = showPixels(except: Set(frozen.keys))
+            let result = await selection.selectArea()
+            pixelsTask?.cancel()
+            selection.dismiss()
+            guard case let .area(rect, displayID, screenFrame) = result else { return }
+            let picture = try await takeArea(rect, displayID: displayID, screenFrame: screenFrame, frozen: frozen)
+            shutter()
+            recognizeText?(picture.image, lineBreaks)
         }
     }
 

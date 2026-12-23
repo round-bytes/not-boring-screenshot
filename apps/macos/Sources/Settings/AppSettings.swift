@@ -63,6 +63,12 @@ final class AppSettings: ObservableObject {
     @Published var pinShadow: Bool { didSet { defaults.set(pinShadow, forKey: Key.pinShadow) } }
     @Published var pinBorder: Bool { didSet { defaults.set(pinBorder, forKey: Key.pinBorder) } }
 
+    // MARK: Text recognition
+    /// A language identifier the recogniser reads; nil detects it.
+    @Published var ocrLanguage: String? { didSet { defaults.set(ocrLanguage, forKey: Key.ocrLanguage) } }
+    @Published var ocrKeepLineBreaks: Bool { didSet { defaults.set(ocrKeepLineBreaks, forKey: Key.ocrKeepLineBreaks) } }
+    @Published var ocrDetectLinks: Bool { didSet { defaults.set(ocrDetectLinks, forKey: Key.ocrDetectLinks) } }
+
     // MARK: Annotate
     @Published var inverseArrowDirection: Bool { didSet { defaults.set(inverseArrowDirection, forKey: Key.inverseArrowDirection) } }
     @Published var smoothDrawing: Bool { didSet { defaults.set(smoothDrawing, forKey: Key.smoothDrawing) } }
@@ -174,6 +180,9 @@ final class AppSettings: ObservableObject {
         pinRoundedCorners = defaults.bool(forKey: Key.pinRoundedCorners, default: true)
         pinShadow = defaults.bool(forKey: Key.pinShadow, default: true)
         pinBorder = defaults.bool(forKey: Key.pinBorder, default: true)
+        ocrLanguage = defaults.string(forKey: Key.ocrLanguage)
+        ocrKeepLineBreaks = defaults.bool(forKey: Key.ocrKeepLineBreaks, default: false)
+        ocrDetectLinks = defaults.bool(forKey: Key.ocrDetectLinks, default: true)
         inverseArrowDirection = defaults.bool(forKey: Key.inverseArrowDirection, default: false)
         smoothDrawing = defaults.bool(forKey: Key.smoothDrawing, default: true)
         shadowOnObjects = defaults.bool(forKey: Key.shadowOnObjects, default: true)
@@ -293,6 +302,9 @@ final class AppSettings: ObservableObject {
         static let pinRoundedCorners = "pinRoundedCorners"
         static let pinShadow = "pinShadow"
         static let pinBorder = "pinBorder"
+        static let ocrLanguage = "ocrLanguage"
+        static let ocrKeepLineBreaks = "ocrKeepLineBreaks"
+        static let ocrDetectLinks = "ocrDetectLinks"
         static let inverseArrowDirection = "inverseArrowDirection"
         static let smoothDrawing = "smoothDrawing"
         static let shadowOnObjects = "shadowOnObjects"

@@ -2,7 +2,7 @@ import AppKit
 import KeyboardShortcuts
 
 /// One line of the status menu. Later features (Scrolling
-/// Capture, Capture Text, Record Screen, Hide Desktop Icons,
+/// Capture, Record Screen, Hide Desktop Icons,
 /// Capture History, Check for Updates) are added as one entry each, when
 /// they exist.
 @MainActor
@@ -51,6 +51,7 @@ enum StatusMenuLayout {
         .item(Item(title: "Capture Fullscreen", symbol: "display", shortcut: .captureFullscreen) { $0.captureFullscreen() }),
         .item(Item(title: "Capture Window", symbol: "macwindow", shortcut: .captureWindow) { $0.captureWindow() }),
         .item(Item(title: "Self-Timer", symbol: "timer", shortcut: .selfTimer) { $0.captureWithTimer() }),
+        .item(Item(title: "Capture Text", symbol: "text.viewfinder", shortcut: .captureText) { $0.captureText(lineBreaks: nil) }),
         .separator,
         .item(Item(title: "Open…", symbol: "pencil", shortcut: .annotateOpenFile) { $0.openImage() }),
         .item(Item(title: "Pin to the Screen…", symbol: "pin", shortcut: .pinImageFromFile) { $0.pinImageFromFile() }),
