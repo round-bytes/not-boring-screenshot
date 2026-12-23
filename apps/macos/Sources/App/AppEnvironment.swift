@@ -98,6 +98,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         perform: { [weak self] in self?.perform($0, on: $1) },
         openSettings: { [weak self] in self?.settingsWindow.show(tab: .advanced) },
         onOpen: { [weak self] in self?.regularWindowDidOpen() }, onClose: { [weak self] in self?.regularWindowDidClose() })
+    private var madeRecorder: RecordingSession?
+    private var isQuitting = false
+    /// How long quitting waits for a movie to be completed.
+    var quitLimit = Duration.seconds(20)
     private var openRegularWindows = 0
     /// Editor sessions, kept after their window closes so a capture can be
     /// re-edited.
@@ -229,6 +233,59 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// waited for it happens.
     func finishBeforeQuitting() {
         names.prompt?.finish(nil, isSaving: false)
+    }
+
+    // MARK: Recording
+
+    /// Made when it is first asked for; making it touches nothing outside
+    /// the app. Tests put their own in.
+    var recorder: RecordingSession {
+        get {
+            if let madeRecorder { return madeRecorder }
+            let session = RecordingSession(
+                store: store, sources: ScreenSources(hidesDesktopIcons: { [settings] in settings.hideDesktopIconsWhileCapturing }),
+                watch: RecordingWatch(), ticker: SecondTicker(every: 0.25))
+            self.recorder = session
+            return session
+        }
+        set {
+            madeRecorder = newValue
+            newValue.onFinished = { [weak self] in self?.recordingFinished($0) }
+            newValue.onNotice = { [weak self] in self?.errors.show($0) }
+        }
+    }
+
+    private func recordingFinished(_ capture: Capture) {
+        recordCapture(capture)
+        guard isQuitting else { return present(capture) }
+        // There will be no thumbnail to save it from.
+        do {
+            captureDidSave(capture.saved(at: try actions.saveToExportLocation(capture)))
+        } catch {
+            log.error("a recording was not saved at quit: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Whether the app may quit now. While something is being recorded it
+    /// may not: `reply` is called when the movie is complete, or when that
+    /// takes too long to keep a logout waiting.
+    func shouldTerminate(reply: @escaping () -> Void) -> NSApplication.TerminateReply {
+        guard let madeRecorder, madeRecorder.state != .idle else { return .terminateNow }
+        isQuitting = true
+        var reply: (() -> Void)? = reply
+        func quit() {
+            reply?()
+            reply = nil
+        }
+        Task {
+            await madeRecorder.stop()
+            quit()
+        }
+        Task {
+            try? await Task.sleep(for: quitLimit)
+            quit()
+        }
+        return .terminateLater
     }
 
     // MARK: Capture

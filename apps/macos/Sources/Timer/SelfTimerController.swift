@@ -1,19 +1,24 @@
 import AppKit
 
-/// Counts whole seconds.
+/// A clock's beat.
 @MainActor
 protocol Ticking: AnyObject {
-    /// Calls `tick` once a second until `stop`.
+    /// Calls `tick` again and again, at an even pace, until `stop`.
     func start(_ tick: @escaping @MainActor () -> Void)
     func stop()
 }
 
 final class SecondTicker: Ticking {
+    private let interval: TimeInterval
     private var timer: Timer?
+
+    init(every interval: TimeInterval = 1) {
+        self.interval = interval
+    }
 
     func start(_ tick: @escaping @MainActor () -> Void) {
         stop()
-        let timer = Timer(timeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated { tick() } }
+        let timer = Timer(timeInterval: interval, repeats: true) { _ in MainActor.assumeIsolated { tick() } }
         // Common modes: an open menu does not hold the countdown up.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer

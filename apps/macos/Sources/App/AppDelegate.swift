@@ -18,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         environment.start()
     }
 
+    /// A recording in progress is completed first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        environment?.shouldTerminate { sender.reply(toApplicationShouldTerminate: true) } ?? .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         environment?.finishBeforeQuitting()
     }

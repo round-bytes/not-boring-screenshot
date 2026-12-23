@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import ImageIO
+import ScreenCaptureKit
 import UniformTypeIdentifiers
 import XCTest
 @testable import NotBoringScreenshot
@@ -79,4 +80,102 @@ enum TestMedia {
             XCTAssertLessThanOrEqual(abs(Int(a) - Int(b)), tolerance, "\(found) is not \(expected)", file: file, line: line)
         }
     }
+}
+
+extension TestMedia {
+    /// A frame as the screen's stream delivers it.
+    static func frame(_ buffer: CVPixelBuffer, at time: CMTime, status: SCFrameStatus = .complete) throws -> CMSampleBuffer {
+        var format: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: buffer, formatDescriptionOut: &format)
+        var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: time, decodeTimeStamp: .invalid)
+        var made: CMSampleBuffer?
+        CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: buffer, formatDescription: try XCTUnwrap(format), sampleTiming: &timing,
+                                                 sampleBufferOut: &made)
+        let sample = try XCTUnwrap(made)
+        let attachments = try XCTUnwrap(CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true) as? [NSMutableDictionary])
+        attachments.first?[SCStreamFrameInfo.status.rawValue] = status.rawValue
+        return sample
+    }
+
+    /// `frames` of stereo sound as ScreenCaptureKit delivers it: 48 kHz,
+    /// 32-bit float, a buffer per channel.
+    static func sound(at time: CMTime, frames: Int = 960, level: Float) throws -> CMSampleBuffer {
+        try sound(at: time, channels: [[Float](repeating: level, count: frames), [Float](repeating: level, count: frames)])
+    }
+
+    static func sound(at time: CMTime, channels: [[Float]]) throws -> CMSampleBuffer {
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: AVAudioChannelCount(channels.count),
+                                                 interleaved: false))
+        let frames = channels[0].count
+        let pcm = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+        pcm.frameLength = AVAudioFrameCount(frames)
+        for (index, channel) in channels.enumerated() {
+            for (i, value) in channel.enumerated() { pcm.floatChannelData![index][i] = value }
+        }
+        var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 48000), presentationTimeStamp: time, decodeTimeStamp: .invalid)
+        var made: CMSampleBuffer?
+        CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil,
+                             formatDescription: format.formatDescription, sampleCount: frames, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                             sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &made)
+        let sample = try XCTUnwrap(made)
+        let status = CMSampleBufferSetDataBufferFromAudioBufferList(sample, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0,
+                                                                    bufferList: pcm.audioBufferList)
+        guard status == noErr else { throw CocoaError(.fileWriteUnknown) }
+        return sample
+    }
+
+    /// The sound of each of a movie's audio tracks, decoded, one array per
+    /// channel.
+    static func sound(of url: URL) async throws -> [[[Float]]] {
+        let asset = AVURLAsset(url: url)
+        return try await asset.loadTracks(withMediaType: .audio).map { try decode($0, of: asset) }
+    }
+
+    private static func decode(_ track: AVAssetTrack, of asset: AVAsset) throws -> [[Float]] {
+        let description = try XCTUnwrap((track.formatDescriptions as? [CMFormatDescription])?.first)
+        let channels = Int(try XCTUnwrap(CMAudioFormatDescriptionGetStreamBasicDescription(description)).pointee.mChannelsPerFrame)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMIsFloatKey: true, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsNonInterleaved: false,
+        ])
+        reader.add(output)
+        reader.startReading()
+        var found = [[Float]](repeating: [], count: channels)
+        while let sample = output.copyNextSampleBuffer(), let block = CMSampleBufferGetDataBuffer(sample) {
+            var values = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+            CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: values.count * 4, destination: &values)
+            for (index, value) in values.enumerated() { found[index % channels].append(value) }
+        }
+        return found
+    }
+
+    /// The times and tones of a movie's frames.
+    static func frames(of url: URL) async throws -> [(time: TimeInterval, tone: Tone)] {
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        reader.add(output)
+        reader.startReading()
+        var found: [(TimeInterval, Tone)] = []
+        while let sample = output.copyNextSampleBuffer() {
+            guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            let row = CVPixelBufferGetBytesPerRow(buffer), y = CVPixelBufferGetHeight(buffer) / 2, x = CVPixelBufferGetWidth(buffer) / 2
+            let pixel = CVPixelBufferGetBaseAddress(buffer)!.advanced(by: y * row + x * 4).assumingMemoryBound(to: UInt8.self)
+            found.append((CMSampleBufferGetPresentationTimeStamp(sample).seconds, Tone(red: pixel[2], green: pixel[1], blue: pixel[0])))
+            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+        }
+        return found
+    }
+}
+
+/// A clock that stands still until it is moved.
+final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seconds: Double
+    init(_ seconds: Double = 100) { self.seconds = seconds }
+    var now: CMTime { lock.withLock { CMTime(seconds: seconds, preferredTimescale: 90000) } }
+    func advance(_ by: Double) { lock.withLock { seconds += by } }
 }

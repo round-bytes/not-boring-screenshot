@@ -1,0 +1,257 @@
+import AppKit
+import Combine
+import CoreMedia
+
+/// Why a recording ended.
+enum RecordingEnd: Equatable {
+    /// Stop, in the app or in the system's own menu.
+    case stopped
+    case displayGone, windowClosed, sleep
+    case failed(String)
+
+    /// What to tell the user, whose recording was kept.
+    var notice: String? {
+        switch self {
+        case .stopped: return nil
+        case .displayGone: return "The recording ended because its display was disconnected."
+        case .windowClosed: return "The recording ended because its window was closed."
+        case .sleep: return "The recording ended because the Mac went to sleep."
+        case .failed(let reason): return "The recording ended early. \(reason)"
+        }
+    }
+}
+
+/// The pictures and sound of what is being recorded. The callbacks come on
+/// a thread of the source's own.
+protocol FrameSource: AnyObject {
+    var onVideo: ((CMSampleBuffer) -> Void)? { get set }
+    var onAudio: ((CMSampleBuffer) -> Void)? { get set }
+    /// The source ended by itself; nil when the user ended it in the
+    /// system's menu.
+    var onStopped: ((Error?) -> Void)? { get set }
+    func start() async throws
+    func stop() async
+}
+
+/// Finds a target and makes its source.
+protocol FrameSourceMaking {
+    func source(for target: RecordingTarget, options: RecordingOptions) async throws -> (FrameSource, MovieSize)
+}
+
+/// Watches what a recording depends on, and keeps the Mac awake for it.
+@MainActor
+protocol RecordingWatching: AnyObject {
+    func watch(_ target: RecordingTarget, onEnd: @escaping (RecordingEnd) -> Void)
+    func stop()
+}
+
+/// One recording at a time, from the request to the finished capture.
+///
+/// However it ends (Stop, an error, sleep, a display or window that goes
+/// away, quitting), what was recorded becomes a capture. Only Discard,
+/// Restart and a file that cannot be written leave nothing behind.
+@MainActor
+final class RecordingSession: ObservableObject {
+    @Published private(set) var state: RecordingState = .idle
+    /// Recorded time, without the pauses.
+    @Published private(set) var elapsed: TimeInterval = 0
+    var onFinished: ((Capture) -> Void)?
+    /// One sentence for the user.
+    var onNotice: ((String) -> Void)?
+
+    /// What is being recorded now.
+    var target: RecordingTarget? { run?.target }
+    var writer: MovieWriter? { run?.writer }
+
+    private final class Run {
+        let id = UUID(), createdAt = Date()
+        let target: RecordingTarget, options: RecordingOptions, media: MediaType
+        let source: FrameSource, writer: MovieWriter, size: MovieSize, url: URL
+
+        init(target: RecordingTarget, options: RecordingOptions, media: MediaType, source: FrameSource, size: MovieSize, store: CaptureStore,
+             now: @escaping () -> CMTime) throws {
+            (self.target, self.options, self.media, self.source, self.size) = (target, options, media, source, size)
+            url = store.newFileURL(id: id, media: media)
+            writer = try MovieWriter(url: url, size: size.pixels, fps: options.fps, now: now)
+        }
+    }
+
+    private let store: CaptureStore
+    private let sources: FrameSourceMaking
+    private let watch: RecordingWatching
+    private let ticker: Ticking
+    private let now: () -> CMTime
+    private var run: Run?
+    /// While a recording is being started.
+    private var starting: Task<Void, Never>?
+    /// While one is being ended.
+    private var ending: Task<Void, Never>?
+
+    init(store: CaptureStore, sources: FrameSourceMaking, watch: RecordingWatching, ticker: Ticking,
+         now: @escaping () -> CMTime = { CMClockGetTime(CMClockGetHostTimeClock()) }) {
+        self.store = store
+        self.sources = sources
+        self.watch = watch
+        self.ticker = ticker
+        self.now = now
+    }
+
+    // MARK: Requests
+
+    /// Starts recording; a request while something is being recorded stops
+    /// that instead.
+    func start(_ target: RecordingTarget, _ options: RecordingOptions, as media: MediaType = .video) async {
+        guard state == .idle else { return await stop() }
+        await begin(target, options, media)
+    }
+
+    func togglePause() {
+        switch state {
+        case .recording:
+            run?.writer.pause()
+            state = .paused
+        case .paused:
+            run?.writer.resume()
+            state = .recording
+        case .idle, .starting, .finishing: return
+        }
+        showTime()
+    }
+
+    /// Throws away what was recorded and starts again, with no countdown.
+    func restart() async {
+        guard state == .recording || state == .paused, let run else { return }
+        await conclude(as: .starting) { await self.drop(run) }
+        await begin(run.target, run.options, run.media)
+    }
+
+    func stop() async { await end(.stopped) }
+
+    func discard() async {
+        await starting?.value
+        guard let run else { return }
+        await conclude {
+            await self.drop(run)
+            self.state = .idle
+        }
+    }
+
+    // MARK: Starting
+
+    private func begin(_ target: RecordingTarget, _ options: RecordingOptions, _ media: MediaType) async {
+        state = .starting
+        elapsed = 0
+        let task = Task { await self.open(target, options, media) }
+        starting = task
+        await task.value
+        starting = nil
+    }
+
+    private func open(_ target: RecordingTarget, _ options: RecordingOptions, _ media: MediaType) async {
+        var opened: Run?
+        do {
+            let (source, size) = try await sources.source(for: target, options: options)
+            let run = try Run(target: target, options: options, media: media, source: source, size: size, store: store, now: now)
+            opened = run
+            connect(run)
+            try await source.start()
+            self.run = run
+            state = .recording
+            watch.watch(target) { [weak self] in self?.ended($0, run: run.id) }
+            ticker.start { [weak self] in self?.showTime() }
+        } catch {
+            if let opened { await drop(opened) }
+            state = .idle
+            onNotice?("The recording could not start. \(error.localizedDescription)")
+        }
+    }
+
+    private func connect(_ run: Run) {
+        let writer = run.writer, id = run.id
+        run.source.onVideo = { writer.append(video: $0) }
+        run.source.onAudio = { writer.append(audio: $0) }
+        run.source.onStopped = { [weak self] error in
+            let end = error.map { RecordingEnd.failed($0.localizedDescription) } ?? .stopped
+            Task { @MainActor in self?.ended(end, run: id) }
+        }
+        writer.onFailure = { [weak self] error in
+            Task { @MainActor in self?.ended(.failed(error.localizedDescription), run: id) }
+        }
+    }
+
+    private func showTime() {
+        guard let writer = run?.writer else { return }
+        elapsed = writer.recordedTime
+        writer.keepUp()
+    }
+
+    // MARK: Ending
+
+    /// Something other than the user ended the recording `id`.
+    private func ended(_ end: RecordingEnd, run id: UUID) {
+        Task {
+            await starting?.value
+            guard run?.id == id else { return }
+            await self.end(end)
+        }
+    }
+
+    private func end(_ end: RecordingEnd) async {
+        await starting?.value
+        guard let run else { return await waitUntilEnded() }
+        await conclude { await self.finish(run, end) }
+    }
+
+    /// Runs `work` as the one way this recording ends; a second end waits
+    /// for the first.
+    private func conclude(as state: RecordingState = .finishing, _ work: @escaping () async -> Void) async {
+        guard ending == nil else { return await waitUntilEnded() }
+        // The controls go before the wait for the encoder; a restart keeps them.
+        self.state = state
+        ticker.stop()
+        watch.stop()
+        let task = Task { await work() }
+        ending = task
+        await task.value
+        ending = nil
+    }
+
+    private func waitUntilEnded() async { await ending?.value }
+
+    private func finish(_ run: Run, _ end: RecordingEnd) async {
+        // The movie ends now, however long the stream takes to stop.
+        run.writer.pause()
+        await run.source.stop()
+        do {
+            let duration = try await run.writer.finish()
+            close()
+            onFinished?(capture(of: run, duration: duration))
+            if let notice = end.notice { onNotice?(notice) }
+        } catch {
+            close()
+            onNotice?("The recording could not be kept. \(error.localizedDescription)")
+        }
+    }
+
+    private func drop(_ run: Run) async {
+        run.writer.pause()
+        await run.source.stop()
+        await run.writer.cancel()
+        self.run = nil
+        elapsed = 0
+    }
+
+    private func close() {
+        run = nil
+        elapsed = 0
+        state = .idle
+    }
+
+    private func capture(of run: Run, duration: TimeInterval) -> Capture {
+        var rect: CGRect?
+        if case .area(let area, _) = run.target { rect = area }
+        return Capture(id: run.id, fileURL: run.url, pixelSize: run.size.pixels, scale: run.size.scale, kind: .recording, screenRect: rect,
+                       displayID: run.target.displayID ?? CGMainDisplayID(), createdAt: run.createdAt, savedURL: nil, media: run.media,
+                       duration: duration)
+    }
+}

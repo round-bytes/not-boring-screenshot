@@ -7,7 +7,7 @@ import ScreenCaptureKit
 /// out this app's capture chrome, so the selection overlay and thumbnails
 /// never appear in it. The app's real windows (`CaptureVisibility`) stay.
 final class SCKScreenCapturer: ScreenCapturer {
-    private let ownBundleID = Bundle.main.bundleIdentifier ?? "com.roundbytes.notboringscreenshot"
+    static let ownBundleID = Bundle.main.bundleIdentifier ?? "com.roundbytes.notboringscreenshot"
     /// Read for every capture of a display.
     private let hidesDesktopIcons: @MainActor () -> Bool
 
@@ -83,7 +83,7 @@ final class SCKScreenCapturer: ScreenCapturer {
                     window.isOnScreen
                         && window.windowLayer == 0
                         && !window.frame.isEmpty
-                        && (window.owningApplication?.bundleIdentifier != ownBundleID || kept.contains(window.windowID))
+                        && (window.owningApplication?.bundleIdentifier != Self.ownBundleID || kept.contains(window.windowID))
                 }
                 .sorted { (order[$0.windowID] ?? .max) < (order[$1.windowID] ?? .max) }
                 .map { window in
@@ -98,6 +98,10 @@ final class SCKScreenCapturer: ScreenCapturer {
     // MARK: Helpers
 
     private func shareableContent() async throws -> SCShareableContent {
+        try await Self.shareableContent()
+    }
+
+    static func shareableContent() async throws -> SCShareableContent {
         try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     }
 
@@ -105,16 +109,23 @@ final class SCKScreenCapturer: ScreenCapturer {
         guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
             throw CaptureError.displayNotFound
         }
-        let windows = content.windows.map {
-            ListedWindow(id: $0.windowID, owner: $0.owningApplication?.bundleIdentifier, layer: $0.windowLayer)
-        }
-        let left = CaptureExclusions(windows: windows, ownApp: ownBundleID, keptOwn: await keptOwnWindowIDs(),
+        let left = CaptureExclusions(windows: Self.listed(content), ownApp: Self.ownBundleID, keptOwn: await keptOwnWindowIDs(),
                                      hidesDesktopIcons: await hidesDesktopIcons())
-        return SCContentFilter(display: display, excludingApplications: content.applications.filter { left.apps.contains($0.bundleIdentifier) },
-                               exceptingWindows: content.windows.filter { left.except.contains($0.windowID) })
+        return Self.filter(display, leavingOut: left, content: content)
     }
 
-    private func keptOwnWindowIDs() async -> Set<CGWindowID> {
+    static func listed(_ content: SCShareableContent) -> [ListedWindow] {
+        content.windows.map { ListedWindow(id: $0.windowID, owner: $0.owningApplication?.bundleIdentifier, layer: $0.windowLayer) }
+    }
+
+    static func filter(_ display: SCDisplay, leavingOut left: CaptureExclusions, content: SCShareableContent) -> SCContentFilter {
+        SCContentFilter(display: display, excludingApplications: content.applications.filter { left.apps.contains($0.bundleIdentifier) },
+                        exceptingWindows: content.windows.filter { left.except.contains($0.windowID) })
+    }
+
+    private func keptOwnWindowIDs() async -> Set<CGWindowID> { await Self.keptOwnWindowIDs() }
+
+    static func keptOwnWindowIDs() async -> Set<CGWindowID> {
         await MainActor.run { CaptureVisibility.capturedWindowIDs(among: NSApp.windows) }
     }
 
@@ -131,7 +142,9 @@ final class SCKScreenCapturer: ScreenCapturer {
 
     /// Checks the permission first (so no ScreenCaptureKit call is made
     /// without it) and maps errors to `CaptureError`.
-    private func capture<T>(_ body: () async throws -> T) async throws -> T {
+    private func capture<T>(_ body: () async throws -> T) async throws -> T { try await Self.withPermission(body) }
+
+    static func withPermission<T>(_ body: () async throws -> T) async throws -> T {
         guard CGPreflightScreenCaptureAccess() else { throw CaptureError.permissionDenied }
         do {
             return try await body()

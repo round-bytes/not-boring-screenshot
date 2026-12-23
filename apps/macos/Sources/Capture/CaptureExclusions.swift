@@ -36,8 +36,21 @@ struct CaptureExclusions: Equatable {
         except.formUnion(finders.filter { $0.layer != iconLevel }.map(\.id))
     }
 
+    /// For a recording, which goes on while windows open and close. Finder is
+    /// not left out as a whole, or a window it opens meanwhile would be
+    /// missing; its desktop icon windows are named instead. (An exception to
+    /// the filter is shown when its app is left out, and left out when its
+    /// app is shown.)
+    init(recording windows: [ListedWindow], ownApp: String, keptOwn: Set<CGWindowID>, hidesDesktopIcons: Bool) {
+        apps = [ownApp]
+        except = keptOwn
+        guard hidesDesktopIcons else { return }
+        let iconLevel = Int(CGWindowLevelForKey(.desktopIconWindow))
+        except.formUnion(windows.filter { $0.owner == Self.finder && $0.layer == iconLevel }.map(\.id))
+    }
+
     /// The windows a capture keeps.
     func remaining(of windows: [ListedWindow]) -> [ListedWindow] {
-        windows.filter { except.contains($0.id) || !($0.owner.map(apps.contains) ?? false) }
+        windows.filter { except.contains($0.id) == ($0.owner.map(apps.contains) ?? false) }
     }
 }
