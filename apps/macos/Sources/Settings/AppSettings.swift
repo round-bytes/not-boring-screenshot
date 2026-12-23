@@ -26,6 +26,18 @@ final class AppSettings: ObservableObject {
     /// Ignored while cloud upload is unavailable.
     @Published var uploadAfterCapture: Bool { didSet { defaults.set(uploadAfterCapture, forKey: Key.uploadAfterCapture) } }
 
+    // MARK: Desktop icons
+    @Published var hideDesktopIconsWhileCapturing: Bool {
+        didSet { defaults.set(hideDesktopIconsWhileCapturing, forKey: Key.hideDesktopIconsWhileCapturing) }
+    }
+    /// What Hide Desktop Icons puts over them.
+    @Published var desktopCover: DesktopCover { didSet { defaults.set(desktopCover.rawValue, forKey: Key.desktopCover) } }
+    @Published var desktopCoverImage: URL? { didSet { defaults.set(desktopCoverImage?.path, forKey: Key.desktopCoverImage) } }
+    /// "#RRGGBB"; see `HexColor`.
+    @Published var desktopCoverColor: String { didSet { defaults.set(desktopCoverColor, forKey: Key.desktopCoverColor) } }
+    /// Off, the cover follows the wallpaper of the space shown.
+    @Published var keepCoverAcrossSpaces: Bool { didSet { defaults.set(keepCoverAcrossSpaces, forKey: Key.keepCoverAcrossSpaces) } }
+
     // MARK: Wallpaper (window captures)
     @Published var windowBackground: WindowBackground { didSet { defaults.set(windowBackground.rawValue, forKey: Key.windowBackground) } }
     /// 0…1; see `windowPaddingPoints`.
@@ -155,6 +167,11 @@ final class AppSettings: ObservableObject {
         annotateAfterCapture = defaults.bool(forKey: Key.annotateAfterCapture, default: false)
         pinAfterCapture = defaults.bool(forKey: Key.pinAfterCapture, default: false)
         uploadAfterCapture = defaults.bool(forKey: Key.uploadAfterCapture, default: false)
+        hideDesktopIconsWhileCapturing = defaults.bool(forKey: Key.hideDesktopIconsWhileCapturing, default: true)
+        desktopCover = defaults.value(forKey: Key.desktopCover, default: DesktopCover.wallpaper)
+        desktopCoverImage = defaults.string(forKey: Key.desktopCoverImage).map { URL(fileURLWithPath: $0) }
+        desktopCoverColor = defaults.string(forKey: Key.desktopCoverColor).flatMap { HexColor.color($0) == nil ? nil : $0 } ?? "#1E1E1E"
+        keepCoverAcrossSpaces = defaults.bool(forKey: Key.keepCoverAcrossSpaces, default: false)
         windowBackground = defaults.value(forKey: Key.windowBackground, default: WindowBackground.wallpaper)
         windowPadding = defaults.double(forKey: Key.windowPadding, default: 0.5, in: 0...1)
         moveOverlayToActiveScreen = defaults.bool(forKey: Key.moveOverlayToActiveScreen, default: true)
@@ -277,6 +294,11 @@ final class AppSettings: ObservableObject {
         static let annotateAfterCapture = "annotateAfterCapture"
         static let pinAfterCapture = "pinAfterCapture"
         static let uploadAfterCapture = "uploadAfterCapture"
+        static let hideDesktopIconsWhileCapturing = "hideDesktopIconsWhileCapturing"
+        static let desktopCover = "desktopCover"
+        static let desktopCoverImage = "desktopCoverImage"
+        static let desktopCoverColor = "desktopCoverColor"
+        static let keepCoverAcrossSpaces = "keepCoverAcrossSpaces"
         static let windowBackground = "windowBackground"
         static let windowPadding = "windowPadding"
         static let moveOverlayToActiveScreen = "moveOverlayToActiveScreen"

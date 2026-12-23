@@ -21,7 +21,8 @@ Shortcut presses are logged; to watch them, run
    shortcut if set; disabled until an area has been captured), Capture
    Fullscreen (⌥⇧3), Capture Window, Self-Timer and Capture Text (each with
    its shortcut if set), a separator, Open…, Pin to the Screen…, a
-   separator, Overlays ▸ (Restore Recently Closed, Close All Overlays,
+   separator, Hide Desktop Icons (its shortcut if set; a checkmark while it
+   is on), Overlays ▸ (Restore Recently Closed, Close All Overlays,
    Hide/Show Pinned, Unlock All Pinned, Close All Pinned), a separator, About
    Not Boring Screenshot… (opens Settings on the About tab), Welcome Guide…
    (section 2), Settings… (⌘,),
@@ -741,6 +742,7 @@ behaviour behind it.
    alert explains that the app keeps running. Close Settings. Press ⌥⇧4: the
    capture still works. Open the app from Finder (or Spotlight): Settings
    appears. Tick Show icon: the icon is back.
+2a. Desktop icons: Hide while capturing is ticked at first; see 11e.
 3. After capture: tick Pin to the screen with Show Quick Access Overlay on:
    a capture is pinned and no thumbnail appears. Untick Pin, tick Open
    Annotate tool: the thumbnail appears and the editor opens. Tick Save and
@@ -810,6 +812,8 @@ behaviour behind it.
 
 **Wallpaper**
 
+0. Hidden desktop icons is the first row: three radio buttons, of which one
+   is chosen at a time; see 11e.
 1. Window screenshots With wallpaper (the default): with desktop icons and a
    few windows around, choose Capture Window from the menu and click a
    window. The capture shows the
@@ -1019,3 +1023,29 @@ Capture Window has none of its own until you record one.
    light and in dark, and is never in a capture. It takes neither the
    keyboard nor the front app's focus.
 8. While a large area is being read, another capture can be started.
+
+### 11e. Desktop icons
+
+1. With icons on the desktop, take a fullscreen capture, then an area over
+   some icons, then one with Self-Timer and one with All-In-One: the icons
+   are in none of them, the wallpaper, desktop widgets and any open Finder
+   window are, and nothing on the screen changes while capturing.
+2. Settings › General › Desktop icons: Hide while capturing off: the icons
+   are in the capture.
+3. With Freeze screen on and icons hidden, the frozen picture shows the
+   desktop without its icons while you select, as the capture will.
+4. Menu bar menu › Hide Desktop Icons: the icons go on every display and in
+   every space, and the desktop looks otherwise the same, menu bar included.
+   The menu item has a checkmark. Windows are not covered. Choose it again:
+   the icons are back. Quit while it is on: they are back too, and stay when
+   the app opens again.
+5. Settings › Wallpaper › Hidden desktop icons, with the icons hidden: Plain
+   color with a colour from the well, and Custom wallpaper with a picture
+   file, show at once. The picture fills the display without being stretched.
+6. Desktop wallpaper with a different wallpaper in another space: switching
+   to it changes the cover. With "Don't change the wallpaper when switching
+   spaces" it stays.
+7. Mission Control and a full-screen app: the cover behaves as the desktop
+   does and never lies over an app.
+8. **[2 displays]** Plug a display in and out while the icons are hidden:
+   the new one is covered, and nothing is left behind.

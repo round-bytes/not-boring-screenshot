@@ -222,7 +222,7 @@ final class ShortcutsTests: XCTestCase {
     func testCatalogueOmitsActionsWithoutAFeature() {
         for cloud in [false, true] {
             let titles = ShortcutCatalogue.groups(isCloudAvailable: cloud).flatMap(\.rows).map(\.title)
-            for missing in ["Toggle Desktop Icons", "Open Capture History", "Record Screen",
+            for missing in ["Open Capture History", "Record Screen",
                             "Scrolling Capture"] {
                 XCTAssertFalse(titles.contains { $0.contains(missing) }, missing)
             }
@@ -240,7 +240,7 @@ final class ShortcutsTests: XCTestCase {
         let groups = ShortcutCatalogue.groups(isCloudAvailable: true)
         XCTAssertEqual(groups.map(\.title), ["General", "Screenshots", "OCR", "Quick Access Overlay", "Pin", "Annotate", "Annotate tools"])
         XCTAssertEqual(groups.map { $0.rows.map(\.title) }, [
-            ["All-In-One", "Restore Last Capture"],
+            ["All-In-One", "Toggle Desktop Icons", "Restore Last Capture"],
             ["Capture Area", "Capture Previous Area", "Capture Fullscreen", "Capture Window", "Self-Timer", "Capture Area & Copy to Clipboard",
              "Capture Area & Save", "Capture Area & Upload to Cloud", "Capture Area & Annotate", "Capture Area & Pin to the Screen"],
             ["Capture Text", "Capture Text With Line Breaks", "Capture Text Without Line Breaks"],
@@ -252,7 +252,7 @@ final class ShortcutsTests: XCTestCase {
              "Text Tool", "Arrow Tool", "Counter Tool", "Ellipse Tool", "Redaction Tool", "Spotlight Tool", "Rectangle Tool",
              "Filled Rectangle Tool"],
         ])
-        XCTAssertEqual(Set(KeyboardShortcuts.Name.allNames.map(\.rawValue)).count, 25, "every global shortcut, once")
+        XCTAssertEqual(Set(KeyboardShortcuts.Name.allNames.map(\.rawValue)).count, 26, "every global shortcut, once")
     }
 
     // MARK: Menus

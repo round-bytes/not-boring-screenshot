@@ -53,10 +53,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     }()
     /// The shutter sound and the Shutter sound popup's preview.
     let sound: SoundPlaying
+    private lazy var desktopIcons = DesktopIconsController(settings: settings)
     private lazy var textCapture = TextCapture(settings: settings, pasteboard: pasteboard, notice: NoticeController())
     private lazy var coordinator: CaptureCoordinator = {
         let coordinator = CaptureCoordinator(
-            capturer: SCKScreenCapturer(), permission: permission, permissionUI: self,
+            capturer: SCKScreenCapturer(hidesDesktopIcons: { [settings] in settings.hideDesktopIconsWhileCapturing }), permission: permission, permissionUI: self,
             selection: selection, presenter: self, errors: errors,
             store: store, settings: settings, actions: actions,
             currentDisplay: { AppEnvironment.displayUnderPointer() }, sound: sound, wallpaper: SystemWallpaper(),
@@ -165,6 +166,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// What each global shortcut that is not a capture does.
     func otherShortcutActions() -> [(KeyboardShortcuts.Name, (AppEnvironment) -> Void)] {
         [
+            (.toggleDesktopIcons, { $0.toggleDesktopIcons() }),
             (.restoreLastCapture, { $0.restoreRecentlyClosed() }),
             (.captureText, { $0.captureText(lineBreaks: nil) }),
             (.captureTextWithLineBreaks, { $0.captureText(lineBreaks: true) }),
@@ -348,6 +350,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func captureWindow() { startCapture(.window) }
     func captureFullscreen() { startCapture(.fullscreen) }
     func captureWithTimer() { startSelfTimer() }
+    func toggleDesktopIcons() { desktopIcons.toggle() }
+    var desktopIconsHidden: Bool { desktopIcons.isHidden }
     func captureText(lineBreaks: Bool?) { Task { await coordinator.startText(lineBreaks: lineBreaks) } }
     func captureArea(then action: AfterCaptureAction) {
         guard action != .upload || isCloudAvailable else { return }

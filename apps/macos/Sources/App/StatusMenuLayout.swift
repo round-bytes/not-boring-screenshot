@@ -2,8 +2,7 @@ import AppKit
 import KeyboardShortcuts
 
 /// One line of the status menu. Later features (Scrolling
-/// Capture, Record Screen, Hide Desktop Icons,
-/// Capture History, Check for Updates) are added as one entry each, when
+/// Capture, Record Screen, Capture History, Check for Updates) are added as one entry each, when
 /// they exist.
 @MainActor
 enum StatusMenuEntry {
@@ -13,6 +12,8 @@ enum StatusMenuEntry {
         var shortcut: KeyboardShortcuts.Name?
         var keyEquivalent: String = ""
         var isEnabled: ((AppActions) -> Bool)?
+        /// For an item that is on or off: whether it has a checkmark.
+        var isOn: ((AppActions) -> Bool)?
         let run: (AppActions) -> Void
     }
 
@@ -56,6 +57,8 @@ enum StatusMenuLayout {
         .item(Item(title: "Open…", symbol: "pencil", shortcut: .annotateOpenFile) { $0.openImage() }),
         .item(Item(title: "Pin to the Screen…", symbol: "pin", shortcut: .pinImageFromFile) { $0.pinImageFromFile() }),
         .separator,
+        .item(Item(title: "Hide Desktop Icons", symbol: "eye.slash", shortcut: .toggleDesktopIcons,
+                   isOn: { $0.desktopIconsHidden }) { $0.toggleDesktopIcons() }),
         .submenu(title: "Overlays", symbol: "square.stack", [
             .item(Item(title: "Restore Recently Closed", symbol: "arrow.uturn.backward", shortcut: .restoreLastCapture) {
                 $0.restoreRecentlyClosed()
@@ -125,6 +128,7 @@ private final class StatusMenuTarget: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let actions else { return false }
+        if let isOn = spec.isOn { menuItem.state = isOn(actions) ? .on : .off }
         return spec.isEnabled?(actions) ?? true
     }
 }

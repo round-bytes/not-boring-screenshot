@@ -171,6 +171,8 @@ final class FakeActions: AppActions {
     func captureWithTimer() {}
     func captureText(lineBreaks: Bool?) {}
     func openImage() {}
+    private(set) var desktopIconsHidden = false
+    func toggleDesktopIcons() { desktopIconsHidden.toggle() }
     func pinImageFromFile() {}
     func restoreRecentlyClosed() {}
     func closeAllOverlays() {}

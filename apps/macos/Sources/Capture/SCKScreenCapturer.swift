@@ -8,6 +8,12 @@ import ScreenCaptureKit
 /// never appear in it. The app's real windows (`CaptureVisibility`) stay.
 final class SCKScreenCapturer: ScreenCapturer {
     private let ownBundleID = Bundle.main.bundleIdentifier ?? "com.roundbytes.notboringscreenshot"
+    /// Read for every capture of a display.
+    private let hidesDesktopIcons: @MainActor () -> Bool
+
+    init(hidesDesktopIcons: @escaping @MainActor () -> Bool = { false }) {
+        self.hidesDesktopIcons = hidesDesktopIcons
+    }
 
     func captureRect(_ rect: CGRect, displayID: CGDirectDisplayID, showsCursor: Bool) async throws -> CapturedImage {
         try await capture { [self] in
@@ -99,10 +105,13 @@ final class SCKScreenCapturer: ScreenCapturer {
         guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
             throw CaptureError.displayNotFound
         }
-        let ownApps = content.applications.filter { $0.bundleIdentifier == ownBundleID }
-        let kept = await keptOwnWindowIDs()
-        return SCContentFilter(display: display, excludingApplications: ownApps,
-                               exceptingWindows: content.windows.filter { kept.contains($0.windowID) })
+        let windows = content.windows.map {
+            ListedWindow(id: $0.windowID, owner: $0.owningApplication?.bundleIdentifier, layer: $0.windowLayer)
+        }
+        let left = CaptureExclusions(windows: windows, ownApp: ownBundleID, keptOwn: await keptOwnWindowIDs(),
+                                     hidesDesktopIcons: await hidesDesktopIcons())
+        return SCContentFilter(display: display, excludingApplications: content.applications.filter { left.apps.contains($0.bundleIdentifier) },
+                               exceptingWindows: content.windows.filter { left.except.contains($0.windowID) })
     }
 
     private func keptOwnWindowIDs() async -> Set<CGWindowID> {

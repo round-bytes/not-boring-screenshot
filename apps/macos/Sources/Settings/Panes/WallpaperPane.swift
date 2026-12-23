@@ -5,6 +5,11 @@ struct WallpaperPane: View {
 
     var body: some View {
         Pane {
+            PaneRow("Hidden desktop icons:") {
+                DesktopCoverChoices(settings: settings)
+                PaneNote("What covers the desktop while Hide Desktop Icons is on in the menu bar menu.")
+            }
+            PaneGap()
             PaneRow("Window screenshots:") {
                 HStack(spacing: 16) {
                     ForEach(WindowBackground.allCases, id: \.self) { choice in
@@ -42,6 +47,60 @@ struct WallpaperPane: View {
                 PaneNote("Hold Option as you click a window to leave its shadow out this once.")
             }
         }
+    }
+}
+
+/// The three covers as radio buttons, each with its own control.
+private struct DesktopCoverChoices: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        radio(.wallpaper)
+        Toggle("Don’t change the wallpaper when switching spaces", isOn: $settings.keepCoverAcrossSpaces)
+            .padding(.leading, 18)
+            .disabled(settings.desktopCover != .wallpaper)
+        radio(.customImage)
+        CoverImagePopUp(settings: settings)
+            .padding(.leading, 18)
+            .disabled(settings.desktopCover != .customImage)
+        HStack(spacing: 8) {
+            radio(.plainColor)
+            ColorPicker("Color", selection: Binding(get: { HexColor.color(settings.desktopCoverColor) ?? .black },
+                                                    set: { settings.desktopCoverColor = HexColor.text(NSColor(cgColor: $0) ?? .black) ?? "#000000" }),
+                        supportsOpacity: false)
+                .labelsHidden()
+                .disabled(settings.desktopCover != .plainColor)
+        }
+    }
+
+    /// One button of the group: a picker with this choice alone, so that
+    /// other controls can stand between the buttons.
+    private func radio(_ choice: DesktopCover) -> some View {
+        Picker("", selection: $settings.desktopCover) {
+            Text(choice.title).tag(choice)
+        }
+        .pickerStyle(.radioGroup)
+        .labelsHidden()
+    }
+}
+
+/// The chosen picture's name, and Choose… for another.
+private struct CoverImagePopUp: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        PanePopUp(selection: Binding<URL?>(get: { settings.desktopCoverImage }, set: { if let url = $0 { settings.desktopCoverImage = url } }),
+                  options: (settings.desktopCoverImage.map { [($0.lastPathComponent, Optional($0))] } ?? []) + [("Choose…", nil)],
+                  onPick: { if $0 == nil { choose() } })
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.prompt = "Choose"
+        panel.directoryURL = settings.desktopCoverImage?.deletingLastPathComponent()
+        ScreenPresence.activateApp()
+        if panel.runModal() == .OK, let url = panel.url { settings.desktopCoverImage = url }
     }
 }
 

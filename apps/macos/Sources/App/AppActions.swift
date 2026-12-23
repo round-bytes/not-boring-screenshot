@@ -19,6 +19,9 @@ protocol AppActions: AnyObject {
     func captureText(lineBreaks: Bool?)
     /// An area capture that runs only `action` afterwards ("Capture Area & …").
     func captureArea(then action: AfterCaptureAction)
+    /// Covers the desktop icons, or uncovers them.
+    func toggleDesktopIcons()
+    var desktopIconsHidden: Bool { get }
     func openImage()
     /// The image on the clipboard, opened in the editor; a beep when there
     /// is none.

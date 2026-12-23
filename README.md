@@ -18,6 +18,8 @@ telemetry.
 - **Self-Timer**: select an area, then 3, 5 or 10 seconds to set it up.
 - **Capture Text** (OCR) puts the text of an area on the clipboard, read on
   your Mac by the system's recogniser, with or without its line breaks.
+- **Desktop icons** are left out of captures, and can be covered on screen
+  with your wallpaper, a picture or a colour.
 - **Freeze screen** keeps open menus and hover effects in the picture while
   you select, and a **magnifier** shows the pixels under the crosshair.
 - **Quick-access thumbnails** after each capture: copy, save, Save As, drag
@@ -88,8 +90,7 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-In roughly this order: hiding desktop icons, capture
-history and file name templates; then screen recording and GIF; then
+In roughly this order: capture history and file name templates; then screen recording and GIF; then
 scrolling capture. Later: uploading to your own Google Drive, update checks,
 a video editor, editable project files, and the Windows and Linux apps on the
 same core.

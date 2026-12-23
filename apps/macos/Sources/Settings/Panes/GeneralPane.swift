@@ -60,6 +60,9 @@ struct GeneralPane: View {
             PaneRow("Export location:") {
                 ExportLocationPopUp(settings: settings)
             }
+            PaneRow("Desktop icons:") {
+                Toggle("Hide while capturing", isOn: $settings.hideDesktopIconsWhileCapturing)
+            }
             PaneGap()
             PaneRow("After capture:") {
                 AfterCaptureTable(settings: settings, rows: AfterCaptureAction.rows(isCloudAvailable: isCloudAvailable))

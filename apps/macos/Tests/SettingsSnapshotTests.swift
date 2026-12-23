@@ -20,7 +20,7 @@ final class SettingsSnapshotTests: XCTestCase {
         for tab in SettingsTab.available(cloud: true) {
             let view = SettingsWindowController.view(for: tab, environment: env)
             try render(view, to: URL(fileURLWithPath: dir).appendingPathComponent("settings-\(tab.rawValue)-light.png"))
-            guard [.screenshots, .advanced].contains(tab) else { continue }
+            guard [.general, .wallpaper, .screenshots, .advanced].contains(tab) else { continue }
             try render(SettingsWindowController.view(for: tab, environment: env), appearance: .darkAqua,
                        to: URL(fileURLWithPath: dir).appendingPathComponent("settings-\(tab.rawValue)-dark.png"))
         }
