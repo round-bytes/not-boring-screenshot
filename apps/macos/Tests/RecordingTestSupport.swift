@@ -171,11 +171,38 @@ extension TestMedia {
     }
 }
 
+extension TestMedia {
+    /// Records pictures at their times, and sounds by the level they have
+    /// from a time on, as the app does: a key frame comes every 2 seconds.
+    static func film(to url: URL, _ pictures: [(at: Double, tone: Tone)], seconds: Double, sounds: [SoundSource: [(from: Double, level: Float)]] = [:],
+                     size: CGSize = CGSize(width: 320, height: 180)) async throws {
+        let clock = TestClock(100)
+        let writer = try MovieWriter(url: url, size: size, fps: 30, sounds: Array(sounds.keys), now: { clock.now })
+        var waiting = pictures[...]
+        for step in 0..<Int((seconds * 50).rounded()) {
+            let time = Double(step) / 50
+            for _ in 0..<3000 where !writer.isReady { try await Task.sleep(for: .milliseconds(1)) }
+            while let next = waiting.first, next.at <= time + 0.001 {
+                writer.append(video: try frame(try pixelBuffer(width: Int(size.width), height: Int(size.height), tone: next.tone), at: clock.now))
+                waiting.removeFirst()
+            }
+            for (source, levels) in sounds {
+                let level = levels.last { $0.from <= time + 0.001 }?.level ?? 0
+                let wave = (0..<960).map { level * sinf(Float($0) * 2 * .pi * 500 / 48000) }
+                writer.append(audio: try sound(at: clock.now, channels: [wave, wave]), from: source)
+            }
+            clock.advance(0.02)
+        }
+        _ = try await writer.finish()
+    }
+}
+
 /// A clock that stands still until it is moved.
 final class TestClock: @unchecked Sendable {
     private let lock = NSLock()
     private var seconds: Double
     init(_ seconds: Double = 100) { self.seconds = seconds }
-    var now: CMTime { lock.withLock { CMTime(seconds: seconds, preferredTimescale: 90000) } }
+    /// Rounded: steps that add up to a second are a second.
+    var now: CMTime { lock.withLock { CMTime(value: Int64((seconds * 90000).rounded()), timescale: 90000) } }
     func advance(_ by: Double) { lock.withLock { seconds += by } }
 }

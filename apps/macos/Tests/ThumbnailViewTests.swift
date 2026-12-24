@@ -86,6 +86,7 @@ final class RecordingThumbnailDelegate: ThumbnailViewDelegate {
     func thumbnailClose(_ id: UUID) { calls.append("close") }
     func thumbnailPin(_ id: UUID) { calls.append("pin") }
     func thumbnailAnnotate(_ id: UUID) { calls.append("annotate") }
+    func thumbnailTrim(_ id: UUID) { calls.append("trim") }
     func thumbnailOpen(_ id: UUID) { calls.append("open") }
     func thumbnailUpload(_ id: UUID) { calls.append("upload") }
     func thumbnailCancel(_ id: UUID) { calls.append("cancel") }

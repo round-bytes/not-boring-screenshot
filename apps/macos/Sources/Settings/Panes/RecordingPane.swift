@@ -140,6 +140,10 @@ private struct VideoRows: View {
             RefusalNote(part: .microphone, switches: switches)
             Toggle("Record audio in mono", isOn: $settings.recordAudioInMono)
         }
+        PaneGap()
+        PaneRow("After recording:") {
+            Toggle("Open Video Editor", isOn: $settings.openVideoEditorAfterRecording)
+        }
         .onAppear { devices = microphones.devices() }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in devices = microphones.devices() }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in devices = microphones.devices() }

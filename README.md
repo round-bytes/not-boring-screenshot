@@ -25,7 +25,8 @@ telemetry.
   sleeps, a display goes away or the app quits. What the Mac plays and a
   microphone can be recorded with it, each on a track of its own. Rings round
   the clicks, the shortcuts you press and a round picture from your camera can
-  be put into the movie.
+  be put into the movie. Cut its beginning and end, or its sound, right from
+  its thumbnail.
 - **GIFs** of an area, a window or a display, made on your Mac at the frame
   rate, quality and width you choose. The thumbnail shows how far one is and
   can call it off, and the app can be used meanwhile.
@@ -111,7 +112,7 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-In roughly this order: trimming a recording; then scrolling capture. Later: uploading to
+Next: scrolling capture. Later: uploading to
 your own Google Drive, update checks, a video editor, editable project files,
 and the Windows and Linux apps on the same core.
 

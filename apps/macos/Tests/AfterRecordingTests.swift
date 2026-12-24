@@ -8,7 +8,7 @@ final class AfterRecordingTests: InAppRecordingCase {
     private var copied: String? { pasteboard.string(forType: .fileURL).flatMap(URL.init(string:))?.pathExtension }
 
     func testTheTableHasAColumnForEach() {
-        XCTAssertEqual(AfterCaptureAction.allCases.filter { $0.recordingSetting != nil }, [.showOverlay, .copy, .save])
+        XCTAssertEqual(AfterCaptureAction.allCases.filter { $0.recordingSetting != nil }, [.showOverlay, .copy, .save, .openVideoEditor])
         XCTAssertTrue(settings.showOverlayAfterRecording); XCTAssertFalse(settings.copyAfterRecording); XCTAssertFalse(settings.saveAfterRecording)
         settings.showOverlayAfterRecording = false; settings.copyAfterRecording = true; settings.saveAfterRecording = true
         let again = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)

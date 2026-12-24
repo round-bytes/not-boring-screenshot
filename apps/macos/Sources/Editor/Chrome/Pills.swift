@@ -86,6 +86,15 @@ enum ChromeDrawing {
     static let historySpacing: CGFloat = 12
     static let historyInset: CGFloat = 16
 
+    // The Trim window.
+    static let trimBarHeight: CGFloat = 68
+    static let trimStripHeight: CGFloat = 44
+    static let trimHandleWidth: CGFloat = 12
+    static let trimCornerRadius: CGFloat = 6
+    /// Above and below what is kept, and the marks on the handles.
+    static let trimFrameWidth: CGFloat = 3
+    static let trimPlayheadWidth: CGFloat = 2
+
     // The self-timer.
     static let countdownSize = CGSize(width: 96, height: 96)
     static let countdownCornerRadius = CornerRadius.floating

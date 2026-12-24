@@ -16,6 +16,8 @@ enum CardStatus: Equatable {
 @MainActor
 protocol CaptureHooks: AnyObject {
     func annotate(_ capture: Capture)
+    /// Opens the Trim window for a video.
+    func trim(_ capture: Capture)
     /// Whether upload controls exist (see `AppEnvironment.isCloudAvailable`).
     var isCloudAvailable: Bool { get }
     func upload(_ capture: Capture)
@@ -466,6 +468,11 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         hooks?.annotate(capture)
     }
 
+    func thumbnailTrim(_ id: UUID) {
+        guard let capture = usable(id), capture.media == .video else { return }
+        hooks?.trim(capture)
+    }
+
     /// The saved file, which has a readable name, if there is one.
     func thumbnailOpen(_ id: UUID) {
         guard let capture = usable(id) else { return }
@@ -540,7 +547,11 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         add("Save") { [weak self] in self?.thumbnailSave($0) }
         add("Save As…") { [weak self] in self?.saveAs($0) }
         let isRecording = capture?.media.isRecording ?? false, saved = capture?.savedURL
-        if !isRecording || saved != nil { menu.addItem(.separator()) }
+        let isVideo = capture?.media == .video
+        if !isRecording || isVideo || saved != nil { menu.addItem(.separator()) }
+        if isVideo {
+            add("Trim…") { [weak self] in self?.thumbnailTrim($0) }
+        }
         if !isRecording {
             add("Annotate") { [weak self] in self?.thumbnailAnnotate($0) }
             add("Pin") { [weak self] in self?.thumbnailPin($0) }

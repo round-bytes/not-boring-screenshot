@@ -2,7 +2,7 @@ import Foundation
 
 /// One thing that can happen to a capture once it is taken.
 enum AfterCaptureAction: String, CaseIterable {
-    case showOverlay, copy, save, upload, annotate, pin
+    case showOverlay, copy, save, upload, annotate, pin, openVideoEditor
 
     /// The After capture table's row titles, in table order.
     var title: String {
@@ -13,6 +13,7 @@ enum AfterCaptureAction: String, CaseIterable {
         case .upload: return "Upload to Cloud & copy link"
         case .annotate: return "Open Annotate tool"
         case .pin: return "Pin to the screen"
+        case .openVideoEditor: return "Open Video Editor"
         }
     }
 
@@ -21,8 +22,8 @@ enum AfterCaptureAction: String, CaseIterable {
         allCases.filter { $0 != .upload || isCloudAvailable }
     }
 
-    /// The setting behind each row.
-    var setting: ReferenceWritableKeyPath<AppSettings, Bool> {
+    /// The setting for screenshots; nil for what cannot be done with one.
+    var setting: ReferenceWritableKeyPath<AppSettings, Bool>? {
         switch self {
         case .showOverlay: return \.showOverlayAfterCapture
         case .copy: return \.copyAfterCapture
@@ -30,6 +31,7 @@ enum AfterCaptureAction: String, CaseIterable {
         case .upload: return \.uploadAfterCapture
         case .annotate: return \.annotateAfterCapture
         case .pin: return \.pinAfterCapture
+        case .openVideoEditor: return nil
         }
     }
 
@@ -39,6 +41,7 @@ enum AfterCaptureAction: String, CaseIterable {
         case .showOverlay: return \.showOverlayAfterRecording
         case .copy: return \.copyAfterRecording
         case .save: return \.saveAfterRecording
+        case .openVideoEditor: return \.openVideoEditorAfterRecording
         case .upload, .annotate, .pin: return nil
         }
     }
@@ -48,9 +51,9 @@ enum AfterCaptureAction: String, CaseIterable {
         Set(allCases.filter { $0.recordingSetting.map { settings[keyPath: $0] } ?? false })
     }
 
-    /// The checked rows. A stored Upload is ignored while uploads do not work.
+    /// The rows checked for screenshots. A stored Upload is ignored while uploads do not work.
     static func checked(in settings: AppSettings, isCloudAvailable: Bool) -> Set<AfterCaptureAction> {
-        Set(rows(isCloudAvailable: isCloudAvailable).filter { settings[keyPath: $0.setting] })
+        Set(rows(isCloudAvailable: isCloudAvailable).filter { $0.setting.map { settings[keyPath: $0] } ?? false })
     }
 }
 

@@ -40,6 +40,7 @@ class InAppRecordingCase: XCTestCase {
 
     override func tearDown() async throws {
         env.quickAccess.closeAll()
+        env.trims.forEach { $0.discard() }
         await encoder.completeAll()
         await env.gifs.finish()
         await session.discard()

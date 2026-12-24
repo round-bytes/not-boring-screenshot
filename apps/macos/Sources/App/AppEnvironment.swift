@@ -58,7 +58,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         controller.errors = errors
         controller.dragCopies = dragCopies
         controller.onForgotten = { [weak self] id in self?.discardSessionIfUnused(id) }
-        controller.onDeleted = { [weak self] id in self?.history.remove(id) }
+        controller.onDeleted = { [weak self] id in
+            self?.history.remove(id)
+            self?.openingTrims.remove(id)
+            self?.openTrim(for: id)?.discard()
+        }
         controller.onCancelled = { [weak self] id in self?.gifs.cancel(id) }
         return controller
     }()
@@ -131,6 +135,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// The open editors' captures, oldest first, so a new editor opens
     /// offset from the newest.
     private var editorOrder: [UUID] = []
+    /// The open Trim windows, oldest first, and the recordings whose window
+    /// is about to open.
+    private(set) var trims: [TrimWindowController] = []
+    private var openingTrims: Set<UUID> = []
 
     init(settings: AppSettings = AppSettings(), permission: ScreenCapturePermission = SystemScreenCapturePermission(),
          isCloudAvailable: Bool = false, sound: SoundPlaying? = nil, inputs: RecordingInputs = .system,
@@ -309,6 +317,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         // thumbnail all the same. The clipboard keeps nothing for long.
         let isKept = capture.savedURL != nil || history.contains(capture.id) || quickAccess.contains(id: capture.id)
         if !isKept || wanted.contains(.showOverlay) && !isGIF { present(capture) }
+        // Not a GIF that was kept as a video: nobody asked for that one.
+        if wanted.contains(.openVideoEditor) && !isGIF { trim(capture) }
     }
 
     private static let longGIF: TimeInterval = 60
@@ -345,12 +355,12 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
     }
 
-    /// Whether the app may quit now. While something is being recorded, or
-    /// made into a GIF, it may not: `reply` is called when that is complete,
-    /// or when it takes too long to keep a logout waiting.
+    /// Whether the app may quit now. While something is being recorded, made
+    /// into a GIF or trimmed, it may not: `reply` is called when that is
+    /// complete, or when it takes too long to keep a logout waiting.
     func shouldTerminate(reply: @escaping () -> Void) -> NSApplication.TerminateReply {
         let isRecording = madeRecorder.map { $0.state != .idle } ?? false
-        guard isRecording || gifs.isBusy else { return .terminateNow }
+        guard isRecording || gifs.isBusy || trims.contains(where: \.isExporting) else { return .terminateNow }
         isQuitting = true
         var reply: (() -> Void)? = reply
         func quit() {
@@ -360,6 +370,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         Task {
             if isRecording { await madeRecorder?.stop() }
             await gifs.finish()
+            for trim in trims { await trim.finish() }
             quit()
         }
         Task {
@@ -421,10 +432,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         recentCaptures.map { liveCapture($0.id) ?? $0 }
     }
 
-    /// The capture as an open editor, a thumbnail (shown or restorable) or
-    /// a pin has it.
+    /// The capture as an open editor or Trim window, a thumbnail (shown or
+    /// restorable) or a pin has it.
     private func liveCapture(_ id: UUID) -> Capture? {
-        editors[id]?.capture ?? quickAccess.capture(id: id) ?? pins.panels.first { $0.capture.id == id }?.capture
+        editors[id]?.capture ?? openTrim(for: id)?.capture ?? quickAccess.capture(id: id) ?? pins.panels.first { $0.capture.id == id }?.capture
     }
 
     // MARK: Capture History
@@ -512,6 +523,33 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
     }
 
+    /// Opens the Trim window for this video, or brings its open one forward.
+    func trim(_ capture: Capture) {
+        guard capture.media == .video else { return }
+        if let open = openTrim(for: capture.id) { return open.show() }
+        guard openingTrims.insert(capture.id).inserted else { return }
+        Task {
+            do {
+                let controller = try await TrimWindowController(capture: capture, host: self, newestOpen: trims.last?.window?.frame)
+                // Deleted meanwhile.
+                guard openingTrims.remove(capture.id) != nil else { return }
+                if let live = liveCapture(capture.id) { controller.captureWasSaved(live) }
+                controller.onDone = { [weak self] in self?.editorDone($0) }
+                controller.onClose = { [weak self] in self?.trims.removeAll { $0.capture.id == capture.id } }
+                trims.append(controller)
+                controller.show()
+            } catch {
+                guard openingTrims.remove(capture.id) != nil else { return }
+                errors.show("The recording could not be opened for trimming: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// The open Trim window of a capture, if any.
+    func openTrim(for id: UUID) -> TrimWindowController? {
+        trims.first { $0.capture.id == id }
+    }
+
     /// Back to the overlay with the thumbnail updated. An opened image that
     /// never had a thumbnail gets one.
     private func editorDone(_ capture: Capture) {
@@ -535,6 +573,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func captureDidSave(_ capture: Capture) {
         history.noteSaved(capture)
         editors[capture.id]?.captureWasSaved(capture)
+        openTrim(for: capture.id)?.captureWasSaved(capture)
         quickAccess.adoptSavedLocation(of: capture)
         pins.adoptSavedLocation(of: capture)
     }
@@ -679,6 +718,16 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         quickAccess.present(capture)
         onboarding.captureWasPresented()
     }
+}
+
+// MARK: TrimHost
+
+extension AppEnvironment: TrimHost {
+    func movieDidTrim(_ capture: Capture) { editorDidFlatten(capture) }
+
+    func chooseDestination(for capture: Capture) -> URL? { actions.chooseDestination(for: capture) }
+
+    func put(_ capture: Capture, at destination: URL) throws { try actions.put(capture, at: destination) }
 }
 
 // MARK: EditorHost

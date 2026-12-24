@@ -51,7 +51,22 @@ final class MovieWriter: @unchecked Sendable {
     private static let lastChances = 200
     /// Small areas still need to look like the screen.
     private static let lowestRate = 1_000_000.0
-    private static let timescale: CMTimeScale = 60000
+    static let timescale: CMTimeScale = 60000
+
+    /// How pictures are encoded, here and when a recording is cut.
+    static func pictureSettings(size: CGSize, fps: Int) -> [String: Any] {
+        [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+            ],
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: max(Double(size.width * size.height) * Double(fps) * bitsPerPixel, lowestRate),
+                AVVideoMaxKeyFrameIntervalDurationKey: 2, AVVideoAllowFrameReorderingKey: false, AVVideoExpectedSourceFrameRateKey: fps,
+            ] as [String: Any],
+        ]
+    }
 
     /// `sounds` are the sources there will be sound from; each has a track of
     /// its own.
@@ -62,17 +77,7 @@ final class MovieWriter: @unchecked Sendable {
         frame = CMTime(value: 1, timescale: CMTimeScale(max(fps, 1)))
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         writer.movieTimeScale = Self.timescale
-        let settings: [String: Any] = [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
-            AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-            ],
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: max(Double(size.width * size.height) * Double(fps) * Self.bitsPerPixel, Self.lowestRate),
-                AVVideoMaxKeyFrameIntervalDurationKey: 2, AVVideoAllowFrameReorderingKey: false, AVVideoExpectedSourceFrameRateKey: fps,
-            ] as [String: Any],
-        ]
+        let settings = Self.pictureSettings(size: size, fps: fps)
         guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw Failure.unsupported }
         pictures = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         pictures.expectsMediaDataInRealTime = true

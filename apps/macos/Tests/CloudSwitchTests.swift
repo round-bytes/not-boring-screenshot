@@ -134,6 +134,8 @@ final class FakeHooks: CaptureHooks {
     func annotate(_ capture: Capture) {}
     func upload(_ capture: Capture) { uploads += 1 }
     func pin(_ capture: Capture) {}
+    private(set) var trimmed: [Capture] = []
+    func trim(_ capture: Capture) { trimmed.append(capture) }
     private(set) var saved: [Capture] = []
     func captureDidSave(_ capture: Capture) { saved.append(capture) }
 }

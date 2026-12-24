@@ -7,6 +7,12 @@ enum RecordingTime {
         let end = String(format: "%02d", whole % 60)
         return whole < 3600 ? "\(minutes):\(end)" : "\(whole / 3600):\(String(format: "%02d", minutes)):\(end)"
     }
+
+    /// To the tenth of a second: "1:05.4".
+    static func exact(_ seconds: TimeInterval) -> String {
+        let tenths = Int((max(seconds, 0) * 10).rounded())
+        return "\(text(TimeInterval(tenths / 10))).\(tenths % 10)"
+    }
 }
 
 /// The mark on a recording's picture: a play symbol with the length, or

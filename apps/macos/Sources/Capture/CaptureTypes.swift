@@ -64,6 +64,13 @@ struct Capture: Identifiable, Equatable {
         return c
     }
 
+    /// The same recording after its session file was cut to `duration`.
+    func trimmed(to duration: TimeInterval) -> Capture {
+        var c = rewritten(pixelSize: pixelSize)
+        c.duration = duration
+        return c
+    }
+
     /// The same capture, now saved at `url`.
     func saved(at url: URL) -> Capture {
         var c = self

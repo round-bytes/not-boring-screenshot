@@ -609,7 +609,7 @@ final class CaptureCoordinatorTests: XCTestCase {
     }
 
     func testOnlyDispositionIgnoresTheSettings() async {
-        for action in AfterCaptureAction.allCases { settings[keyPath: action.setting] = true }
+        for setting in AfterCaptureAction.allCases.compactMap(\.setting) { settings[keyPath: setting] = true }
         presenter.isCloudAvailable = true
         await coordinator.start(.fullscreen, disposition: .only(.save))
         XCTAssertEqual(presenter.log, [])
@@ -628,12 +628,13 @@ final class CaptureCoordinatorTests: XCTestCase {
         await coordinator.start(.fullscreen)
         XCTAssertEqual(presenter.uploaded.count, 1)
         XCTAssertEqual(AfterCaptureAction.rows(isCloudAvailable: false).map(\.title),
-                       ["Show Quick Access Overlay", "Copy file to clipboard", "Save", "Open Annotate tool", "Pin to the screen"])
-        XCTAssertEqual(AfterCaptureAction.rows(isCloudAvailable: true).count, 6)
+                       ["Show Quick Access Overlay", "Copy file to clipboard", "Save", "Open Annotate tool", "Pin to the screen",
+                        "Open Video Editor"])
+        XCTAssertEqual(AfterCaptureAction.rows(isCloudAvailable: true).count, 7)
     }
 
     func testControlHeldStillCopiesOnly() async {
-        for action in AfterCaptureAction.allCases { settings[keyPath: action.setting] = true }
+        for setting in AfterCaptureAction.allCases.compactMap(\.setting) { settings[keyPath: setting] = true }
         controlDown = true
         await coordinator.start(.fullscreen)
         XCTAssertEqual(presenter.log, [], "no thumbnail, pin or editor")

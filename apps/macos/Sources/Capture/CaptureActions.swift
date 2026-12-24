@@ -165,13 +165,21 @@ final class CaptureActions {
 
     /// Asks where to save, then copies the capture there.
     func saveAs(_ capture: Capture) throws -> URL? {
-        guard let destination = savePanel.chooseURL(suggestedName: suggestedName(for: capture)) else { return nil }
-        // The panel has already asked the user to confirm replacing a file.
-        if fileManager.fileExists(atPath: destination.path) {
-            try fileManager.removeItem(at: destination)
-        }
-        try write(capture, as: format(of: destination, for: capture), to: destination)
+        guard let destination = chooseDestination(for: capture) else { return nil }
+        try put(capture, at: destination)
         return destination
+    }
+
+    /// Asks where to save; nil when that is called off.
+    func chooseDestination(for capture: Capture) -> URL? {
+        savePanel.chooseURL(suggestedName: suggestedName(for: capture))
+    }
+
+    /// Copies the capture to a place the Save panel gave, which has already
+    /// asked whether to replace what is there.
+    func put(_ capture: Capture, at destination: URL) throws {
+        guard !fileManager.fileExists(atPath: destination.path) else { return try replace(destination, with: capture) }
+        try write(capture, as: format(of: destination, for: capture), to: destination)
     }
 
     /// The capture's session file, written as `format`.

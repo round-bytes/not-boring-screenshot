@@ -93,10 +93,11 @@ final class RecordedCaptureTests: XCTestCase {
         let calls = RecordingThumbnailDelegate()
         for media in [MediaType.video, .gif] {
             let view = card(media, duration: 3, delegate: calls)
-            XCTAssertEqual(view.allButtons.compactMap(\.toolTip), ["Copy (⌘C)", "Save (⌘S)", "Close (⌘W)"])
-            XCTAssertFalse(view.performKeyEquivalent(with: keyEvent("e", .command)), "⌘E is not taken")
+            // ⌘E and the corner button cut a video; a GIF has neither.
+            XCTAssertEqual(view.allButtons.compactMap(\.toolTip), ["Copy (⌘C)", "Save (⌘S)", "Close (⌘W)"] + (media == .video ? ["Trim (⌘E)"] : []))
+            XCTAssertEqual(view.performKeyEquivalent(with: keyEvent("e", .command)), media == .video)
         }
-        XCTAssertEqual(calls.calls, [])
+        XCTAssertEqual(calls.calls, ["trim"])
         XCTAssertEqual(card(.image, duration: nil).allButtons.count, 5, "a screenshot's card is as before")
 
         let hooks = FakeHooks(isCloudAvailable: true)
@@ -105,7 +106,7 @@ final class RecordedCaptureTests: XCTestCase {
         let movie = try recording()
         controller.present(movie)
         let titles = controller.thumbnailMenu(movie.id).items.map(\.title)
-        XCTAssertEqual(titles, ["Copy", "Save", "Save As…", "", "Delete", "Close", "Close All"])
+        XCTAssertEqual(titles, ["Copy", "Save", "Save As…", "", "Trim…", "", "Delete", "Close", "Close All"])
         XCTAssertFalse(controller.makeThumbnail(for: movie, size: OverlayLayout.cardSize).showsUpload)
     }
 

@@ -9,6 +9,8 @@ protocol ThumbnailViewDelegate: AnyObject {
     func thumbnailClose(_ id: UUID)
     func thumbnailPin(_ id: UUID)
     func thumbnailAnnotate(_ id: UUID)
+    /// A video's card only.
+    func thumbnailTrim(_ id: UUID)
     /// Double-click on a recording: open it in its app.
     func thumbnailOpen(_ id: UUID)
     func thumbnailUpload(_ id: UUID)
@@ -139,6 +141,8 @@ final class ThumbnailView: NSView, NSDraggingSource {
     private var cancelButton: NSButton?
     private var cornerButtons: [NSButton] = []
     private var uploadButton: NSButton?
+    /// On a recording's card, shown while that is a video.
+    private var trimButton: NSButton?
     /// False while there is no upload backend: no upload button, no ⌘U.
     let showsUpload: Bool
     /// A recording can be neither annotated nor pinned, and shows its badge.
@@ -192,7 +196,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
 
         buildHoverLayer()
         buildStatus()
-        showBadge()
+        showMedia()
     }
 
     @available(*, unavailable)
@@ -216,11 +220,14 @@ final class ThumbnailView: NSView, NSDraggingSource {
     /// What kind of file the capture is now, and how long it plays.
     func setMedia(_ type: MediaType, duration: TimeInterval?) {
         media = (type, duration)
-        showBadge()
+        showMedia()
     }
 
+    private var isVideo: Bool { media.type == .video && !isMaking }
+
     @MainActor
-    private func showBadge() {
+    private func showMedia() {
+        trimButton?.isHidden = !isVideo
         badgeView?.removeFromSuperview()
         badgeView = MediaBadge(media: isMaking ? .gif : media.type, duration: media.duration).map(MediaBadgeView.init)
         guard let badgeView else { return }
@@ -297,6 +304,10 @@ final class ThumbnailView: NSView, NSDraggingSource {
         if !isRecording {
             cornerButtons.append(iconButton("pin", "Pin", "Pin to the Screen", #selector(pinClicked)))
             cornerButtons.append(iconButton("pencil", "Annotate", "Annotate (⌘E)", #selector(annotateClicked)))
+        } else {
+            let trim = iconButton("scissors", "Trim", "Trim (⌘E)", #selector(trimClicked))
+            trimButton = trim
+            cornerButtons.append(trim)
         }
         if showsUpload {
             let upload = iconButton("icloud.and.arrow.up", "Upload", "Upload (⌘U)", #selector(uploadClicked))
@@ -342,7 +353,9 @@ final class ThumbnailView: NSView, NSDraggingSource {
     var badgeText: String? { badgeView?.badge.text }
 
     /// Every button the card offers now, for tests.
-    var allButtons: [NSButton] { (isMaking ? [cancelButton].compactMap { $0 } : centerButtons) + cornerButtons }
+    var allButtons: [NSButton] {
+        (isMaking ? [cancelButton].compactMap { $0 } : centerButtons) + cornerButtons.filter { $0 !== trimButton || isVideo }
+    }
     /// How far the ring has gone; nil without one.
     var progress: Double? { progressRing.isHidden ? nil : progressRing.strokeEnd }
 
@@ -442,7 +455,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         hoverLayer.layer?.backgroundColor = isMaking ? nil : Self.dim
         centerStack.isHidden = isMaking
         cancelButton?.isHidden = !isMaking
-        showBadge()
+        showMedia()
     }
 
     // MARK: Actions
@@ -453,6 +466,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
     @objc private func closeClicked() { MainActor.assumeIsolated { delegate?.thumbnailClose(captureID) } }
     @objc private func pinClicked() { MainActor.assumeIsolated { delegate?.thumbnailPin(captureID) } }
     @objc private func annotateClicked() { MainActor.assumeIsolated { delegate?.thumbnailAnnotate(captureID) } }
+    @objc private func trimClicked() { MainActor.assumeIsolated { delegate?.thumbnailTrim(captureID) } }
     private func openClicked() { MainActor.assumeIsolated { delegate?.thumbnailOpen(captureID) } }
     @objc private func uploadClicked() { MainActor.assumeIsolated { delegate?.thumbnailUpload(captureID) } }
 
@@ -469,6 +483,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         case "w": closeClicked()
         case "u" where showsUpload: uploadClicked()
         case "e" where !isRecording: annotateClicked()
+        case "e" where isVideo: trimClicked()
         default: return super.performKeyEquivalent(with: event)
         }
         return true

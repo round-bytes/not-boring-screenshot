@@ -16,6 +16,10 @@ final class AppSettings: ObservableObject {
     @Published var showOverlayAfterRecording: Bool { didSet { defaults.set(showOverlayAfterRecording, forKey: Key.showOverlayAfterRecording) } }
     @Published var copyAfterRecording: Bool { didSet { defaults.set(copyAfterRecording, forKey: Key.copyAfterRecording) } }
     @Published var saveAfterRecording: Bool { didSet { defaults.set(saveAfterRecording, forKey: Key.saveAfterRecording) } }
+    /// Only for recordings: a video opens in the Trim window.
+    @Published var openVideoEditorAfterRecording: Bool {
+        didSet { defaults.set(openVideoEditorAfterRecording, forKey: Key.openVideoEditorAfterRecording) }
+    }
     @Published var saveFolder: URL { didSet { defaults.set(saveFolder.path, forKey: Key.saveFolder) } }
     @Published var overlaySide: OverlaySide { didSet { defaults.set(overlaySide.rawValue, forKey: Key.overlaySide) } }
     @Published var windowShadow: Bool { didSet { defaults.set(windowShadow, forKey: Key.windowShadow) } }
@@ -228,6 +232,7 @@ final class AppSettings: ObservableObject {
         showOverlayAfterRecording = defaults.bool(forKey: Key.showOverlayAfterRecording, default: true)
         copyAfterRecording = defaults.bool(forKey: Key.copyAfterRecording, default: false)
         saveAfterRecording = defaults.bool(forKey: Key.saveAfterRecording, default: false)
+        openVideoEditorAfterRecording = defaults.bool(forKey: Key.openVideoEditorAfterRecording, default: false)
         if let path = defaults.string(forKey: Key.saveFolder), !path.isEmpty {
             saveFolder = URL(fileURLWithPath: path, isDirectory: true)
         } else {
@@ -387,6 +392,7 @@ final class AppSettings: ObservableObject {
         static let showOverlayAfterRecording = "showOverlayAfterRecording"
         static let copyAfterRecording = "copyAfterRecording"
         static let saveAfterRecording = "saveAfterRecording"
+        static let openVideoEditorAfterRecording = "openVideoEditorAfterRecording"
         static let saveFolder = "saveFolder"
         static let overlaySide = "overlaySide"
         /// Replaced by autoCloseEnabled, autoCloseAction and autoCloseInterval.

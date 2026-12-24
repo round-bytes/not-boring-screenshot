@@ -239,8 +239,10 @@ touch System Settings or other apps.
    recording is where the other boxes put it, or in Capture History. With
    every box off and Settings › Advanced › Keep history on Never, the
    thumbnail shows all the same, because nothing else would keep it.
-7. Restore the defaults: overlay on, copy off, save off for both, save folder
-   Desktop.
+7. Open Video Editor on, which only Recording has: a video opens in the Trim
+   window (12f) when its recording ends, beside its thumbnail. A GIF does not.
+8. Restore the defaults: overlay on, copy off, save off for both, Open Video
+   Editor off, save folder Desktop.
 
 ## 7. Quick-access overlay
 
@@ -1172,7 +1174,7 @@ the camera or the keystrokes are turned on.
 5. Restart: the time begins at 0:00 again and the movie has only what came
    after. Discard: no thumbnail, and nothing in Capture History. Restart and
    Stop right after each other, a few times: nothing goes on recording.
-6. The thumbnail has no Annotate and no Pin. Copy, then ⌘V in Finder and in a
+6. The thumbnail has Trim (12f) but no Annotate and no Pin. Copy, then ⌘V in Finder and in a
    chat app: the movie file. Save: "Recording" and the date in the save
    folder. Drag it into Finder: the same name. In Capture History it has its
    length on it; Restore, Copy, Save and Delete work.
@@ -1342,3 +1344,42 @@ movie, unlike the controls and the dimming.
     the GIF, ⌥Return no longer does, and the tooltip of Record GIF names it.
 13. The ring, the dimming and Cancel in light and in dark, over a white and
     over a black picture, and on a very wide or very tall one.
+
+### 12f. Trimming
+
+1. Record half a minute with sound and with something that moves. Point at the
+   thumbnail: scissors at the top right. Click them, or press ⌘E after a click
+   on the thumbnail, or choose Trim… in its menu: a window with the movie and,
+   under it, a strip of its pictures from beginning to end. A GIF's thumbnail
+   has none of the three.
+2. Space, the play button or a click on the movie plays it, with sound, and a
+   line runs along the strip. Click in the strip, or drag: the movie shows the
+   picture there. ← and → go a picture back and on.
+3. Drag the left handle, then the right one: the movie shows the picture the
+   recording will begin or end with, the rest of the strip gets darker, and
+   the time at the top says what is left. Play: only that part, then it stops
+   at its end, and playing again starts at its beginning.
+4. Done: the time at the top counts up, the window closes, and the thumbnail
+   has the new length and, with a new beginning, a new picture. Double-click
+   it: exactly the part that was chosen, picture and sound in step, first and
+   last picture right. Copy, Save, a drag and Capture History give the same.
+5. Save a recording, then trim it and save again: the file in the save folder
+   is replaced, not joined by a second one.
+6. The speaker: the movie is silent at once, and after Done the file has no
+   sound. It is not there for a recording without sound.
+7. Save As… (also ⇧⌘S): asks where, writes the chosen part there, and leaves
+   the window open and the recording whole. Over a file that exists: it is
+   replaced.
+8. Trim a long recording of the whole screen: the time counts up steadily and
+   the Mac can be used meanwhile. Cancel or Esc: nothing has changed and the
+   handles are where they were. Quit during it: the app quits when it is done,
+   and the trimmed recording is in Capture History.
+9. Esc, ⌘W or the red button, without Done: the recording is as it was.
+10. Delete the recording from its thumbnail while the window is open: the
+    window closes. Trim… twice: one window, brought to the front. Two
+    recordings: two windows, not on top of each other.
+11. Narrow the window, widen it, make it full screen: the strip fills it with
+    pictures of the right shape, and the handles stay at their times.
+12. With VoiceOver: the start and the end are sliders that say their time and
+    can be moved.
+13. All of it in light and in dark.

@@ -98,11 +98,7 @@ struct AfterCaptureTable: View {
                     Text(action.title)
                     Spacer()
                     box("\(action.title), screenshots", action.setting)
-                    if let setting = action.recordingSetting {
-                        box("\(action.title), recordings", setting)
-                    } else {
-                        Color.clear.frame(width: Self.checkColumn, height: 0)
-                    }
+                    box("\(action.title), recordings", action.recordingSetting)
                 }
                 .padding(.leading, 10)
                 .padding(.vertical, 4)
@@ -115,10 +111,15 @@ struct AfterCaptureTable: View {
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
     }
 
-    private func box(_ name: String, _ setting: ReferenceWritableKeyPath<AppSettings, Bool>) -> some View {
-        Toggle(name, isOn: Binding(get: { settings[keyPath: setting] }, set: { settings[keyPath: setting] = $0 }))
-            .labelsHidden()
-            .frame(width: Self.checkColumn)
+    /// Empty where there is nothing to choose.
+    @ViewBuilder private func box(_ name: String, _ setting: ReferenceWritableKeyPath<AppSettings, Bool>?) -> some View {
+        if let setting {
+            Toggle(name, isOn: Binding(get: { settings[keyPath: setting] }, set: { settings[keyPath: setting] = $0 }))
+                .labelsHidden()
+                .frame(width: Self.checkColumn)
+        } else {
+            Color.clear.frame(width: Self.checkColumn, height: 0)
+        }
     }
 }
 
