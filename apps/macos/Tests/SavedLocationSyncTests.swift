@@ -65,6 +65,22 @@ final class SavedLocationSyncTests: XCTestCase {
         XCTFail("the editor's Save did not finish")
     }
 
+    /// Closed meanwhile, Done would have nowhere to show the new picture, and
+    /// Save and Close would have saved the one before the edit.
+    func testAutoCloseWaitsForTheEditor() throws {
+        let scheduler = FakeScheduler()
+        env.quickAccess.schedule = { scheduler.schedule($0, $1) }
+        env.settings.autoCloseEnabled = true; env.settings.autoCloseAction = .saveAndClose
+        env.quickAccess.present(capture)
+        env.annotate(capture)
+        scheduler.fireAll()
+        XCTAssertTrue(env.quickAccess.isShowing(id: capture.id)); XCTAssertEqual(try savedFiles(), [])
+        env.openEditor(for: capture.id)?.close()
+        XCTAssertEqual(scheduler.live.count, 1, "the whole time again")
+        scheduler.fireAll()
+        XCTAssertFalse(env.quickAccess.isShowing(id: capture.id)); XCTAssertEqual(try savedFiles().count, 1)
+    }
+
     func testSaveFromTheThumbnailThenEditAndSaveReplacesTheEarlierFile() async throws {
         env.annotate(capture)
         let editor = try XCTUnwrap(env.openEditor(for: capture.id))

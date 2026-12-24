@@ -60,6 +60,42 @@ final class TrimInAppTests: InAppRecordingCase {
         XCTAssertEqual(length, 1, accuracy: 0.05); XCTAssertEqual(saved, ["mp4"], "not a second file")
     }
 
+    /// The copies made for the clipboard and for a drag before it was cut are
+    /// not handed out again.
+    func testCopyingAndDraggingBeforeAndAfter() async throws {
+        settings.copyAfterRecording = true
+        let id = try await record(.video, seconds: 4)
+        let clipboard = { [pasteboard] in try XCTUnwrap(pasteboard!.string(forType: .fileURL).flatMap(URL.init(string:))) }
+        let long = try Data(contentsOf: XCTUnwrap(env.quickAccess.capture(id: id)).fileURL)
+        XCTAssertEqual(try Data(contentsOf: clipboard()), long)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(env.quickAccess.thumbnailDragFileURL(id))), long)
+        env.quickAccess.thumbnailTrim(id)
+        let trim = try await opened(id)
+        trim.trim(.end, to: 2)
+        trim.done(nil)
+        await trim.finish()
+        let short = try Data(contentsOf: XCTUnwrap(env.quickAccess.capture(id: id)).fileURL)
+        XCTAssertNotEqual(short, long)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(env.quickAccess.thumbnailDragFileURL(id))), short)
+        env.quickAccess.thumbnailCopy(id)
+        XCTAssertEqual(try Data(contentsOf: clipboard()), short)
+    }
+
+    /// Auto-close waits while the capture is open in a window, or what comes
+    /// out of it would have no card to go to.
+    func testTheCardStaysWhileTheWindowIsOpen() async throws {
+        settings.autoCloseEnabled = true; settings.autoCloseAction = .saveAndClose
+        let id = try await record(.video, seconds: 2)
+        env.quickAccess.thumbnailTrim(id)
+        let trim = try await opened(id)
+        scheduler.fireAll()
+        XCTAssertTrue(env.quickAccess.isShowing(id: id)); XCTAssertEqual(saved, []); XCTAssertEqual(scheduler.live, [])
+        trim.close()
+        XCTAssertEqual(scheduler.live.count, 1, "the whole time again")
+        scheduler.fireAll()
+        XCTAssertFalse(env.quickAccess.isShowing(id: id)); XCTAssertEqual(saved, ["mp4"])
+    }
+
     func testSavingTheCardWhileTheWindowIsOpen() async throws {
         let id = try await record(.video, seconds: 2)
         env.quickAccess.thumbnailTrim(id)
@@ -134,6 +170,19 @@ final class TrimInAppTests: InAppRecordingCase {
         let delete = try XCTUnwrap(env.quickAccess.thumbnailMenu(id).items.first { $0.title == "Delete" })
         _ = delete.target?.perform(delete.action, with: delete)
         try await assertNoWindow(id, "it is gone")
+        XCTAssertEqual(errors.messages, [], "nor a word about a file that is missing")
+    }
+
+    func testAFileThatIsGoneIsSaid() async throws {
+        let id = try await record(.video, seconds: 2)
+        try FileManager.default.removeItem(at: XCTUnwrap(env.quickAccess.capture(id: id)).fileURL)
+        env.quickAccess.thumbnailTrim(id)
+        try await assertNoWindow(id, "there is nothing to trim")
+        XCTAssertEqual(errors.messages.count, 1)
+        // Asked again, it says so again.
+        env.quickAccess.thumbnailTrim(id)
+        try await assertNoWindow(id, "still nothing")
+        XCTAssertEqual(errors.messages.count, 2)
     }
 
     /// What was asked for is there before the app goes.

@@ -48,7 +48,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         return prompt
     }()
     private lazy var selection = SelectionOverlayController(settings: settings)
-    private lazy var errors: ErrorPresenting = AlertErrorPresenter()
+    /// Replaceable before the first capture, for tests.
+    lazy var errors: ErrorPresenting = AlertErrorPresenter()
     /// The Control copy-only variants. Replaceable before the shortcuts are
     /// registered, for tests.
     lazy var controlCopy = ControlCopyShortcuts()
@@ -513,6 +514,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
                 guard let self else { return }
                 self.editors[capture.id] = nil
                 self.editorOrder.removeAll { $0 == capture.id }
+                self.quickAccess.resumeAutoClose(capture.id)
                 self.discardSessionIfUnused(capture.id)
             }
             editors[capture.id] = controller
@@ -535,7 +537,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
                 guard openingTrims.remove(capture.id) != nil else { return }
                 if let live = liveCapture(capture.id) { controller.captureWasSaved(live) }
                 controller.onDone = { [weak self] in self?.editorDone($0) }
-                controller.onClose = { [weak self] in self?.trims.removeAll { $0.capture.id == capture.id } }
+                controller.onClose = { [weak self] in
+                    self?.trims.removeAll { $0.capture.id == capture.id }
+                    self?.quickAccess.resumeAutoClose(capture.id)
+                }
                 trims.append(controller)
                 controller.show()
             } catch {
@@ -544,6 +549,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             }
         }
     }
+
+    func isOpenInAnEditor(_ id: UUID) -> Bool { editors[id] != nil || openTrim(for: id) != nil }
 
     /// The open Trim window of a capture, if any.
     func openTrim(for id: UUID) -> TrimWindowController? {

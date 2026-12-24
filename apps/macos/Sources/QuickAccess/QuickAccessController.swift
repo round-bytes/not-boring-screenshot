@@ -18,6 +18,8 @@ protocol CaptureHooks: AnyObject {
     func annotate(_ capture: Capture)
     /// Opens the Trim window for a video.
     func trim(_ capture: Capture)
+    /// Whether the editor or the Trim window has the capture open.
+    func isOpenInAnEditor(_ id: UUID) -> Bool
     /// Whether upload controls exist (see `AppEnvironment.isCloudAvailable`).
     var isCloudAvailable: Bool { get }
     func upload(_ capture: Capture)
@@ -279,6 +281,11 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         autoCloseTimers[id] = schedule(seconds) { [weak self] in self?.autoCloseFired(id) }
     }
 
+    /// What kept a card is over: its time begins again, if it ran out.
+    func resumeAutoClose(_ id: UUID) {
+        if autoCloseTimers[id] == nil, stack.item(id: id) != nil { scheduleAutoClose(id) }
+    }
+
     private func autoCloseFired(_ id: UUID) {
         autoCloseTimers[id] = nil
         guard let capture = stack.item(id: id) else { return }
@@ -286,6 +293,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         if actions.names.isAsking(for: id) { return }            // restarts when the name is given
         if case .uploading = statuses[id] { return }             // restarts when the upload ends
         if isMaking(id) { return }                               // restarts when the GIF is made
+        if hooks?.isOpenInAnEditor(id) == true { return }        // restarts when that closes
         switch settings.autoCloseAction {
         case .close:
             close(id)
@@ -497,9 +505,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
             hovered.insert(id)
         } else {
             hovered.remove(id)
-            if autoCloseTimers[id] == nil, stack.item(id: id) != nil {
-                scheduleAutoClose(id)
-            }
+            resumeAutoClose(id)
         }
     }
 

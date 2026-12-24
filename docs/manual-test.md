@@ -774,7 +774,9 @@ behaviour behind it.
 3. Auto-close: tick Enable, Action Save and Close, Interval 10 seconds. Take
    a capture and leave the card alone: after 10 seconds it closes and the
    file is in the export location. Hover a card for the whole interval: it
-   stays while the pointer is over it. Action Close: the card closes and no
+   stays while the pointer is over it. It stays too while its capture is open
+   in the editor or the Trim window, and for the interval after that closes.
+   Action Close: the card closes and no
    file is written. Untick Enable: the popups grey out and cards stay.
 4. Drag & drop: drag a card into a Finder window. The card closes. Drag
    another while holding Option as you drop: the card stays. Untick Close

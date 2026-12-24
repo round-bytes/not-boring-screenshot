@@ -17,6 +17,7 @@ class InAppRecordingCase: XCTestCase {
     var maker: FakeSourceMaker!
     var clock: TestClock!
     var scheduler: FakeScheduler!
+    var errors: FakeErrors!
     let target = RecordingTarget.area(rect: CGRect(x: 10, y: 20, width: 160, height: 90), displayID: 7)
 
     override func setUp() async throws {
@@ -30,6 +31,8 @@ class InAppRecordingCase: XCTestCase {
         env = AppEnvironment(settings: settings, permission: FakePermission(), inputs: .fake(), historyRoot: tmp.appendingPathComponent("History"),
                              captureRoot: tmp.appendingPathComponent("Captures"))
         env.pasteboard = pasteboard
+        errors = FakeErrors()
+        env.errors = errors
         encoder = FakeGIFEncoder(); maker = FakeSourceMaker(); clock = TestClock(); scheduler = FakeScheduler()
         env.gifs.encode = { [encoder] in try await encoder!.encode($0, $1, $2, $3) }
         env.quickAccess.schedule = { [scheduler] in scheduler!.schedule($0, $1) }
