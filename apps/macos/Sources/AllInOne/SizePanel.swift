@@ -51,7 +51,7 @@ final class SizePanel: CapturePanel {
     override var canBecomeKey: Bool { true }
 
     /// The size the panel wants for what it shows.
-    var size: CGSize { CGSize(width: row.arrange([(width, 0), (times, 5), (height, 8), (expand, 8), (divider, 0), (aspect, 0)]),
+    override var size: CGSize { CGSize(width: row.arrange([(width, 0), (times, 5), (height, 8), (expand, 8), (divider, 0), (aspect, 0)]),
                               height: ChromeDrawing.capturePanelHeight) }
 
     /// Shows a selection's size and shape; a field being typed in is left.

@@ -16,7 +16,7 @@ final class FramePump: @unchecked Sendable {
 
     /// What came of a frame, and how long the capture is now.
     var onPush: ((Push, Int) -> Void)?
-    var onPreview: ((CGImage) -> Void)?
+    var onPreview: ((ScrollingPreview) -> Void)?
     /// The stitcher broke. Nothing more is taken.
     var onFailure: ((Error) -> Void)?
 
@@ -106,8 +106,8 @@ final class FramePump: @unchecked Sendable {
             if outcome == .full { close() }
             onPush?(outcome, Int(stitcher.length()))
             switch outcome {
-            case .first, .appended, .full: showPreview()
-            case .noMotion, .revisited, .ambiguous, .lost: break
+            case .appended, .full: showPreview()
+            case .first, .noMotion, .revisited, .ambiguous, .lost: break
             }
         } catch {
             close()
@@ -130,7 +130,8 @@ final class FramePump: @unchecked Sendable {
     private func makePreview() {
         lastPreview = now()
         // nil once the capture is finished.
-        if let image = stitcher.preview(maxSide: Self.previewSide)?.image(in: colorSpace) { onPreview?(image) }
+        guard let axis = stitcher.axis(), let image = stitcher.preview(maxSide: Self.previewSide)?.image(in: colorSpace) else { return }
+        onPreview?(ScrollingPreview(image: image, axis: axis))
     }
 
     private func outcome() -> Outcome {

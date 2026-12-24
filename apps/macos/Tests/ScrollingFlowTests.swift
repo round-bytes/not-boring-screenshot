@@ -1,0 +1,460 @@
+import AppKit
+import Carbon.HIToolbox
+import CoreMedia
+import XCTest
+@testable import NotBoringScreenshot
+
+/// What the user sees and presses, from the choice of the area to the
+/// picture: the real overlay and panels (never shown under tests), made-up
+/// frames and made-up system-wide keys.
+@MainActor
+final class ScrollingFlowTests: XCTestCase {
+    private var suiteName: String!
+    private var shortcuts: ScrollingShortcutStore!
+    private var sources: FakeScrollingSources!
+    private var stitcher: FakeStitcher!
+    private var watch: FakeRecordingWatch!
+    private var overlayKey: FakeCancelKey!
+    private var sessionKey: FakeCancelKey!
+    private var chords: FakeChordRegistrar!
+    private var overlay: SelectionOverlayController!
+    private var session: ScrollingSession!
+    private var flow: ScrollingFlow!
+    private var screens: [StageScreen] = []
+    private var keysDown: Set<Int> = []
+    private var waiting: [() -> Void] = []
+    private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    private let half = CGRect(x: 288, y: 180, width: 864, height: 540)
+    private var stage: ScrollingStage { flow.stage }
+
+    override func setUp() async throws {
+        suiteName = "ScrollingFlowTests.\(UUID().uuidString)"
+        shortcuts = ScrollingShortcutStore(defaults: UserDefaults(suiteName: suiteName)!, isCloudAvailable: false)
+        sources = FakeScrollingSources(); stitcher = FakeStitcher(); watch = FakeRecordingWatch()
+        overlayKey = FakeCancelKey(); sessionKey = FakeCancelKey(); chords = FakeChordRegistrar()
+        keysDown = []; waiting = []
+        screens = [StageScreen(id: 1, frame: screen, visibleFrame: CGRect(x: 0, y: 70, width: 1440, height: 805)),
+                   StageScreen(id: 2, frame: CGRect(x: 1440, y: 0, width: 800, height: 600), visibleFrame: CGRect(x: 1440, y: 0, width: 800, height: 575))]
+        overlay = SelectionOverlayController(screens: { [] }, cancelKey: overlayKey)
+        session = ScrollingSession(sources: sources, watch: watch, makeStitcher: { [unowned self] _, _, _ in stitcher }, patience: .milliseconds(50))
+        let later: Later.Runner = { [unowned self] _, work in waiting.append(work) }
+        flow = ScrollingFlow(session: session, overlay: overlay, shortcuts: shortcuts,
+                             keys: SessionKeys(chords: chords, escape: sessionKey, isDown: { [unowned self] in keysDown.contains($0) }, later: later),
+                             stage: ScrollingStage { [unowned self] in screens }, later: later)
+    }
+
+    override func tearDown() async throws {
+        session.cancel()
+        flow = nil; session = nil
+        UserDefaults().removePersistentDomain(forName: suiteName)
+    }
+
+    // MARK: Helpers
+
+    private typealias Result = (image: CapturedImage, displayID: CGDirectDisplayID)?
+
+    /// Asks for the area and returns once the selection is up.
+    private func choose() async -> Task<Result, Error> {
+        let task = Task { try await flow.capture(from: nil, on: (id: 1, frame: screen)) }
+        await eventually("nothing to choose with") { overlay.isAdjusting }
+        return task
+    }
+
+    /// Goes on until the area is being captured.
+    private func start(_ area: CGRect? = nil) async -> Task<Result, Error> {
+        let task = await choose()
+        if let area { overlay.updateAdjusted { $0.beginAdjusting(area, in: screen) } }
+        press("\r", keyCode: 36)
+        await eventually("it never started") { session.state == .capturing }
+        return task
+    }
+
+    private func press(_ characters: String, _ modifiers: NSEvent.ModifierFlags = [], keyCode: UInt16 = 0) {
+        _ = overlay.onKey?(keyEvent(characters, modifiers, keyCode: keyCode))
+    }
+
+    private func pressStartStop() { chords.registered.first?.action() }
+
+    private func runWaiting() {
+        let all = waiting
+        waiting = []
+        all.forEach { $0() }
+    }
+
+    private func frame() throws -> CMSampleBuffer { try TestMedia.frame(try TestMedia.pixelBuffer(width: 4, height: 3, tone: .grey), at: .zero) }
+
+    /// Sends a frame of which the stitcher says `push`.
+    private func scroll(_ push: Push) async throws {
+        var came = false
+        session.onPush = { _ in came = true }
+        stitcher.say(push)
+        sources.frames.onVideo?(try frame())
+        await eventually("nothing came of a frame") { came }
+    }
+
+    private func assertAllGone(_ message: String, line: UInt = #line) {
+        XCTAssertTrue(stage.panels.isEmpty, message, line: line)
+        XCTAssertFalse(overlay.isAdjusting, message, line: line)
+        XCTAssertFalse(flow.panels.isShown, message, line: line)
+        XCTAssertFalse(sessionKey.isEnabled, message, line: line); XCTAssertFalse(overlayKey.isEnabled, message, line: line)
+        XCTAssertTrue(chords.registered.isEmpty, message, line: line)
+    }
+
+    // MARK: Choosing the area
+
+    func testReturnStartsThenFinishes() async throws {
+        let task = await choose()
+        XCTAssertEqual(overlay.adjusted?.rect, half, "60% of the screen, centred")
+        XCTAssertTrue(flow.panels.isShown)
+        XCTAssertEqual(flow.start.text, "Select the area that scrolls, then start.")
+        XCTAssertEqual(flow.start.action.name, "Start Capture"); XCTAssertEqual(flow.start.key, "↩")
+        press("\r", keyCode: 36)
+        await eventually("it never started") { session.state == .capturing }
+        XCTAssertFalse(overlay.isAdjusting); XCTAssertFalse(flow.panels.isShown)
+        XCTAssertEqual(sources.requests.map(\.rect), [half]); XCTAssertEqual(sources.requests.map(\.displayID), [1])
+        XCTAssertEqual(stage.controls?.key, "↩")
+        sources.frames.onVideo?(try frame())
+        pressStartStop()
+        let result = try await task.value
+        XCTAssertEqual(result?.displayID, 1); XCTAssertEqual(result?.image.scale, 2)
+        assertAllGone("done")
+    }
+
+    func testTheButtonsDoWhatTheKeysDo() async throws {
+        var task = await choose()
+        flow.start.cancel.performClick()
+        var result = try await task.value
+        XCTAssertNil(result); XCTAssertEqual(sources.requests.count, 0); assertAllGone("left")
+
+        task = await choose()
+        flow.start.action.performClick()
+        await eventually("it never started") { session.state == .capturing }
+        try XCTUnwrap(stage.controls).cancel.performClick()
+        result = try await task.value
+        XCTAssertNil(result); assertAllGone("cancelled")
+
+        task = await start()
+        sources.frames.onVideo?(try frame())
+        try XCTUnwrap(stage.controls).action.performClick()
+        result = try await task.value
+        XCTAssertNotNil(result); assertAllGone("done")
+    }
+
+    func testEscCancelsInBothStates() async throws {
+        var task = await choose()
+        overlayKey.press()
+        var result = try await task.value
+        XCTAssertNil(result); XCTAssertEqual(sources.requests.count, 0); assertAllGone("while choosing")
+
+        task = await start()
+        sources.frames.onVideo?(try frame())
+        sessionKey.press()
+        result = try await task.value
+        XCTAssertNil(result); XCTAssertFalse(stitcher.isFinished); assertAllGone("while capturing")
+    }
+
+    /// Both are the same system-wide key: the second to ask for it would not
+    /// get it, and giving up the first would leave none.
+    func testOnlyOneHoldsEscAtATime() async throws {
+        let task = await choose()
+        XCTAssertTrue(overlayKey.isEnabled); XCTAssertFalse(sessionKey.isEnabled)
+        sessionKey.onEnable = { [unowned self] in XCTAssertFalse(overlayKey.isEnabled, "the overlay still has it") }
+        press("\r", keyCode: 36)
+        await eventually("it never started") { session.state == .capturing }
+        XCTAssertTrue(sessionKey.isEnabled); XCTAssertFalse(overlayKey.isEnabled)
+        XCTAssertEqual(sessionKey.enableCount, 1)
+        session.cancel()
+        _ = try await task.value
+    }
+
+    func testOnlyAnAreaCanBeChosen() async throws {
+        let task = await choose()
+        SelectionView(screenFrame: screen, displayID: 1, controller: overlay).keyDown(with: keyEvent(" ", keyCode: 49))
+        XCTAssertEqual(overlay.mode, .area, "Space does not go to picking a window")
+        press("\r", .shift, keyCode: 36)
+        XCTAssertTrue(overlay.isSelecting, "⇧Return is not Return")
+        overlay.cancel()
+        _ = try await task.value
+    }
+
+    func testAnotherKeyCanStartAndFinish() async throws {
+        shortcuts.set(LocalShortcut(key: "g", modifiers: .command), for: .startStop)
+        let task = await choose()
+        XCTAssertEqual(flow.start.key, "⌘G")
+        press("\r", keyCode: 36)
+        XCTAssertTrue(overlay.isSelecting, "Return has nothing to do any more")
+        press("g", .command, keyCode: 5)
+        await eventually("it never started") { session.state == .capturing }
+        XCTAssertEqual(chords.registered.map(\.modifiers), [cmdKey])
+        XCTAssertEqual(stage.controls?.key, "⌘G")
+        session.cancel()
+        _ = try await task.value
+
+        shortcuts.set(nil, for: .startStop)
+        let another = await choose()
+        XCTAssertNil(flow.start.key)
+        flow.start.action.performClick()
+        await eventually("it never started") { session.state == .capturing }
+        XCTAssertTrue(chords.registered.isEmpty); XCTAssertTrue(sessionKey.isEnabled, "Esc does not change")
+        session.cancel()
+        _ = try await another.value
+    }
+
+    /// All-In-One has asked already, with the same overlay.
+    func testAGivenAreaIsNotAskedForAgain() async throws {
+        let area: ChosenArea = (CGRect(x: 1500, y: 100, width: 300, height: 200), 2, screens[1].frame)
+        let choosing = Task { await overlay.adjust(area.rect, displayID: 2, screenFrame: area.screenFrame) }
+        await eventually("no overlay") { overlay.isAdjusting }
+        overlay.finishAdjusting()
+        _ = await choosing.value
+        let task = Task { try await flow.capture(from: area, on: (id: 1, frame: screen)) }
+        await eventually("it never started") { session.state == .capturing }
+        XCTAssertFalse(overlay.isAdjusting, "the overlay is taken down"); XCTAssertFalse(overlayKey.isEnabled)
+        XCTAssertEqual(sources.requests.map(\.rect), [area.rect]); XCTAssertEqual(sources.requests.map(\.displayID), [2])
+        XCTAssertEqual(stage.dims.map(\.hole), [area.rect, area.rect])
+        sources.frames.onVideo?(try frame())
+        session.done()
+        let result = try await task.value
+        XCTAssertEqual(result?.displayID, 2)
+    }
+
+    // MARK: The keys
+
+    func testKeysAreHeldOnlyWhileCapturing() async throws {
+        let task = await choose()
+        XCTAssertTrue(chords.registered.isEmpty); XCTAssertFalse(sessionKey.isEnabled)
+        sources.beforeSource = { [unowned self] in XCTAssertTrue(sessionKey.isEnabled, "Esc works while it is starting") }
+        press("\r", keyCode: 36)
+        await eventually("it never started") { session.state == .capturing }
+        XCTAssertTrue(Set(chords.registered.map(\.keyCode)).isSuperset(of: [kVK_Return, kVK_ANSI_KeypadEnter]))
+        XCTAssertEqual(Set(chords.registered.map(\.modifiers)), [0])
+        XCTAssertTrue(sessionKey.isEnabled)
+        sources.frames.onVideo?(try frame())
+        session.done()
+        // Not only once the picture is made: the next Return is for the app beneath.
+        XCTAssertTrue(chords.registered.isEmpty); XCTAssertFalse(sessionKey.isEnabled); XCTAssertTrue(stage.panels.isEmpty)
+        _ = try await task.value
+        assertAllGone("done")
+    }
+
+    func testEverythingGoesAwayHoweverItEnds() async throws {
+        let ends: [(String, () throws -> Void)] = [
+            ("done", { [unowned self] in session.done() }),
+            ("cancelled", { [unowned self] in session.cancel() }),
+            ("the display went", { [unowned self] in watch.onEnd?(.displayGone) }),
+            ("the stream broke", { [unowned self] in sources.frames.onStopped?(CaptureError.failed("gone")) }),
+        ]
+        for (name, end) in ends {
+            sources.frames = FakeFrameSource(); stitcher = FakeStitcher()
+            let task = await start()
+            XCTAssertTrue(sessionKey.isEnabled, name); XCTAssertFalse(stage.panels.isEmpty, name)
+            sources.frames.onVideo?(try frame())
+            try end()
+            _ = try await task.value
+            assertAllGone(name)
+        }
+        sources.error = CaptureError.failed("no stream")
+        let task = await choose()
+        press("\r", keyCode: 36)
+        do {
+            _ = try await task.value
+            XCTFail("a failed start is told")
+        } catch {}
+        assertAllGone("it did not start")
+    }
+
+    /// Return is still down from starting: it repeats, and is not Done.
+    func testAHeldReturnDoesNotFinish() async throws {
+        keysDown = [kVK_Return]
+        let task = await start()
+        sources.frames.onVideo?(try frame())
+        pressStartStop()
+        XCTAssertEqual(session.state, .capturing)
+        runWaiting()
+        pressStartStop()
+        XCTAssertEqual(session.state, .capturing, "still down")
+        keysDown = []
+        runWaiting()
+        pressStartStop()
+        XCTAssertNotEqual(session.state, .capturing)
+        let result = try await task.value
+        XCTAssertNotNil(result)
+    }
+
+    // MARK: What is on the screen
+
+    func testEverythingButThePanelLetsClicksThrough() async throws {
+        stitcher.direction = .vertical
+        let task = await start()
+        sources.frames.onVideo?(try frame())
+        try await scroll(.appended(added: 40))
+        await eventually("no preview") { stage.preview != nil }
+        let controls = try XCTUnwrap(stage.controls)
+        XCTAssertEqual(stage.dims.count, 2); XCTAssertEqual(stage.panels.count, 4)
+        for panel in stage.panels {
+            XCTAssertEqual(panel.ignoresMouseEvents, panel !== controls, panel.className)
+            XCTAssertFalse(panel.canBecomeKey, "the app beneath keeps the keyboard")
+            XCTAssertFalse(panel is AppearsInCaptures, "never in the picture")
+        }
+        XCTAssertTrue(controls.action.body.worksWhileInactive); XCTAssertTrue(controls.cancel.body.worksWhileInactive)
+        XCTAssertEqual(stage.dims.map(\.hole), [half, half]); XCTAssertTrue(stage.dims.allSatisfy(\.isOutlined))
+        XCTAssertFalse(controls.frame.intersects(half))
+        session.cancel()
+        _ = try await task.value
+    }
+
+    func testThePanelSaysWhatToDoAndHowLongItIs() async throws {
+        stitcher.direction = .vertical
+        let task = await start()
+        let controls = try XCTUnwrap(stage.controls), size = controls.frame.size
+        XCTAssertEqual(controls.text, "Scroll slowly. Press Done when you reach the end."); XCTAssertEqual(controls.lengthText, "")
+        try await scroll(.appended(added: 1240))
+        XCTAssertEqual(controls.lengthText, "\(1240.formatted()) px")
+        try await scroll(.full)
+        XCTAssertEqual(controls.text, "This is the longest capture the app can keep.")
+        XCTAssertEqual(controls.frame.size, size, "it stays as large as it is")
+        session.cancel()
+        _ = try await task.value
+    }
+
+    /// One frame that cannot be placed is nothing to tell anyone about.
+    func testAShortLossIsNotShown() async throws {
+        let task = await start()
+        let controls = try XCTUnwrap(stage.controls), usual = controls.text
+        try await scroll(.lost)
+        XCTAssertEqual(session.hint, .lost); XCTAssertEqual(controls.text, usual)
+        try await scroll(.appended(added: 10))
+        try await scroll(.lost)
+        // The wait of the first loss is over; the second has just begun.
+        XCTAssertEqual(waiting.count, 2)
+        if !waiting.isEmpty { waiting.removeFirst()() }
+        XCTAssertEqual(controls.text, usual)
+        runWaiting()
+        XCTAssertEqual(controls.text, "Lost track. Scroll back a little.")
+        try await scroll(.appended(added: 10))
+        XCTAssertEqual(controls.text, usual, "at once")
+        session.cancel()
+        _ = try await task.value
+    }
+
+    func testEveryHintFitsThePanel() {
+        let panel = ScrollingPanel.controls()
+        for hint in ScrollingHint.allCases {
+            XCTAssertFalse(hint.line.isEmpty)
+            panel.text = hint.line
+            XCTAssertLessThanOrEqual(panel.textWidth, panel.frame.width - 2 * ScrollingPanel.inset, hint.line)
+        }
+    }
+
+    func testThePreviewShowsOnceThereIsMoreThanTheArea() async throws {
+        let task = await start()
+        try await scroll(.first)
+        XCTAssertNil(stage.preview, "the area itself is on the screen")
+        stitcher.direction = .vertical
+        try await scroll(.appended(added: 40))
+        await eventually("no preview") { stage.preview != nil }
+        XCTAssertEqual(try XCTUnwrap(stage.preview).frame.minX, half.maxX + 12)
+        session.cancel()
+        _ = try await task.value
+        XCTAssertNil(stage.preview)
+    }
+
+    func testItFollowsRearrangedDisplays() async throws {
+        let task = await start()
+        let frame = try XCTUnwrap(stage.controls).frame
+        screens[0] = StageScreen(id: 1, frame: screen.offsetBy(dx: 0, dy: 300), visibleFrame: CGRect(x: 0, y: 370, width: 1440, height: 805))
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        XCTAssertEqual(stage.dims.map(\.hole), Array(repeating: half.offsetBy(dx: 0, dy: 300), count: 2))
+        XCTAssertTrue(stage.dims.allSatisfy(\.isOutlined))
+        XCTAssertEqual(stage.controls?.frame, frame.offsetBy(dx: 0, dy: 300))
+        session.cancel()
+        _ = try await task.value
+    }
+}
+
+/// Where the preview goes beside the area.
+final class ScrollingLayoutTests: XCTestCase {
+    private let screen = CGRect(x: 0, y: 70, width: 1440, height: 805)
+
+    private func place(_ image: CGSize, _ axis: Axis, beside area: CGRect, avoiding: CGRect = .zero) -> CGRect {
+        ScrollingLayout.preview(of: image, along: axis, beside: area, on: screen, avoiding: avoiding)
+    }
+
+    func testPreviewGoesRightThenLeftThenInside() {
+        let tall = CGSize(width: 200, height: 640)
+        let area = CGRect(x: 400, y: 300, width: 600, height: 400)
+        XCTAssertEqual(place(tall, .vertical, beside: area), CGRect(x: 1012, y: 300, width: 125, height: 400), "as tall as the area, its top beside the area's")
+        XCTAssertEqual(place(tall, .vertical, beside: area.offsetBy(dx: 300, dy: 0)), CGRect(x: 563, y: 300, width: 125, height: 400), "left")
+        XCTAssertEqual(place(tall, .vertical, beside: CGRect(x: 0, y: 0, width: 1440, height: 900)), CGRect(x: 1268, y: 351, width: 160, height: 512),
+                       "inside, on the part of the screen that is free")
+    }
+
+    func testItIsAtMost160WideAndNoWiderThanTheArea() {
+        let area = CGRect(x: 400, y: 300, width: 600, height: 400)
+        XCTAssertEqual(place(CGSize(width: 640, height: 600), .vertical, beside: area).size, CGSize(width: 160, height: 150))
+        XCTAssertEqual(place(CGSize(width: 640, height: 600), .vertical, beside: area).maxY, area.maxY)
+        XCTAssertEqual(place(CGSize(width: 100, height: 200), .vertical, beside: CGRect(x: 400, y: 300, width: 80, height: 400)).width, 80)
+    }
+
+    /// It gets narrower as the capture gets longer: that alone moves it
+    /// nowhere.
+    func testItStaysOnItsSideAsTheCaptureGrows() {
+        let area = CGRect(x: 500, y: 300, width: 800, height: 400)
+        for height in stride(from: CGFloat(450), to: 9000, by: 350) {
+            let frame = place(CGSize(width: 800, height: height), .vertical, beside: area)
+            XCTAssertEqual(frame.maxX, area.minX - 12, "\(height)"); XCTAssertGreaterThanOrEqual(frame.width, 1)
+        }
+    }
+
+    func testPreviewOfASidewaysCaptureKeepsClearOfThePanel() {
+        let wide = CGSize(width: 640, height: 160), area = CGRect(x: 400, y: 300, width: 600, height: 400)
+        XCTAssertEqual(place(wide, .horizontal, beside: area), CGRect(x: 400, y: 168, width: 480, height: 120), "below")
+        let panel = CGRect(x: 520, y: 224, width: 360, height: 64)
+        XCTAssertEqual(place(wide, .horizontal, beside: area, avoiding: panel), CGRect(x: 400, y: 712, width: 480, height: 120), "above")
+        let high = area.offsetBy(dx: 0, dy: 100)
+        XCTAssertEqual(place(wide, .horizontal, beside: high, avoiding: panel.offsetBy(dx: 0, dy: 100)), CGRect(x: 400, y: 192, width: 480, height: 120), "under the panel")
+        let all = place(wide, .horizontal, beside: CGRect(x: 0, y: 0, width: 1440, height: 900), avoiding: CGRect(x: 540, y: 82, width: 360, height: 64))
+        XCTAssertEqual(all, CGRect(x: 12, y: 743, width: 480, height: 120), "inside, at the top")
+    }
+
+    func testItIsAlwaysOnTheScreen() {
+        for image in [CGSize(width: 640, height: 200), CGSize(width: 200, height: 640), CGSize(width: 640, height: 2), CGSize(width: 2, height: 640)] {
+            for axis in [Axis.vertical, .horizontal] {
+                for x in stride(from: CGFloat(0), to: 1400, by: 200) {
+                    for y in stride(from: CGFloat(0), to: 880, by: 80) {
+                        for side in [CGSize(width: 30, height: 30), CGSize(width: 1440 - x, height: 900 - y), CGSize(width: 40, height: 900 - y)] {
+                            let area = CGRect(origin: CGPoint(x: x, y: y), size: side), frame = place(image, axis, beside: area)
+                            XCTAssertTrue(screen.insetBy(dx: -0.5, dy: -0.5).contains(frame), "\(image) \(axis) \(area): \(frame)")
+                            XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The dimming with a line round the area.
+@MainActor
+final class AreaOutlineTests: XCTestCase {
+    /// The picture must not have it even if our windows were not left out.
+    func testOutlineLiesOutsideTheCapturedRect() throws {
+        let dim = DimPanel(screenFrame: CGRect(x: 0, y: 0, width: 200, height: 120)), hole = CGRect(x: 50, y: 40, width: 80, height: 30)
+        dim.isOutlined = true
+        dim.hole = hole
+        let view = try XCTUnwrap(dim.contentView)
+        let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / 200
+        func alpha(_ x: CGFloat, _ y: CGFloat) throws -> CGFloat {
+            try XCTUnwrap(rep.colorAt(x: Int(x * scale), y: Int((120 - y) * scale))).alphaComponent
+        }
+        for point in [CGPoint(x: 50.2, y: 55), CGPoint(x: 129.6, y: 55), CGPoint(x: 90, y: 40.4), CGPoint(x: 90, y: 69.4), CGPoint(x: 90, y: 55)] {
+            XCTAssertEqual(try alpha(point.x, point.y), 0, "\(point) is in the area")
+        }
+        for point in [CGPoint(x: 48, y: 55), CGPoint(x: 132, y: 55), CGPoint(x: 90, y: 38), CGPoint(x: 90, y: 72)] {
+            XCTAssertEqual(try alpha(point.x, point.y), 1, accuracy: 0.01, "\(point) is on the line")
+        }
+        XCTAssertEqual(try alpha(20, 20), 0.25, accuracy: 0.02, "dimmed")
+    }
+}

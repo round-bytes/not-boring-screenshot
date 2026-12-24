@@ -63,6 +63,15 @@ enum ChromeDrawing {
     /// being recorded.
     static let screenDim = NSColor.black.withAlphaComponent(0.25)
 
+    /// The line round an area whose content is being scrolled, and how far
+    /// outside it lies.
+    static let areaOutlineWidth: CGFloat = 2
+    static let areaOutlineGap: CGFloat = 1
+    /// The picture so far beside it: at most this wide, or this tall when it
+    /// is scrolled sideways.
+    static let scrollPreviewWidth: CGFloat = 160
+    static let scrollPreviewHeight: CGFloat = 120
+
     // What is put into the picture of a recording.
     /// Between it and the edges of the recorded area.
     static let inPictureInset: CGFloat = 20

@@ -62,8 +62,7 @@ final class RecordingControlsPanel: CapturePanel {
         setContentSize(size)
     }
 
-    /// The size it wants for what it shows.
-    var size: CGSize { arrange() }
+    override var size: CGSize { arrange() }
 
     func show(_ state: RecordingState, elapsed: TimeInterval) {
         let isPaused = state == .paused

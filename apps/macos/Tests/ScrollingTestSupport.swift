@@ -13,6 +13,8 @@ final class FakeStitcher: StitcherHandleProtocol, @unchecked Sendable {
     var error: StitchError?
     /// What `finish` returns.
     var result: Stitched?
+    /// Which way it is being scrolled, once that is known.
+    var direction: Axis?
 
     /// Says `.appended` once the script is over.
     init(_ script: [Push] = [], result: Stitched? = Stitched(width: 1, height: 1, rgba: Data([1, 2, 3, 255]))) {
@@ -35,7 +37,10 @@ final class FakeStitcher: StitcherHandleProtocol, @unchecked Sendable {
         }
     }
 
-    func axis() -> Axis? { nil }
+    /// What it says next.
+    func say(_ push: Push) { lock.withLock { script = [push] } }
+
+    func axis() -> Axis? { direction }
     func length() -> UInt32 { lock.withLock { _length } }
 
     /// One pixel, as grey as the capture is long.
@@ -58,10 +63,12 @@ final class FakeScrollingSources: ScrollingSourceMaking {
     var width = 4, height = 3
     var scale: CGFloat = 2
     var error: Error?
+    var beforeSource: (@MainActor () -> Void)?
     private(set) var requests: [(rect: CGRect, displayID: CGDirectDisplayID)] = []
 
     func source(rect: CGRect, displayID: CGDirectDisplayID) async throws -> ScrollingSource {
         requests.append((rect, displayID))
+        await beforeSource?()
         if let error { throw error }
         return ScrollingSource(frames: frames, width: width, height: height, scale: scale, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!)
     }

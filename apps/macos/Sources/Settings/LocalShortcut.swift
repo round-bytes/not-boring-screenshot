@@ -8,6 +8,8 @@ struct LocalShortcut: Codable, Equatable, Hashable {
     var key: String
     var modifiers: NSEvent.ModifierFlags
 
+    /// What the keypad's Enter types.
+    static let enter = "\u{3}"
     /// The modifiers a shortcut can hold.
     static let relevantModifiers: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
 
@@ -20,7 +22,7 @@ struct LocalShortcut: Codable, Equatable, Hashable {
     init?(event: NSEvent) {
         guard event.type == .keyDown, let characters = event.charactersIgnoringModifiers, !characters.isEmpty else { return nil }
         // The keypad's Enter is a Return.
-        self.init(key: characters == "\u{3}" ? "\r" : characters, modifiers: event.modifierFlags)
+        self.init(key: characters == Self.enter ? "\r" : characters, modifiers: event.modifierFlags)
     }
 
     func matches(_ event: NSEvent) -> Bool {
@@ -120,6 +122,17 @@ enum RecordingCommand: String, LocalCommand {
         case .startGIF: return LocalShortcut(key: "\r", modifiers: [.option])
         }
     }
+}
+
+/// What a key does during a scrolling capture.
+enum ScrollingCommand: String, LocalCommand {
+    case startStop
+
+    static let defaultsKey = "scrollingShortcuts"
+    static let takesSpaceAndReturn = true
+
+    var title: String { "Start/Stop Capturing" }
+    var defaultShortcut: LocalShortcut? { LocalShortcut(key: "\r") }
 }
 
 /// Everything the editor can be told by a key.
@@ -224,6 +237,7 @@ enum EditorCommand: String, LocalCommand {
 typealias LocalShortcutStore = CommandShortcutStore<EditorCommand>
 /// Those used while choosing what to record.
 typealias RecordingShortcutStore = CommandShortcutStore<RecordingCommand>
+typealias ScrollingShortcutStore = CommandShortcutStore<ScrollingCommand>
 
 /// The shortcuts of one place's commands, stored as one dictionary. Only
 /// commands whose shortcut differs from the default are stored, so new

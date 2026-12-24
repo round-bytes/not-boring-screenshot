@@ -8,8 +8,10 @@ final class FakeCancelKey: CancelKeyRegistering {
     private(set) var enableCount = 0
     private(set) var disableCount = 0
     var isEnabled: Bool { handler != nil }
+    var onEnable: (() -> Void)?
 
     func enable(_ handler: @escaping () -> Void) {
+        onEnable?()
         enableCount += 1
         self.handler = handler
     }

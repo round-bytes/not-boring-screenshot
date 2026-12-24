@@ -1,0 +1,106 @@
+import AppKit
+import Combine
+
+/// A scrolling capture as the user sees it: choosing the area, then the panel
+/// and the picture so far while its content is scrolled.
+@MainActor
+final class ScrollingFlow: ScrollingCapturing {
+    let session: ScrollingSession
+    let stage: ScrollingStage
+    /// Beside the area while it is being chosen.
+    let start = ScrollingPanel.start()
+    private(set) lazy var panels = makePanels()
+    private let overlay: SelectionOverlayController
+    private let shortcuts: ScrollingShortcutStore
+    private let keys: SessionKeys
+    private let later: Later.Runner
+    /// Tells a hint that lasts from one that came back.
+    private var hints = 0
+    private var observers: Set<AnyCancellable> = []
+
+    init(session: ScrollingSession, overlay: SelectionOverlayController, shortcuts: ScrollingShortcutStore, keys: SessionKeys? = nil,
+         stage: ScrollingStage? = nil, later: @escaping Later.Runner = Later.onMain) {
+        self.session = session
+        self.overlay = overlay
+        self.shortcuts = shortcuts
+        self.keys = keys ?? SessionKeys()
+        self.stage = stage ?? ScrollingStage()
+        self.later = later
+        // `@Published` sends each value before the session has it.
+        session.$state.dropFirst().sink { [weak self] state in
+            MainActor.assumeIsolated { if state == .finishing { self?.leave() } }
+        }.store(in: &observers)
+        session.$hint.dropFirst().sink { [weak self] hint in MainActor.assumeIsolated { self?.show(hint) } }.store(in: &observers)
+        session.$length.dropFirst().sink { [weak self] length in MainActor.assumeIsolated { self?.stage.controls?.length = length } }.store(in: &observers)
+        session.$preview.dropFirst().sink { [weak self] preview in
+            MainActor.assumeIsolated { if let preview { self?.stage.show(preview) } }
+        }.store(in: &observers)
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).sink { [weak self] _ in
+            MainActor.assumeIsolated { self?.stage.screensChanged() }
+        }.store(in: &observers)
+    }
+
+    func capture(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect)) async throws
+        -> (image: CapturedImage, displayID: CGDirectDisplayID)? {
+        let chosen = if let area { area } else { await choose(on: display) }
+        guard let area = chosen else {
+            overlay.dismiss()
+            return nil
+        }
+        let key = shortcuts.shortcut(for: .startStop)
+        // Up before the overlay goes, so the screen does not flash.
+        stage.open(around: area, key: key?.displayString, onDone: { [session] in session.done() }, onCancel: { [session] in session.cancel() })
+        // The overlay gives up Esc before it is taken again.
+        overlay.dismiss()
+        keys.hold(startStop: key, onStartStop: { [session] in session.done() }, onEscape: { [session] in session.cancel() })
+        defer { leave() }
+        return try await session.capture(area.rect, on: area.displayID).map { ($0, area.displayID) }
+    }
+
+    /// The keys belong to the app beneath again, and nothing is over it.
+    private func leave() {
+        hints += 1
+        keys.release()
+        stage.clear()
+    }
+
+    private func show(_ hint: ScrollingHint) {
+        hints += 1
+        guard hint.isPassing else { return tell(hint) }
+        later(0.3) { [weak self, hints] in
+            MainActor.assumeIsolated { if self?.hints == hints { self?.tell(hint) } }
+        }
+    }
+
+    private func tell(_ hint: ScrollingHint) { stage.controls?.text = hint.line }
+
+    // MARK: Choosing the area
+
+    /// nil when the user left. The overlay stays up; the caller takes it down.
+    private func choose(on display: (id: CGDirectDisplayID, frame: CGRect)) async -> ChosenArea? {
+        start.key = shortcuts.shortcut(for: .startStop)?.displayString
+        let (result, _) = await panels.choose(from: SelectionModel.defaultRect(in: display.frame), displayID: display.id, screenFrame: display.frame)
+        guard case let .area(rect, displayID, screenFrame) = result else { return nil }
+        return (rect, displayID, screenFrame)
+    }
+
+    private func makePanels() -> SelectionPanels {
+        let panels = SelectionPanels(overlay: overlay, leading: start)
+        start.action.onPress = { [weak self] in self?.finishChoosing() }
+        start.cancel.onPress = { [weak self] in self?.overlay.cancel() }
+        panels.onKey = { [weak self] event in
+            if self?.shortcuts.command(matching: event) == .startStop {
+                self?.finishChoosing()
+                return true
+            }
+            // Space would go to picking a window.
+            return event.keyCode == 49
+        }
+        return panels
+    }
+
+    private func finishChoosing() {
+        panels.sizePanel.endEditing()
+        overlay.finishAdjusting()
+    }
+}

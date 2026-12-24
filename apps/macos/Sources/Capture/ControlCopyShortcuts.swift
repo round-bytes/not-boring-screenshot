@@ -43,10 +43,16 @@ protocol ChordRegistering: AnyObject {
 /// Carbon hot keys under our own signature, beside the ones
 /// KeyboardShortcuts registers. A hot key needs no permission.
 final class CarbonChordHotKeys: ChordRegistering {
-    private static let signature: OSType = 0x4E42_5343   // "NBSC"
+    static let controlCopySignature: OSType = 0x4E42_5343   // "NBSC"
+    static let scrollingSignature: OSType = 0x4E42_5353     // "NBSS"
+    /// Tells its keys from those of every other holder in the app: a key
+    /// press is offered to all of them.
+    private let signature: OSType
     private var hotKeys: [EventHotKeyRef] = []
     private var actions: [UInt32: () -> Void] = [:]
     private var eventHandler: EventHandlerRef?
+
+    init(signature: OSType = controlCopySignature) { self.signature = signature }
 
     deinit {
         hotKeys.forEach { UnregisterEventHotKey($0) }
@@ -64,7 +70,7 @@ final class CarbonChordHotKeys: ChordRegistering {
             var ref: EventHotKeyRef?
             // A chord another app already holds fails here and is skipped.
             let status = RegisterEventHotKey(UInt32(chord.keyCode), UInt32(chord.modifiers),
-                                             EventHotKeyID(signature: Self.signature, id: id),
+                                             EventHotKeyID(signature: signature, id: id),
                                              GetEventDispatcherTarget(), 0, &ref)
             guard status == noErr, let ref else { continue }
             hotKeys.append(ref)
@@ -81,9 +87,9 @@ final class CarbonChordHotKeys: ChordRegistering {
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                            nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
             // Hot keys with another signature belong to another handler.
-            guard status == noErr, id.signature == CarbonChordHotKeys.signature else { return OSStatus(eventNotHandledErr) }
             let keys = Unmanaged<CarbonChordHotKeys>.fromOpaque(userData).takeUnretainedValue()
             let number = id.id
+            guard status == noErr, id.signature == keys.signature, keys.actions[number] != nil else { return OSStatus(eventNotHandledErr) }
             DispatchQueue.main.async { keys.actions[number]?() }
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &eventHandler)

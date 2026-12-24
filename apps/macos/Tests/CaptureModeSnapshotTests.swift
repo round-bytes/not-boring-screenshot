@@ -250,6 +250,57 @@ final class CaptureModeSnapshotTests: XCTestCase {
         }
     }
 
+    /// Choosing the area to scroll, then the panel with every hint and the
+    /// picture so far beside it.
+    func testRenderScrollingPanels() async throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let screen = CGRect(x: 0, y: 0, width: 1100, height: 640)
+        let area: ChosenArea = (CGRect(x: 250, y: 130, width: 600, height: 430), 1, screen)
+        let page = TestPage(width: 1200, height: 5000)
+        let whole = try XCTUnwrap(ImageCodec.makeImage(rgba: Data(page.rgba), width: page.width, height: page.height, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!))
+        /// Its first rows as the stitcher makes them small.
+        func preview(_ rows: Int, _ axis: Axis) throws -> ScrollingPreview {
+            let part = try XCTUnwrap(whole.cropping(to: axis == .vertical ? CGRect(x: 0, y: 0, width: 1200, height: rows) : CGRect(x: 0, y: 0, width: 1200, height: 1200 * 1200 / rows)))
+            let scale = min(1, 640 / CGFloat(max(part.width, part.height)))
+            let context = try XCTUnwrap(CGContext(data: nil, width: Int(CGFloat(part.width) * scale), height: Int(CGFloat(part.height) * scale), bitsPerComponent: 8,
+                                                  bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.interpolationQuality = .high
+            context.draw(part, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
+            return ScrollingPreview(image: try XCTUnwrap(context.makeImage()), axis: axis)
+        }
+        for (suffix, appearance) in Self.appearances {
+            let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
+            let session = ScrollingSession(sources: FakeScrollingSources(), watch: FakeRecordingWatch())
+            let flow = ScrollingFlow(session: session, overlay: overlay, shortcuts: ScrollingShortcutStore(defaults: UserDefaults(suiteName: suite)!, isCloudAvailable: false),
+                                     keys: SessionKeys(chords: FakeChordRegistrar(), escape: FakeCancelKey(), isDown: { _ in false }))
+            let task = Task { try await flow.capture(from: nil, on: (id: 1, frame: screen)) }
+            for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+            let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
+            try render([view, content(of: flow.start), content(of: flow.panels.sizePanel)], size: screen.size, appearance: appearance,
+                       to: dir.appendingPathComponent("scrolling-choose-\(suffix).png"))
+            overlay.cancel()
+            _ = try await task.value
+
+            let looks: [(String, ScrollingHint, Int, Int, Axis)] = [
+                ("begin", .scroll, 0, 0, .vertical), ("scroll", .scroll, 1900, 1900, .vertical), ("lost", .lost, 2400, 2400, .vertical),
+                ("uncertain", .uncertain, 5000, 5000, .vertical), ("stuck", .stuck, 860, 900, .vertical), ("full", .full, 16_384, 4900, .vertical),
+                ("sideways", .scroll, 3600, 3600, .horizontal),
+            ]
+            for (name, hint, length, rows, axis) in looks {
+                let stage = ScrollingStage { [StageScreen(id: 1, frame: screen, visibleFrame: screen)] }
+                stage.open(around: area, key: "↩", onDone: {}, onCancel: {})
+                stage.controls?.text = hint.line
+                stage.controls?.length = length
+                if rows > 0 { stage.show(try preview(rows, axis)) }
+                try render(stage.panels.map(content(of:)), size: screen.size, appearance: appearance, to: dir.appendingPathComponent("scrolling-\(name)-\(suffix).png"))
+            }
+        }
+    }
+
     /// The menu bar's button, on a stand-in menu bar.
     func testRenderTheMenuBarWhileRecording() throws {
         let dir = try directory()

@@ -10,7 +10,7 @@ enum ScrollingState: Equatable {
 }
 
 /// What the user can do now.
-enum ScrollingHint: Equatable {
+enum ScrollingHint: CaseIterable {
     case scroll
     /// The last frame has nothing in common with what is stitched, or too
     /// little to say where it belongs.
@@ -19,6 +19,13 @@ enum ScrollingHint: Equatable {
     case stuck
     /// As long as a capture can get.
     case full
+}
+
+/// What is stitched so far, small.
+struct ScrollingPreview {
+    let image: CGImage
+    /// The way it grows.
+    let axis: Axis
 }
 
 /// Everything a scrolling capture is made from.
@@ -53,8 +60,8 @@ final class ScrollingSession: ObservableObject {
     @Published private(set) var hint = ScrollingHint.scroll
     /// Along the direction of scrolling, in pixels.
     @Published private(set) var length = 0
-    /// What is stitched so far, small.
-    @Published private(set) var preview: CGImage?
+    /// nil until it is more than the area as it was at the start.
+    @Published private(set) var preview: ScrollingPreview?
     /// One sentence for the user.
     var onNotice: ((String) -> Void)?
     /// What came of each frame.
@@ -144,7 +151,7 @@ final class ScrollingSession: ObservableObject {
             Self.onMain { self?.end(end, of: id) }
         }
         pump.onPush = { [weak self] push, length in Self.onMain { self?.pushed(push, length: length, of: id) } }
-        pump.onPreview = { [weak self] image in Self.onMain { if self?.isGoingOn(id) == true { self?.preview = image } } }
+        pump.onPreview = { [weak self] preview in Self.onMain { if self?.isGoingOn(id) == true { self?.preview = preview } } }
         pump.onFailure = { [weak self] error in Self.onMain { self?.end(.interrupted(.failed(error.localizedDescription)), of: id) } }
     }
 

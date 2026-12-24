@@ -30,6 +30,9 @@ class CapturePanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    /// The size it wants for what it shows.
+    var size: CGSize { frame.size }
+
     /// Fades away and is gone; no click reaches it meanwhile.
     func fadeOut() {
         guard isVisible else { return }

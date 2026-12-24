@@ -162,9 +162,11 @@ final class ScrollingSessionTests: XCTestCase {
     /// At most ten times a second, and the last one shows all there is.
     func testThePreviewIsMadeNowAndThenAndEndsUpToDate() async throws {
         listen()
+        stitcher.direction = .vertical
         let capture = try await begin()
         try await scroll(6)
-        await eventually("the preview fell behind") { (try? session.preview.map(rawBytes)?.first) == 60 }
+        await eventually("the preview fell behind") { (try? session.preview.map { try rawBytes(of: $0.image) }?.first) == 60 }
+        XCTAssertEqual(session.preview?.axis, .vertical)
         XCTAssertEqual(stitcher.previews, 2)
         session.done()
         _ = try await capture.value
