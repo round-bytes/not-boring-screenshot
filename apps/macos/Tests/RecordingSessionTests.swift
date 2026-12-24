@@ -643,4 +643,15 @@ final class RecordingWatchTests: XCTestCase {
         workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
         XCTAssertEqual(ends, [.windowClosed], "nothing is heard after it")
     }
+
+    func testAWindowsFrameIsInAppKitPoints() {
+        func listed(onScreen: Bool) -> [[String: Any]] {
+            var window: [String: Any] = [kCGWindowNumber as String: 5, kCGWindowBounds as String: ["X": 100, "Y": 50, "Width": 400, "Height": 300]]
+            if onScreen { window[kCGWindowIsOnscreen as String] = true }
+            return [window]
+        }
+        XCTAssertEqual(RecordingWatch.frame(in: listed(onScreen: true), primaryScreenHeight: 900), CGRect(x: 100, y: 550, width: 400, height: 300))
+        XCTAssertNil(RecordingWatch.frame(in: listed(onScreen: false), primaryScreenHeight: 900), "minimised, hidden or in another space")
+        XCTAssertNil(RecordingWatch.frame(in: [], primaryScreenHeight: 900), "closed")
+    }
 }

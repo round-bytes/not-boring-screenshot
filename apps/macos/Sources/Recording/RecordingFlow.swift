@@ -24,6 +24,9 @@ final class RecordingFlow: RecordingFlowing {
     private let openMicrophoneSettings: () -> Void
     private let selections: LastSelectionStore
     private let countdown: CountingDown
+    /// The display a window is on, and where a window is now.
+    private let windowDisplay: (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)?
+    private let windowFrame: (CGWindowID) -> CGRect?
     private var isCountingDown = false
     /// What is being recorded, or about to be.
     private var area: ChosenArea = (.zero, 0, .zero)
@@ -34,7 +37,8 @@ final class RecordingFlow: RecordingFlowing {
          microphones: MicrophoneProviding, notices: NoticePresenting,
          openMicrophoneSettings: @escaping () -> Void = { SystemSettingsLinks.open(SystemSettingsLinks.microphone, fallback: SystemSettingsLinks.privacy) },
          countdown: CountingDown? = nil, displays: DisplayIdentifying = SystemDisplays(), stage: RecordingStage? = nil,
-         windowDisplay: @escaping (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)? = CaptureCoordinator.displayContaining) {
+         windowDisplay: @escaping (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)? = CaptureCoordinator.displayContaining,
+         windowFrame: @escaping (CGWindowID) -> CGRect? = RecordingWatch.frame(of:)) {
         self.session = session
         self.overlay = overlay
         self.settings = settings
@@ -42,6 +46,8 @@ final class RecordingFlow: RecordingFlowing {
         self.openMicrophoneSettings = openMicrophoneSettings
         self.countdown = countdown ?? SelfTimerController(name: "Recording")
         self.stage = stage ?? RecordingStage()
+        self.windowDisplay = windowDisplay
+        self.windowFrame = windowFrame
         chooser = RecordChooser(overlay: overlay, settings: settings, shortcuts: shortcuts, microphones: microphones, windowDisplay: windowDisplay)
         selections = LastSelectionStore(settings: settings, displays: displays, slot: \.lastRecordingSelections)
         self.stage.onControl = { [weak self] in self?.perform($0) }
@@ -140,8 +146,19 @@ final class RecordingFlow: RecordingFlowing {
         case .idle, .finishing: stage.clear()
         case .recording:
             if settings.showRecordingControls && stage.controls == nil { stage.showControls(beside: area) }
-        case .starting, .paused: break
+            followWindow()
+        case .paused: followWindow()
+        case .starting: break
         }
         stage.show(state, elapsed: elapsed)
+    }
+
+    /// The dimming and the controls go where the recorded window goes. While
+    /// it is not on the screen they stay where it was.
+    private func followWindow() {
+        guard case .window(let window) = session.target, let frame = windowFrame(window.id), frame != stage.area.rect else { return }
+        let display = windowDisplay(frame) ?? (area.displayID, area.screenFrame)
+        area = (frame, display.id, display.frame)
+        stage.move(to: area)
     }
 }

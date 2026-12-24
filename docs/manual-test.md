@@ -1135,7 +1135,10 @@ permission only when the microphone is turned on.
    folder. Drag it into Finder: the same name. In Capture History it has its
    length on it; Restore, Copy, Save and Delete work.
 7. Record Screen, then Space or Window, and click a window: it is recorded at
-   once, without what lies over it. Move it: the movie stays on the window.
+   once, without what lies over it. Move it, make it larger, drag it to
+   another display: the movie stays on the window, and the clear part of the
+   dimming and the controls are round it again a moment after it stops.
+   Minimise it and bring it back: they wait where it was.
    Close it: the recording ends and is kept, and a notice says why.
 8. The button with two arrows, then Return: the whole display is recorded
    and nothing is dimmed. The controls are inside its bottom edge, or on the

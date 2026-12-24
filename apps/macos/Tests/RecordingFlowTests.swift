@@ -79,6 +79,9 @@ final class RecordingFlowTests: XCTestCase {
     private let w1 = WindowInfo(id: 7, frame: CGRect(x: 100, y: 200, width: 400, height: 300), appName: "A", title: "T")
     private var stage: RecordingStage { flow.stage }
     private var screens: [StageScreen] = []
+    /// Where the windows are now; none for one that is not on the screen.
+    private var windowFrames: [CGWindowID: CGRect] = [:]
+    private var looks = 0
 
     override func setUp() async throws {
         tmp = try makeTempFolder("RecordingFlowTests")
@@ -88,7 +91,7 @@ final class RecordingFlowTests: XCTestCase {
         shortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false)
         maker = FakeSourceMaker(); microphones = FakeMicrophones(); notices = FakeNotices(); settingsOpened = 0; clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
         key = FakeCancelKey(); timerKey = FakeCancelKey(); seconds = FakeTicker(); beat = FakeTicker()
-        finished = []
+        finished = []; windowFrames = [w1.id: w1.frame]; looks = 0
         screens = [StageScreen(id: 1, frame: screen, visibleFrame: CGRect(x: 0, y: 70, width: 1440, height: 805)),
                    StageScreen(id: 2, frame: CGRect(x: 1440, y: 0, width: 800, height: 600), visibleFrame: CGRect(x: 1440, y: 0, width: 800, height: 575))]
         overlay = SelectionOverlayController(screens: { [] }, cancelKey: key)
@@ -100,7 +103,13 @@ final class RecordingFlowTests: XCTestCase {
                              microphones: microphones, notices: notices, openMicrophoneSettings: { [unowned self] in settingsOpened += 1 },
                              countdown: SelfTimerController(name: "Recording", ticker: seconds, cancelKey: timerKey, displays: displays, settle: {}),
                              displays: displays, stage: RecordingStage { [unowned self] in screens },
-                             windowDisplay: { _ in (1, CGRect(x: 0, y: 0, width: 1440, height: 900)) })
+                             windowDisplay: { [unowned self] rect in
+                                 screens.first { $0.frame.contains(CGPoint(x: rect.midX, y: rect.midY)) }.map { ($0.id, $0.frame) }
+                             },
+                             windowFrame: { [unowned self] in
+                                 looks += 1
+                                 return windowFrames[$0]
+                             })
         let permission = FakePermission(); permission.isGranted = true
         coordinator = CaptureCoordinator(
             capturer: capturer, permission: permission, permissionUI: FakePermissionUI(), selection: overlay, presenter: FakePresenter(),
@@ -510,6 +519,75 @@ final class RecordingFlowTests: XCTestCase {
         }
         XCTAssertEqual(stage.dims.map(\.hole), [w1.frame, w1.frame])
         XCTAssertEqual(try XCTUnwrap(stage.controls).frame.midX, w1.frame.midX, accuracy: 0.5); XCTAssertEqual(stage.controls?.frame.maxY, w1.frame.minY - 12)
+    }
+
+    private func recordWindow() async throws {
+        try await open {
+            overlay.setWindows([w1])
+            press(" ", keyCode: 49)
+            overlay.mouseDown(at: CGPoint(x: 150, y: 250), screenFrame: screen, displayID: 1)
+        }
+        XCTAssertEqual(session.state, .recording)
+    }
+
+    func testTheDimmingAndTheControlsFollowTheWindow() async throws {
+        try await recordWindow()
+        let dims = stage.dims, controls = try XCTUnwrap(stage.controls)
+        func assertRound(_ frame: CGRect, line: UInt = #line) {
+            XCTAssertEqual(stage.dims.map(\.hole), [frame, frame], line: line)
+            XCTAssertEqual(controls.frame.midX, frame.midX, accuracy: 0.5, line: line); XCTAssertEqual(controls.frame.maxY, frame.minY - 12, line: line)
+        }
+        let moved = CGRect(x: 700, y: 400, width: 400, height: 300), larger = CGRect(x: 500, y: 300, width: 700, height: 450)
+        for frame in [moved, larger] {
+            windowFrames[w1.id] = frame
+            beat.advance()
+            assertRound(frame)
+        }
+        XCTAssertTrue(zip(dims, stage.dims).allSatisfy { $0 === $1 }, "the same panels: nothing flashes")
+
+        // Paused, it follows too.
+        session.togglePause()
+        windowFrames[w1.id] = moved
+        beat.advance()
+        assertRound(moved)
+
+        // On the other display, that one's free part counts: no room below here.
+        let there = CGRect(x: 1540, y: 20, width: 400, height: 300)
+        windowFrames[w1.id] = there
+        beat.advance()
+        XCTAssertEqual(stage.dims.map(\.hole), [there, there])
+        XCTAssertEqual(controls.frame.minY, there.maxY + 12); XCTAssertEqual(controls.frame.midX, there.midX, accuracy: 0.5)
+
+        // Minimised or hidden, they wait where it was.
+        let before = controls.frame
+        windowFrames = [:]
+        beat.advance()
+        XCTAssertEqual(stage.dims.map(\.hole), [there, there]); XCTAssertEqual(controls.frame, before)
+        windowFrames[w1.id] = moved
+        beat.advance()
+        assertRound(moved)
+    }
+
+    func testAWindowThatStaysMovesNothing() async throws {
+        try await recordWindow()
+        let controls = try XCTUnwrap(stage.controls)
+        // Put somewhere else, they would be brought back by placing them again.
+        controls.setFrameOrigin(CGPoint(x: 1, y: 2))
+        for _ in 0..<5 { beat.advance() }
+        XCTAssertGreaterThan(looks, 0)
+        XCTAssertEqual(controls.frame.origin, CGPoint(x: 1, y: 2))
+        windowFrames[w1.id] = w1.frame.offsetBy(dx: 1, dy: 0)
+        beat.advance()
+        XCTAssertNotEqual(controls.frame.origin, CGPoint(x: 1, y: 2))
+    }
+
+    func testAnAreaFollowsNothing() async throws {
+        try await record()
+        let holes = stage.dims.map(\.hole), frame = stage.controls?.frame
+        windowFrames[w1.id] = CGRect(x: 700, y: 400, width: 400, height: 300)
+        for _ in 0..<3 { beat.advance() }
+        XCTAssertEqual(looks, 0)
+        XCTAssertEqual(stage.dims.map(\.hole), holes); XCTAssertEqual(stage.controls?.frame, frame)
     }
 
     func testControlsAndDimmingAreExcludedFromTheFilter() async throws {

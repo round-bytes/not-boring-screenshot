@@ -23,7 +23,8 @@ final class RecordingStage {
     private(set) var controls: RecordingControlsPanel?
     var onControl: ((RecordingControl) -> Void)?
     private let screens: @MainActor () -> [StageScreen]
-    private var area: ChosenArea = (.zero, 0, .zero)
+    /// What they are round.
+    private(set) var area: ChosenArea = (.zero, 0, .zero)
 
     init(screens: @escaping @MainActor () -> [StageScreen] = { StageScreen.connected }) {
         self.screens = screens
@@ -50,6 +51,13 @@ final class RecordingStage {
         controls = panel
         placeControls()
         ScreenPresence.orderFront(panel)
+    }
+
+    /// What is being recorded moved or changed its size.
+    func move(to area: ChosenArea) {
+        self.area = area
+        dims.forEach { $0.hole = area.rect }
+        placeControls()
     }
 
     func show(_ state: RecordingState, elapsed: TimeInterval) {

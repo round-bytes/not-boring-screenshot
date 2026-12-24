@@ -48,8 +48,23 @@ final class RecordingWatch: RecordingWatching {
         observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { work() } }))
     }
 
+    /// Where the window `id` is, in global AppKit points; nil while it is not
+    /// on the screen: minimised, hidden or in another space.
+    nonisolated static func frame(of id: CGWindowID) -> CGRect? {
+        frame(in: listed(id), primaryScreenHeight: CGDisplayBounds(CGMainDisplayID()).height)
+    }
+
+    nonisolated static func frame(in list: [[String: Any]], primaryScreenHeight: CGFloat) -> CGRect? {
+        guard let window = list.first, window[kCGWindowIsOnscreen as String] as? Bool == true,
+              let bounds = window[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+        return Geometry.appKitRect(fromCG: frame, primaryScreenHeight: primaryScreenHeight)
+    }
+
     /// A window that is hidden or minimised still counts.
-    nonisolated static func isOpen(_ id: CGWindowID) -> Bool {
-        !((CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.isEmpty ?? true)
+    nonisolated static func isOpen(_ id: CGWindowID) -> Bool { !listed(id).isEmpty }
+
+    /// What the system says about the window `id`; nothing once it is closed.
+    private nonisolated static func listed(_ id: CGWindowID) -> [[String: Any]] {
+        CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]] ?? []
     }
 }
