@@ -3,6 +3,7 @@
 pub mod content_bounds;
 pub mod document;
 pub mod geometry;
+pub mod gif;
 pub mod history;
 pub mod editor;
 pub mod render;

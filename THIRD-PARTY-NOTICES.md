@@ -51,6 +51,7 @@ Copyright (c) Sindre Sorhus.
 | font-types | 0.12.7 | MIT OR Apache-2.0 |
 | fontdb | 0.23.0 | MIT |
 | getrandom | 0.4.4 | MIT OR Apache-2.0 |
+| gif | 0.14.2 | MIT OR Apache-2.0 |
 | harfrust | 0.5.2 | MIT |
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
@@ -99,6 +100,7 @@ Copyright (c) Sindre Sorhus.
 | uniffi | 0.33.0 | MPL-2.0 |
 | uniffi_core | 0.33.0 | MPL-2.0 |
 | uniffi_pipeline | 0.33.0 | MPL-2.0 |
+| weezl | 0.1.12 | MIT OR Apache-2.0 |
 | yazi | 0.2.2 | Apache-2.0 OR MIT |
 | yoke | 0.8.4 | Unicode-3.0 |
 | zeno | 0.3.3 | Apache-2.0 OR MIT |
