@@ -11,8 +11,15 @@ struct KeyPress: Equatable {
 enum KeystrokeFormatter {
     /// "⇧⌘4", "↩", "F5"; nil for what is not to be shown.
     static func text(_ press: KeyPress, onlyShortcuts: Bool) -> String? {
-        if onlyShortcuts && press.modifiers.isDisjoint(with: [.command, .control, .option]) { return nil }
+        if onlyShortcuts && !isShortcut(press) { return nil }
         return name(of: press).map { press.modifiers.symbols + $0 }
+    }
+
+    /// Option alone types letters of its own ("@" is ⌥L on a German
+    /// keyboard), so with it only the keys that type nothing count.
+    private static func isShortcut(_ press: KeyPress) -> Bool {
+        if !press.modifiers.isDisjoint(with: [.command, .control]) { return true }
+        return press.modifiers.contains(.option) && press.keyCode != space && names[press.keyCode] != nil
     }
 
     private static func name(of press: KeyPress) -> String? {
@@ -22,9 +29,10 @@ enum KeystrokeFormatter {
         return characters.uppercased()
     }
 
+    private static let space: UInt16 = 49
     /// The keys that type nothing readable.
     private static let names: [UInt16: String] = [
-        36: "↩", 76: "↩", 48: "⇥", 49: "Space", 51: "⌫", 117: "⌦", 53: "⎋", 115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
+        36: "↩", 76: "↩", 48: "⇥", space: "Space", 51: "⌫", 117: "⌦", 53: "⎋", 115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
         123: "←", 124: "→", 125: "↓", 126: "↑",
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
         105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20",

@@ -1233,8 +1233,9 @@ movie, unlike the controls and the dimming.
    says so. Record Screen, Keystrokes: it is on. The question never comes
    again, and never before the click.
 5. Record and press ⇧⌘4, ⌘C, ⌃→ and ⌥⌫: each shows at the bottom of the area
-   for a moment. Type a word and a password: nothing shows. Hold ⌘C down: it
-   stays while the key is down.
+   for a moment. Type a word and a password, also with letters typed with
+   Option (⌥L, ⌥⇧4): nothing shows. Hold ⌘C down: it stays while the key is
+   down.
 6. The first key pressed right after the recording began is in the movie, and
    so is the first click.
 7. Camera, the first time: macOS asks for the camera, uncovered, with a

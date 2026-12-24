@@ -115,10 +115,25 @@ final class InPictureTests: XCTestCase {
         XCTAssertTrue(standard.onlyShortcuts)
         for (code, key) in [(0, "a"), (36, "\r"), (49, " "), (21, "4")] as [(UInt16, String)] {
             XCTAssertNil(text(code, key, onlyShortcuts: true)); XCTAssertNil(text(code, key, .shift, onlyShortcuts: true), "a capital is typing too")
-            for modifier in [NSEvent.ModifierFlags.command, .control, .option] {
+            for modifier in [NSEvent.ModifierFlags.command, .control, [.command, .option], [.control, .option]] {
                 XCTAssertNotNil(text(code, key, modifier, onlyShortcuts: true))
             }
         }
+    }
+
+    /// Option types text of its own: "@" is ⌥L on a German keyboard, and
+    /// words and passwords have such letters.
+    func testLettersTypedWithOptionAreTyping() {
+        for (code, key) in [(0, "a"), (37, "l"), (21, "4"), (49, " ")] as [(UInt16, String)] {
+            XCTAssertNil(text(code, key, .option, onlyShortcuts: true), key)
+            XCTAssertNil(text(code, key, [.option, .shift], onlyShortcuts: true), key)
+            XCTAssertNotNil(text(code, key, .option, onlyShortcuts: false), "every key was asked for")
+        }
+        // What types nothing readable is a shortcut with Option alone too.
+        XCTAssertEqual(text(51, "\u{7F}", .option, onlyShortcuts: true), "⌥⌫")
+        XCTAssertEqual(text(123, nil, [.option, .shift], onlyShortcuts: true), "⌥⇧←")
+        XCTAssertEqual(text(96, nil, .option, onlyShortcuts: true), "⌥F5")
+        XCTAssertNil(text(123, nil, .shift, onlyShortcuts: true))
     }
 
     func testKeystrokesShowForAMoment() {

@@ -1,5 +1,6 @@
 import AppKit
 import CoreMedia
+import os
 import ScreenCaptureKit
 
 /// The screen's pictures and what the Mac plays, through ScreenCaptureKit.
@@ -79,6 +80,7 @@ struct ScreenSources: FrameSourceMaking {
     /// Read when a recording starts.
     let hidesDesktopIcons: @MainActor () -> Bool
     var displays: DisplayIdentifying = SystemDisplays()
+    private let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "recording")
 
     func source(for target: RecordingTarget, options: RecordingOptions) async throws -> (FrameSource, MovieSize) {
         try await SCKScreenCapturer.withPermission {
@@ -110,9 +112,12 @@ struct ScreenSources: FrameSourceMaking {
     /// the recording: one that is not listed now is never in it.
     private func contentWithOwnWindows() async throws -> SCShareableContent {
         let made = await MainActor.run { CaptureVisibility.capturedWindowIDs(among: NSApp.windows.filter { $0 is MadeForRecordings }) }
-        return try await Self.complete(tries: 6, pause: { try? await Task.sleep(for: .milliseconds(30)) }, SCKScreenCapturer.shareableContent) {
+        let content = try await Self.complete(tries: 6, pause: { try? await Task.sleep(for: .milliseconds(30)) }, SCKScreenCapturer.shareableContent) {
             made.isSubset(of: $0.windows.map(\.windowID))
         }
+        let missing = made.subtracting(content.windows.map(\.windowID)).count
+        if missing > 0 { log.error("\(missing) of \(made.count) windows made for the recording will not be in it") }
+        return content
     }
 
     /// What `read` returns once `isComplete`; what it returned last when it
