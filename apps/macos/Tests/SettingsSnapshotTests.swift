@@ -15,7 +15,7 @@ final class SettingsSnapshotTests: XCTestCase {
         let suiteName = "SettingsSnapshotTests.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
-        let env = AppEnvironment(settings: settings, permission: FakePermission())
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), inputs: .fake())
 
         for tab in SettingsTab.available(cloud: true) {
             let view = SettingsWindowController.view(for: tab, environment: env)
@@ -24,6 +24,19 @@ final class SettingsSnapshotTests: XCTestCase {
             try render(SettingsWindowController.view(for: tab, environment: env), appearance: .darkAqua,
                        to: URL(fileURLWithPath: dir).appendingPathComponent("settings-\(tab.rawValue)-dark.png"))
         }
+        // The parts of Recording, with something refused, and its sheets.
+        let microphones = FakeMicrophones(), keys = FakeKeys()
+        (microphones.status, keys.isGranted, keys.isUndecided) = (.denied, false, false)
+        for (name, access) in [("", env.recordingAccess), ("-refused", RecordingAccess(.fake(microphones: microphones, keys: keys)))] {
+            for segment in RecordingPane.Segment.allCases where name.isEmpty || segment != .gif {
+                let switches = RecordingSwitches(settings: settings, access: access)
+                if !name.isEmpty { switches.set(segment == .video ? .microphone : .inputMonitoring, true) }
+                let pane = AnyView(RecordingPane(settings: settings, switches: switches, microphones: microphones, segment: segment))
+                try renderBoth(pane, "settings-recording-\(segment)\(name)", in: dir)
+            }
+        }
+        try renderBoth(AnyView(ClickOptionsSheet(settings: settings)), "sheet-clicks", in: dir)
+        try renderBoth(AnyView(KeystrokeOptionsSheet(settings: settings)), "sheet-keystrokes", in: dir)
         // The whole shortcut list, which scrolls in the window.
         let fullList = ShortcutsPane(editorShortcuts: env.editorShortcuts, recordingShortcuts: env.recordingShortcuts, isCloudAvailable: true, listHeight: 1_900)
         try render(AnyView(fullList), to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-light.png"))
@@ -68,6 +81,12 @@ final class SettingsSnapshotTests: XCTestCase {
         let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("editor-topbar-redaction-light.png"))
         window.contentView = nil
+    }
+
+    private func renderBoth(_ view: AnyView, _ name: String, in dir: String) throws {
+        for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            try render(view, appearance: appearance, to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(suffix).png"))
+        }
     }
 
     private func render(_ view: AnyView, appearance: NSAppearance.Name = .aqua, to url: URL) throws {

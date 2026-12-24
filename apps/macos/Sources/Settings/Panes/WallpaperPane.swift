@@ -25,20 +25,7 @@ struct WallpaperPane: View {
             }
             if settings.windowBackground == .wallpaper {
                 PaneRow("Padding:") {
-                    VStack(spacing: 2) {
-                        Slider(value: $settings.windowPadding, in: 0...1)
-                            .labelsHidden()
-                        HStack {
-                            Text("Min")
-                            Spacer()
-                            Text("Default")
-                            Spacer()
-                            Text("Max")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                    .frame(width: paneControlWidth)
+                    PaneSlider("Padding", value: $settings.windowPadding, in: 0...1, captions: ["Min", "Default", "Max"])
                 }
             }
             PaneGap()
@@ -65,10 +52,7 @@ private struct DesktopCoverChoices: View {
             .disabled(settings.desktopCover != .customImage)
         HStack(spacing: 8) {
             radio(.plainColor)
-            ColorPicker("Color", selection: Binding(get: { HexColor.color(settings.desktopCoverColor) ?? .black },
-                                                    set: { settings.desktopCoverColor = HexColor.text(NSColor(cgColor: $0) ?? .black) ?? "#000000" }),
-                        supportsOpacity: false)
-                .labelsHidden()
+            HexColorWell(hex: $settings.desktopCoverColor, fallback: "#000000")
                 .disabled(settings.desktopCover != .plainColor)
         }
     }

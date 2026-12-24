@@ -542,7 +542,7 @@ final class CaptureCoordinator {
     }
 
     /// The after-capture Save: the capture with where it went.
-    private func save(_ capture: Capture) -> Capture {
+    func save(_ capture: Capture) -> Capture {
         do {
             guard let url = try actions.save(capture) else { return capture }
             let saved = capture.saved(at: url)

@@ -36,20 +36,8 @@ struct QuickAccessPane: View {
             }
         case .size:
             PaneRow("Overlay size:") {
-                VStack(spacing: 2) {
-                    Slider(value: Binding(get: { Double(settings.overlaySize) },
-                                          set: { settings.overlaySize = Int($0.rounded()) }),
-                           in: 0...4, step: 1)
-                        .labelsHidden()
-                    HStack {
-                        Text("Small")
-                        Spacer()
-                        Text("Large")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-                .frame(width: paneControlWidth)
+                PaneSlider("Overlay size", value: Binding(get: { Double(settings.overlaySize) }, set: { settings.overlaySize = Int($0.rounded()) }),
+                           in: 0...4, step: 1, captions: ["Small", "Large"])
             }
             PaneGap()
         case .autoClose:

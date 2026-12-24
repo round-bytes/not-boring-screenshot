@@ -13,6 +13,8 @@ final class FakeMicrophones: MicrophoneProviding {
     /// Whether the system remembers a refusal.
     var remembersRefusal = true
     var whileAsking: (@MainActor () async -> Void)?
+    /// Someone wants to know what is connected.
+    var onLook: (() -> Void)?
     private(set) var requests = 0
     var connected = [InputDevice(id: "built-in", name: "Built-in Microphone"), InputDevice(id: "usb", name: "USB Microphone")]
     var startError: Error?
@@ -25,7 +27,10 @@ final class FakeMicrophones: MicrophoneProviding {
         return answer
     }
 
-    func devices() -> [InputDevice] { connected }
+    func devices() -> [InputDevice] {
+        onLook?()
+        return connected
+    }
 
     func microphone(_ deviceID: String?, onAudio: @escaping (CMSampleBuffer) -> Void, onLost: @escaping () -> Void) -> MicrophoneListening {
         let microphone = FakeMicrophone(deviceID: deviceID, onAudio: onAudio, onLost: onLost)

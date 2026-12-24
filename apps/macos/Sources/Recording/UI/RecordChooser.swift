@@ -12,41 +12,28 @@ struct RecordingChoice {
 /// size panel, or a window.
 @MainActor
 final class RecordChooser {
-    /// Why a part of the recording stays off.
-    enum Refusal {
-        /// macOS does not allow it.
-        case refused
-        /// macOS was never asked, and is not asked from here: the part has to
-        /// be turned on for that.
-        case notAsked
-        /// macOS is asking, and has not had an answer yet.
-        case asking
-    }
-
     private let overlay: SelectionOverlayController
     private let settings: AppSettings
     private let shortcuts: RecordingShortcutStore
     private let inputs: RecordingInputs
-    private let microphone: DeviceAccess, camera: DeviceAccess
+    let access: RecordingAccess
     /// What the chosen area is recorded as.
     private var media: MediaType = .video
-    /// macOS was asked about the keyboard since the app was started.
-    private var hasAskedForKeys = false
     /// A part of the recording stays off.
-    var onRefused: ((RecordingPermission, Refusal) -> Void)?
+    var onRefused: ((RecordingPermission, RecordingAccess.Refusal) -> Void)?
     private(set) lazy var bar = RecordBar()
     private(set) lazy var panels = makePanels()
     /// The display a window is on.
     private let windowDisplay: (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)?
 
     init(overlay: SelectionOverlayController, settings: AppSettings, shortcuts: RecordingShortcutStore, inputs: RecordingInputs,
+         access: RecordingAccess? = nil,
          windowDisplay: @escaping (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)? = CaptureCoordinator.displayContaining) {
         self.overlay = overlay
         self.settings = settings
         self.shortcuts = shortcuts
         self.inputs = inputs
-        microphone = DeviceAccess(inputs.microphones)
-        camera = DeviceAccess(inputs.cameras)
+        self.access = access ?? RecordingAccess(inputs)
         self.windowDisplay = windowDisplay
     }
 
@@ -59,9 +46,9 @@ final class RecordChooser {
         bar.window.toolTip = "\(bar.window.toolTip ?? "")\nHold ⌥ and click a window to record a GIF of it."
         for (setting, toggle) in toggles { toggle.isOn = settings[keyPath: setting] }
         // Not allowed any more. The question comes only from turning it on.
-        if settings.recordMicrophone && !microphone.isAllowed { turnMicrophoneOn() }
-        if settings.showCamera && !camera.isAllowed { turnCameraOn() }
-        if settings.showKeystrokes && !inputs.keys.isGranted { turnKeystrokesOn() }
+        for part in RecordingPermission.allCases where settings[keyPath: part.setting] {
+            if let refusal = access.refusal(of: part) { turnOn(part, refusal) }
+        }
         let (result, _) = await panels.choose(from: area.rect, displayID: area.displayID, screenFrame: area.screenFrame)
         switch result {
         case .cancelled: return nil
@@ -130,46 +117,24 @@ final class RecordChooser {
 
     private func pressed(_ setting: Setting) {
         guard !settings[keyPath: setting] else { return set(setting, false) }
-        switch setting {
-        case \.recordMicrophone: allow(microphone) { self.turnMicrophoneOn() }
-        case \.showCamera: allow(camera) { self.turnCameraOn() }
-        case \.showKeystrokes: allowKeystrokes()
-        default: set(setting, true)
-        }
-    }
-
-    /// Goes on when macOS has its answer: at once, but for the first time.
-    private func allow(_ access: DeviceAccess, then turnOn: @escaping () -> Void) {
-        guard access.needsToAsk else { return turnOn() }
+        guard let part = RecordingPermission.allCases.first(where: { $0.setting == setting }) else { return set(setting, true) }
+        guard access.needsToAsk(part) else { return turnOn(part, access.refusal(of: part)) }
         Task {
-            await panels.stepAside { await access.ask() }
-            turnOn()
+            var refusal: RecordingAccess.Refusal?
+            await panels.stepAside {
+                refusal = await access.ask(part)
+                // The question is still on the screen. The choice ends, and
+                // leaves it visible.
+                if refusal == .asking { overlay.cancel() }
+            }
+            turnOn(part, refusal)
         }
     }
-
-    private func turnMicrophoneOn() { turnOn(\.recordMicrophone, .microphone, isAllowed: microphone.isAllowed, microphone.needsToAsk ? .notAsked : .refused) }
-    private func turnCameraOn() { turnOn(\.showCamera, .camera, isAllowed: camera.isAllowed, camera.needsToAsk ? .notAsked : .refused) }
-    private func turnKeystrokesOn() { turnOn(\.showKeystrokes, .inputMonitoring, isAllowed: inputs.keys.isGranted, canAskForKeys ? .notAsked : .refused) }
 
     /// Off again at once when macOS does not allow it, and the user is told.
-    private func turnOn(_ setting: Setting, _ permission: RecordingPermission, isAllowed: Bool, _ refusal: @autoclosure () -> Refusal) {
-        set(setting, isAllowed)
-        if !isAllowed { onRefused?(permission, refusal()) }
-    }
-
-    // MARK: Keystrokes
-
-    private var canAskForKeys: Bool { !hasAskedForKeys && inputs.keys.isUndecided }
-
-    /// Unlike for a device, the answer is given in System Settings and
-    /// nobody says when. The choice ends, and leaves the question visible.
-    private func allowKeystrokes() {
-        guard !inputs.keys.isGranted, canAskForKeys else { return turnKeystrokesOn() }
-        hasAskedForKeys = true
-        Task {
-            await panels.stepAside { if !inputs.keys.request() { overlay.cancel() } }
-            turnOn(\.showKeystrokes, .inputMonitoring, isAllowed: inputs.keys.isGranted, .asking)
-        }
+    private func turnOn(_ part: RecordingPermission, _ refusal: RecordingAccess.Refusal?) {
+        set(part.setting, refusal == nil)
+        if let refusal { onRefused?(part, refusal) }
     }
 
     // MARK: Menus

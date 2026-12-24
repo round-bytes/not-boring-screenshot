@@ -35,17 +35,8 @@ enum SettingsTab: String, CaseIterable {
         }
     }
 
-    /// Tabs whose pane is not built yet. A tab appears once at least one of
-    /// its settings works: Recording arrives with screen recording, Annotate
-    /// and Advanced with their settings.
-    private static let unbuilt: Set<SettingsTab> = [.recording]
-
     /// Whether the tab is shown. Cloud follows the upload switch.
-    func isAvailable(cloud: Bool) -> Bool {
-        if Self.unbuilt.contains(self) { return false }
-        if self == .cloud { return cloud }
-        return true
-    }
+    func isAvailable(cloud: Bool) -> Bool { self != .cloud || cloud }
 
     /// With cloud upload off, as in this build.
     var isAvailable: Bool { isAvailable(cloud: false) }
@@ -106,8 +97,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         case .annotate: return AnyView(AnnotatePane(settings: settings))
         case .about: return AnyView(AboutPane(actions: environment))
         case .recording:
-            // Not built yet; `isAvailable` keeps them out of the window.
-            return AnyView(EmptyView())
+            return AnyView(RecordingPane(settings: settings, switches: RecordingSwitches(settings: settings, access: environment.recordingAccess),
+                                         microphones: environment.inputs.microphones))
         }
     }
 

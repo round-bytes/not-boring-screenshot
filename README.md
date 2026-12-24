@@ -26,9 +26,9 @@ telemetry.
   microphone can be recorded with it, each on a track of its own. Rings round
   the clicks, the shortcuts you press and a round picture from your camera can
   be put into the movie.
-- **GIFs** of an area, a window or a display, made on your Mac at 15 frames a
-  second and 800 pixels wide. The thumbnail shows how far one is and can call
-  it off, and the app can be used meanwhile.
+- **GIFs** of an area, a window or a display, made on your Mac at the frame
+  rate, quality and width you choose. The thumbnail shows how far one is and
+  can call it off, and the app can be used meanwhile.
 - **Desktop icons** are left out of captures and recordings, and can be
   covered on screen with your wallpaper, a picture or a colour.
 - **Freeze screen** keeps open menus and hover effects in the picture while
@@ -104,8 +104,6 @@ see [docs/manual-test.md](docs/manual-test.md).
   control is shown anywhere; one switch, `AppEnvironment.isCloudAvailable`,
   turns them on.
 - No Cloud tab in Settings, for the same reason.
-- **Recordings have no tab of their own in Settings** yet, so the size and
-  the quality of a GIF cannot be changed.
 - **A recorded window has no clicks, keystrokes or camera** in its picture:
   they show when an area or a whole display is recorded.
 - No update checks and no notarized builds: both need a release channel and
@@ -113,8 +111,7 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-In roughly this order: the rest of screen recording (its settings,
-trimming); then scrolling capture. Later: uploading to
+In roughly this order: trimming a recording; then scrolling capture. Later: uploading to
 your own Google Drive, update checks, a video editor, editable project files,
 and the Windows and Linux apps on the same core.
 

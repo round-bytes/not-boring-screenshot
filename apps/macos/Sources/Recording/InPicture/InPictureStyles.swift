@@ -12,6 +12,14 @@ struct ClickStyle: Equatable {
 
 enum KeystrokePosition: String, CaseIterable {
     case bottomLeft, bottomCenter, bottomRight
+
+    var title: String {
+        switch self {
+        case .bottomLeft: "Bottom left"
+        case .bottomCenter: "Bottom center"
+        case .bottomRight: "Bottom right"
+        }
+    }
 }
 
 /// Which keys show in a recording, and where.

@@ -38,7 +38,7 @@ final class RecordingFlow: RecordingFlowing {
     private var screenObserver: NSObjectProtocol?
 
     init(session: RecordingSession, overlay: SelectionOverlayController, settings: AppSettings, shortcuts: RecordingShortcutStore,
-         inputs: RecordingInputs, notices: NoticePresenting,
+         inputs: RecordingInputs, access: RecordingAccess? = nil, notices: NoticePresenting,
          openSettings: @escaping (RecordingPermission) -> Void = { $0.openSettings() },
          countdown: CountingDown? = nil, displays: DisplayIdentifying = SystemDisplays(), stage: RecordingStage? = nil,
          windowDisplay: @escaping (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)? = CaptureCoordinator.displayContaining,
@@ -53,7 +53,8 @@ final class RecordingFlow: RecordingFlowing {
         self.stage = stage ?? RecordingStage()
         self.windowDisplay = windowDisplay
         self.windowFrame = windowFrame
-        chooser = RecordChooser(overlay: overlay, settings: settings, shortcuts: shortcuts, inputs: inputs, windowDisplay: windowDisplay)
+        chooser = RecordChooser(overlay: overlay, settings: settings, shortcuts: shortcuts, inputs: inputs, access: access,
+                                windowDisplay: windowDisplay)
         selections = LastSelectionStore(settings: settings, displays: displays, slot: \.lastRecordingSelections)
         self.stage.onControl = { [weak self] in self?.perform($0) }
         chooser.onRefused = { [weak self] in self?.tell($0, $1) }
@@ -113,22 +114,23 @@ final class RecordingFlow: RecordingFlowing {
     private func options(for media: MediaType) -> RecordingOptions {
         // Without sound, which a GIF does not have.
         guard media != .gif else { return RecordingOptions(fps: settings.gifFPS, showsCursor: settings.showCursorInRecordings) }
-        return RecordingOptions(showsCursor: settings.showCursorInRecordings, recordsComputerAudio: settings.recordComputerAudio, recordsMicrophone: settings.recordMicrophone,
-                         microphoneID: settings.microphoneDeviceID, isMono: settings.recordAudioInMono)
+        return RecordingOptions(fps: settings.videoFPS.framesPerSecond, maxHeight: settings.maxVideoResolution.maxHeight,
+                                scaleTo1x: settings.scaleRetinaVideosTo1x, showsCursor: settings.showCursorInRecordings,
+                                recordsComputerAudio: settings.recordComputerAudio, recordsMicrophone: settings.recordMicrophone,
+                                microphoneID: settings.microphoneDeviceID, isMono: settings.recordAudioInMono)
     }
 
     /// A part of the recording stays off.
-    private func tell(_ permission: RecordingPermission, _ refusal: RecordChooser.Refusal) {
+    private func tell(_ permission: RecordingPermission, _ refusal: RecordingAccess.Refusal) {
         let open = Notice.Action(title: "Open Settings", name: "Open the \(permission.settingsName) Settings") { [weak self] in
             // The overlay would cover them.
             self?.overlay.cancel()
             self?.openSettings(permission)
         }
-        let detail = refusal == .asking
-            ? "Allow this app under \(permission.settingsName) in System Settings, then turn \(permission.toggle) on again." : permission.refusal
         // The system's question has a button of its own, and this app is not
         // listed in the settings before it has asked.
-        notices.show(Notice(title: "\(permission.toggle) Off", detail: detail, role: permission.role, action: refusal == .refused ? open : nil, seconds: 8))
+        notices.show(Notice(title: "\(permission.toggle) Off", detail: permission.explanation(refusal), role: permission.role,
+                            action: refusal == .refused ? open : nil, seconds: 8))
     }
 
     /// A window is recorded by itself, without what lies over it.

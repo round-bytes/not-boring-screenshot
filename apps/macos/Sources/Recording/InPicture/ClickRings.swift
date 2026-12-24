@@ -43,7 +43,7 @@ final class ClickRingsPanel: CapturePanel, MadeForRecordings {
 
     /// A ring as wide as it gets, faintly filled so that it shows on a
     /// background of its own colour too.
-    private static func ring(_ style: ClickStyle, scale: CGFloat) -> CALayer {
+    static func ring(_ style: ClickStyle, scale: CGFloat) -> CALayer {
         let ring = CAShapeLayer(), color = HexColor.color(style.colorHex) ?? NSColor.systemYellow.cgColor
         ring.bounds.size = CGSize(width: style.size, height: style.size)
         ring.lineWidth = max((style.size / 12).rounded(), 2)

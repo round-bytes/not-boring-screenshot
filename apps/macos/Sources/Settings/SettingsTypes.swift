@@ -114,6 +114,29 @@ enum CrosshairMode: String, CaseIterable {
     }
 }
 
+/// The most a video is high.
+enum VideoResolution: String, CaseIterable {
+    case original, p2160, p1440, p1080, p720
+
+    /// In pixels; nil keeps the recorded screen's own.
+    var maxHeight: Int? { Int(rawValue.dropFirst()) }
+    var title: String { maxHeight.map { "\($0)p" } ?? "Original" }
+}
+
+enum VideoFPS: String, CaseIterable {
+    case f60, f30, f24
+
+    var framesPerSecond: Int {
+        switch self {
+        case .f60: return 60
+        case .f30: return 30
+        case .f24: return 24
+        }
+    }
+
+    var title: String { "\(framesPerSecond)" }
+}
+
 /// What Copy puts on the clipboard.
 enum ClipboardMode: String, CaseIterable {
     case fileAndImage, imageOnly, fileOnly

@@ -35,4 +35,6 @@ enum GIFSize: String, CaseIterable {
         case .w480: 480
         }
     }
+
+    var title: String { maxWidth.map { "\($0) × auto" } ?? "Original" }
 }

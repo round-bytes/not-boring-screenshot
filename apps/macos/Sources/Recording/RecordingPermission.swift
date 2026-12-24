@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a part of a recording needs macOS to allow, besides the screen.
-enum RecordingPermission {
+enum RecordingPermission: CaseIterable {
     case microphone, camera, inputMonitoring
 
     /// The part's own switch.
@@ -13,8 +13,22 @@ enum RecordingPermission {
         }
     }
 
+    /// Whether that part is wanted.
+    var setting: ReferenceWritableKeyPath<AppSettings, Bool> {
+        switch self {
+        case .microphone: \.recordMicrophone
+        case .camera: \.showCamera
+        case .inputMonitoring: \.showKeystrokes
+        }
+    }
+
+    /// Why the part stays off, for the user.
+    func explanation(_ refusal: RecordingAccess.Refusal) -> String {
+        refusal == .asking ? "Allow this app under \(settingsName) in System Settings, then turn \(toggle) on again." : missing
+    }
+
     /// What is missing without it, in one sentence.
-    var refusal: String {
+    private var missing: String {
         switch self {
         case .microphone: "macOS does not allow this app to use the microphone, so it is not recorded."
         case .camera: "macOS does not allow this app to use the camera, so it is not in the recording."

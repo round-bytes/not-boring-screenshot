@@ -275,6 +275,19 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertTrue(settings.recordComputerAudio); XCTAssertTrue(settings.recordMicrophone)
     }
 
+    func testOptionsReachTheSession() async throws {
+        settings.videoFPS = .f24; settings.maxVideoResolution = .p1080; settings.scaleRetinaVideosTo1x = true
+        settings.recordComputerAudio = true; settings.recordMicrophone = true; settings.microphoneDeviceID = "usb"; settings.recordAudioInMono = true
+        settings.gifFPS = 10
+        try await open { pressReturn() }
+        XCTAssertEqual(asked, RecordingOptions(fps: 24, maxHeight: 1080, scaleTo1x: true, recordsComputerAudio: true, recordsMicrophone: true,
+                                               microphoneID: "usb", isMono: true))
+        await session.discard()
+        // A GIF has a rate and a size of its own.
+        try await open { press("\r", .option, keyCode: 36) }
+        XCTAssertEqual(asked, RecordingOptions(fps: 10))
+    }
+
     func testEscLeaves() async throws {
         try await open { key.press() }
         XCTAssertEqual(session.state, .idle); XCTAssertEqual(maker.requests.count, 0)

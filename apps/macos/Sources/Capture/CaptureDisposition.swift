@@ -33,6 +33,21 @@ enum AfterCaptureAction: String, CaseIterable {
         }
     }
 
+    /// The setting for recordings; nil for what cannot be done with one.
+    var recordingSetting: ReferenceWritableKeyPath<AppSettings, Bool>? {
+        switch self {
+        case .showOverlay: return \.showOverlayAfterRecording
+        case .copy: return \.copyAfterRecording
+        case .save: return \.saveAfterRecording
+        case .upload, .annotate, .pin: return nil
+        }
+    }
+
+    /// The rows checked for recordings.
+    static func checkedForRecordings(in settings: AppSettings) -> Set<AfterCaptureAction> {
+        Set(allCases.filter { $0.recordingSetting.map { settings[keyPath: $0] } ?? false })
+    }
+
     /// The checked rows. A stored Upload is ignored while uploads do not work.
     static func checked(in settings: AppSettings, isCloudAvailable: Bool) -> Set<AfterCaptureAction> {
         Set(rows(isCloudAvailable: isCloudAvailable).filter { settings[keyPath: $0.setting] })

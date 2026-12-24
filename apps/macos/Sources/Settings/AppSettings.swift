@@ -12,6 +12,10 @@ final class AppSettings: ObservableObject {
     @Published var showOverlayAfterCapture: Bool { didSet { defaults.set(showOverlayAfterCapture, forKey: Key.showOverlayAfterCapture) } }
     @Published var copyAfterCapture: Bool { didSet { defaults.set(copyAfterCapture, forKey: Key.copyAfterCapture) } }
     @Published var saveAfterCapture: Bool { didSet { defaults.set(saveAfterCapture, forKey: Key.saveAfterCapture) } }
+    // The same for recordings, which the other actions have nothing for.
+    @Published var showOverlayAfterRecording: Bool { didSet { defaults.set(showOverlayAfterRecording, forKey: Key.showOverlayAfterRecording) } }
+    @Published var copyAfterRecording: Bool { didSet { defaults.set(copyAfterRecording, forKey: Key.copyAfterRecording) } }
+    @Published var saveAfterRecording: Bool { didSet { defaults.set(saveAfterRecording, forKey: Key.saveAfterRecording) } }
     @Published var saveFolder: URL { didSet { defaults.set(saveFolder.path, forKey: Key.saveFolder) } }
     @Published var overlaySide: OverlaySide { didSet { defaults.set(overlaySide.rawValue, forKey: Key.overlaySide) } }
     @Published var windowShadow: Bool { didSet { defaults.set(windowShadow, forKey: Key.windowShadow) } }
@@ -121,7 +125,17 @@ final class AppSettings: ObservableObject {
     /// nil is the camera the system prefers.
     @Published var cameraDeviceID: String? { didSet { defaults.set(cameraDeviceID, forKey: Key.cameraDeviceID) } }
     @Published var cameraSize: CameraSize { didSet { defaults.set(cameraSize.rawValue, forKey: Key.cameraSize) } }
-    @Published var gifFPS: Int { didSet { defaults.set(gifFPS, forKey: Key.gifFPS) } }
+    @Published var maxVideoResolution: VideoResolution { didSet { defaults.set(maxVideoResolution.rawValue, forKey: Key.maxVideoResolution) } }
+    @Published var videoFPS: VideoFPS { didSet { defaults.set(videoFPS.rawValue, forKey: Key.videoFPS) } }
+    /// Not for a GIF, which has a size of its own.
+    @Published var scaleRetinaVideosTo1x: Bool { didSet { defaults.set(scaleRetinaVideosTo1x, forKey: Key.scaleRetinaVideosTo1x) } }
+    @Published var gifFPS: Int {
+        didSet {
+            let allowed = min(max(gifFPS, Self.gifFPSRange.lowerBound), Self.gifFPSRange.upperBound)
+            if allowed != gifFPS { gifFPS = allowed }
+            defaults.set(allowed, forKey: Key.gifFPS)
+        }
+    }
     static let gifFPSRange = 5...30
     /// 0 is the smallest file, 1 the best picture.
     @Published var gifQuality: Double { didSet { defaults.set(gifQuality, forKey: Key.gifQuality) } }
@@ -211,6 +225,9 @@ final class AppSettings: ObservableObject {
         showOverlayAfterCapture = defaults.bool(forKey: Key.showOverlayAfterCapture, default: true)
         copyAfterCapture = defaults.bool(forKey: Key.copyAfterCapture, default: false)
         saveAfterCapture = defaults.bool(forKey: Key.saveAfterCapture, default: false)
+        showOverlayAfterRecording = defaults.bool(forKey: Key.showOverlayAfterRecording, default: true)
+        copyAfterRecording = defaults.bool(forKey: Key.copyAfterRecording, default: false)
+        saveAfterRecording = defaults.bool(forKey: Key.saveAfterRecording, default: false)
         if let path = defaults.string(forKey: Key.saveFolder), !path.isEmpty {
             saveFolder = URL(fileURLWithPath: path, isDirectory: true)
         } else {
@@ -280,6 +297,9 @@ final class AppSettings: ObservableObject {
         cameraDeviceID = defaults.string(forKey: Key.cameraDeviceID)
         cameraSize = defaults.value(forKey: Key.cameraSize, default: CameraSize.medium)
         let gif = GIFOptions()
+        maxVideoResolution = defaults.value(forKey: Key.maxVideoResolution, default: VideoResolution.original)
+        videoFPS = defaults.value(forKey: Key.videoFPS, default: VideoFPS.f60)
+        scaleRetinaVideosTo1x = defaults.bool(forKey: Key.scaleRetinaVideosTo1x, default: false)
         gifFPS = defaults.int(forKey: Key.gifFPS, default: gif.fps, in: Self.gifFPSRange)
         gifQuality = defaults.double(forKey: Key.gifQuality, default: gif.quality, in: 0...1)
         optimizeGIFs = defaults.bool(forKey: Key.optimizeGIFs, default: gif.optimizes)
@@ -364,6 +384,9 @@ final class AppSettings: ObservableObject {
         static let showOverlayAfterCapture = "showOverlayAfterCapture"
         static let copyAfterCapture = "copyAfterCapture"
         static let saveAfterCapture = "saveAfterCapture"
+        static let showOverlayAfterRecording = "showOverlayAfterRecording"
+        static let copyAfterRecording = "copyAfterRecording"
+        static let saveAfterRecording = "saveAfterRecording"
         static let saveFolder = "saveFolder"
         static let overlaySide = "overlaySide"
         /// Replaced by autoCloseEnabled, autoCloseAction and autoCloseInterval.
@@ -436,6 +459,9 @@ final class AppSettings: ObservableObject {
         static let showCamera = "showCamera"
         static let cameraDeviceID = "cameraDeviceID"
         static let cameraSize = "cameraSize"
+        static let maxVideoResolution = "maxVideoResolution"
+        static let videoFPS = "videoFPS"
+        static let scaleRetinaVideosTo1x = "scaleRetinaVideosTo1x"
         static let gifFPS = "gifFPS"
         static let gifQuality = "gifQuality"
         static let optimizeGIFs = "optimizeGIFs"

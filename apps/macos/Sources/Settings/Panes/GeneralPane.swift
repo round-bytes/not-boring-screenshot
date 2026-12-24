@@ -72,43 +72,53 @@ struct GeneralPane: View {
     }
 }
 
-/// One row per action with a Screenshot checkbox, as a bordered table.
+/// One row per action with a checkbox for screenshots and one for
+/// recordings, as a bordered table.
 struct AfterCaptureTable: View {
     @ObservedObject var settings: AppSettings
     let rows: [AfterCaptureAction]
 
-    private let checkColumn: CGFloat = 96
+    private static let checkColumn: CGFloat = 80
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 0) {
                 Text("Action")
                 Spacer()
-                Text("Screenshot").frame(width: checkColumn)
+                Text("Screenshot").frame(width: Self.checkColumn)
+                Text("Recording").frame(width: Self.checkColumn)
             }
             .font(.callout.weight(.medium))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
+            .padding(.leading, 10)
             .padding(.vertical, 5)
             Divider()
             ForEach(Array(rows.enumerated()), id: \.element) { index, action in
-                HStack {
+                HStack(spacing: 0) {
                     Text(action.title)
                     Spacer()
-                    Toggle(action.title, isOn: Binding(get: { settings[keyPath: action.setting] },
-                                                       set: { settings[keyPath: action.setting] = $0 }))
-                        .labelsHidden()
-                        .frame(width: checkColumn)
+                    box("\(action.title), screenshots", action.setting)
+                    if let setting = action.recordingSetting {
+                        box("\(action.title), recordings", setting)
+                    } else {
+                        Color.clear.frame(width: Self.checkColumn, height: 0)
+                    }
                 }
-                .padding(.horizontal, 10)
+                .padding(.leading, 10)
                 .padding(.vertical, 4)
                 .background(index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.04))
             }
         }
-        .frame(width: 340)
+        .frame(width: 372)
         .background(Color(nsColor: .controlBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+    }
+
+    private func box(_ name: String, _ setting: ReferenceWritableKeyPath<AppSettings, Bool>) -> some View {
+        Toggle(name, isOn: Binding(get: { settings[keyPath: setting] }, set: { settings[keyPath: setting] = $0 }))
+            .labelsHidden()
+            .frame(width: Self.checkColumn)
     }
 }
 

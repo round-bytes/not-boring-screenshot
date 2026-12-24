@@ -176,68 +176,7 @@ final class GIFMakerTests: XCTestCase {
 
 /// A GIF on its card, in the history and at quit.
 @MainActor
-final class GIFRecordingTests: XCTestCase {
-    private var tmp: URL!
-    private var folder: URL!
-    private var suiteName: String!
-    private var settings: AppSettings!
-    private var env: AppEnvironment!
-    private var encoder: FakeGIFEncoder!
-    private var session: RecordingSession!
-    private var maker: FakeSourceMaker!
-    private var clock: TestClock!
-    private var scheduler: FakeScheduler!
-    private let target = RecordingTarget.area(rect: CGRect(x: 10, y: 20, width: 160, height: 90), displayID: 7)
-
-    override func setUp() async throws {
-        tmp = try makeTempFolder("GIFRecordingTests")
-        folder = tmp.appendingPathComponent("Saved")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        suiteName = "GIFRecordingTests.\(UUID().uuidString)"
-        settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
-        settings.saveFolder = folder
-        env = AppEnvironment(settings: settings, permission: FakePermission(), inputs: .fake(), historyRoot: tmp.appendingPathComponent("History"),
-                             captureRoot: tmp.appendingPathComponent("Captures"))
-        encoder = FakeGIFEncoder(); maker = FakeSourceMaker(); clock = TestClock(); scheduler = FakeScheduler()
-        env.gifs.encode = { [encoder] in try await encoder!.encode($0, $1, $2, $3) }
-        env.quickAccess.schedule = { [scheduler] in scheduler!.schedule($0, $1) }
-        session = RecordingSession(store: env.store, sources: maker, microphones: FakeMicrophones(), watch: FakeRecordingWatch(), ticker: FakeTicker(),
-                                   now: { [clock] in clock!.now })
-        env.recorder = session
-    }
-
-    override func tearDown() async throws {
-        env.quickAccess.closeAll()
-        await encoder.completeAll()
-        await env.gifs.finish()
-        await session.discard()
-        env = nil; session = nil
-        UserDefaults().removePersistentDomain(forName: suiteName)
-        try? FileManager.default.removeItem(at: tmp)
-    }
-
-    /// Records for a GIF, up to where it is being made.
-    private func record(seconds: Double = 1) async throws -> UUID {
-        let before = encoder.requests.count
-        await session.start(target, RecordingOptions(fps: 15), as: .gif)
-        let picture = try TestMedia.pixelBuffer(width: 320, height: 180, tone: .warm)
-        for _ in 0..<Int((min(seconds, 1) * 10).rounded()) {
-            maker.sources.last?.onVideo?(try TestMedia.frame(picture, at: clock.now))
-            clock.advance(0.1)
-        }
-        clock.advance(max(seconds - 1, 0))
-        await session.stop()
-        if before == 0 { await encoder.untilAsked(1) }
-        return try XCTUnwrap(env.history.entries.first?.id)
-    }
-
-    private func card(_ id: UUID) throws -> ThumbnailView { try XCTUnwrap(env.quickAccess.panels[id]?.thumbnail) }
-    private func made(_ id: UUID) async { await encoder.completeAll(); await env.gifs.finish() }
-    private var sessionFiles: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: env.store.root.path)) ?? []).sorted() }
-    private var historyFiles: [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: tmp.appendingPathComponent("History").path)) ?? []).filter { $0.hasPrefix("index") == false }.sorted()
-    }
-
+final class GIFRecordingTests: InAppRecordingCase {
     func testTheCardIsThereWhileTheGIFIsBeingMade() async throws {
         settings.gifFPS = 12
         let id = try await record()
@@ -347,6 +286,20 @@ final class GIFRecordingTests: XCTestCase {
         XCTAssertEqual(env.notices.panel?.preview, "The recording was kept as a video. The disk is full.")
     }
 
+    /// The history has the video until then, and hands out what it has.
+    func testTheHistoryHasTheVideoMeanwhile() async throws {
+        let id = try await record(), entry = try XCTUnwrap(env.history.entries.first)
+        env.perform(.save, on: entry)
+        XCTAssertEqual(saved, ["mp4"])
+        env.quickAccess.closeAll()
+        env.perform(.restore, on: entry)
+        XCTAssertTrue(try card(id).isMaking, "the card as it was")
+        await made(id)
+        XCTAssertEqual(env.quickAccess.capture(id: id)?.media, .gif)
+        XCTAssertEqual(env.history.entries.map(\.media), [.gif]); XCTAssertNil(env.history.entries.first?.savedURL, "the GIF was not saved")
+        XCTAssertEqual(saved, ["mp4"])
+    }
+
     func testDeletedFromTheHistoryMeanwhileItStaysDeleted() async throws {
         let id = try await record()
         env.history.remove(id)
@@ -412,5 +365,10 @@ final class GIFRecordingTests: XCTestCase {
         UserDefaults(suiteName: suiteName)!.set(-3, forKey: "gifQuality")
         let odd = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         XCTAssertEqual(odd.gifFPS, 30); XCTAssertEqual(odd.gifQuality, 0)
+        // Typed into the field.
+        odd.gifFPS = 0
+        XCTAssertEqual(odd.gifFPS, 5); XCTAssertEqual(AppSettings(defaults: UserDefaults(suiteName: suiteName)!).gifFPS, 5)
+        odd.gifFPS = 31
+        XCTAssertEqual(odd.gifFPS, 30)
     }
 }

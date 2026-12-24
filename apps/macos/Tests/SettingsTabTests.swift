@@ -24,17 +24,16 @@ final class SettingsTabTests: XCTestCase {
                         "Cloud", "Advanced", "About"])
     }
 
-    func testRecordingAndCloudAreNotAvailableYet() {
+    func testCloudIsNotAvailableYet() {
         let off = SettingsTab.available(cloud: false)
-        XCTAssertFalse(off.contains(.recording))
-        XCTAssertFalse(off.contains(.cloud))
         XCTAssertEqual(SettingsTab.available, off)
-        let on = SettingsTab.available(cloud: true)
-        XCTAssertTrue(on.contains(.cloud))
-        XCTAssertFalse(on.contains(.recording))
-        XCTAssertEqual(on.count, off.count + 1)
-        // Panes arrive with their tasks; Recording is the one still to come.
-        XCTAssertEqual(off, [.general, .wallpaper, .shortcuts, .quickAccess, .screenshots, .annotate, .advanced, .about])
+        XCTAssertEqual(off, [.general, .wallpaper, .shortcuts, .quickAccess, .recording, .screenshots, .annotate, .advanced, .about])
+        XCTAssertEqual(SettingsTab.available(cloud: true), SettingsTab.allCases)
+    }
+
+    func testRecordingTabIsAvailable() {
+        XCTAssertTrue(SettingsTab.recording.isAvailable)
+        XCTAssertEqual(SettingsTab.available.firstIndex(of: .recording), 4)
     }
 
     func testEveryTabSymbolResolves() {
@@ -45,7 +44,7 @@ final class SettingsTabTests: XCTestCase {
 
     func testWindowHostsOnlyAvailableTabs() {
         for cloud in [false, true] {
-            let env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: cloud)
+            let env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: cloud, inputs: .fake())
             let controller = SettingsWindowController(environment: env)
             XCTAssertEqual(controller.tabIdentifiers, SettingsTab.available(cloud: cloud).map(\.rawValue))
             controller.close()
@@ -53,12 +52,14 @@ final class SettingsTabTests: XCTestCase {
     }
 
     func testShowSelectsByIdentifier() {
-        let env = AppEnvironment(settings: settings, permission: FakePermission())
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), inputs: .fake())
         let controller = SettingsWindowController(environment: env)
         controller.show(tab: .screenshots)
         XCTAssertEqual(controller.selectedTabIdentifier, "screenshots")
-        controller.show(tab: .recording)
+        controller.show(tab: .cloud)
         XCTAssertEqual(controller.selectedTabIdentifier, "screenshots", "an unavailable tab leaves the selection alone")
+        controller.show(tab: .recording)
+        XCTAssertEqual(controller.selectedTabIdentifier, "recording")
         controller.show(tab: .about)
         XCTAssertEqual(controller.selectedTabIdentifier, "about")
         XCTAssertFalse(controller.window?.isVisible ?? true, "never on screen under test")

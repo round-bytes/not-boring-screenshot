@@ -28,7 +28,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     let recordingShortcuts: RecordingShortcutStore
     /// The beep for an action with nothing to act on; tests count it.
     var beep: () -> Void = { NSSound.beep() }
-    /// The pasteboard Open From Clipboard reads.
+    /// The pasteboard captures are copied to, and Open From Clipboard reads.
+    /// Replaceable before the first copy, for tests.
     var pasteboard: NSPasteboard = .general
     /// This session's screenshots, oldest first, for Pin and Annotate Last
     /// Screenshot.
@@ -36,7 +37,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Readably named copies for dragging, and the converted file on the
     /// clipboard when the export format is not PNG.
     private(set) lazy var dragCopies = DragCopyJanitor(store: store)
-    private(set) lazy var actions = CaptureActions(settings: settings, savePanel: SystemSavePanel(settings: settings),
+    private(set) lazy var actions = CaptureActions(settings: settings, pasteboard: pasteboard, savePanel: SystemSavePanel(settings: settings),
                                                    exportCopies: dragCopies, names: names)
     /// What each capture is called.
     private let names: CaptureNames
@@ -102,11 +103,13 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         perform: { [weak self] in self?.perform($0, on: $1) },
         openSettings: { [weak self] in self?.settingsWindow.show(tab: .advanced) },
         onOpen: { [weak self] in self?.regularWindowDidOpen() }, onClose: { [weak self] in self?.regularWindowDidClose() })
-    private let inputs: RecordingInputs
+    let inputs: RecordingInputs
+    /// What macOS lets a recording use, for the record bar and Settings.
+    let recordingAccess: RecordingAccess
     private var madeRecorder: RecordingSession?
     /// Chooses what to record and shows the recording going on.
     private(set) lazy var recordingFlow = RecordingFlow(session: recorder, overlay: selection, settings: settings, shortcuts: recordingShortcuts,
-                                                        inputs: inputs, notices: notices)
+                                                        inputs: inputs, access: recordingAccess, notices: notices)
     /// Makes the GIFs, once their movies are recorded.
     private(set) lazy var gifs: GIFMaker = {
         let maker = GIFMaker(store: store)
@@ -133,6 +136,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
          isCloudAvailable: Bool = false, sound: SoundPlaying? = nil, inputs: RecordingInputs = .system,
          historyRoot: URL? = nil, captureRoot: URL = CaptureStore.defaultRoot) {
         self.inputs = inputs
+        recordingAccess = RecordingAccess(inputs)
         self.settings = settings
         self.permission = permission
         self.isCloudAvailable = isCloudAvailable
@@ -283,14 +287,28 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         // For a GIF as well: should the app not live to make it, the movie
         // is there.
         recordCapture(movie)
-        if media == .gif {
-            quickAccess.setStatus(.making(0), for: movie.id)
-            gifs.make(from: movie, settings.gifOptions)
-            if !isQuitting { suggestVideo(insteadOf: movie) }
-        } else if isQuitting {
-            return saveBeforeQuitting(movie)
-        }
-        if !isQuitting { present(movie) }
+        guard media == .gif else { return afterRecording(movie) }
+        quickAccess.setStatus(.making(0), for: movie.id)
+        gifs.make(from: movie, settings.gifOptions)
+        guard !isQuitting else { return }
+        suggestVideo(insteadOf: movie)
+        // The rest waits for the GIF.
+        if settings.showOverlayAfterRecording { present(movie) }
+    }
+
+    /// What Settings › General › After capture says for recordings, in the
+    /// order it is done for screenshots. A GIF has had its card since the
+    /// recording ended.
+    private func afterRecording(_ capture: Capture, isGIF: Bool = false) {
+        // There will be no thumbnail to save it from, and no clipboard file.
+        guard !isQuitting else { return saveBeforeQuitting(capture) }
+        let wanted = AfterCaptureAction.checkedForRecordings(in: settings)
+        let capture = wanted.contains(.save) ? coordinator.save(capture) : capture
+        if wanted.contains(.copy) { actions.copy(capture) }
+        // It cannot be made again: with nothing else to keep it, it gets its
+        // thumbnail all the same.
+        let isKept = capture.savedURL != nil || wanted.contains(.copy) || history.contains(capture.id) || quickAccess.contains(id: capture.id)
+        if !isKept || wanted.contains(.showOverlay) && !isGIF { present(capture) }
     }
 
     private static let longGIF: TimeInterval = 60
@@ -316,10 +334,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
         quickAccess.update(capture)
         quickAccess.setStatus(.idle, for: capture.id)
-        if isQuitting { saveBeforeQuitting(capture) }
+        afterRecording(capture, isGIF: true)
     }
 
-    /// There will be no thumbnail to save it from.
     private func saveBeforeQuitting(_ capture: Capture) {
         do {
             captureDidSave(capture.saved(at: try actions.saveToExportLocation(capture)))

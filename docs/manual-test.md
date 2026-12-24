@@ -35,9 +35,8 @@ Shortcut presses are logged; to watch them, run
 5. Settings › General › Start at login: turn it on, check System Settings ›
    General › Login Items lists the app, turn it off again.
 5a. The settings window shows these tabs, in order: General, Wallpaper,
-    Shortcuts, Quick Access, Screenshots, Annotate, Advanced, About (no
-    Recording or Cloud tab; Annotate and Advanced appear once their
-    settings exist). Every tab is 600 points wide with its labels in one
+    Shortcuts, Quick Access, Recording, Screenshots, Annotate, Advanced,
+    About (no Cloud tab). Every tab is 600 points wide with its labels in one
     right-aligned column ending in colons; switching tabs resizes the
     window to the pane, and popups in a pane are all the same width.
 6. Settings › About shows the app icon, the name, "Version 0.1.0 (1)", the
@@ -201,7 +200,7 @@ touch System Settings or other apps.
 
 ## 6. After-capture settings
 
-1. Settings › General › After capture: turn off "Show Quick Access Overlay",
+1. Settings › General › After capture, Screenshot: turn off "Show Quick Access Overlay",
    turn on "Copy file to clipboard". Capture: no thumbnail, and pasting into Preview (File › New
    from Clipboard) shows the capture.
 2. Turn on "Save" and choose a folder in Export location (Other…). Capture: a file with the
@@ -231,7 +230,17 @@ touch System Settings or other apps.
    hold it while releasing the drag: copy-only. Press ⌃⇧3: a normal
    thumbnail. This checks that the selection overlay receives Control key
    changes, which the automated tests cannot. Restore the defaults afterwards.
-5. Restore the defaults: overlay on, copy off, save off, save folder Desktop.
+5. **Recording column:** Save and Copy file to clipboard on for Recording and
+   off for Screenshot. Record a video: it is in the save folder at once, ⌘V in
+   a folder or a chat app gives the movie, and its thumbnail shows. Take a
+   screenshot: nothing is saved or copied. Record a GIF: it is saved and
+   copied when its ring is full, not before, and never the movie.
+6. Show Quick Access Overlay off for Recording: no thumbnail, and the
+   recording is where the other boxes put it, or in Capture History. With
+   every box off and Settings › Advanced › Keep history on Never, the
+   thumbnail shows all the same, because nothing else would keep it.
+7. Restore the defaults: overlay on, copy off, save off for both, save folder
+   Desktop.
 
 ## 7. Quick-access overlay
 
@@ -721,9 +730,9 @@ behaviour behind it.
 
 **The window**
 
-1. The toolbar shows General, Wallpaper, Shortcuts, Quick Access,
-   Screenshots, Annotate, Advanced and About (no Recording; no Cloud while
-   the cloud is off), icon above label. General, Wallpaper, Quick Access,
+1. The toolbar shows General, Wallpaper, Shortcuts, Quick Access, Recording,
+   Screenshots, Annotate, Advanced and About (no Cloud while the cloud is
+   off), icon above label. General, Wallpaper, Quick Access, Recording,
    Screenshots, Annotate and Advanced have the label column on the left,
    right-aligned, with their controls beside it; Shortcuts is a grouped
    list of rows with equal recorders; About's content sits in the controls
@@ -919,6 +928,37 @@ behaviour behind it.
    Close it, close the editor, annotate again: it stays closed. Off: the
    panel always starts closed.
 9. Canvas: Automatically expand is off at first; see 8a step 55.
+
+**Recording**
+
+1. General, Video and GIF at the top each show their own rows, and the window
+   takes their height. The microphone's dot is not in the menu bar on any of
+   them.
+2. General: turn each switch over and record an area. Show controls: the panel
+   with Stop is there or not. Display recording time: beside the stop symbol.
+   Dim screen, Show countdown and Remember last selection: as they say. Show
+   cursor: the pointer is in the movie or not.
+3. Scale Retina videos to 1x: a movie of the same area is half as wide and
+   half as high. A GIF is as before.
+4. Highlight clicks › Options…: the preview has the colour and the size as you
+   change them. Done, then record a few clicks: the rings look like it. Reset
+   goes back to yellow. The colour window closes with the sheet.
+5. Show keystrokes › Options…: All keys, Bottom left. Record and type: every
+   key shows, at the bottom left. Shortcuts only: typed text stays out.
+6. Show keystrokes and Microphone with their permission never asked for: each
+   question comes when you turn that one on, not before. Do not allow: the
+   switch stays off, a line says why, and Open Settings opens the right page.
+   Nothing is asked again, here or beside the selection.
+7. Video: 1080p and 24 frames, then record the whole display: the movie is
+   1080 pixels high (Finder, Get Info) and looks less smooth than at 60.
+8. Microphone: choose one by name and record: it is that one. Plug a USB
+   microphone in with the list closed: it is in the list. Unplug it while it
+   is chosen: the list says System Default. None: the switch beside the
+   selection is off too.
+9. GIF: drag FPS and the number beside it follows; type 99 and press Return:
+   30. Make GIFs of the same thing at Low and High, and at 480 and Original:
+   they differ in size and looks as they say. Optimize GIFs off: a larger file
+   that looks the same.
 
 ## 11. Capture modes
 
@@ -1273,7 +1313,7 @@ movie, unlike the controls and the dimming.
    is full the thumbnail is as bright as any other.
 2. Drag the finished one into a browser window and into a chat app: it moves,
    loops for ever, runs at the speed of what was recorded, and is 800 pixels
-   wide, or as wide as the area when that is less. The colours are close to
+   wide (Settings › Recording › GIF), or as wide as the area when that is less. The colours are close to
    the original; a photo in it has fine grain, not bands.
 3. With Microphone and Computer Audio on: the GIF is made without them, and
    both are still on for the next video. Cursor, Clicks, Keystrokes and Camera
