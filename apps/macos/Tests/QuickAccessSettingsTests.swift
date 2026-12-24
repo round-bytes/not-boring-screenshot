@@ -264,7 +264,7 @@ final class QuickAccessSettingsTests: XCTestCase {
         controller = makeController()
         let c = try capture()
         controller.present(c)
-        controller.setUploadState(.done(link: "https://example.com", isPublic: true), for: c.id)
+        controller.setStatus(.done(link: "https://example.com", isPublic: true), for: c.id)
         XCTAssertEqual(scheduler.live, [QuickAccessController.closeAfterUploadDelay])
         scheduler.fireAll()
         XCTAssertFalse(controller.isShowing(id: c.id))
@@ -272,7 +272,7 @@ final class QuickAccessSettingsTests: XCTestCase {
         settings.closeAfterUploading = false
         let d = try capture()
         controller.present(d)
-        controller.setUploadState(.done(link: "https://example.com", isPublic: true), for: d.id)
+        controller.setStatus(.done(link: "https://example.com", isPublic: true), for: d.id)
         XCTAssertEqual(scheduler.live, [], "auto-close is off, so the card stays")
     }
 }

@@ -98,7 +98,7 @@ final class RecordingFlow: RecordingFlowing {
         if case .window = target {} else {
             selections.remember(self.area.rect, display: self.area.displayID, screenFrame: self.area.screenFrame)
         }
-        await session.start(target, options)
+        await session.start(target, options(for: choice.media), as: choice.media)
     }
 
     /// What goes into the picture is there before the first one is taken.
@@ -110,8 +110,10 @@ final class RecordingFlow: RecordingFlowing {
         return isPreparing
     }
 
-    private var options: RecordingOptions {
-        RecordingOptions(showsCursor: settings.showCursorInRecordings, recordsComputerAudio: settings.recordComputerAudio, recordsMicrophone: settings.recordMicrophone,
+    private func options(for media: MediaType) -> RecordingOptions {
+        // Without sound, which a GIF does not have.
+        guard media != .gif else { return RecordingOptions(fps: settings.gifFPS, showsCursor: settings.showCursorInRecordings) }
+        return RecordingOptions(showsCursor: settings.showCursorInRecordings, recordsComputerAudio: settings.recordComputerAudio, recordsMicrophone: settings.recordMicrophone,
                          microphoneID: settings.microphoneDeviceID, isMono: settings.recordAudioInMono)
     }
 

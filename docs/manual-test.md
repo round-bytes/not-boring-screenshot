@@ -1113,10 +1113,10 @@ the camera or the keystrokes are turned on.
 ### 12a. An area, a window, a display
 
 1. Menu bar menu › Record Screen: the screen dims except an area in its
-   middle, with Record Video, Window, Microphone, Computer Audio, Camera,
-   Cursor, Clicks and Keystrokes beside the size panel; on a narrow display
-   the size panel is in a second row. Move and resize it, type a size, lock a shape: all as in
-   All-In-One (11a). Esc leaves.
+   middle, with Record Video, Record GIF, Window, Microphone, Computer Audio,
+   Camera, Cursor, Clicks and Keystrokes beside the size panel; on a narrow
+   display the size panel is in a second row. Move and resize it, type a size,
+   lock a shape: all as in All-In-One (11a). Esc leaves.
 2. Put the area over a playing video and press Return. The rest of the
    screen stays a little dimmed and can still be clicked and typed in. Below
    the area is a small glass panel: Stop, Pause, Restart, Discard and the
@@ -1264,3 +1264,41 @@ movie, unlike the controls and the dimming.
 15. Record a whole display with the camera on, and rearrange the displays or
     change the resolution meanwhile: the camera and the rings stay in it.
 16. All of it in light and in dark, over a white and over a black window.
+
+### 12e. GIFs
+
+1. Record Screen, an area with something moving in it, Record GIF (or ⌥Return).
+   It records as a video does, with the same controls. Stop: the thumbnail
+   comes at once, dimmed, with GIF on it and a ring that fills. When the ring
+   is full the thumbnail is as bright as any other.
+2. Drag the finished one into a browser window and into a chat app: it moves,
+   loops for ever, runs at the speed of what was recorded, and is 800 pixels
+   wide, or as wide as the area when that is less. The colours are close to
+   the original; a photo in it has fine grain, not bands.
+3. With Microphone and Computer Audio on: the GIF is made without them, and
+   both are still on for the next video. Cursor, Clicks, Keystrokes and Camera
+   are in the GIF as in a video.
+4. While the ring fills, point at the thumbnail: only the X and Cancel are
+   there. A double-click, a drag, ⌘C and ⌘S do nothing. The menu has Cancel
+   GIF, Close and Close All. Meanwhile take a screenshot and annotate it:
+   nothing waits for the GIF.
+5. Cancel: the thumbnail goes, and Capture History has neither a GIF nor a
+   video of it.
+6. Close it with the X while the ring fills, then Restore Recently Closed: it
+   is back, still being made or finished. In Capture History it is a GIF too.
+7. With Auto-close on, the thumbnail stays until the GIF is finished and
+   closes after the usual time from then on.
+8. Record two GIFs right after each other: the second one's ring stays empty
+   until the first is finished, and both are made.
+9. Record Screen, Window, then click a window with Option held: a GIF of that
+   window. Without Option: a video.
+10. Record a GIF of two minutes: a notice says that a video is smaller, and
+    the GIF is made all the same. In Activity Monitor the app's memory stays
+    under a few hundred megabytes, and the Mac can be used as usual.
+11. Quit while the ring fills: the app quits when the GIF is finished, and it
+    is in the save folder. With a very long one it quits after 20 seconds, and
+    the video is in the save folder instead.
+12. Settings › Shortcuts › Start GIF Recording: record another key. It starts
+    the GIF, ⌥Return no longer does, and the tooltip of Record GIF names it.
+13. The ring, the dimming and Cancel in light and in dark, over a white and
+    over a black picture, and on a very wide or very tall one.

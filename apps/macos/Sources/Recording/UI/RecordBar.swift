@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 final class RecordBar: CapturePanel {
     let record = SymbolButton(title: "Record Video", role: .record, key: nil)
+    let recordGIF = SymbolButton(title: "Record GIF", role: .recordGIF, key: nil)
     let window = SymbolButton(title: "Window", role: .captureWindow, key: nil)
     let microphone = SymbolToggle(title: "Microphone", on: .microphone, off: .microphoneOff)
     /// Which microphone.
@@ -24,7 +25,7 @@ final class RecordBar: CapturePanel {
             menu.body.worksWhileInactive = true
             menu.setFrameSize(CGSize(width: menu.naturalWidth, height: ChromeDrawing.pillHeight))
         }
-        super.init(content: SymbolRow([[record, window], [microphone, devices, computerAudio], [camera, cameras, cursor, clicks, keystrokes]]))
+        super.init(content: SymbolRow([[record, recordGIF, window], [microphone, devices, computerAudio], [camera, cameras, cursor, clicks, keystrokes]]))
         // What Return does.
         record.isLit = true
     }

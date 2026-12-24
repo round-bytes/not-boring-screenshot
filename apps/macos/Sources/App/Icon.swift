@@ -94,7 +94,7 @@ extension Icon {
         // capture modes and their panels
         case captureArea, captureFullscreen, captureWindow, timer, recognizeText, expand
         // a recording, and what can be done with one in progress
-        case play, record, stop, pause, restart, discard, stopRecording
+        case play, record, recordGIF, stop, pause, restart, discard, stopRecording
         // where its sound comes from, on and off
         case microphone, microphoneOff, computerAudio, computerAudioOff
         // what is put into its picture, on and off
@@ -138,6 +138,7 @@ extension Icon {
             case .expand: "arrow.up.left.and.arrow.down.right"
             case .play: "play.fill"
             case .record: "record.circle"
+            case .recordGIF: "photo.stack"
             case .stop: "stop.fill"
             case .pause: "pause.fill"
             case .restart: "arrow.counterclockwise"

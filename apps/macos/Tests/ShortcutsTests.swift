@@ -225,15 +225,14 @@ final class ShortcutsTests: XCTestCase {
     func testCatalogueOmitsActionsWithoutAFeature() {
         for cloud in [false, true] {
             let titles = ShortcutCatalogue.groups(isCloudAvailable: cloud).flatMap(\.rows).map(\.title)
-            for missing in ["Start GIF Recording", "Scrolling Capture"] {
-                XCTAssertFalse(titles.contains { $0.contains(missing) }, missing)
-            }
+            XCTAssertFalse(titles.contains { $0.contains("Scrolling Capture") })
             XCTAssertEqual(titles.contains("Capture Area & Upload to Cloud"), cloud)
             XCTAssertEqual(titles.contains("Upload to Cloud"), cloud)
             XCTAssertTrue(titles.contains("Spotlight Tool"), "the Spotlight tool exists now")
             XCTAssertTrue(titles.contains("Background Tool"), "the Background panel exists now")
             XCTAssertTrue(titles.contains("Add New Screenshot"), "Add Screenshot exists now")
             XCTAssertTrue(titles.contains("Toggle Camera Fullscreen"), "the camera exists now")
+            XCTAssertTrue(titles.contains("Start GIF Recording"), "GIFs exist now")
         }
         let groups = ShortcutCatalogue.groups.map(\.title)
         XCTAssertTrue(groups.contains("Screen Recording"), "recording exists now"); XCTAssertTrue(groups.contains("OCR"), "text recognition exists now")
@@ -246,7 +245,7 @@ final class ShortcutsTests: XCTestCase {
             ["All-In-One", "Toggle Desktop Icons", "Open Capture History", "Restore Last Capture"],
             ["Capture Area", "Capture Previous Area", "Capture Fullscreen", "Capture Window", "Self-Timer", "Capture Area & Copy to Clipboard",
              "Capture Area & Save", "Capture Area & Upload to Cloud", "Capture Area & Annotate", "Capture Area & Pin to the Screen"],
-            ["Record Screen / Stop Recording", "Select Window", "Start Video Recording", "Pause/Resume Recording", "Restart Recording",
+            ["Record Screen / Stop Recording", "Select Window", "Start Video Recording", "Start GIF Recording", "Pause/Resume Recording", "Restart Recording",
              "Toggle Camera Fullscreen"],
             ["Capture Text", "Capture Text With Line Breaks", "Capture Text Without Line Breaks"],
             ["Hide/Show Overlays", "Save All Overlays", "Close All Overlays"],

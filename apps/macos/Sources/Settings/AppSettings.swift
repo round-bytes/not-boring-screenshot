@@ -121,6 +121,13 @@ final class AppSettings: ObservableObject {
     /// nil is the camera the system prefers.
     @Published var cameraDeviceID: String? { didSet { defaults.set(cameraDeviceID, forKey: Key.cameraDeviceID) } }
     @Published var cameraSize: CameraSize { didSet { defaults.set(cameraSize.rawValue, forKey: Key.cameraSize) } }
+    @Published var gifFPS: Int { didSet { defaults.set(gifFPS, forKey: Key.gifFPS) } }
+    static let gifFPSRange = 5...30
+    /// 0 is the smallest file, 1 the best picture.
+    @Published var gifQuality: Double { didSet { defaults.set(gifQuality, forKey: Key.gifQuality) } }
+    @Published var optimizeGIFs: Bool { didSet { defaults.set(optimizeGIFs, forKey: Key.optimizeGIFs) } }
+    @Published var gifSize: GIFSize { didSet { defaults.set(gifSize.rawValue, forKey: Key.gifSize) } }
+    var gifOptions: GIFOptions { GIFOptions(fps: gifFPS, quality: gifQuality, optimizes: optimizeGIFs, maxWidth: gifSize.maxWidth) }
 
     // MARK: Text recognition
     /// A language identifier the recogniser reads; nil detects it.
@@ -272,6 +279,11 @@ final class AppSettings: ObservableObject {
         showCamera = defaults.bool(forKey: Key.showCamera, default: false)
         cameraDeviceID = defaults.string(forKey: Key.cameraDeviceID)
         cameraSize = defaults.value(forKey: Key.cameraSize, default: CameraSize.medium)
+        let gif = GIFOptions()
+        gifFPS = defaults.int(forKey: Key.gifFPS, default: gif.fps, in: Self.gifFPSRange)
+        gifQuality = defaults.double(forKey: Key.gifQuality, default: gif.quality, in: 0...1)
+        optimizeGIFs = defaults.bool(forKey: Key.optimizeGIFs, default: gif.optimizes)
+        gifSize = defaults.value(forKey: Key.gifSize, default: GIFSize.w800)
         ocrLanguage = defaults.string(forKey: Key.ocrLanguage)
         ocrKeepLineBreaks = defaults.bool(forKey: Key.ocrKeepLineBreaks, default: false)
         ocrDetectLinks = defaults.bool(forKey: Key.ocrDetectLinks, default: true)
@@ -424,6 +436,10 @@ final class AppSettings: ObservableObject {
         static let showCamera = "showCamera"
         static let cameraDeviceID = "cameraDeviceID"
         static let cameraSize = "cameraSize"
+        static let gifFPS = "gifFPS"
+        static let gifQuality = "gifQuality"
+        static let optimizeGIFs = "optimizeGIFs"
+        static let gifSize = "gifSize"
         static let lastRecordingSelections = "lastRecordingSelections"
         static let ocrLanguage = "ocrLanguage"
         static let ocrKeepLineBreaks = "ocrKeepLineBreaks"

@@ -55,7 +55,8 @@ final class RecordingSession: ObservableObject {
     @Published private(set) var state: RecordingState = .idle
     /// Recorded time, without the pauses.
     @Published private(set) var elapsed: TimeInterval = 0
-    var onFinished: ((Capture) -> Void)?
+    /// The movie, and what it was recorded for: a GIF is made from it.
+    var onFinished: ((Capture, MediaType) -> Void)?
     /// One sentence for the user.
     var onNotice: ((String) -> Void)?
 
@@ -67,7 +68,9 @@ final class RecordingSession: ObservableObject {
         let id = UUID(), createdAt = Date()
         /// What the user calls this recording: kept when it is restarted.
         let recording: UUID
-        let target: RecordingTarget, options: RecordingOptions, media: MediaType
+        let target: RecordingTarget, options: RecordingOptions
+        /// What it is recorded for.
+        let media: MediaType
         let source: FrameSource, writer: MovieWriter, size: MovieSize, url: URL
         /// While it listens.
         var microphone: MicrophoneListening?
@@ -76,7 +79,7 @@ final class RecordingSession: ObservableObject {
              store: CaptureStore, now: @escaping () -> CMTime) throws {
             self.recording = recording
             (self.target, self.options, self.media, self.source, self.size) = (target, options, media, source, size)
-            url = store.newFileURL(id: id, media: media)
+            url = store.newFileURL(id: id, media: .video)
             writer = try MovieWriter(url: url, size: size.pixels, fps: options.fps, sounds: options.sounds, isMono: options.isMono, now: now)
         }
     }
@@ -278,7 +281,7 @@ final class RecordingSession: ObservableObject {
         do {
             let duration = try await run.writer.finish()
             close()
-            onFinished?(capture(of: run, duration: duration))
+            onFinished?(capture(of: run, duration: duration), run.media)
             if let notice = end.notice { onNotice?(notice) }
         } catch {
             close()
@@ -314,7 +317,7 @@ final class RecordingSession: ObservableObject {
         var rect: CGRect?
         if case .area(let area, _) = run.target { rect = area }
         return Capture(id: run.id, fileURL: run.url, pixelSize: run.size.pixels, scale: run.size.scale, kind: .recording, screenRect: rect,
-                       displayID: run.target.displayID ?? CGMainDisplayID(), createdAt: run.createdAt, savedURL: nil, media: run.media,
+                       displayID: run.target.displayID ?? CGMainDisplayID(), createdAt: run.createdAt, savedURL: nil, media: .video,
                        duration: duration)
     }
 }

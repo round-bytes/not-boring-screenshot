@@ -12,6 +12,8 @@ protocol ThumbnailViewDelegate: AnyObject {
     /// Double-click on a recording: open it in its app.
     func thumbnailOpen(_ id: UUID)
     func thumbnailUpload(_ id: UUID)
+    /// Cancel, while its GIF is being made.
+    func thumbnailCancel(_ id: UUID)
     func thumbnailMenu(_ id: UUID) -> NSMenu
     func thumbnailHoverChanged(_ id: UUID, isInside: Bool)
     /// A copy of the file with its user-facing name, for dragging out.
@@ -122,22 +124,29 @@ final class ThumbnailView: NSView, NSDraggingSource {
 
     private let backdropView = NonHittableView()
     private let imageView = NonHittableImageView()
-    // Layered above the image: the scrim with its buttons, then the upload
-    // status, which is display-only so it never covers the buttons.
+    /// Under the progress of a GIF being made.
+    private let makingDim = NonHittableView()
+    // Layered above the image: the scrim with its buttons, then the status,
+    // which is display-only so it never covers the buttons.
     private let hoverLayer = PassThroughView()
     private let statusContainer = NonHittableView()
     private let progressTrack = CAShapeLayer()
     private let progressRing = CAShapeLayer()
     private let statusLabel = NSTextField(labelWithString: "")
     private let errorBadge = NSImageView()
+    private let centerStack = NSStackView()
     private var centerButtons: [NSButton] = []
+    private var cancelButton: NSButton?
     private var cornerButtons: [NSButton] = []
     private var uploadButton: NSButton?
     /// False while there is no upload backend: no upload button, no ⌘U.
     let showsUpload: Bool
     /// A recording can be neither annotated nor pinned, and shows its badge.
     private let isRecording: Bool
-    private let badgeView: MediaBadgeView?
+    private var media: (type: MediaType, duration: TimeInterval?)
+    private var badgeView: MediaBadgeView?
+    /// Its GIF is being made: all there is to do is to call that off.
+    private(set) var isMaking = false
     private var mouseDownEvent: NSEvent?
     private var isHovering = false
     private var statusHideWork: DispatchWorkItem?
@@ -148,7 +157,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         self.captureID = captureID
         self.showsUpload = showsUpload
         isRecording = media.isRecording
-        badgeView = MediaBadge(media: media, duration: duration).map(MediaBadgeView.init)
+        self.media = (media, duration)
         super.init(frame: CGRect(origin: .zero, size: size))
         wantsLayer = true
         layer?.cornerRadius = OverlayLayout.cardCornerRadius
@@ -174,13 +183,16 @@ final class ThumbnailView: NSView, NSDraggingSource {
         imageView.shadow = lift
         addSubview(imageView)
         setImage(image)
-        if let badgeView {
-            badgeView.setFrameOrigin(CGPoint(x: MediaBadge.inset, y: MediaBadge.inset))
-            addSubview(badgeView)
-        }
+        makingDim.frame = bounds
+        makingDim.autoresizingMask = [.width, .height]
+        makingDim.wantsLayer = true
+        makingDim.layer?.backgroundColor = Self.dim
+        makingDim.isHidden = true
+        addSubview(makingDim)
 
         buildHoverLayer()
         buildStatus()
+        showBadge()
     }
 
     @available(*, unavailable)
@@ -199,6 +211,21 @@ final class ThumbnailView: NSView, NSDraggingSource {
         }
         backdropView.layer?.contents = backdrop
         needsLayout = true
+    }
+
+    /// What kind of file the capture is now, and how long it plays.
+    func setMedia(_ type: MediaType, duration: TimeInterval?) {
+        media = (type, duration)
+        showBadge()
+    }
+
+    @MainActor
+    private func showBadge() {
+        badgeView?.removeFromSuperview()
+        badgeView = MediaBadge(media: isMaking ? .gif : media.type, duration: media.duration).map(MediaBadgeView.init)
+        guard let badgeView else { return }
+        badgeView.setFrameOrigin(CGPoint(x: MediaBadge.inset, y: MediaBadge.inset))
+        addSubview(badgeView, positioned: .below, relativeTo: hoverLayer)
     }
 
     /// The capture's frame inside the card.
@@ -237,22 +264,30 @@ final class ThumbnailView: NSView, NSDraggingSource {
         hoverLayer.frame = bounds
         hoverLayer.autoresizingMask = [.width, .height]
         hoverLayer.wantsLayer = true
-        // A dim strong enough that the light buttons read over any capture.
-        hoverLayer.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.38).cgColor
+        hoverLayer.layer?.backgroundColor = Self.dim
         hoverLayer.alphaValue = 0
         addSubview(hoverLayer)
 
         let copy = textButton("Copy", "Copy (⌘C)", #selector(copyClicked))
         let save = textButton("Save", "Save (⌘S)", #selector(saveClicked))
         centerButtons = [copy, save]
-        let stack = NSStackView(views: centerButtons)
-        stack.orientation = .vertical
-        stack.spacing = Self.centerSpacing
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        hoverLayer.addSubview(stack)
+        centerStack.setViews(centerButtons, in: .center)
+        centerStack.orientation = .vertical
+        centerStack.spacing = Self.centerSpacing
+        centerStack.translatesAutoresizingMaskIntoConstraints = false
+        hoverLayer.addSubview(centerStack)
+        let cancel = textButton("Cancel", "Cancel the GIF", #selector(cancelClicked))
+        cancel.isHidden = true
+        cancel.translatesAutoresizingMaskIntoConstraints = false
+        hoverLayer.addSubview(cancel)
+        cancelButton = cancel
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: hoverLayer.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: hoverLayer.centerYAnchor),
+            centerStack.centerXAnchor.constraint(equalTo: hoverLayer.centerXAnchor),
+            centerStack.centerYAnchor.constraint(equalTo: hoverLayer.centerYAnchor),
+            // Under the ring.
+            cancel.centerXAnchor.constraint(equalTo: hoverLayer.centerXAnchor),
+            cancel.bottomAnchor.constraint(equalTo: hoverLayer.bottomAnchor, constant: -Self.cornerInset),
+            cancel.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
             copy.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
             save.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
         ])
@@ -284,6 +319,8 @@ final class ThumbnailView: NSView, NSDraggingSource {
         }
     }
 
+    /// Strong enough that light buttons read over any capture.
+    private static let dim = NSColor.black.withAlphaComponent(0.38).cgColor
     /// Copy and Save: 13-point labels in capsules taller than they are padded.
     static let centerButtonSize = CGSize(width: 60, height: 26)
     static let centerSpacing: CGFloat = 8
@@ -304,15 +341,17 @@ final class ThumbnailView: NSView, NSDraggingSource {
     /// What the recording's badge says; nil on a screenshot's card.
     var badgeText: String? { badgeView?.badge.text }
 
-    /// Every button on the card, for tests.
-    var allButtons: [NSButton] { centerButtons + cornerButtons }
+    /// Every button the card offers now, for tests.
+    var allButtons: [NSButton] { (isMaking ? [cancelButton].compactMap { $0 } : centerButtons) + cornerButtons }
+    /// How far the ring has gone; nil without one.
+    var progress: Double? { progressRing.isHidden ? nil : progressRing.strokeEnd }
 
     /// Shows or hides the hover scrim at once, for renders in tests.
     func showHoverForSnapshot(_ shown: Bool) {
         hoverLayer.alphaValue = shown ? 1 : 0
     }
 
-    // MARK: Upload status
+    // MARK: Status
 
     private func buildStatus() {
         statusContainer.frame = bounds
@@ -362,17 +401,21 @@ final class ThumbnailView: NSView, NSDraggingSource {
         ])
     }
 
-    func setUploadState(_ state: UploadState) {
+    @MainActor
+    func setStatus(_ status: CardStatus) {
         statusHideWork?.cancel()
         progressTrack.isHidden = true
         progressRing.isHidden = true
         statusLabel.isHidden = true
         errorBadge.isHidden = true
         toolTip = nil
-        switch state {
+        var isMaking = false
+        if case .making = status { isMaking = true }
+        if isMaking != self.isMaking { setMaking(isMaking) }
+        switch status {
         case .idle:
             break
-        case .uploading(let fraction):
+        case .making(let fraction), .uploading(let fraction):
             progressTrack.isHidden = false
             progressRing.isHidden = false
             CATransaction.begin()
@@ -391,8 +434,20 @@ final class ThumbnailView: NSView, NSDraggingSource {
         }
     }
 
+    @MainActor
+    private func setMaking(_ isMaking: Bool) {
+        self.isMaking = isMaking
+        makingDim.isHidden = !isMaking
+        // One dim is enough.
+        hoverLayer.layer?.backgroundColor = isMaking ? nil : Self.dim
+        centerStack.isHidden = isMaking
+        cancelButton?.isHidden = !isMaking
+        showBadge()
+    }
+
     // MARK: Actions
 
+    @objc private func cancelClicked() { MainActor.assumeIsolated { delegate?.thumbnailCancel(captureID) } }
     @objc private func copyClicked() { MainActor.assumeIsolated { delegate?.thumbnailCopy(captureID) } }
     @objc private func saveClicked() { MainActor.assumeIsolated { delegate?.thumbnailSave(captureID) } }
     @objc private func closeClicked() { MainActor.assumeIsolated { delegate?.thumbnailClose(captureID) } }

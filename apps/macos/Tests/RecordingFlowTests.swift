@@ -77,6 +77,8 @@ final class RecordingFlowTests: XCTestCase {
     private var flow: RecordingFlow!
     private var coordinator: CaptureCoordinator!
     private var finished: [Capture] = []
+    /// What each of them was recorded for.
+    private var purposes: [MediaType] = []
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private let half = CGRect(x: 288, y: 180, width: 864, height: 540)
     private let w1 = WindowInfo(id: 7, frame: CGRect(x: 100, y: 200, width: 400, height: 300), appName: "A", title: "T")
@@ -95,14 +97,14 @@ final class RecordingFlowTests: XCTestCase {
         maker = FakeSourceMaker(); microphones = FakeMicrophones(); notices = FakeNotices(); settingsOpened = [];
         cameras = FakeCameras(); keys = FakeKeys(); clicks = FakeClicks(); clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
         key = FakeCancelKey(); timerKey = FakeCancelKey(); seconds = FakeTicker(); beat = FakeTicker()
-        finished = []; windowFrames = [w1.id: w1.frame]; looks = 0
+        finished = []; purposes = []; windowFrames = [w1.id: w1.frame]; looks = 0
         screens = [StageScreen(id: 1, frame: screen, visibleFrame: CGRect(x: 0, y: 70, width: 1440, height: 805)),
                    StageScreen(id: 2, frame: CGRect(x: 1440, y: 0, width: 800, height: 600), visibleFrame: CGRect(x: 1440, y: 0, width: 800, height: 575))]
         overlay = SelectionOverlayController(screens: { [] }, cancelKey: key)
         allInOne = AllInOneController(overlay: overlay)
         let store = CaptureStore(root: tmp.appendingPathComponent("Captures"))
         session = RecordingSession(store: store, sources: maker, microphones: microphones, watch: FakeRecordingWatch(), ticker: beat, now: { [clock] in clock!.now })
-        session.onFinished = { [unowned self] in finished.append($0) }
+        session.onFinished = { [unowned self] in finished.append($0); purposes.append($1) }
         flow = RecordingFlow(session: session, overlay: overlay, settings: settings, shortcuts: shortcuts,
                              inputs: RecordingInputs(microphones: microphones, cameras: cameras, keys: keys, clicks: clicks), notices: notices,
                              openSettings: { [unowned self] in settingsOpened.append($0) },
@@ -182,8 +184,8 @@ final class RecordingFlowTests: XCTestCase {
             XCTAssertTrue(flow.chooser.panels.isShown)
             XCTAssertTrue(flow.chooser.bar.record.isLit, "what Return does")
             XCTAssertEqual(flow.chooser.bar.record.toolTip, "Record Video (↩)")
-            press("\r", .option, keyCode: 36)
-            XCTAssertTrue(overlay.isSelecting, "⌥Return is not Return")
+            press("\r", .shift, keyCode: 36)
+            XCTAssertTrue(overlay.isSelecting, "⇧Return is not Return")
             pressReturn()
         }
         XCTAssertEqual(session.state, .recording)
@@ -206,6 +208,71 @@ final class RecordingFlowTests: XCTestCase {
             press("g")
         }
         XCTAssertEqual(session.state, .recording)
+    }
+
+    /// Records a second of what was chosen and answers what it was for.
+    private func purpose() async throws -> MediaType? {
+        XCTAssertEqual(session.state, .recording)
+        try film(seconds: 1)
+        await session.stop()
+        return purposes.last
+    }
+
+    func testOptionReturnStartsAGIF() async throws {
+        try await open {
+            XCTAssertFalse(bar.recordGIF.isLit); XCTAssertEqual(bar.recordGIF.toolTip, "Record GIF (⌥↩)")
+            press("\r", .option, keyCode: 36)
+        }
+        XCTAssertEqual(maker.requests.map(\.0), [.area(rect: half, displayID: 1)])
+        var purpose = try await purpose()
+        XCTAssertEqual(purpose, .gif)
+        try await open { bar.recordGIF.performClick(nil) }
+        purpose = try await self.purpose()
+        XCTAssertEqual(purpose, .gif)
+        try await record()
+        purpose = try await self.purpose()
+        XCTAssertEqual(purpose, .video, "it is asked each time")
+
+        shortcuts.set(LocalShortcut(key: "g"), for: .startGIF)
+        try await open {
+            XCTAssertEqual(bar.recordGIF.toolTip, "Record GIF (G)")
+            press("\r", .option, keyCode: 36)
+            XCTAssertTrue(overlay.isSelecting)
+            press("g")
+        }
+        purpose = try await self.purpose()
+        XCTAssertEqual(purpose, .gif)
+    }
+
+    func testOptionClickRecordsAGIFOfAWindow() async throws {
+        for (modifiers, expected) in [(NSEvent.ModifierFlags.option, MediaType.gif), ([], .video)] {
+            try await open {
+                XCTAssertEqual(bar.window.toolTip, "Window (Space)\nHold ⌥ and click a window to record a GIF of it.")
+                overlay.setWindows([w1])
+                press(" ", keyCode: 49)
+                press("\r", .option, keyCode: 36)
+                XCTAssertTrue(overlay.isSelecting, "no window was chosen yet")
+                overlay.mouseDown(at: CGPoint(x: 150, y: 250), screenFrame: screen, displayID: 1, modifiers: modifiers)
+            }
+            XCTAssertEqual(maker.requests.last?.0, .window(w1))
+            let purpose = try await purpose()
+            XCTAssertEqual(purpose, expected)
+        }
+    }
+
+    /// A GIF has no sound, so none is listened to.
+    func testAGIFIsRecordedWithoutSound() async throws {
+        settings.recordComputerAudio = true; settings.recordMicrophone = true; settings.recordAudioInMono = true
+        settings.showCursorInRecordings = false; settings.gifFPS = 12
+        try await open {
+            XCTAssertTrue(bar.microphone.isOn)
+            press("\r", .option, keyCode: 36)
+        }
+        XCTAssertEqual(asked, RecordingOptions(fps: 12, showsCursor: false))
+        XCTAssertEqual(microphones.opened.count, 0)
+        await session.restart()
+        XCTAssertEqual(asked, RecordingOptions(fps: 12, showsCursor: false)); XCTAssertEqual(microphones.opened.count, 0)
+        XCTAssertTrue(settings.recordComputerAudio); XCTAssertTrue(settings.recordMicrophone)
     }
 
     func testEscLeaves() async throws {
@@ -1087,6 +1154,7 @@ final class RecordingFlowTests: XCTestCase {
     func testShortcutsForRecordingKeepToThemselves() {
         XCTAssertEqual(shortcuts.shortcut(for: .selectWindow)?.displayString, "Space")
         XCTAssertEqual(shortcuts.shortcut(for: .startVideo)?.displayString, "↩")
+        XCTAssertEqual(shortcuts.shortcut(for: .startGIF)?.displayString, "⌥↩")
         let editor = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false)
         shortcuts.set(LocalShortcut(key: "k"), for: .startVideo)
         XCTAssertEqual(editor.shortcut(for: .toolCrop), LocalShortcut(key: "k"), "the editor's Crop keeps its key")

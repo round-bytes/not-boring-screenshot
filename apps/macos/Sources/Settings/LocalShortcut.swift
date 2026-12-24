@@ -100,7 +100,7 @@ extension LocalCommand {
 
 /// What a key does while the area to record is being chosen.
 enum RecordingCommand: String, LocalCommand {
-    case selectWindow, startVideo
+    case selectWindow, startVideo, startGIF
 
     static let defaultsKey = "recordingShortcuts"
     static let takesSpaceAndReturn = true
@@ -109,6 +109,7 @@ enum RecordingCommand: String, LocalCommand {
         switch self {
         case .selectWindow: return "Select Window"
         case .startVideo: return "Start Video Recording"
+        case .startGIF: return "Start GIF Recording"
         }
     }
 
@@ -116,6 +117,7 @@ enum RecordingCommand: String, LocalCommand {
         switch self {
         case .selectWindow: return LocalShortcut(key: " ")
         case .startVideo: return LocalShortcut(key: "\r")
+        case .startGIF: return LocalShortcut(key: "\r", modifiers: [.option])
         }
     }
 }

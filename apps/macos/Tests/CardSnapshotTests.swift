@@ -56,6 +56,7 @@ final class CardSnapshotTests: XCTestCase {
         let shapes: [(String, CGSize, MediaType)] = [
             ("wide", wide, .image), ("tall", CGSize(width: 300, height: 1200), .image), ("tiny", CGSize(width: 60, height: 40), .image),
             ("strip", strip, .image), ("recording", wide, .video), ("recording-strip", strip, .video), ("gif", wide, .gif),
+            ("making", wide, .video), ("making-strip", strip, .video),
         ]
         for (name, size, media) in shapes {
             let view = card(size, media: media, duration: media == .video ? 65 : nil)
@@ -65,6 +66,7 @@ final class CardSnapshotTests: XCTestCase {
             view.layoutSubtreeIfNeeded()
             view.displayIfNeeded()
             for hovered in [false, true] {
+                view.setStatus(name.hasPrefix("making") ? .making(0.4) : .idle)
                 view.showHoverForSnapshot(hovered)
                 view.displayIfNeeded()
                 let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))

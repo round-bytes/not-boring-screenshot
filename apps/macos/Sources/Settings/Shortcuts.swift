@@ -125,7 +125,7 @@ enum ShortcutCatalogue {
             ShortcutGroup(title: "Screenshots", rows: screenshots),
             ShortcutGroup(title: "Screen Recording", rows: [
                 .global(.recordScreen, "Record Screen / Stop Recording"),
-                .recording(.selectWindow), .recording(.startVideo),
+                .recording(.selectWindow), .recording(.startVideo), .recording(.startGIF),
                 .global(.pauseResumeRecording, "Pause/Resume Recording"),
                 .global(.restartRecording, "Restart Recording"),
                 .global(.toggleCameraFullscreen, "Toggle Camera Fullscreen"),

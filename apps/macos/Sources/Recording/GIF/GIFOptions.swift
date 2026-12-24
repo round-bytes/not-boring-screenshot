@@ -20,3 +20,19 @@ struct GIFOptions: Equatable {
         return CGSize(width: CGFloat(maxWidth), height: max((movie.height * CGFloat(maxWidth) / movie.width).rounded(), 1))
     }
 }
+
+/// How wide a GIF is at most.
+enum GIFSize: String, CaseIterable {
+    case original, w1200, w800, w640, w480
+
+    /// nil keeps the recording's own width.
+    var maxWidth: Int? {
+        switch self {
+        case .original: nil
+        case .w1200: 1200
+        case .w800: 800
+        case .w640: 640
+        case .w480: 480
+        }
+    }
+}

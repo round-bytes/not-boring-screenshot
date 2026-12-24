@@ -58,6 +58,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         controller.dragCopies = dragCopies
         controller.onForgotten = { [weak self] id in self?.discardSessionIfUnused(id) }
         controller.onDeleted = { [weak self] id in self?.history.remove(id) }
+        controller.onCancelled = { [weak self] id in self?.gifs.cancel(id) }
         return controller
     }()
     private(set) lazy var pins: PinController = {
@@ -70,7 +71,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// The shutter sound and the Shutter sound popup's preview.
     let sound: SoundPlaying
     private lazy var desktopIcons = DesktopIconsController(settings: settings)
-    private lazy var notices = NoticeController()
+    private(set) lazy var notices = NoticeController()
     private lazy var textCapture = TextCapture(settings: settings, pasteboard: pasteboard, notice: notices)
     private lazy var coordinator: CaptureCoordinator = {
         let coordinator = CaptureCoordinator(
@@ -106,8 +107,15 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Chooses what to record and shows the recording going on.
     private(set) lazy var recordingFlow = RecordingFlow(session: recorder, overlay: selection, settings: settings, shortcuts: recordingShortcuts,
                                                         inputs: inputs, notices: notices)
+    /// Makes the GIFs, once their movies are recorded.
+    private(set) lazy var gifs: GIFMaker = {
+        let maker = GIFMaker(store: store)
+        maker.onProgress = { [weak self] in self?.quickAccess.setStatus(.making($1), for: $0) }
+        maker.onEnded = { [weak self] in self?.gifEnded($0, $1) }
+        return maker
+    }()
     private var isQuitting = false
-    /// How long quitting waits for a movie to be completed.
+    /// How long quitting waits for a movie or a GIF to be completed.
     var quitLimit = Duration.seconds(20)
     private var openRegularWindows = 0
     /// Editor sessions, kept after their window closes so a capture can be
@@ -264,17 +272,55 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
         set {
             madeRecorder = newValue
-            newValue.onFinished = { [weak self] in self?.recordingFinished($0) }
+            newValue.onFinished = { [weak self] in self?.recordingFinished($0, for: $1) }
             newValue.onNotice = { [weak self] in
                 self?.notices.show(Notice(title: "Screen Recording", detail: $0, role: .record, seconds: 8, lines: 4))
             }
         }
     }
 
-    private func recordingFinished(_ capture: Capture) {
-        recordCapture(capture)
-        guard isQuitting else { return present(capture) }
-        // There will be no thumbnail to save it from.
+    private func recordingFinished(_ movie: Capture, for media: MediaType) {
+        // For a GIF as well: should the app not live to make it, the movie
+        // is there.
+        recordCapture(movie)
+        if media == .gif {
+            quickAccess.setStatus(.making(0), for: movie.id)
+            gifs.make(from: movie, settings.gifOptions)
+            if !isQuitting { suggestVideo(insteadOf: movie) }
+        } else if isQuitting {
+            return saveBeforeQuitting(movie)
+        }
+        if !isQuitting { present(movie) }
+    }
+
+    private static let longGIF: TimeInterval = 60
+
+    private func suggestVideo(insteadOf movie: Capture) {
+        guard let duration = movie.duration, duration.rounded() > Self.longGIF else { return }
+        notices.show(Notice(title: "Long GIF", detail: "GIFs longer than a minute get very large. A video is smaller and looks better.",
+                            role: .recordGIF, seconds: 8))
+    }
+
+    private func gifEnded(_ movie: Capture, _ result: GIFMaker.Result) {
+        let capture: Capture
+        switch result {
+        case .cancelled: return                                  // the card went with it
+        case .made(let gif):
+            capture = gif
+            // Unless the movie was deleted there.
+            if history.contains(gif.id) { recordCapture(gif) }
+        case .failed(let error):
+            capture = movie
+            notices.show(Notice(title: "GIF Not Made", detail: "The recording was kept as a video. \(error.localizedDescription)", role: .recordGIF,
+                                seconds: 8, lines: 4))
+        }
+        quickAccess.update(capture)
+        quickAccess.setStatus(.idle, for: capture.id)
+        if isQuitting { saveBeforeQuitting(capture) }
+    }
+
+    /// There will be no thumbnail to save it from.
+    private func saveBeforeQuitting(_ capture: Capture) {
         do {
             captureDidSave(capture.saved(at: try actions.saveToExportLocation(capture)))
         } catch {
@@ -282,11 +328,12 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
     }
 
-    /// Whether the app may quit now. While something is being recorded it
-    /// may not: `reply` is called when the movie is complete, or when that
-    /// takes too long to keep a logout waiting.
+    /// Whether the app may quit now. While something is being recorded, or
+    /// made into a GIF, it may not: `reply` is called when that is complete,
+    /// or when it takes too long to keep a logout waiting.
     func shouldTerminate(reply: @escaping () -> Void) -> NSApplication.TerminateReply {
-        guard let madeRecorder, madeRecorder.state != .idle else { return .terminateNow }
+        let isRecording = madeRecorder.map { $0.state != .idle } ?? false
+        guard isRecording || gifs.isBusy else { return .terminateNow }
         isQuitting = true
         var reply: (() -> Void)? = reply
         func quit() {
@@ -294,11 +341,13 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             reply = nil
         }
         Task {
-            await madeRecorder.stop()
+            if isRecording { await madeRecorder?.stop() }
+            await gifs.finish()
             quit()
         }
         Task {
             try? await Task.sleep(for: quitLimit)
+            gifs.giveUp().forEach(saveBeforeQuitting)
             quit()
         }
         return .terminateLater

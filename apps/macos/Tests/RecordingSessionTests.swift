@@ -92,6 +92,8 @@ final class RecordingSessionTests: XCTestCase {
     private var ticker: FakeTicker!
     private var session: RecordingSession!
     private var finished: [Capture] = []
+    /// What each of them was recorded for.
+    private var purposes: [MediaType] = []
     private var notices: [String] = []
     private let target = RecordingTarget.area(rect: CGRect(x: 10, y: 20, width: 160, height: 90), displayID: 7)
 
@@ -104,6 +106,7 @@ final class RecordingSessionTests: XCTestCase {
         watch = FakeRecordingWatch()
         ticker = FakeTicker()
         finished = []
+        purposes = []
         notices = []
         session = makeSession(store: store)
     }
@@ -115,7 +118,7 @@ final class RecordingSessionTests: XCTestCase {
 
     private func makeSession(store: CaptureStore) -> RecordingSession {
         let session = RecordingSession(store: store, sources: maker, microphones: microphones, watch: watch, ticker: ticker, now: { [clock] in clock!.now })
-        session.onFinished = { [unowned self] in finished.append($0) }
+        session.onFinished = { [unowned self] in finished.append($0); purposes.append($1) }
         session.onNotice = { [unowned self] in notices.append($0) }
         return session
     }
@@ -151,7 +154,7 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertNil(watch.watched)
         let capture = try XCTUnwrap(finished.first)
         XCTAssertEqual(finished.count, 1); XCTAssertEqual(notices, [])
-        XCTAssertEqual(capture.kind, .recording); XCTAssertEqual(capture.media, .video)
+        XCTAssertEqual(capture.kind, .recording); XCTAssertEqual(capture.media, .video); XCTAssertEqual(purposes, [.video])
         XCTAssertEqual(capture.pixelSize, CGSize(width: 320, height: 180)); XCTAssertEqual(capture.scale, 2)
         XCTAssertEqual(try XCTUnwrap(capture.duration), 1, accuracy: 0.01)
         XCTAssertEqual(capture.screenRect, CGRect(x: 10, y: 20, width: 160, height: 90)); XCTAssertEqual(capture.displayID, 7)
@@ -159,6 +162,19 @@ final class RecordingSessionTests: XCTestCase {
         try TestMedia.assertTone(try PosterFrame.image(for: capture.fileURL, media: .video), .warm)
         await session.stop()                                     // nothing left to stop
         XCTAssertEqual(finished.count, 1)
+    }
+
+    /// The GIF is made from it afterwards.
+    func testRecordingForAGIFGivesAMovie() async throws {
+        await session.start(target, RecordingOptions(fps: 15), as: .gif)
+        try film(seconds: 1)
+        await session.restart()
+        try film(seconds: 1)
+        await session.stop()
+        let capture = try XCTUnwrap(finished.first)
+        XCTAssertEqual(purposes, [.gif], "a restart does not forget it")
+        XCTAssertEqual(capture.media, .video); XCTAssertEqual(files, ["\(capture.id.uuidString).mp4"])
+        try TestMedia.assertTone(try PosterFrame.image(for: capture.fileURL, media: .video), .warm)
     }
 
     func testElapsedExcludesPausedTime() async throws {

@@ -4,6 +4,8 @@ import AppKit
 struct RecordingChoice {
     let target: RecordingTarget
     let area: ChosenArea
+    /// `.video` or `.gif`.
+    let media: MediaType
 }
 
 /// Asks what to record: the adjustable selection with the record bar and the
@@ -26,6 +28,8 @@ final class RecordChooser {
     private let shortcuts: RecordingShortcutStore
     private let inputs: RecordingInputs
     private let microphone: DeviceAccess, camera: DeviceAccess
+    /// What the chosen area is recorded as.
+    private var media: MediaType = .video
     /// macOS was asked about the keyboard since the app was started.
     private var hasAskedForKeys = false
     /// A part of the recording stays off.
@@ -48,8 +52,11 @@ final class RecordChooser {
 
     /// nil when the user left. The overlay stays up; the caller takes it down.
     func choose(from area: ChosenArea) async -> RecordingChoice? {
-        bar.record.showKey(shortcuts.shortcut(for: .startVideo)?.displayString)
-        bar.window.showKey(shortcuts.shortcut(for: .selectWindow)?.displayString)
+        media = .video
+        for (button, command) in [(bar.record, RecordingCommand.startVideo), (bar.recordGIF, .startGIF), (bar.window, .selectWindow)] {
+            button.showKey(shortcuts.shortcut(for: command)?.displayString)
+        }
+        bar.window.toolTip = "\(bar.window.toolTip ?? "")\nHold ⌥ and click a window to record a GIF of it."
         for (setting, toggle) in toggles { toggle.isOn = settings[keyPath: setting] }
         // Not allowed any more. The question comes only from turning it on.
         if settings.recordMicrophone && !microphone.isAllowed { turnMicrophoneOn() }
@@ -60,16 +67,19 @@ final class RecordChooser {
         case .cancelled: return nil
         case .window(let window):
             let display = windowDisplay(window.frame) ?? (area.displayID, area.screenFrame)
-            return RecordingChoice(target: .window(window), area: (window.frame, display.id, display.frame))
+            return RecordingChoice(target: .window(window), area: (window.frame, display.id, display.frame),
+                                   media: overlay.modifiersAtEnd?.contains(.option) == true ? .gif : .video)
         case let .area(rect, displayID, screenFrame):
             let isWhole = rect == screenFrame
-            return RecordingChoice(target: isWhole ? .display(displayID) : .area(rect: rect, displayID: displayID), area: (rect, displayID, screenFrame))
+            return RecordingChoice(target: isWhole ? .display(displayID) : .area(rect: rect, displayID: displayID), area: (rect, displayID, screenFrame),
+                                   media: media)
         }
     }
 
     private func makePanels() -> SelectionPanels {
         let panels = SelectionPanels(overlay: overlay, leading: bar)
-        bar.record.onPress = { [weak self] in self?.start() }
+        bar.record.onPress = { [weak self] in self?.start(.video) }
+        bar.recordGIF.onPress = { [weak self] in self?.start(.gif) }
         bar.window.onPress = { [weak self] in self?.switchToWindows() }
         for (setting, toggle) in toggles { toggle.onPress = { [weak self] in self?.pressed(setting) } }
         bar.devices.makeMenu = { [weak self] in self?.microphoneMenu() ?? NSMenu() }
@@ -79,7 +89,10 @@ final class RecordChooser {
         return panels
     }
 
-    private func start() {
+    /// Records the chosen area. A window is started by the click on it.
+    private func start(_ media: MediaType) {
+        guard overlay.mode == .area else { return }
+        self.media = media
         panels.sizePanel.endEditing()
         overlay.finishAdjusting()
     }
@@ -93,7 +106,8 @@ final class RecordChooser {
     private func handle(_ event: NSEvent) -> Bool {
         switch shortcuts.command(matching: event) {
         case .selectWindow: switchToWindows()
-        case .startVideo: if overlay.mode == .area { start() }
+        case .startVideo: start(.video)
+        case .startGIF: start(.gif)
         // Space does nothing here but what it was set to do.
         case nil: return event.keyCode == 49
         }

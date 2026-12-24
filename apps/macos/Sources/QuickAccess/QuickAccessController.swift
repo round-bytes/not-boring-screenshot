@@ -1,8 +1,11 @@
 import AppKit
 import Combine
 
-enum UploadState: Equatable {
+/// What a card shows is going on with its capture.
+enum CardStatus: Equatable {
     case idle
+    /// Its GIF is being made: the file is not there yet.
+    case making(Double)
     case uploading(Double)
     case done(link: String, isPublic: Bool)
     case failed(String)
@@ -33,6 +36,9 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     var onForgotten: ((UUID) -> Void)?
     /// Called when the user deletes a capture (not when a card closes).
     var onDeleted: ((UUID) -> Void)?
+    /// Called when the user calls off the GIF being made for a card, before
+    /// the card goes.
+    var onCancelled: ((UUID) -> Void)?
 
     /// Temporary copies for drag-out. `AppEnvironment` points this at its
     /// own `CaptureStore`.
@@ -46,7 +52,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     private(set) var panels: [UUID: QuickAccessPanel] = [:]
     /// Where each card is, or is on its way to.
     private(set) var restingFrames: [UUID: CGRect] = [:]
-    private var uploadStates: [UUID: UploadState] = [:]
+    private var statuses: [UUID: CardStatus] = [:]
     private var hovered: Set<UUID> = []
     /// Cancels for pending auto-close and close-after-upload timers.
     private var autoCloseTimers: [UUID: () -> Void] = [:]
@@ -123,7 +129,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// Save All Overlays: the Save button's action (Save button behavior) on
     /// every card, oldest first.
     func saveAll() {
-        for capture in stack.visible {
+        for capture in stack.visible where !isMaking(capture.id) {
             guard stack.item(id: capture.id) != nil else { continue }
             if settings.saveButtonBehavior == .askEveryTime {
                 save(capture) { try self.actions.saveAs($0) }
@@ -171,6 +177,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         stack.replace(capture)
         if let panel = panels[capture.id] {
             panel.thumbnail.setImage(Self.thumbnailImage(for: capture, cardSize: cardSize))
+            panel.thumbnail.setMedia(capture.media, duration: capture.duration)
         }
         layout(animated: true)
     }
@@ -217,15 +224,28 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         }
     }
 
-    func setUploadState(_ state: UploadState, for id: UUID) {
-        uploadStates[id] = state
-        panels[id]?.thumbnail.setUploadState(state)
-        switch state {
+    /// A capture without a card has the status when it gets one.
+    func setStatus(_ status: CardStatus, for id: UUID) {
+        let wasMaking = isMaking(id)
+        statuses[id] = status == .idle ? nil : status
+        panels[id]?.thumbnail.setStatus(status)
+        switch status {
         case .done where settings.closeAfterUploading && isUploadAvailable: scheduleCloseAfterUpload(id)
         case .done, .failed: scheduleAutoClose(id)
-        case .idle, .uploading: break
+        case .idle: if wasMaking && stack.item(id: id) != nil { scheduleAutoClose(id) }
+        case .making, .uploading: break
         }
     }
+
+    /// Whether the capture's GIF is still being made. Until then its file is
+    /// the movie, which nobody asked for.
+    private func isMaking(_ id: UUID) -> Bool {
+        if case .making = statuses[id] { return true }
+        return false
+    }
+
+    /// The capture of a shown card, once its file is there.
+    private func usable(_ id: UUID) -> Capture? { isMaking(id) ? nil : stack.item(id: id) }
 
     // MARK: Closing
 
@@ -245,7 +265,8 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         dragCopies.captureClosed(id)
         autoCloseTimers.removeValue(forKey: id)?()
         hovered.remove(id)
-        uploadStates[id] = nil
+        // The GIF is made whether its card is there or not.
+        if !isMaking(id) { statuses[id] = nil }
     }
 
     // MARK: Auto-close
@@ -261,7 +282,8 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         guard let capture = stack.item(id: id) else { return }
         if hovered.contains(id) { return }                       // restarts when the pointer leaves
         if actions.names.isAsking(for: id) { return }            // restarts when the name is given
-        if case .uploading = uploadStates[id] { return }         // restarts when the upload ends
+        if case .uploading = statuses[id] { return }             // restarts when the upload ends
+        if isMaking(id) { return }                               // restarts when the GIF is made
         switch settings.autoCloseAction {
         case .close:
             close(id)
@@ -364,7 +386,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
 
     private func show(_ capture: Capture, at frame: CGRect, animated: Bool) {
         let thumbnail = makeThumbnail(for: capture, size: frame.size)
-        if let state = uploadStates[capture.id] { thumbnail.setUploadState(state) }
+        if let status = statuses[capture.id] { thumbnail.setStatus(status) }
         let panel = QuickAccessPanel(thumbnail: thumbnail, frame: frame)
         panels[capture.id] = panel
         if isHidden {
@@ -398,7 +420,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     // MARK: ThumbnailViewDelegate
 
     func thumbnailCopy(_ id: UUID) {
-        guard let capture = stack.item(id: id) else { return }
+        guard let capture = usable(id) else { return }
         actions.copy(capture)
         close(id)
     }
@@ -406,7 +428,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// The Save button: the export location or the Save panel, as Save
     /// button behavior says; Option-click does the other.
     func thumbnailSave(_ id: UUID) {
-        guard let capture = stack.item(id: id) else { return }
+        guard let capture = usable(id) else { return }
         let asks = (settings.saveButtonBehavior == .askEveryTime) != modifierFlags().contains(.option)
         if asks {
             save(capture) { try self.actions.saveAs($0) }
@@ -446,7 +468,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
 
     /// The saved file, which has a readable name, if there is one.
     func thumbnailOpen(_ id: UUID) {
-        guard let capture = stack.item(id: id) else { return }
+        guard let capture = usable(id) else { return }
         let saved = capture.savedURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         openFile(saved ?? capture.fileURL)
     }
@@ -454,6 +476,13 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     func thumbnailUpload(_ id: UUID) {
         guard isUploadAvailable, let capture = stack.item(id: id) else { return }
         hooks?.upload(capture)
+    }
+
+    func thumbnailCancel(_ id: UUID) {
+        guard isMaking(id) else { return }
+        onCancelled?(id)
+        statuses[id] = nil
+        delete(id)
     }
 
     func thumbnailHoverChanged(_ id: UUID, isInside: Bool) {
@@ -470,7 +499,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// A copy with the capture's readable name, so the receiving app does
     /// not see a UUID.
     func thumbnailDragFileURL(_ id: UUID) -> URL? {
-        guard let capture = stack.item(id: id) else { return nil }
+        guard let capture = usable(id) else { return nil }
         return dragCopies.copy(capture, name: actions.exportName(for: capture), format: actions.exportFormat(for: capture))
     }
 
@@ -497,6 +526,16 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
             item.representedObject = action   // keeps the target alive with the item
             menu.addItem(item)
         }
+        func addClosing() {
+            add("Close") { [weak self] in self?.close($0) }
+            add("Close All") { [weak self] _ in self?.closeAll() }
+        }
+        guard !isMaking(id) else {
+            add("Cancel GIF") { [weak self] in self?.thumbnailCancel($0) }
+            menu.addItem(.separator())
+            addClosing()
+            return menu
+        }
         add("Copy") { [weak self] in self?.thumbnailCopy($0) }
         add("Save") { [weak self] in self?.thumbnailSave($0) }
         add("Save As…") { [weak self] in self?.saveAs($0) }
@@ -514,8 +553,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         }
         menu.addItem(.separator())
         add("Delete") { [weak self] in self?.delete($0) }
-        add("Close") { [weak self] in self?.close($0) }
-        add("Close All") { [weak self] _ in self?.closeAll() }
+        addClosing()
         return menu
     }
 

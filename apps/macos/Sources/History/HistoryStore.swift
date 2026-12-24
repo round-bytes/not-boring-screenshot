@@ -137,7 +137,9 @@ final class HistoryStore {
             log.error("a capture was not recorded: \(error.localizedDescription, privacy: .public)")
             return remove(capture.id)
         }
-        let name = name ?? entries.first { $0.id == capture.id }?.name
+        let old = entries.first { $0.id == capture.id }, name = name ?? old?.name
+        // A movie that became a GIF is another file.
+        if let old, old.media != capture.media { try? files.removeItem(at: fileURL(for: old.id, media: old.media)) }
         entries.removeAll { $0.id == capture.id }
         entries.append(HistoryEntry(id: capture.id, createdAt: capture.createdAt, kind: capture.kind, pixelSize: capture.pixelSize,
                                     scale: capture.scale, name: name, savedPath: capture.savedURL?.path, staleSavedPath: capture.staleSavedURL?.path,
