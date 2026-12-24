@@ -30,7 +30,8 @@ final class HistoryGrid: NSCollectionView {
     }
 }
 
-/// One capture: its picture, whole, on a plate, and when it was taken.
+/// One capture: its picture, whole unless it is very long, on a plate, and
+/// when it was taken.
 @MainActor
 final class HistoryItem: NSCollectionViewItem {
     static let identifier = NSUserInterfaceItemIdentifier("capture")

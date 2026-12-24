@@ -29,7 +29,8 @@ extension PinStyle {
     }
 }
 
-/// A capture floating above other windows at its natural point size.
+/// A capture floating above other windows at its natural point size, or as
+/// large as fits when it is larger than the screen.
 ///
 /// Unlocked, it is dragged to move it and shows its controls while the
 /// pointer is on it. Locked, it cannot be moved by any means, lets clicks
@@ -40,13 +41,15 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
     private(set) var model: PinModel
     private(set) var style: PinStyle
     weak var pinDelegate: PinPanelDelegate?
+    private let room: PinRoom?
     private let imageView = PinImageView()
 
     @MainActor
-    init(capture: Capture, origin: CGPoint, style: PinStyle = .standard) {
+    init(capture: Capture, origin: CGPoint, style: PinStyle = .standard, room: PinRoom? = nil) {
         self.capture = capture
         self.style = style
-        model = PinModel(pointSize: capture.pointSize, origin: origin)
+        self.room = room
+        model = PinModel(pointSize: capture.pointSize, origin: origin, zoom: room?.zoom(for: capture.pointSize) ?? 1)
         super.init(contentRect: model.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
@@ -167,8 +170,9 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
         let centre = CGPoint(x: frame.midX, y: frame.midY)
         let wasLocked = model.isLocked
         let opacity = model.opacity
-        model = PinModel(pointSize: capture.pointSize,
-                         origin: CGPoint(x: centre.x - capture.pointSize.width / 2, y: centre.y - capture.pointSize.height / 2))
+        let zoom = room?.zoom(for: capture.pointSize) ?? 1
+        model = PinModel(pointSize: capture.pointSize, origin: CGPoint(x: centre.x - capture.pointSize.width * zoom / 2,
+                                                                       y: centre.y - capture.pointSize.height * zoom / 2), zoom: zoom)
         model.isLocked = wasLocked
         // Restore the opacity the user chose.
         model.scroll(deltaY: CGFloat((opacity - 1) * 100))

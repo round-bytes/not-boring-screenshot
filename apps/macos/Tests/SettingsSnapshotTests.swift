@@ -38,7 +38,8 @@ final class SettingsSnapshotTests: XCTestCase {
         try renderBoth(AnyView(ClickOptionsSheet(settings: settings)), "sheet-clicks", in: dir)
         try renderBoth(AnyView(KeystrokeOptionsSheet(settings: settings)), "sheet-keystrokes", in: dir)
         // The whole shortcut list, which scrolls in the window.
-        let fullList = ShortcutsPane(editorShortcuts: env.editorShortcuts, recordingShortcuts: env.recordingShortcuts, isCloudAvailable: true, listHeight: 1_900)
+        let fullList = ShortcutsPane(editorShortcuts: env.editorShortcuts, recordingShortcuts: env.recordingShortcuts,
+                                     scrollingShortcuts: env.scrollingShortcuts, isCloudAvailable: true, listHeight: 1_900)
         try render(AnyView(fullList), to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-light.png"))
         try render(AnyView(fullList), appearance: .darkAqua, to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-dark.png"))
     }

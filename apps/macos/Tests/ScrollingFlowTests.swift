@@ -218,6 +218,21 @@ final class ScrollingFlowTests: XCTestCase {
         XCTAssertEqual(result?.displayID, 2)
     }
 
+    /// All-In-One hands over with its overlay still up.
+    func testARefusedStartTakesTheOverlayDown() async throws {
+        flow = ScrollingFlow(session: session, overlay: overlay, shortcuts: shortcuts, keys: SessionKeys(chords: chords, escape: sessionKey),
+                             stage: ScrollingStage { [unowned self] in screens }, mayStart: { false })
+        let area: ChosenArea = (half, 1, screen)
+        let choosing = Task { await overlay.adjust(area.rect, displayID: 1, screenFrame: screen) }
+        await eventually("no overlay") { overlay.isAdjusting }
+        overlay.finishAdjusting()
+        _ = await choosing.value
+        XCTAssertTrue(overlay.isAdjusting, "it stays up until it is taken down")
+        let result = try await flow.capture(from: area, on: (id: 1, frame: screen))
+        XCTAssertNil(result); XCTAssertTrue(sources.requests.isEmpty); XCTAssertFalse(flow.isActive)
+        assertAllGone("refused")
+    }
+
     // MARK: The keys
 
     func testKeysAreHeldOnlyWhileCapturing() async throws {

@@ -17,7 +17,7 @@ Shortcut presses are logged; to watch them, run
    with the white peeling corner on a blue ground (and a navy pane in dark
    mode on macOS 26).
 2. The menu is a standard menu with an SF Symbol beside every item, in
-   order: All-In-One (⌥⇧5), Capture Area (⌥⇧4), Capture Previous Area (its
+   order: All-In-One (⌥⇧5), Scrolling Capture (its shortcut if set), Capture Area (⌥⇧4), Capture Previous Area (its
    shortcut if set; disabled until an area has been captured), Capture
    Fullscreen (⌥⇧3), Capture Window, Self-Timer, Capture Text and Record
    Screen (each with its shortcut if set), a separator, Open…, Pin to the Screen…, a
@@ -329,8 +329,9 @@ touch System Settings or other apps.
 
 12. **Pin to the Screen…:** choose a PNG, then a JPEG (a Retina screenshot
    saved at 144 dpi shows at its point size). Each is pinned centred on the
-   display under the pointer. The original file is untouched; a copy lives in
-   the capture cache. Cancel the panel: nothing happens.
+   display under the pointer. One larger than the display opens as large as
+   fits. The original file is untouched; a copy lives in the capture cache.
+   Cancel the panel: nothing happens.
 
 ## 8a. Annotation editor
 
@@ -853,12 +854,11 @@ behaviour behind it.
 
 **Shortcuts**
 
-1. The tab lists General, Screenshots, OCR, Quick Access Overlay, Pin,
-   Annotate and Annotate tools, in that order, and scrolls inside the window. Every
-   recorder, global or editor, is the same white field of the same width.
-   No row offers an action the app does not have (no scrolling or
-   recording), and nothing mentions the cloud
-   while it is off.
+1. The tab lists General, Screenshots, Screen Recording, Scrolling Capture,
+   OCR, Quick Access Overlay, Pin, Annotate and Annotate tools, in that
+   order, and scrolls inside the window. Every recorder, global or editor,
+   is the same white field of the same width. No row offers an action the
+   app does not have, and nothing mentions the cloud while it is off.
 2. Give Capture Area & Save a shortcut (for example ⌥⌘1). Press it: the
    selection appears; select an area: the file is saved and no card
    appears. Do the same for Capture Area & Copy to Clipboard (copied, no
@@ -1005,6 +1005,10 @@ Capture Window has none of its own until you record one.
     as All-In-One closes, Esc included.
 13. Settings › Advanced › All-In-One: Remember last selection off: it always
     opens on the middle of the screen.
+14. The panel has Area, Fullscreen, Window, Scrolling, Timer, OCR and
+    Recording, in that order, with every name whole. S or Scrolling starts a
+    scrolling capture of the selection (section 13) without a flash of the
+    undimmed screen in between.
 
 ### 11b. Self-Timer
 
@@ -1385,3 +1389,82 @@ movie, unlike the controls and the dimming.
 12. With VoiceOver: the start and the end are sliders that say their time and
     can be moved.
 13. All of it in light and in dark.
+
+## 13. Scrolling capture
+
+Look at these first, they are the ones only a real screen can show:
+
+- The controls, the outline, the dimming, the picture so far, the thumbnails
+  and the pointer are never in the result, with the area under them too.
+- Return ends the capture while another app is in front, and neither Return
+  nor Esc is typed into that app. Both work there again as soon as the
+  capture is over, however it ended.
+- After a scrolling capture, ⌃⌥⇧4 still copies an area only.
+
+### 13a. A page
+
+1. Menu bar menu › Scrolling Capture: the screen dims except an area in its
+   middle, with one line of help, Cancel and Start Capture beside the size
+   panel. Move and resize it, type a size, lock a shape: all as in All-In-One
+   (11a). Space does nothing. Esc and Cancel leave.
+2. Put the area over a long web page and press Return. The page can be
+   scrolled and clicked at once. The rest of the screen stays a little dimmed,
+   and a thin line in the accent colour is round the area. The panel has the
+   length so far, Cancel, Done and "Scroll slowly. Press Done when you reach
+   the end."
+3. Scroll down slowly, with the trackpad and with a mouse wheel. The picture
+   so far appears beside the area and grows, always showing the newest part,
+   and stays on its side. Press Return at the end: a thumbnail with the top
+   of the page, and the shutter sound.
+4. Double-click the thumbnail. Every line is there once, none cut or doubled,
+   and the colours are those of the page. Do 2 to 4 with a page of text, one of
+   pictures, a long list in a native app and a chat.
+5. A page with a header that stays put, and one with a bar at the bottom as
+   well: each is in the result once, the header at the top, the bar at the end.
+6. Scroll up again half way, then down: nothing is added twice, and it goes on
+   from where it was.
+7. Jump far down (click in the scroll bar): "Lost track. Scroll back a little."
+   Scroll back until it knows the place again: it goes on. Over a playing
+   video, or an empty stretch, it says that it cannot line things up, and what
+   it has is kept.
+8. A wide table or a timeline, scrolled sideways: the picture so far is under
+   or over the area, and the result is one wide picture. In a page that is
+   wide as well as long, the first movement decides which way it grows.
+9. A page long enough to reach the end of what the app keeps (16,384 pixels):
+   it says so, and Done keeps it.
+10. On a Retina display and on one that is not; with the display's colour
+    profile a wide one and sRGB: sharp, and the right colours.
+
+### 13b. Starting and ending
+
+1. Done without scrolling: a plain capture of the area. Cancel and Esc: no
+   thumbnail, no sound, nothing in Capture History.
+2. All-In-One, S or Scrolling: the same, on the selection as it was, and
+   All-In-One opens on it the next time. With Control held it copies only.
+3. **[2 displays]** Unplug the display while it goes on: what there is gets its
+   thumbnail, and a notice says why. The same when the Mac sleeps.
+4. While recording the screen, Scrolling Capture beeps and nothing shows.
+   During a scrolling capture, Record Screen beeps, and the other capture
+   shortcuts do nothing.
+5. Settings › Shortcuts › Scrolling Capture: record a key for Scrolling Capture
+   and press it in another app. Give Start/Stop Capturing another key, for
+   example F6: it starts and ends the capture, Return does neither, and the
+   buttons' tooltips name it. Restore the defaults.
+6. With icons on the desktop and Hide while capturing on, capture an area of
+   the desktop: the icons are not in it.
+7. The area against each edge of the screen, and the whole screen: the panel
+   and the picture so far always have a place, and can be read. In light and
+   in dark, over a white and over a black window.
+
+### 13c. Long captures elsewhere
+
+1. The thumbnail and Capture History show the start of a very long capture at
+   a width at which it can be made out; a wide one from its left.
+2. Annotate it: the editor opens on its beginning, as wide as the window or at
+   100%. Scroll to the end, draw there, ⌘0 for all of it, zoom in again. Done,
+   then Save: the whole length, with the drawing.
+3. Pin it: it opens as large as the screen allows, not larger. After a click
+   on it, ⌘+ goes to 10%, then 20%, and ⌘− goes back to where it opened. A
+   click on the readout shows it at its real size.
+4. Copy, Save as PNG, JPEG and HEIC, and drag it into Finder: the same length
+   each time.

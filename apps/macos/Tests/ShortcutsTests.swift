@@ -81,8 +81,11 @@ final class ShortcutsTests: XCTestCase {
         settings.claimedSystemShortcuts = [KeyboardShortcuts.Name.captureArea.rawValue]
         let recording = RecordingShortcutStore(defaults: defaults, isCloudAvailable: false)
         recording.set(LocalShortcut(key: "g"), for: .startVideo)
-        ShortcutDefaults.restoreAll(globals: globals, editor: s, recording: recording, settings: settings)
+        let scrolling = ScrollingShortcutStore(defaults: defaults, isCloudAvailable: false)
+        scrolling.set(LocalShortcut(key: "g"), for: .startStop)
+        ShortcutDefaults.restoreAll(globals: globals, editor: s, recording: recording, scrolling: scrolling, settings: settings)
         XCTAssertEqual(recording.shortcut(for: .startVideo), LocalShortcut(key: "\r"))
+        XCTAssertEqual(scrolling.shortcut(for: .startStop), LocalShortcut(key: "\r"))
         XCTAssertEqual(globals.shortcut(for: .captureArea), KeyboardShortcuts.Name.captureArea.initialShortcut)
         XCTAssertNil(globals.shortcut(for: .captureAreaSave))
         XCTAssertEqual(s.shortcut(for: .save), EditorCommand.save.defaultShortcut)
@@ -225,7 +228,7 @@ final class ShortcutsTests: XCTestCase {
     func testCatalogueOmitsActionsWithoutAFeature() {
         for cloud in [false, true] {
             let titles = ShortcutCatalogue.groups(isCloudAvailable: cloud).flatMap(\.rows).map(\.title)
-            XCTAssertFalse(titles.contains { $0.contains("Scrolling Capture") })
+            XCTAssertTrue(titles.contains("Scrolling Capture"), "it exists now")
             XCTAssertEqual(titles.contains("Capture Area & Upload to Cloud"), cloud)
             XCTAssertEqual(titles.contains("Upload to Cloud"), cloud)
             XCTAssertTrue(titles.contains("Spotlight Tool"), "the Spotlight tool exists now")
@@ -240,13 +243,15 @@ final class ShortcutsTests: XCTestCase {
 
     func testCatalogueOrderMatchesTheChecklist() {
         let groups = ShortcutCatalogue.groups(isCloudAvailable: true)
-        XCTAssertEqual(groups.map(\.title), ["General", "Screenshots", "Screen Recording", "OCR", "Quick Access Overlay", "Pin", "Annotate", "Annotate tools"])
+        XCTAssertEqual(groups.map(\.title), ["General", "Screenshots", "Screen Recording", "Scrolling Capture", "OCR", "Quick Access Overlay", "Pin", "Annotate",
+                                             "Annotate tools"])
         XCTAssertEqual(groups.map { $0.rows.map(\.title) }, [
             ["All-In-One", "Toggle Desktop Icons", "Open Capture History", "Restore Last Capture"],
             ["Capture Area", "Capture Previous Area", "Capture Fullscreen", "Capture Window", "Self-Timer", "Capture Area & Copy to Clipboard",
              "Capture Area & Save", "Capture Area & Upload to Cloud", "Capture Area & Annotate", "Capture Area & Pin to the Screen"],
             ["Record Screen / Stop Recording", "Select Window", "Start Video Recording", "Start GIF Recording", "Pause/Resume Recording", "Restart Recording",
              "Toggle Camera Fullscreen"],
+            ["Scrolling Capture", "Start/Stop Capturing"],
             ["Capture Text", "Capture Text With Line Breaks", "Capture Text Without Line Breaks"],
             ["Hide/Show Overlays", "Save All Overlays", "Close All Overlays"],
             ["Choose and Pin an Image", "Toggle Pins Visibility", "Close All Pins", "Pin Last Screenshot"],
@@ -256,7 +261,7 @@ final class ShortcutsTests: XCTestCase {
              "Text Tool", "Arrow Tool", "Counter Tool", "Ellipse Tool", "Redaction Tool", "Spotlight Tool", "Rectangle Tool",
              "Filled Rectangle Tool"],
         ])
-        XCTAssertEqual(Set(KeyboardShortcuts.Name.allNames.map(\.rawValue)).count, 31, "every global shortcut, once")
+        XCTAssertEqual(Set(KeyboardShortcuts.Name.allNames.map(\.rawValue)).count, 32, "every global shortcut, once")
     }
 
     // MARK: Menus

@@ -41,6 +41,24 @@ enum OverlayLayout {
         return CGRect(x: (card.width - size.width) / 2, y: (card.height - size.height) / 2, width: size.width, height: size.height)
     }
 
+    /// Fitted whole, a capture whose short side would be under this many
+    /// points shows nothing one could make out.
+    private static let leastShortSide: CGFloat = 20
+    /// How many points it gets instead.
+    private static let shortSide: CGFloat = 96
+
+    /// The part of a capture a card shows: all of it, or, when it is very
+    /// long, as much as fits of its start (the top, or the leading edge).
+    static func visiblePart(of pointSize: CGSize, in card: CGSize = cardSize) -> CGSize {
+        let whole = imageFrame(for: pointSize, in: card).size, short = min(pointSize.width, pointSize.height)
+        guard short > 0, whole != pointSize, min(whole.width, whole.height) < leastShortSide else { return pointSize }
+        let isTall = pointSize.height > pointSize.width
+        // Never above its real size, nor over the card's edges.
+        let zoom = min(1, shortSide / short, (isTall ? card.width : card.height) / short)
+        return isTall ? CGSize(width: pointSize.width, height: min(pointSize.height, card.height / zoom))
+            : CGSize(width: min(pointSize.width, card.width / zoom), height: pointSize.height)
+    }
+
     /// Frames in global AppKit points for `count` cards, oldest first: index
     /// 0 is the bottom frame at the screen corner, newer ones stack upward.
     static func frames(count: Int, cardSize: CGSize = cardSize, visibleFrame: CGRect, side: OverlaySide) -> [CGRect] {

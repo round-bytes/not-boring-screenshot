@@ -322,6 +322,13 @@ final class CaptureCoordinator {
                                                          displayID: display.id, screenFrame: display.frame)
             windowsTask.cancel()
             let (copyOnly, flags) = endOfSelection(trigger)
+            // A scrolling capture takes the overlay down itself, once its own
+            // is up: the screen does not flash.
+            if result == .scrolling, let chosen {
+                defer { selection.dismiss() }
+                lastSelections.remember(chosen.rect, display: chosen.displayID, screenFrame: chosen.screenFrame)
+                return try await scroll(from: chosen, on: (chosen.displayID, chosen.screenFrame), copyOnly: copyOnly)
+            }
             selection.dismiss()
             guard let chosen else { return }
             if result == .recording { return await openRecording(from: chosen, on: (chosen.displayID, chosen.screenFrame)) }
@@ -334,7 +341,7 @@ final class CaptureCoordinator {
             let image: CapturedImage, kind: CaptureKind
             var screenRect: CGRect?, displayID = chosen.displayID
             switch result {
-            case .cancelled, .timer, .recording:
+            case .cancelled, .timer, .recording, .scrolling:
                 return
             case .text:
                 let picture = try await takeArea(chosen.rect, displayID: chosen.displayID, screenFrame: chosen.screenFrame, frozen: frozen)
@@ -406,12 +413,12 @@ final class CaptureCoordinator {
         await run { try await scroll(from: nil, on: currentDisplay()) }
     }
 
-    private func scroll(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect)) async throws {
+    private func scroll(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect), copyOnly: Bool = false) async throws {
         guard let (image, displayID) = try await scrolling?.capture(from: area, on: display) else { return }
         shutter()
         // No place on the screen has its size any more.
         let capture = try await writeFile(image, kind: .area, screenRect: nil, displayID: displayID)
-        afterCapture(capture, disposition: .settings)
+        afterCapture(capture, disposition: copyOnly ? .only(.copy) : .settings)
     }
 
     // MARK: Self-Timer

@@ -306,12 +306,14 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
     func thumbnail(for id: UUID) async -> NSImage? {
         if let picture = pictures[id] { return picture }
         guard let entry = shown.first(where: { $0.id == id }) else { return nil }
-        let version = versions[id, default: 0], url = history.fileURL(for: id), media = entry.media
-        let longest = max(ChromeDrawing.historyTileSize.width, ChromeDrawing.historyTileSize.height) * (window?.backingScaleFactor ?? 2)
-        let image = await Task.detached(priority: .userInitiated) { try? PosterFrame.image(for: url, media: media, maxPixels: Int(longest)) }.value
-        guard let image else { return nil }
+        let version = versions[id, default: 0], url = history.fileURL(for: id), media = entry.media, size = entry.pointSize
+        let scale = window?.backingScaleFactor ?? 2
+        let shown = await Task.detached(priority: .userInitiated) {
+            try? PosterFrame.card(for: url, media: media, pointSize: size, in: ChromeDrawing.historyTileSize, scale: scale)
+        }.value
+        guard let shown else { return nil }
         guard version == versions[id, default: 0] else { return await thumbnail(for: id) }
-        let picture = NSImage(cgImage: image, size: entry.pointSize)
+        let picture = NSImage(cgImage: shown.image, size: shown.size)
         if isOpen { pictures[id] = picture }
         return picture
     }

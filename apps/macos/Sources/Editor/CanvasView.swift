@@ -124,7 +124,7 @@ final class CanvasView: NSView {
         super.setFrameSize(newSize)
         guard newSize.width > 0, newSize.height > 0 else { return }
         if viewport == nil {
-            fitToWindow()
+            showOpening()
         } else {
             viewport?.resize(to: newSize)
             viewportChanged()
@@ -147,6 +147,15 @@ final class CanvasView: NSView {
         editor.setChromeScale(pxPerPoint: Float(backingScale))
         checkerLayer.backgroundColor = Self.checkerColor()
         refresh()
+    }
+
+    /// What an editor opens on: the whole, or the start of a very long capture.
+    func showOpening() {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let opening = ViewportMath.opening(content: frameRect, scale: decoded.scale, viewSize: bounds.size)
+        viewport = opening
+        followsFit = opening == ViewportMath.fit(content: opening.content, scale: decoded.scale, viewSize: bounds.size)
+        viewportChanged()
     }
 
     func fitToWindow() {

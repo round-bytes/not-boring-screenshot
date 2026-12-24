@@ -76,6 +76,7 @@ final class AllInOneTests: XCTestCase {
     private var key: FakeCancelKey!
     private var overlay: SelectionOverlayController!
     private var allInOne: AllInOneController!
+    private var scrolling: FakeScrolling!
     private var coordinator: CaptureCoordinator!
     private var last: LastSelectionStore!
     /// The line-break choice of every picture handed over for its text.
@@ -97,6 +98,7 @@ final class AllInOneTests: XCTestCase {
         key = FakeCancelKey()
         overlay = SelectionOverlayController(screens: { [] }, cancelKey: key)
         allInOne = AllInOneController(overlay: overlay)
+        scrolling = FakeScrolling()
         let displays = FakeDisplays()
         last = LastSelectionStore(settings: settings, displays: displays)
         coordinator = CaptureCoordinator(
@@ -104,7 +106,7 @@ final class AllInOneTests: XCTestCase {
             errors: FakeErrors(), store: CaptureStore(root: tmp.appendingPathComponent("Captures")), settings: settings,
             actions: CaptureActions(settings: settings, pasteboard: pasteboard, savePanel: FakeSavePanel()),
             currentDisplay: { (id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900)) },
-            isControlDown: { false }, displays: displays, sound: FakeSound(), modifierFlags: { [] }, allInOne: allInOne,
+            isControlDown: { false }, displays: displays, sound: FakeSound(), modifierFlags: { [] }, allInOne: allInOne, scrolling: scrolling,
             recognizeText: { [unowned self] _, lineBreaks in read.append(lineBreaks) })
     }
 
@@ -294,7 +296,32 @@ final class AllInOneTests: XCTestCase {
             XCTAssertNotNil(Icon.image(mode.role, mode.title, for: .mode))
         }
         XCTAssertEqual(Set(AllInOneMode.allCases.map(\.key)).count, AllInOneMode.allCases.count)
-        for cased in allInOne.modePanel.buttons { XCTAssertFalse(cased.title.contains("Scroll")) }
+        XCTAssertEqual(AllInOneMode.allCases.map(\.title), ["Area", "Fullscreen", "Window", "Scrolling", "Timer", "OCR", "Recording"])
+    }
+
+    func testAllInOneScrollingStartsWithTheSelection() async throws {
+        let moved = half.offsetBy(dx: 30, dy: 0)
+        scrolling.image = CapturedImage(image: makeTestImage(width: 20, height: 400), scale: 2)
+        var wasUp = false
+        scrolling.whileCapturing = { [unowned self] in wasUp = overlay.isAdjusting }
+        await open {
+            overlay.updateAdjusted { $0.beginAdjusting(moved, in: screen) }
+            press("s")
+        }
+        XCTAssertEqual(scrolling.areas.map { $0?.rect }, [moved], "nothing is asked again")
+        XCTAssertTrue(wasUp, "it takes the overlay down once its own is up, so the screen does not flash")
+        XCTAssertEqual(capturer.calls, []); XCTAssertEqual(presenter.presented.map(\.pixelSize), [CGSize(width: 20, height: 400)])
+        XCTAssertEqual(last.rect(for: 1, screenFrame: screen), moved, "remembered, as for every mode")
+
+        try await open { try XCTUnwrap(allInOne.modePanel.button(for: .scrolling)).performClick(nil) }
+        XCTAssertEqual(scrolling.count, 2)
+    }
+
+    func testControlWithScrollingCopiesOnly() async {
+        scrolling.image = CapturedImage(image: makeTestImage(width: 20, height: 400), scale: 2)
+        await open { press("s", .control) }
+        XCTAssertEqual(scrolling.count, 1)
+        XCTAssertNotNil(pasteboard.data(forType: .png)); XCTAssertTrue(presenter.log.isEmpty, "no thumbnail")
     }
 
     func testOCRReadsTheSelectionAndKeepsNoCapture() async throws {

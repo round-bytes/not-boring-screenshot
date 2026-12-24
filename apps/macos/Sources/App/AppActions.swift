@@ -5,6 +5,9 @@ import Foundation
 protocol AppActions: AnyObject {
     /// The adjustable selection with its panels.
     func allInOne()
+    /// An area whose content is stitched into one picture while it is
+    /// scrolled.
+    func scrollingCapture()
     func captureArea()
     /// Captures the last area again, with no overlay.
     func captureAreaPrevious()

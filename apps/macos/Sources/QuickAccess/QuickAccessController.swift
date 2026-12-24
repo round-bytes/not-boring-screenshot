@@ -417,14 +417,12 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     }
 
     /// A downsampled image for the card, so a 6K capture is not decoded in
-    /// full just to show a card's worth of it. Its size stays the capture's own,
-    /// which is what the card fits it by.
+    /// full just to show a card's worth of it. Its size is in the capture's own
+    /// points, which is what the card fits it by.
     private static func thumbnailImage(for capture: Capture, cardSize: CGSize) -> NSImage? {
-        let size = OverlayLayout.imageFrame(for: capture.pointSize, in: cardSize).size
-        let backingScale = NSScreen.screen(for: capture.displayID)?.backingScaleFactor ?? 2
-        let maxPixels = Int(ceil(max(size.width, size.height) * backingScale))
-        guard let image = try? PosterFrame.image(for: capture.fileURL, media: capture.media, maxPixels: max(maxPixels, 1)) else { return nil }
-        return NSImage(cgImage: image, size: capture.pointSize)
+        let scale = NSScreen.screen(for: capture.displayID)?.backingScaleFactor ?? 2
+        let picture = try? PosterFrame.card(for: capture.fileURL, media: capture.media, pointSize: capture.pointSize, in: cardSize, scale: scale)
+        return picture.map { NSImage(cgImage: $0.image, size: $0.size) }
     }
 
     // MARK: ThumbnailViewDelegate

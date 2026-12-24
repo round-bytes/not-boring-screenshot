@@ -14,18 +14,23 @@ final class ScrollingFlow: ScrollingCapturing {
     private let shortcuts: ScrollingShortcutStore
     private let keys: SessionKeys
     private let later: Later.Runner
+    private let mayStart: () -> Bool
+    /// From choosing the area until the picture is there.
+    private(set) var isActive = false
     /// Tells a hint that lasts from one that came back.
     private var hints = 0
     private var observers: Set<AnyCancellable> = []
 
+    /// `mayStart` is asked before anything shows.
     init(session: ScrollingSession, overlay: SelectionOverlayController, shortcuts: ScrollingShortcutStore, keys: SessionKeys? = nil,
-         stage: ScrollingStage? = nil, later: @escaping Later.Runner = Later.onMain) {
+         stage: ScrollingStage? = nil, later: @escaping Later.Runner = Later.onMain, mayStart: @escaping () -> Bool = { true }) {
         self.session = session
         self.overlay = overlay
         self.shortcuts = shortcuts
         self.keys = keys ?? SessionKeys()
         self.stage = stage ?? ScrollingStage()
         self.later = later
+        self.mayStart = mayStart
         // `@Published` sends each value before the session has it.
         session.$state.dropFirst().sink { [weak self] state in
             MainActor.assumeIsolated { if state == .finishing { self?.leave() } }
@@ -42,6 +47,12 @@ final class ScrollingFlow: ScrollingCapturing {
 
     func capture(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect)) async throws
         -> (image: CapturedImage, displayID: CGDirectDisplayID)? {
+        guard mayStart() else {
+            overlay.dismiss()
+            return nil
+        }
+        isActive = true
+        defer { isActive = false }
         let chosen = if let area { area } else { await choose(on: display) }
         guard let area = chosen else {
             overlay.dismiss()

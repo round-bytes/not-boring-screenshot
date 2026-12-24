@@ -26,6 +26,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     let editorShortcuts: LocalShortcutStore
     /// Those that work while choosing what to record.
     let recordingShortcuts: RecordingShortcutStore
+    /// The one that starts and ends a scrolling capture.
+    let scrollingShortcuts: ScrollingShortcutStore
     /// The beep for an action with nothing to act on; tests count it.
     var beep: () -> Void = { NSSound.beep() }
     /// The pasteboard captures are copied to, and Open From Clipboard reads.
@@ -85,7 +87,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             selection: selection, presenter: self, errors: errors,
             store: store, settings: settings, actions: actions,
             currentDisplay: { AppEnvironment.displayUnderPointer() }, sound: sound, wallpaper: SystemWallpaper(),
-            allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController(), recording: recordingFlow,
+            allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController(), recording: recordingFlow, scrolling: scrollingFlow,
             recognizeText: { [weak self] in self?.textCapture.begin($0, lineBreaks: $1) },
             namePrompt: namePrompt)
         coordinator.onCaptured = { [weak self] in self?.recordCapture($0, disposition: $1) }
@@ -115,6 +117,22 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Chooses what to record and shows the recording going on.
     private(set) lazy var recordingFlow = RecordingFlow(session: recorder, overlay: selection, settings: settings, shortcuts: recordingShortcuts,
                                                         inputs: inputs, access: recordingAccess, notices: notices)
+    /// Stitches a scrolling capture. Replaceable before the first one, for
+    /// tests, and so are the keys it holds in every app meanwhile.
+    lazy var scrollingSession = ScrollingSession(
+        sources: ScreenSources(hidesDesktopIcons: { [settings] in settings.hideDesktopIconsWhileCapturing }), watch: RecordingWatch())
+    lazy var scrollingKeys = SessionKeys()
+    private(set) lazy var scrollingFlow: ScrollingFlow = {
+        scrollingSession.onNotice = { [weak self] in
+            self?.notices.show(Notice(title: "Scrolling Capture", detail: $0, role: .captureScrolling, seconds: 8, lines: 4))
+        }
+        return ScrollingFlow(session: scrollingSession, overlay: selection, shortcuts: scrollingShortcuts, keys: scrollingKeys, mayStart: { [weak self] in
+            // One or the other: both follow the screen and hold keys.
+            guard let self, recorder.state != .idle else { return true }
+            beep()
+            return false
+        })
+    }()
     /// Makes the GIFs, once their movies are recorded.
     private(set) lazy var gifs: GIFMaker = {
         let maker = GIFMaker(store: store)
@@ -152,6 +170,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         self.sound = sound ?? SoundPlayer()
         editorShortcuts = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
         recordingShortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
+        scrollingShortcuts = ScrollingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
         store = CaptureStore(root: captureRoot)
         history = HistoryStore(root: historyRoot ?? Self.historyRoot, retention: { [settings] in settings.historyRetention })
         names = CaptureNames(settings: settings)
@@ -244,6 +263,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             (.toggleDesktopIcons, { $0.toggleDesktopIcons() }),
             (.openCaptureHistory, { $0.showCaptureHistory() }),
             (.restoreLastCapture, { $0.restoreRecentlyClosed() }),
+            (.scrollingCapture, { $0.scrollingCapture() }),
             (.captureText, { $0.captureText(lineBreaks: nil) }),
             (.captureTextWithLineBreaks, { $0.captureText(lineBreaks: true) }),
             (.captureTextWithoutLineBreaks, { $0.captureText(lineBreaks: false) }),
@@ -627,6 +647,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     // MARK: AppActions
 
     func allInOne() { startAllInOne() }
+    func scrollingCapture() { Task { await coordinator.startScrolling() } }
     func captureArea() { startCapture(.area) }
     func captureAreaPrevious() { Task { await coordinator.startPreviousArea() } }
     var canCapturePreviousArea: Bool { coordinator.canCapturePreviousArea }
@@ -636,6 +657,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func toggleDesktopIcons() { desktopIcons.toggle() }
     var desktopIconsHidden: Bool { desktopIcons.isHidden }
     func recordScreen() {
+        guard !scrollingFlow.isActive else { return beep() }
         guard !recordingFlow.stopIfRunning() else { return }
         Task { await coordinator.startRecording() }
     }

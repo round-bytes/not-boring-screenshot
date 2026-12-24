@@ -3,17 +3,18 @@ import SwiftUI
 
 /// Puts every shortcut back to the app's defaults: the global ones through
 /// `globals`, the editor's in `editor`, those for choosing what to record in
-/// `recording`. The app then holds none of the system's screenshot keys, so
+/// `recording`, a scrolling capture's in `scrolling`. The app then holds none of the system's screenshot keys, so
 /// the welcome guide's record of the ones it took is emptied too.
 @MainActor
 enum ShortcutDefaults {
     static func restoreAll(globals: ShortcutStoring, editor: LocalShortcutStore, recording: RecordingShortcutStore,
-                           settings: AppSettings? = nil) {
+                           scrolling: ScrollingShortcutStore, settings: AppSettings? = nil) {
         for name in KeyboardShortcuts.Name.allNames {
             globals.setShortcut(name.initialShortcut, for: name)
         }
         editor.restoreDefaults()
         recording.restoreDefaults()
+        scrolling.restoreDefaults()
         settings?.claimedSystemShortcuts = []
     }
 }
@@ -21,6 +22,7 @@ enum ShortcutDefaults {
 struct ShortcutsPane: View {
     @ObservedObject var editorShortcuts: LocalShortcutStore
     @ObservedObject var recordingShortcuts: RecordingShortcutStore
+    @ObservedObject var scrollingShortcuts: ScrollingShortcutStore
     let isCloudAvailable: Bool
     var settings: AppSettings?
     /// The list scrolls inside a fixed height, so the window stays on screen.
@@ -55,7 +57,7 @@ struct ShortcutsPane: View {
         .alert("Restore the default shortcuts?", isPresented: $confirmsRestore) {
             Button("Restore Defaults", role: .destructive) {
                 ShortcutDefaults.restoreAll(globals: KeyboardShortcutsStore(), editor: editorShortcuts, recording: recordingShortcuts,
-                                            settings: settings)
+                                            scrolling: scrollingShortcuts, settings: settings)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -72,6 +74,8 @@ struct ShortcutsPane: View {
             LocalShortcutRecorder(store: editorShortcuts, command: command)
         case .recording(let command):
             LocalShortcutRecorder(store: recordingShortcuts, command: command)
+        case .scrolling(let command):
+            LocalShortcutRecorder(store: scrollingShortcuts, command: command)
         }
     }
 }

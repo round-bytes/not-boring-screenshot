@@ -165,6 +165,8 @@ final class FakeActions: AppActions {
         controlVariantPauses.append((paused, reason))
     }
     func allInOne() {}
+    private(set) var scrollingCaptureCount = 0
+    func scrollingCapture() { scrollingCaptureCount += 1 }
     func captureArea() {}
     func captureAreaPrevious() {}
     var canCapturePreviousArea: Bool { false }

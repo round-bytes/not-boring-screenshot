@@ -11,6 +11,7 @@ struct ViewportMath: Equatable {
     var zoom: CGFloat            // view points per image pixel
     var offset: CGPoint          // image-pixel coordinate at the view's top-left
 
+    /// The least, unless it takes less to show all of the content.
     static let minZoom: CGFloat = 0.05
     static let maxZoom: CGFloat = 8
     /// How much of the content, in view points, panning always leaves visible.
@@ -19,24 +20,44 @@ struct ViewportMath: Equatable {
     /// The content's size.
     var imageSize: CGSize { content.size }
 
+    static let padding: CGFloat = 24
+
     /// The whole content centred inside `padding`, never above 100% (one
     /// image pixel per 1/scale points).
-    static func fit(content: CGRect, scale: CGFloat, viewSize: CGSize, padding: CGFloat = 24) -> ViewportMath {
-        let s = max(scale, 1)
-        let availableW = max(viewSize.width - 2 * padding, 1)
-        let availableH = max(viewSize.height - 2 * padding, 1)
-        var zoom = 1 / s
-        if content.width > 0, content.height > 0 {
-            zoom = min(zoom, availableW / content.width, availableH / content.height)
-        }
-        zoom = min(max(zoom, minZoom), maxZoom)
-        var vm = ViewportMath(content: content, scale: s, viewSize: viewSize, zoom: zoom, offset: .zero)
+    static func fit(content: CGRect, scale: CGFloat, viewSize: CGSize, padding: CGFloat = padding) -> ViewportMath {
+        let across = zooms(content: content, viewSize: viewSize, padding: padding)
+        return centered(content: content, scale: scale, viewSize: viewSize, zoom: min(across.width, across.height))
+    }
+
+    /// The content as an editor opens on it: all of it, unless it is so long
+    /// that all of it says little. Then its start, as wide as the view (as
+    /// high, for a wide one), at most 100%.
+    static func opening(content: CGRect, scale: CGFloat, viewSize: CGSize, padding: CGFloat = padding) -> ViewportMath {
+        let whole = fit(content: content, scale: scale, viewSize: viewSize, padding: padding)
+        let across = zooms(content: content, viewSize: viewSize, padding: padding)
+        var vm = centered(content: content, scale: scale, viewSize: viewSize, zoom: max(across.width, across.height))
+        guard whole.zoom < whole.actualSizeZoom / 4, vm.zoom >= 2 * whole.zoom else { return whole }
+        if across.width > across.height { vm.offset.y = content.minY - padding / vm.zoom } else { vm.offset.x = content.minX - padding / vm.zoom }
+        return vm
+    }
+
+    /// The zooms at which the content is as wide and as high as the view
+    /// inside the padding.
+    private static func zooms(content: CGRect, viewSize: CGSize, padding: CGFloat) -> CGSize {
+        guard content.width > 0, content.height > 0 else { return CGSize(width: maxZoom, height: maxZoom) }
+        return CGSize(width: max(viewSize.width - 2 * padding, 1) / content.width, height: max(viewSize.height - 2 * padding, 1) / content.height)
+    }
+
+    /// At most 100%.
+    private static func centered(content: CGRect, scale: CGFloat, viewSize: CGSize, zoom: CGFloat) -> ViewportMath {
+        let scale = max(scale, 1)
+        var vm = ViewportMath(content: content, scale: scale, viewSize: viewSize, zoom: min(zoom, 1 / scale, maxZoom), offset: .zero)
         vm.center()
         return vm
     }
 
     /// `fit` for content that is an image at the origin.
-    static func fit(imageSize: CGSize, scale: CGFloat, viewSize: CGSize, padding: CGFloat = 24) -> ViewportMath {
+    static func fit(imageSize: CGSize, scale: CGFloat, viewSize: CGSize, padding: CGFloat = padding) -> ViewportMath {
         fit(content: CGRect(origin: .zero, size: imageSize), scale: scale, viewSize: viewSize, padding: padding)
     }
 
@@ -105,7 +126,8 @@ struct ViewportMath: Equatable {
 
     mutating func setZoom(_ newZoom: CGFloat, around viewPoint: CGPoint) {
         let anchor = imagePoint(fromView: viewPoint)
-        zoom = min(max(newZoom, Self.minZoom), Self.maxZoom)
+        let least = min(Self.minZoom, Self.fit(content: content, scale: scale, viewSize: viewSize).zoom)
+        zoom = min(max(newZoom, least), Self.maxZoom)
         offset = CGPoint(x: anchor.x - viewPoint.x / zoom, y: anchor.y - viewPoint.y / zoom)
         clampOffset()
     }

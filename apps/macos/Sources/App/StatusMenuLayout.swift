@@ -1,8 +1,7 @@
 import AppKit
 import KeyboardShortcuts
 
-/// One line of the status menu. Later features (Scrolling Capture, Check for
-/// Updates) are added as one entry each, when they exist.
+/// One line of the status menu. A feature is one entry, once it exists.
 @MainActor
 enum StatusMenuEntry {
     struct Item {
@@ -48,6 +47,7 @@ enum StatusMenuLayout {
 
     static let entries: [StatusMenuEntry] = [
         .item(Item(title: "All-In-One", symbol: "rectangle.dashed", shortcut: .allInOne) { $0.allInOne() }),
+        .item(Item(title: "Scrolling Capture", symbol: "arrow.up.and.down.text.horizontal", shortcut: .scrollingCapture) { $0.scrollingCapture() }),
         .item(Item(title: "Capture Area", symbol: "viewfinder", shortcut: .captureArea) { $0.captureArea() }),
         .item(Item(title: "Capture Previous Area", symbol: "arrow.clockwise", shortcut: .capturePreviousArea,
                    isEnabled: { $0.canCapturePreviousArea }) { $0.captureAreaPrevious() }),

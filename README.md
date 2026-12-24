@@ -15,6 +15,10 @@ telemetry.
   clipboard.
 - **All-In-One** (⌥⇧5): a selection you can move, resize, type a size for or
   lock to a shape before choosing what to capture.
+- **Scrolling Capture** of a page, a list or a wide table that is longer than
+  the screen: scroll it yourself, in any app, and it becomes one picture, up
+  to 16,384 pixels long. A header that stays put is in it once, and the
+  picture grows beside the area while you scroll.
 - **Self-Timer**: select an area, then 3, 5 or 10 seconds to set it up.
 - **Capture Text** (OCR) puts the text of an area on the clipboard, read on
   your Mac by the system's recogniser, with or without its line breaks.
@@ -112,9 +116,9 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-Next: scrolling capture. Later: uploading to
-your own Google Drive, update checks, a video editor, editable project files,
-and the Windows and Linux apps on the same core.
+Next: letting a scrolling capture scroll by itself. Later: uploading to your
+own Google Drive, update checks, a video editor, editable project files, and
+the Windows and Linux apps on the same core.
 
 ## Licence
 

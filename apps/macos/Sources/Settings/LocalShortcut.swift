@@ -237,6 +237,7 @@ enum EditorCommand: String, LocalCommand {
 typealias LocalShortcutStore = CommandShortcutStore<EditorCommand>
 /// Those used while choosing what to record.
 typealias RecordingShortcutStore = CommandShortcutStore<RecordingCommand>
+/// The one used during a scrolling capture.
 typealias ScrollingShortcutStore = CommandShortcutStore<ScrollingCommand>
 
 /// The shortcuts of one place's commands, stored as one dictionary. Only

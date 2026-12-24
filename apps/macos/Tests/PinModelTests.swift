@@ -44,4 +44,36 @@ final class PinModelTests: XCTestCase {
         let windowCapture = makeCapture(kind: .window, pixelSize: CGSize(width: 800, height: 400), scale: 2)
         XCTAssertEqual(PinModel.initialOrigin(for: windowCapture, screenVisibleFrame: vf), CGPoint(x: 520, y: 337.5))
     }
+
+    // MARK: Larger than the screen
+
+    private let room = PinRoom(screen: CGSize(width: 1440, height: 900), visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875))
+
+    func testACaptureLargerThanTheScreenOpensAsLargeAsFits() {
+        XCTAssertEqual(room.zoom(for: CGSize(width: 1000, height: 8750)), 0.1, accuracy: 1e-9)
+        XCTAssertEqual(room.zoom(for: CGSize(width: 1200, height: 16_384)), 875 / 16_384, accuracy: 1e-9, "below the least step")
+        XCTAssertEqual(room.zoom(for: CGSize(width: 14_400, height: 300)), 0.1, accuracy: 1e-9)
+    }
+
+    func testAWholeScreenKeepsItsSize() {
+        XCTAssertEqual(room.zoom(for: CGSize(width: 1440, height: 900)), 1)
+        XCTAssertEqual(room.zoom(for: CGSize(width: 200, height: 100)), 1)
+    }
+
+    func testZoomFromAFittedSizeGoesByWholeSteps() {
+        let size = CGSize(width: 1000, height: 16_000)
+        var m = PinModel(pointSize: size, origin: CGPoint(x: 100, y: 0), zoom: 0.054)
+        XCTAssertEqual(m.zoom, 0.054, accuracy: 1e-9); XCTAssertEqual(m.frame.width, 54, accuracy: 1e-6); XCTAssertEqual(m.frame.height, 864, accuracy: 1e-6)
+        m.zoomIn()
+        XCTAssertEqual(m.zoom, 0.1); XCTAssertEqual(m.frame, CGRect(x: 77, y: -368, width: 100, height: 1600), "about its centre")
+        m.zoomIn()
+        XCTAssertEqual(m.zoom, 0.2)
+        for _ in 0..<5 { m.zoomOut() }
+        XCTAssertEqual(m.zoom, 0.054, accuracy: 1e-9, "back to what fits, and no smaller")
+        m.actualSize()
+        XCTAssertEqual(m.zoom, 1); XCTAssertEqual(m.frame.size, size)
+        var between = PinModel(pointSize: size, origin: .zero, zoom: 0.35)
+        between.zoomOut()
+        XCTAssertEqual(between.zoom, 0.3)
+    }
 }

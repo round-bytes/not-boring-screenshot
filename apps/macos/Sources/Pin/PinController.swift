@@ -70,8 +70,9 @@ final class PinController: PinPanelDelegate {
         }
         let screen = NSScreen.screen(for: capture.displayID) ?? NSScreen.underPointer
         let visibleFrame = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 875)
-        let origin = PinModel.initialOrigin(for: capture, screenVisibleFrame: visibleFrame)
-        let panel = PinPanel(capture: capture, origin: origin, style: style)
+        let room = PinRoom(screen: screen?.frame.size ?? visibleFrame.size, visibleFrame: visibleFrame)
+        let origin = PinModel.initialOrigin(for: capture, screenVisibleFrame: visibleFrame, zoom: room.zoom(for: capture.pointSize))
+        let panel = PinPanel(capture: capture, origin: origin, style: style, room: room)
         panel.pinDelegate = self
         panels.append(panel)
         panels.forEach { ScreenPresence.orderFront($0) }

@@ -194,14 +194,14 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         observeSettings()
         refreshControls()
         updateToolTips()
-        // The capture is fitted, and centred, in the window's final size.
+        // The capture is placed in the window's final size.
         window.contentView?.layoutSubtreeIfNeeded()
         // Settings › Annotate › Background tool: Remember if tool was opened.
         if settings?.backgroundRememberOpen == true, settings?.backgroundPanelWasOpen == true {
             openBackgroundPanel()
             window.contentView?.layoutSubtreeIfNeeded()
         }
-        canvas.fitToWindow()
+        canvas.showOpening()
     }
 
     /// Makes the top bar as tall as the title bar, so the traffic lights sit

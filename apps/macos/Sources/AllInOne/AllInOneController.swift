@@ -10,6 +10,8 @@ enum AllInOneResult: Equatable {
     case window(WindowInfo)
     /// The selection is to be recorded.
     case recording
+    /// The selection's content is to be scrolled and stitched.
+    case scrolling
     case cancelled
 }
 
@@ -79,6 +81,7 @@ final class AllInOneController: AllInOneProviding {
             if overlay.mode == .area { overlay.toggleMode() }
         case .ocr: finish(.text, modifiers)
         case .recording: finish(.recording, modifiers)
+        case .scrolling: finish(.scrolling, modifiers)
         }
     }
 

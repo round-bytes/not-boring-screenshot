@@ -22,6 +22,26 @@ final class OverlayLayoutTests: XCTestCase {
         XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 2200, height: 1400), in: card), CGRect(x: 0, y: 0, width: 220, height: 140))
     }
 
+    /// Fitted whole it would be a hair: the card shows where it starts.
+    func testOfAVeryLongCaptureTheStartIsShown() {
+        let card = OverlayLayout.cardSize
+        XCTAssertEqual(OverlayLayout.visiblePart(of: CGSize(width: 300, height: 6000)), CGSize(width: 300, height: 468.75))
+        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 300, height: 468.75)), CGRect(x: 72, y: 0, width: 96, height: 150))
+        XCTAssertEqual(OverlayLayout.visiblePart(of: CGSize(width: 6000, height: 300)), CGSize(width: 750, height: 300))
+        // Never above its real size.
+        XCTAssertEqual(OverlayLayout.visiblePart(of: CGSize(width: 1440, height: 24)), CGSize(width: card.width, height: 24))
+        // Nor over the card's edges, whatever its size.
+        let small = CGSize(width: 120, height: 75), wide = OverlayLayout.visiblePart(of: CGSize(width: 9000, height: 300), in: small)
+        XCTAssertEqual(OverlayLayout.imageFrame(for: wide, in: small), CGRect(origin: .zero, size: small))
+    }
+
+    func testOrdinaryCapturesAreShownWhole() {
+        for size in [CGSize(width: 1440, height: 900), CGSize(width: 2000, height: 200), CGSize(width: 300, height: 1200), CGSize(width: 60, height: 40),
+                     CGSize(width: 8, height: 100), .zero] {
+            XCTAssertEqual(OverlayLayout.visiblePart(of: size), size)
+        }
+    }
+
     func testASmallCaptureIsNotEnlarged() {
         XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 60, height: 40), in: card), CGRect(x: 80, y: 50, width: 60, height: 40))
     }

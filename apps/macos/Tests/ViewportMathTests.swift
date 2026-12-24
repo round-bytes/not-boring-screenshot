@@ -19,6 +19,43 @@ final class ViewportMathTests: XCTestCase {
         XCTAssertEqual(vm.viewRect(fromImage: CGRect(x: 0, y: 0, width: 4000, height: 2000)).midY, 324, accuracy: 1e-9)
     }
 
+    // MARK: How an editor opens
+
+    private let view = CGSize(width: 1048, height: 648)
+
+    func testAVeryLongImageOpensAtItsStart() {
+        // At most 100%, though the view is wider.
+        let tall = ViewportMath.opening(content: CGRect(x: 0, y: 0, width: 1200, height: 16_384), scale: 2, viewSize: view)
+        XCTAssertEqual(tall.zoom, 0.5)
+        XCTAssertEqual(tall.viewRect(fromImage: tall.content).minY, 24); XCTAssertEqual(tall.viewRect(fromImage: tall.content).midX, 524)
+        // Else as wide as the view.
+        let large = ViewportMath.opening(content: CGRect(x: 0, y: 0, width: 4000, height: 16_384), scale: 1, viewSize: view)
+        XCTAssertEqual(large.zoom, 0.25); XCTAssertEqual(large.viewRect(fromImage: large.content).minX, 24)
+        let wide = ViewportMath.opening(content: CGRect(x: 0, y: 0, width: 16_384, height: 800), scale: 1, viewSize: view)
+        XCTAssertEqual(wide.zoom, 0.75)
+        XCTAssertEqual(wide.viewRect(fromImage: wide.content).minX, 24); XCTAssertEqual(wide.viewRect(fromImage: wide.content).midY, 324)
+    }
+
+    func testAnythingElseOpensWhole() {
+        for (size, scale) in [(CGSize(width: 2880, height: 1800), 2.0), (CGSize(width: 1200, height: 4000), 2), (CGSize(width: 8000, height: 6000), 1),
+                              (CGSize(width: 20, height: 10), 1)] {
+            let content = CGRect(origin: .zero, size: size)
+            XCTAssertEqual(ViewportMath.opening(content: content, scale: scale, viewSize: view), .fit(content: content, scale: scale, viewSize: view), "\(size)")
+        }
+    }
+
+    /// The least zoom is no reason to leave out a part of it.
+    func testTheLongestImageCanBeFitted() {
+        var vm = ViewportMath.fit(imageSize: CGSize(width: 1200, height: 16_384), scale: 1, viewSize: view)
+        XCTAssertEqual(vm.viewRect(fromImage: vm.content).minY, 24, accuracy: 1e-6)
+        XCTAssertEqual(vm.zoom, 600 / 16_384, accuracy: 1e-9)
+        let fitted = vm.zoom
+        vm.zoom(by: 0.5, around: .zero)
+        XCTAssertEqual(vm.zoom, fitted, accuracy: 1e-9, "no smaller than that")
+        vm.zoom(by: 1.1, around: .zero)
+        XCTAssertEqual(vm.zoom, fitted * 1.1, accuracy: 1e-9, "and up from there without a jump")
+    }
+
     func testViewToImageRoundTrip() {
         let vm = sample()
         let p = CGPoint(x: 123.5, y: 77.25)

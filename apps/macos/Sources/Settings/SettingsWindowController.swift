@@ -88,7 +88,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         case .wallpaper: return AnyView(WallpaperPane(settings: settings))
         case .shortcuts:
             return AnyView(ShortcutsPane(editorShortcuts: environment.editorShortcuts, recordingShortcuts: environment.recordingShortcuts,
-                                         isCloudAvailable: environment.isCloudAvailable, settings: settings))
+                                         scrollingShortcuts: environment.scrollingShortcuts, isCloudAvailable: environment.isCloudAvailable, settings: settings))
         case .quickAccess:
             return AnyView(QuickAccessPane(settings: settings, isCloudAvailable: environment.isCloudAvailable))
         case .screenshots: return AnyView(ScreenshotsPane(settings: settings))

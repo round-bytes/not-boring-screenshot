@@ -92,7 +92,7 @@ extension Icon {
         case plus, alignTopLeft, alignTop, alignTopRight, alignLeft, alignCenter, alignRight, alignBottomLeft, alignBottom,
              alignBottomRight
         // capture modes and their panels
-        case captureArea, captureFullscreen, captureWindow, timer, recognizeText, expand
+        case captureArea, captureFullscreen, captureWindow, captureScrolling, timer, recognizeText, expand
         // a recording, and what can be done with one in progress
         case play, record, recordGIF, stop, pause, restart, discard, stopRecording
         // where its sound comes from, on and off
@@ -133,6 +133,7 @@ extension Icon {
             case .captureArea: "viewfinder"
             case .captureFullscreen: "display"
             case .captureWindow: "macwindow"
+            case .captureScrolling: "arrow.up.and.down.text.horizontal"
             case .timer: "timer"
             case .recognizeText: "text.viewfinder"
             case .expand: "arrow.up.left.and.arrow.down.right"

@@ -205,8 +205,8 @@ final class ThumbnailView: NSView, NSDraggingSource {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
-    /// `image.size` is the capture's size in points; its pixels may be a
-    /// downsampled copy.
+    /// `image.size` is in the capture's points, all of it or the part that is
+    /// shown; its pixels may be a downsampled copy.
     func setImage(_ image: NSImage?) {
         imageView.image = image
         var backdrop: CGImage?

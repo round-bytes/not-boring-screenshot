@@ -27,6 +27,7 @@ extension KeyboardShortcuts.Name {
     static let captureAreaUpload = Self("captureAreaUpload")
     static let captureAreaAnnotate = Self("captureAreaAnnotate")
     static let captureAreaPin = Self("captureAreaPin")
+    static let scrollingCapture = Self("scrollingCapture")
     static let captureText = Self("captureText")
     static let captureTextWithLineBreaks = Self("captureTextWithLineBreaks")
     static let captureTextWithoutLineBreaks = Self("captureTextWithoutLineBreaks")
@@ -74,12 +75,14 @@ enum ShortcutRow: Equatable {
     case global(KeyboardShortcuts.Name, String)
     case editor(EditorCommand)
     case recording(RecordingCommand)
+    case scrolling(ScrollingCommand)
 
     var title: String {
         switch self {
         case .global(_, let title): return title
         case .editor(let command): return command.title
         case .recording(let command): return command.title
+        case .scrolling(let command): return command.title
         }
     }
 
@@ -130,6 +133,7 @@ enum ShortcutCatalogue {
                 .global(.restartRecording, "Restart Recording"),
                 .global(.toggleCameraFullscreen, "Toggle Camera Fullscreen"),
             ]),
+            ShortcutGroup(title: "Scrolling Capture", rows: [.global(.scrollingCapture, "Scrolling Capture"), .scrolling(.startStop)]),
             ShortcutGroup(title: "OCR", rows: [
                 .global(.captureText, "Capture Text"),
                 .global(.captureTextWithLineBreaks, "Capture Text With Line Breaks"),
