@@ -31,6 +31,8 @@ final class ScrollingFlowTests: XCTestCase {
     private var settingsOpened = 0
     /// Over the area.
     private var pointer = CGPoint(x: 700, y: 400)
+    /// Windows of ours that take a scroll, wherever they are.
+    private var windows: [() -> CGRect] = []
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private let half = CGRect(x: 288, y: 180, width: 864, height: 540)
     private var stage: ScrollingStage { flow.stage }
@@ -48,6 +50,7 @@ final class ScrollingFlowTests: XCTestCase {
         overlay = SelectionOverlayController(screens: { [] }, cancelKey: overlayKey)
         session = ScrollingSession(sources: sources, watch: watch, makeStitcher: { [unowned self] _, _, _ in stitcher }, now: { [time] in time!.now },
                                    patience: .milliseconds(50))
+        windows = [{ [unowned self] in stage.controls?.frame ?? .null }]
         flow = makeFlow()
     }
 
@@ -60,7 +63,8 @@ final class ScrollingFlowTests: XCTestCase {
         }, openSettings: { [unowned self] in settingsOpened += 1 })
         return ScrollingFlow(session: session, overlay: overlay, shortcuts: shortcuts, autoScroll: autoScroll, scrolls: scrolls,
                              keys: SessionKeys(chords: chords, escape: sessionKey, isDown: { [unowned self] in keysDown.contains($0) }, later: later),
-                             stage: ScrollingStage { [unowned self] in screens }, pointer: { [unowned self] in pointer }, now: { [time] in time!.now },
+                             stage: ScrollingStage { [unowned self] in screens }, pointer: { [unowned self] in pointer },
+                             isCovered: { [unowned self] point in windows.contains { $0().contains(point) } }, now: { [time] in time!.now },
                              later: later, mayStart: mayStart)
     }
 
@@ -597,6 +601,20 @@ final class ScrollingFlowTests: XCTestCase {
         pointer = CGPoint(x: controls.frame.midX, y: controls.frame.maxY + 20)
         time.pass(0.04)
         XCTAssertEqual(scrolls.steps.count, 1); XCTAssertEqual(controls.text, "Scrolling for you. Press Done to stop here.")
+        // A pinned picture would be faded by it, a thumbnail would swallow it.
+        windows.append { [pointer] in CGRect(x: pointer.x - 50, y: pointer.y - 50, width: 100, height: 100) }
+        time.pass(1)
+        XCTAssertEqual(scrolls.steps.count, 1); XCTAssertEqual(flow.scroller.state, .pointerOutside)
+        windows.removeLast()
+        time.pass(0.04)
+        XCTAssertEqual(scrolls.steps.count, 2)
+        let inside = pointer
+        pointer = CGPoint(x: screen.midX, y: screen.maxY + 10)
+        time.pass(1)
+        XCTAssertEqual(scrolls.steps.count, 2, "outside the area"); XCTAssertEqual(flow.scroller.state, .pointerOutside)
+        pointer = inside
+        time.pass(0.04)
+        XCTAssertEqual(scrolls.steps.count, 3)
         session.cancel()
         _ = try await task.value
     }
@@ -627,6 +645,21 @@ final class ScrollingFlowTests: XCTestCase {
         XCTAssertEqual(flow.scroller.state, .off); XCTAssertEqual(stage.controls?.text, "Can't line this part up. Pause any video, or press Done.")
         session.cancel()
         _ = try await task.value
+    }
+
+    /// What the last one ended with is not said of the next.
+    func testEveryCaptureSaysItsOwn() async throws {
+        let task = try await startItself()
+        try await scroll(.ambiguous)
+        time.pass(2)
+        try await scroll(.ambiguous)
+        XCTAssertEqual(stage.controls?.text, ScrollingHint.stuck.line)
+        session.cancel()
+        _ = try await task.value
+        let another = await start()
+        XCTAssertEqual(stage.controls?.text, "Scrolling for you. Press Done to stop here.")
+        session.cancel()
+        _ = try await another.value
     }
 
     func testFullDoneCancelAndInterruptionStopIt() async throws {

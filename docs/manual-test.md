@@ -1494,7 +1494,9 @@ Accessibility must not list the app.
    of text, a native list and a chat.
 4. While it scrolls, move the pointer out of the area, and onto the panel when
    the area is under it: it waits and says so, and nothing else on the screen
-   is scrolled. Back in the area it goes on.
+   is scrolled. The same over a pinned picture and a thumbnail that lie on the
+   area: the picture is not faded. Back in the area it goes on. With the
+   pointer in the area from the start, the panel never says to move it there.
 5. Scroll along with it, and against it: nothing is in the result twice. Hold
    ⌘, ⌃ and ⇧ in turn: the page does not zoom and does not go sideways.
 6. A page that loads more at its end: it goes on when more comes within about

@@ -25,6 +25,16 @@ enum ScreenPresence {
         controller.window?.makeKeyAndOrderFront(nil)
     }
 
+    /// Whether a click or a scroll at `point` would go to a window of ours.
+    /// What lets them through does not count, nor what is behind another
+    /// app's window.
+    static func isOurs(at point: CGPoint) -> Bool {
+        guard isEnabled else { return false }
+        let window = NSApp.window(withWindowNumber: NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0))
+        // One that was just taken away is still found for a moment.
+        return window?.isVisible == true
+    }
+
     /// Makes a window that is on screen the key window.
     static func makeKey(_ window: NSWindow) {
         guard isEnabled else { return }

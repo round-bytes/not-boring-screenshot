@@ -14,6 +14,8 @@ final class ScrollingFlow: ScrollingCapturing {
     private(set) lazy var scroller = makeScroller()
     private let scrolls: ScrollSending
     private let pointer: () -> CGPoint
+    /// Whether a window of ours is what is under the pointer there.
+    private let isCovered: @MainActor (CGPoint) -> Bool
     private let now: () -> TimeInterval
     private let overlay: SelectionOverlayController
     private let shortcuts: ScrollingShortcutStore
@@ -33,12 +35,14 @@ final class ScrollingFlow: ScrollingCapturing {
     /// nothing while Auto-Scroll is off.
     init(session: ScrollingSession, overlay: SelectionOverlayController, shortcuts: ScrollingShortcutStore, autoScroll: AutoScrollSwitch,
          scrolls: ScrollSending, keys: SessionKeys? = nil, stage: ScrollingStage? = nil, pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation },
+         isCovered: @escaping @MainActor (CGPoint) -> Bool = { ScreenPresence.isOurs(at: $0) },
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, later: @escaping Later.Runner = Later.onMain,
          mayStart: @escaping () -> Bool = { true }) {
         self.session = session
         self.autoScroll = autoScroll
         self.scrolls = scrolls
         self.pointer = pointer
+        self.isCovered = isCovered
         self.now = now
         self.overlay = overlay
         self.shortcuts = shortcuts
@@ -128,8 +132,7 @@ final class ScrollingFlow: ScrollingCapturing {
 
     private var place: AutoScroller.Place {
         let area = stage.area.rect, pointer = pointer()
-        let isUnderPointer = area.contains(pointer) && stage.controls?.frame.contains(pointer) != true
-        return .init(area: area, isUnderPointer: isUnderPointer, axis: session.preview?.axis)
+        return .init(area: area, isUnderPointer: area.contains(pointer) && !isCovered(pointer), axis: session.preview?.axis)
     }
 
     // MARK: Choosing the area
