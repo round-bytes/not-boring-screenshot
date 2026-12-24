@@ -51,10 +51,13 @@ final class FakeSourceMaker: FrameSourceMaking {
     var requests: [(RecordingTarget, RecordingOptions)] = []
     var error: Error?
     var configure: ((FakeFrameSource) -> Void)?
+    /// Runs while the screen is being looked at.
+    var whileMaking: (@MainActor () async -> Void)?
     var size = MovieSize(points: CGSize(width: 160, height: 90), displayScale: 2, options: RecordingOptions())
 
     func source(for target: RecordingTarget, options: RecordingOptions) async throws -> (FrameSource, MovieSize) {
         requests.append((target, options))
+        await whileMaking?()
         if let error { throw error }
         let source = FakeFrameSource()
         configure?(source)

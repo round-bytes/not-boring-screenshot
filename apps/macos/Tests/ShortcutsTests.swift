@@ -225,7 +225,7 @@ final class ShortcutsTests: XCTestCase {
     func testCatalogueOmitsActionsWithoutAFeature() {
         for cloud in [false, true] {
             let titles = ShortcutCatalogue.groups(isCloudAvailable: cloud).flatMap(\.rows).map(\.title)
-            for missing in ["Start GIF Recording", "Toggle Camera", "Scrolling Capture"] {
+            for missing in ["Start GIF Recording", "Scrolling Capture"] {
                 XCTAssertFalse(titles.contains { $0.contains(missing) }, missing)
             }
             XCTAssertEqual(titles.contains("Capture Area & Upload to Cloud"), cloud)
@@ -233,6 +233,7 @@ final class ShortcutsTests: XCTestCase {
             XCTAssertTrue(titles.contains("Spotlight Tool"), "the Spotlight tool exists now")
             XCTAssertTrue(titles.contains("Background Tool"), "the Background panel exists now")
             XCTAssertTrue(titles.contains("Add New Screenshot"), "Add Screenshot exists now")
+            XCTAssertTrue(titles.contains("Toggle Camera Fullscreen"), "the camera exists now")
         }
         let groups = ShortcutCatalogue.groups.map(\.title)
         XCTAssertTrue(groups.contains("Screen Recording"), "recording exists now"); XCTAssertTrue(groups.contains("OCR"), "text recognition exists now")
@@ -245,7 +246,8 @@ final class ShortcutsTests: XCTestCase {
             ["All-In-One", "Toggle Desktop Icons", "Open Capture History", "Restore Last Capture"],
             ["Capture Area", "Capture Previous Area", "Capture Fullscreen", "Capture Window", "Self-Timer", "Capture Area & Copy to Clipboard",
              "Capture Area & Save", "Capture Area & Upload to Cloud", "Capture Area & Annotate", "Capture Area & Pin to the Screen"],
-            ["Record Screen / Stop Recording", "Select Window", "Start Video Recording", "Pause/Resume Recording", "Restart Recording"],
+            ["Record Screen / Stop Recording", "Select Window", "Start Video Recording", "Pause/Resume Recording", "Restart Recording",
+             "Toggle Camera Fullscreen"],
             ["Capture Text", "Capture Text With Line Breaks", "Capture Text Without Line Breaks"],
             ["Hide/Show Overlays", "Save All Overlays", "Close All Overlays"],
             ["Choose and Pin an Image", "Toggle Pins Visibility", "Close All Pins", "Pin Last Screenshot"],
@@ -255,7 +257,7 @@ final class ShortcutsTests: XCTestCase {
              "Text Tool", "Arrow Tool", "Counter Tool", "Ellipse Tool", "Redaction Tool", "Spotlight Tool", "Rectangle Tool",
              "Filled Rectangle Tool"],
         ])
-        XCTAssertEqual(Set(KeyboardShortcuts.Name.allNames.map(\.rawValue)).count, 30, "every global shortcut, once")
+        XCTAssertEqual(Set(KeyboardShortcuts.Name.allNames.map(\.rawValue)).count, 31, "every global shortcut, once")
     }
 
     // MARK: Menus

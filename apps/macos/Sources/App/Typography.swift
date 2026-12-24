@@ -26,6 +26,8 @@ enum Typography {
     static let modeLabel = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
     /// The self-timer's seconds.
     static let countdown = NSFont.monospacedDigitSystemFont(ofSize: 48, weight: .semibold)
+    /// The keys pressed, in the picture of a recording.
+    static let keystrokes = NSFont.systemFont(ofSize: 28, weight: .semibold)
     static let cardStatus = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
     /// The size readout on a pinned image.
     static let pinReadout = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize + 1, weight: .semibold)

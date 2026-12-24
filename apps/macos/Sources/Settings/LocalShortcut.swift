@@ -32,14 +32,7 @@ struct LocalShortcut: Codable, Equatable, Hashable {
     var isTypable: Bool { modifiers.isDisjoint(with: [.command, .option, .control]) }
 
     /// "⇧⌘S", "K", "=".
-    var displayString: String {
-        var s = ""
-        if modifiers.contains(.control) { s += "⌃" }
-        if modifiers.contains(.option) { s += "⌥" }
-        if modifiers.contains(.shift) { s += "⇧" }
-        if modifiers.contains(.command) { s += "⌘" }
-        return s + Self.keyName(key)
-    }
+    var displayString: String { modifiers.symbols + Self.keyName(key) }
 
     private static func keyName(_ key: String) -> String {
         switch key {
@@ -72,6 +65,13 @@ struct LocalShortcut: Codable, Equatable, Hashable {
     func hash(into hasher: inout Hasher) {
         hasher.combine(key)
         hasher.combine(modifiers.rawValue)
+    }
+}
+
+extension NSEvent.ModifierFlags {
+    /// "⌃⌥⇧⌘", in the order menus use.
+    var symbols: String {
+        [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")].filter { contains($0.0) }.map(\.1).joined()
     }
 }
 

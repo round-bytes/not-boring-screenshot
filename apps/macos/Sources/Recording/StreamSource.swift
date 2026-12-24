@@ -1,3 +1,4 @@
+import AppKit
 import CoreMedia
 import ScreenCaptureKit
 
@@ -81,7 +82,7 @@ struct ScreenSources: FrameSourceMaking {
 
     func source(for target: RecordingTarget, options: RecordingOptions) async throws -> (FrameSource, MovieSize) {
         try await SCKScreenCapturer.withPermission {
-            let content = try await SCKScreenCapturer.shareableContent()
+            let content = try await contentWithOwnWindows()
             let filter: SCContentFilter, size: MovieSize
             var origin: CGPoint?
             switch target {
@@ -103,6 +104,27 @@ struct ScreenSources: FrameSourceMaking {
             }
             return (StreamSource(filter: filter, configuration: StreamSource.configuration(for: size, origin: origin, options: options)), size)
         }
+    }
+
+    /// What is on the screen, with the windows this app has just put up for
+    /// the recording: one that is not listed now is never in it.
+    private func contentWithOwnWindows() async throws -> SCShareableContent {
+        let made = await MainActor.run { CaptureVisibility.capturedWindowIDs(among: NSApp.windows.filter { $0 is MadeForRecordings }) }
+        return try await Self.complete(tries: 6, pause: { try? await Task.sleep(for: .milliseconds(30)) }, SCKScreenCapturer.shareableContent) {
+            made.isSubset(of: $0.windows.map(\.windowID))
+        }
+    }
+
+    /// What `read` returns once `isComplete`; what it returned last when it
+    /// never is.
+    static func complete<Content>(tries: Int, pause: () async -> Void, _ read: () async throws -> Content,
+                                  _ isComplete: (Content) -> Bool) async rethrows -> Content {
+        var content = try await read()
+        for _ in 1..<tries where !isComplete(content) {
+            await pause()
+            content = try await read()
+        }
+        return content
     }
 
     private func displayFilter(_ id: CGDirectDisplayID, content: SCShareableContent) async throws -> SCContentFilter {

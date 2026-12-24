@@ -4,6 +4,10 @@ import AppKit
 /// at (a pinned image), so it shows in captures like any other window.
 protocol AppearsInCaptures: NSWindow {}
 
+/// One that is there for a recording to show: the recording does not start
+/// without it.
+protocol MadeForRecordings: AppearsInCaptures {}
+
 /// Which of this app's own windows show in a capture. The editor, Settings,
 /// the guide and pinned images do, like any app's windows. The chrome of
 /// capturing itself (the selection overlay, the quick-access cards) never

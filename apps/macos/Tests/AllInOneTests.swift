@@ -34,6 +34,17 @@ final class PanelPlacementTests: XCTestCase {
         }
     }
 
+    func testPanelsStandInTwoRowsWhenTheScreenIsTooNarrow() {
+        let narrow = CGRect(x: 100, y: 50, width: 500, height: 800)
+        for (selection, isAbove) in [(CGRect(x: 200, y: 400, width: 300, height: 300), false), (CGRect(x: 200, y: 60, width: 300, height: 300), true), (narrow, false)] {
+            let f = place(selection, on: narrow)
+            XCTAssertTrue(narrow.contains(f.mode) && narrow.contains(f.size), "\(f)")
+            XCTAssertEqual(f.mode.size, mode); XCTAssertEqual(f.size.size, size)
+            XCTAssertEqual(f.mode.midX, f.size.midX, accuracy: 1); XCTAssertEqual(f.mode.minY - f.size.maxY, ChromeDrawing.capturePanelSpacing, "the modes first")
+            if isAbove { XCTAssertEqual(f.size.minY, selection.maxY + 12) } else if selection != narrow { XCTAssertEqual(f.mode.maxY, selection.minY - 12) }
+        }
+    }
+
     func testPanelsNeverLeaveTheScreen() {
         let second = CGRect(x: -1920, y: 200, width: 1920, height: 1080)
         for screen in [screen, second] {

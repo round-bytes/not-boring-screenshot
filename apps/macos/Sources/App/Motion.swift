@@ -38,6 +38,19 @@ enum Motion {
         layer.add(fade, forKey: fadeKey)
     }
 
+    /// `layer` goes from `start` to what it is now, with the app's motion:
+    /// a key path of the layer and its first value for each change.
+    @MainActor
+    static func animate(_ layer: CALayer, from start: [String: Any]) {
+        for (keyPath, value) in start {
+            let change = CABasicAnimation(keyPath: keyPath)
+            change.fromValue = value
+            change.duration = currentDuration
+            change.timingFunction = timing
+            layer.add(change, forKey: keyPath)
+        }
+    }
+
     /// Runs `changes` (made through `animator()`) with the app's motion.
     @MainActor
     static func animate(_ changes: () -> Void, completion: (() -> Void)? = nil) {

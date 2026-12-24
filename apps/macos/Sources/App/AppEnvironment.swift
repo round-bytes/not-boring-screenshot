@@ -101,11 +101,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         perform: { [weak self] in self?.perform($0, on: $1) },
         openSettings: { [weak self] in self?.settingsWindow.show(tab: .advanced) },
         onOpen: { [weak self] in self?.regularWindowDidOpen() }, onClose: { [weak self] in self?.regularWindowDidClose() })
-    private let microphones: MicrophoneProviding
+    private let inputs: RecordingInputs
     private var madeRecorder: RecordingSession?
     /// Chooses what to record and shows the recording going on.
     private(set) lazy var recordingFlow = RecordingFlow(session: recorder, overlay: selection, settings: settings, shortcuts: recordingShortcuts,
-                                                        microphones: microphones, notices: notices)
+                                                        inputs: inputs, notices: notices)
     private var isQuitting = false
     /// How long quitting waits for a movie to be completed.
     var quitLimit = Duration.seconds(20)
@@ -122,9 +122,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private var editorOrder: [UUID] = []
 
     init(settings: AppSettings = AppSettings(), permission: ScreenCapturePermission = SystemScreenCapturePermission(),
-         isCloudAvailable: Bool = false, sound: SoundPlaying? = nil, microphones: MicrophoneProviding = SystemMicrophones(),
+         isCloudAvailable: Bool = false, sound: SoundPlaying? = nil, inputs: RecordingInputs = .system,
          historyRoot: URL? = nil, captureRoot: URL = CaptureStore.defaultRoot) {
-        self.microphones = microphones
+        self.inputs = inputs
         self.settings = settings
         self.permission = permission
         self.isCloudAvailable = isCloudAvailable
@@ -229,6 +229,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             (.recordScreen, { $0.recordScreen() }),
             (.pauseResumeRecording, { $0.togglePauseRecording() }),
             (.restartRecording, { $0.restartRecording() }),
+            (.toggleCameraFullscreen, { $0.recordingFlow.toggleCameraFullscreen() }),
             (.toggleOverlays, { $0.toggleOverlays() }),
             (.saveAllOverlays, { $0.saveAllOverlays() }),
             (.closeAllOverlays, { $0.closeAllOverlays() }),
@@ -257,7 +258,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             if let madeRecorder { return madeRecorder }
             let session = RecordingSession(
                 store: store, sources: ScreenSources(hidesDesktopIcons: { [settings] in settings.hideDesktopIconsWhileCapturing }),
-                microphones: microphones, watch: RecordingWatch(), ticker: SecondTicker(every: 0.25))
+                microphones: inputs.microphones, watch: RecordingWatch(), ticker: SecondTicker(every: 0.25))
             self.recorder = session
             return session
         }

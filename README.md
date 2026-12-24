@@ -23,7 +23,9 @@ telemetry.
   or with shortcuts; the menu bar icon stops it. The panel and the dimming
   round the area are never in the movie, and a recording is kept when the Mac
   sleeps, a display goes away or the app quits. What the Mac plays and a
-  microphone can be recorded with it, each on a track of its own.
+  microphone can be recorded with it, each on a track of its own. Rings round
+  the clicks, the shortcuts you press and a round picture from your camera can
+  be put into the movie.
 - **Desktop icons** are left out of captures and recordings, and can be
   covered on screen with your wallpaper, a picture or a colour.
 - **Freeze screen** keeps open menus and hover effects in the picture while
@@ -72,10 +74,11 @@ when asked: `NBS_SLOW_TESTS=1 cargo test -p nbs-core --test blur_drag` (in
 ### Permissions
 
 Capturing needs the Screen Recording permission, which macOS asks you to
-confirm again from time to time. The Microphone permission is asked for only
-when you turn the microphone on for a recording; without it everything else
-works. No other permission is needed: the global shortcuts work without
-Accessibility access.
+confirm again from time to time. Three more are asked for only when you turn
+on what needs them for a recording, and everything else works without them:
+Microphone, Camera, and Input Monitoring for showing the keys you press. No
+other permission is needed: the global shortcuts work without Accessibility
+access.
 
 ### Signing
 
@@ -99,13 +102,15 @@ see [docs/manual-test.md](docs/manual-test.md).
   turns them on.
 - No Cloud tab in Settings, for the same reason.
 - **Recordings have no tab of their own in Settings** yet.
+- **A recorded window has no clicks, keystrokes or camera** in its picture:
+  they show when an area or a whole display is recorded.
 - No update checks and no notarized builds: both need a release channel and
   a Developer ID certificate.
 
 ## Roadmap
 
-In roughly this order: the rest of screen recording (GIF, clicks and keys in
-the picture, the camera); then scrolling capture. Later: uploading to
+In roughly this order: the rest of screen recording (GIF, its
+settings, trimming); then scrolling capture. Later: uploading to
 your own Google Drive, update checks, a video editor, editable project files,
 and the Windows and Linux apps on the same core.
 

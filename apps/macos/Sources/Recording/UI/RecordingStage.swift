@@ -68,19 +68,22 @@ final class RecordingStage {
     }
 
     func clear() {
-        for panel in panels where panel.isVisible {
-            panel.ignoresMouseEvents = true
-            Motion.animate({ panel.animator().alphaValue = 0 }, completion: { panel.orderOut(nil) })
-        }
+        panels.forEach { $0.fadeOut() }
         dims = []
         controls = nil
     }
 
-    /// The displays were rearranged. The area stays where it is on its own.
+    /// Where `area` is now that the displays were rearranged: at the same
+    /// place on its own. nil when that one is gone.
+    func rearranged(_ area: ChosenArea) -> ChosenArea? {
+        guard let screen = screens().first(where: { $0.id == area.displayID }) else { return nil }
+        let (dx, dy) = (screen.frame.minX - area.screenFrame.minX, screen.frame.minY - area.screenFrame.minY)
+        return (area.rect.offsetBy(dx: dx, dy: dy), area.displayID, screen.frame)
+    }
+
     func screensChanged() {
-        guard !panels.isEmpty, let screen = screens().first(where: { $0.id == area.displayID }) else { return }
-        area.rect = area.rect.offsetBy(dx: screen.frame.minX - area.screenFrame.minX, dy: screen.frame.minY - area.screenFrame.minY)
-        area.screenFrame = screen.frame
+        guard !panels.isEmpty, let moved = rearranged(area) else { return }
+        area = moved
         if !dims.isEmpty { dim(around: area) }
         if controls != nil { placeControls() }
     }

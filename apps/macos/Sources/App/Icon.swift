@@ -97,6 +97,8 @@ extension Icon {
         case play, record, stop, pause, restart, discard, stopRecording
         // where its sound comes from, on and off
         case microphone, microphoneOff, computerAudio, computerAudioOff
+        // what is put into its picture, on and off
+        case camera, cameraOff, cursor, cursorOff, clicks, clicksOff, keystrokes, keystrokesOff
 
         /// The SF Symbol for the role, where one fits; nil where the glyph
         /// is drawn here.
@@ -145,6 +147,22 @@ extension Icon {
             case .microphoneOff: "mic.slash"
             case .computerAudio: "speaker.wave.2"
             case .computerAudioOff: "speaker.slash"
+            case .camera: "video"
+            case .cameraOff: "video.slash"
+            case .cursor: "cursorarrow"
+            case .cursorOff: "cursorarrow.slash"
+            case .clicks: "cursorarrow.click"
+            case .keystrokes: "keyboard"
+            default: nil
+            }
+        }
+
+        /// The SF Symbol to strike through, for a role that is off and has
+        /// no symbol of its own for that.
+        var struckSymbol: String? {
+            switch self {
+            case .clicksOff: Role.clicks.symbol
+            case .keystrokesOff: Role.keystrokes.symbol
             default: nil
             }
         }
@@ -157,6 +175,7 @@ extension Icon {
             image?.accessibilityDescription = label
             return image
         }
+        if let symbol = role.struckSymbol { return image(symbol, label, for: place).map { struck($0, label, line: drawnSide(for: place) / 14) } }
         return drawn(label, for: place) { glyph in
             switch role {
             case .text, .textPlain: glyph.letterA()
@@ -200,6 +219,32 @@ extension Icon {
     static func drawnSide(for place: Place) -> CGFloat {
         let points = place.pointSize > 0 ? place.pointSize : NSFont.systemFontSize
         return (points * 18 / 14).rounded()
+    }
+
+    /// `image` with a line through it, from the upper left to the lower
+    /// right, as SF Symbols strikes its own.
+    private static func struck(_ image: NSImage, _ label: String, line: CGFloat) -> NSImage {
+        // As tall as the line needs: a keyboard is low and wide.
+        let side = max(image.size.height, image.size.width * 0.8)
+        let struck = NSImage(size: NSSize(width: image.size.width, height: side), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            image.draw(in: CGRect(x: 0, y: (rect.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
+            let reach = (rect.height - line) / 2
+            context.setLineCap(.round)
+            // A gap on the upper side, so that the line is told from what it
+            // crosses.
+            for (mode, dx, dy) in [(CGBlendMode.clear, line * 0.7, line * 0.7), (.normal, 0, 0)] {
+                context.setBlendMode(mode)
+                context.setLineWidth(line)
+                context.move(to: CGPoint(x: rect.midX - reach + dx, y: rect.midY + reach + dy))
+                context.addLine(to: CGPoint(x: rect.midX + reach + dx, y: rect.midY - reach + dy))
+                context.strokePath()
+            }
+            return true
+        }
+        struck.isTemplate = true
+        struck.accessibilityDescription = label
+        return struck
     }
 
     private static func drawn(_ label: String, for place: Place, _ draw: @escaping (DrawnGlyph) -> Void) -> NSImage {

@@ -147,14 +147,16 @@ final class CaptureModeSnapshotTests: XCTestCase {
         defer { Glass.usesSystemMaterials = true }
         let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: suite) }
-        let screen = CGRect(x: 0, y: 0, width: 900, height: 560)
         for (suffix, appearance) in Self.appearances {
-            for (name, rect) in [("normal", CGRect(x: 200, y: 200, width: 500, height: 280)), ("full", screen)] {
+            for (name, width) in [("normal", 1280.0), ("full", 1280), ("narrow", 900)] {
+                let screen = CGRect(x: 0, y: 0, width: width, height: 560)
+                let rect = name == "full" ? screen : CGRect(x: 200, y: 220, width: 500, height: 280)
                 let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
                 let defaults = UserDefaults(suiteName: suite)!, settings = AppSettings(defaults: defaults)
                 (settings.recordMicrophone, settings.recordComputerAudio) = (name == "full", name == "full")
+                (settings.showCamera, settings.highlightClicks, settings.showKeystrokes) = (name == "full", name == "full", name == "full")
                 let chooser = RecordChooser(overlay: overlay, settings: settings, shortcuts: RecordingShortcutStore(defaults: defaults, isCloudAvailable: false),
-                                            microphones: FakeMicrophones())
+                                            inputs: .fake())
                 let task = Task { await chooser.choose(from: (rect, 1, screen)) }
                 for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
                 let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
@@ -185,7 +187,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
                                            watch: FakeRecordingWatch(), ticker: FakeTicker())
             let flow = RecordingFlow(session: session, overlay: overlay, settings: settings,
                                      shortcuts: RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false),
-                                     microphones: microphones, notices: notices, openMicrophoneSettings: {})
+                                     inputs: .fake(microphones: microphones), notices: notices, openSettings: { _ in })
             let task = Task { await flow.open(from: (CGRect(x: 200, y: 160, width: 500, height: 280), 1, screen), on: (1, screen)) }
             for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
             flow.chooser.bar.microphone.performClick(nil)
@@ -194,6 +196,31 @@ final class CaptureModeSnapshotTests: XCTestCase {
                        size: screen.size, appearance: appearance, to: dir.appendingPathComponent("record-bar-refused-\(suffix).png"))
             overlay.cancel()
             await task.value
+        }
+    }
+
+    /// Rings, keys and the camera, over what is being recorded.
+    func testRenderWhatIsPutInThePicture() throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let screen = CGRect(x: 0, y: 0, width: 900, height: 560), area = CGRect(x: 100, y: 100, width: 700, height: 420)
+        for (suffix, appearance) in Self.appearances {
+            for size in CameraSize.allCases {
+                let stage = RecordingStage { [StageScreen(id: 1, frame: screen, visibleFrame: screen)] }
+                stage.dim(around: (area, 1, screen))
+                let rings = ClickRingsPanel(area: area, style: ClickStyle(), after: { _, _ in })
+                rings.click(at: CGPoint(x: 300, y: 400))
+                // As it is at the beginning; the last frame is an unseen one.
+                rings.rings.forEach { $0.opacity = 1; $0.removeAllAnimations() }
+                let keys = KeystrokesPanel(area: area, style: KeystrokeStyle(), after: { _, _ in })
+                keys.pressed(KeyPress(keyCode: 21, characters: "4", modifiers: [.command, .shift]))
+                let picture = CAGradientLayer()
+                picture.colors = [NSColor.systemTeal.cgColor, NSColor.systemIndigo.cgColor]
+                let camera = CameraBubblePanel(picture: picture, size: size, area: area)
+                try render(stage.panels.map(content(of:)) + [content(of: camera), content(of: keys), content(of: rings)], size: screen.size,
+                           appearance: appearance, to: dir.appendingPathComponent("in-picture-\(size.rawValue)-\(suffix).png"))
+            }
         }
     }
 

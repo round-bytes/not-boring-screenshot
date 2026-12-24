@@ -63,6 +63,11 @@ enum ChromeDrawing {
     /// being recorded.
     static let screenDim = NSColor.black.withAlphaComponent(0.25)
 
+    // What is put into the picture of a recording.
+    /// Between it and the edges of the recorded area.
+    static let inPictureInset: CGFloat = 20
+    static let keystrokesInset = CGSize(width: 18, height: 10)
+
     // A notice.
     static let noticeInset: CGFloat = 14
     /// Its text wraps here.

@@ -71,7 +71,8 @@ final class SelectionPanels {
         hide()
         await work()
         overlay.stepAside(false)
-        follow()
+        // `work` may have ended the selection.
+        if overlay.isSelecting { follow() }
     }
 
     private func handle(_ event: NSEvent) -> Bool { isOpen && onKey?(event) == true }

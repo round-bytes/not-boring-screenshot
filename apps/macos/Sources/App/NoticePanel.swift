@@ -28,14 +28,12 @@ final class NoticeController: NoticePresenting, TextNoticePresenting {
     private(set) var panel: NoticePanel?
     private let screen: () -> CGRect
     private let open: (URL) -> Void
-    private let after: (TimeInterval, @escaping () -> Void) -> Void
+    private let after: Later.Runner
 
     /// `screen` is the part of the screen to use, free of the menu bar.
     init(screen: @escaping () -> CGRect = { (NSScreen.underPointer ?? NSScreen.main)?.visibleFrame ?? .zero },
          open: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
-         after: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, run in
-             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { run() } }
-         }) {
+         after: @escaping Later.Runner = Later.onMain) {
         self.screen = screen
         self.open = open
         self.after = after

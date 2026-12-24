@@ -49,7 +49,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.roundbytes.notboringscreenshot
         LIBRARY_SEARCH_PATHS: ["$(inherited)", "$(PROJECT_DIR)/Generated"]
         INFOPLIST_FILE: Config/Info.plist
-        # The hardened runtime keeps the microphone from an app without it.
+        # The hardened runtime keeps the microphone and the camera from an app without it.
         CODE_SIGN_ENTITLEMENTS: Config/NotBoringScreenshot.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
@@ -63,8 +63,9 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         LSUIElement: true
         NSPrincipalClass: NSApplication
-        # Under the system's question, the first time the microphone is turned on.
+        # Under the system's questions, the first time the microphone or the camera is turned on.
         NSMicrophoneUsageDescription: "Your voice is added to the screen recordings you make with the microphone turned on."
+        NSCameraUsageDescription: "Your camera is shown in the screen recordings you make with the camera turned on."
         NSHumanReadableCopyright: "Copyright © 2026 Not Boring Screenshot contributors. MIT License."
     scheme:
       testTargets:

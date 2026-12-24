@@ -11,8 +11,7 @@ final class DimPanel: CapturePanel {
         view.frame.size = screenFrame.size
         super.init(content: view, glass: false)
         ignoresMouseEvents = true
-        // Under the selection overlay and every panel that goes with it.
-        level = NSWindow.Level(rawValue: SelectionPanel.usualLevel.rawValue - 1)
+        level = Self.recordingLevel
         place(screenFrame)
     }
 

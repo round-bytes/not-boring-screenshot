@@ -14,7 +14,7 @@ final class FakeMicrophones: MicrophoneProviding {
     var remembersRefusal = true
     var whileAsking: (@MainActor () async -> Void)?
     private(set) var requests = 0
-    var connected = [AudioDevice(id: "built-in", name: "Built-in Microphone"), AudioDevice(id: "usb", name: "USB Microphone")]
+    var connected = [InputDevice(id: "built-in", name: "Built-in Microphone"), InputDevice(id: "usb", name: "USB Microphone")]
     var startError: Error?
     private(set) var opened: [FakeMicrophone] = []
 
@@ -25,7 +25,7 @@ final class FakeMicrophones: MicrophoneProviding {
         return answer
     }
 
-    func devices() -> [AudioDevice] { connected }
+    func devices() -> [InputDevice] { connected }
 
     func microphone(_ deviceID: String?, onAudio: @escaping (CMSampleBuffer) -> Void, onLost: @escaping () -> Void) -> MicrophoneListening {
         let microphone = FakeMicrophone(deviceID: deviceID, onAudio: onAudio, onLost: onLost)
@@ -59,7 +59,7 @@ final class MicrophoneTests: XCTestCase {
     func testTheSystemIsAskedOnce() async {
         let microphones = FakeMicrophones()
         microphones.status = .notDetermined; microphones.answer = false; microphones.remembersRefusal = false
-        let access = MicrophoneAccess(microphones)
+        let access = DeviceAccess(microphones)
         XCTAssertTrue(access.needsToAsk); XCTAssertFalse(access.isAllowed)
         XCTAssertEqual(microphones.requests, 0, "not by looking")
         await access.ask()
@@ -73,7 +73,7 @@ final class MicrophoneTests: XCTestCase {
 
         for status in [AVAuthorizationStatus.authorized, .denied, .restricted] {
             microphones.status = status
-            let access = MicrophoneAccess(microphones)
+            let access = DeviceAccess(microphones)
             XCTAssertFalse(access.needsToAsk, "\(status.rawValue)")
             await access.ask()
         }
@@ -99,19 +99,21 @@ final class MicrophoneTests: XCTestCase {
 
     // MARK: Signing
 
-    func testEntitlementsFileListsTheMicrophoneAlone() throws {
+    func testEntitlementsFileListsAudioInputAndCamera() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "NotBoringScreenshot", withExtension: "entitlements"))
         let list = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Bool]
-        XCTAssertEqual(list, ["com.apple.security.device.audio-input": true], "only what is used")
+        XCTAssertEqual(list, ["com.apple.security.device.audio-input": true, "com.apple.security.device.camera": true], "only what is used")
     }
 
     /// The tests run inside the app, signed as it is.
-    func testTheAppIsSignedForTheMicrophone() throws {
+    func testTheAppIsSignedForTheMicrophoneAndTheCamera() throws {
         let app = try XCTUnwrap(SecTaskCreateFromSelf(nil))
         func has(_ name: String) -> Bool { SecTaskCopyValueForEntitlement(app, name as CFString, nil) as? Bool ?? false }
-        XCTAssertTrue(has("com.apple.security.device.audio-input")); XCTAssertFalse(has("com.apple.security.device.camera"))
-        let why = Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") as? String ?? ""
-        XCTAssertTrue(why.hasSuffix("."), "one sentence for the system's question: \(why)")
-        XCTAssertNil(Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription"))
+        XCTAssertTrue(has("com.apple.security.device.audio-input")); XCTAssertTrue(has("com.apple.security.device.camera"))
+        // Without them the system ends the app instead of asking.
+        for key in ["NSMicrophoneUsageDescription", "NSCameraUsageDescription"] {
+            let why = Bundle.main.object(forInfoDictionaryKey: key) as? String ?? ""
+            XCTAssertEqual(why.filter { $0 == "." }.count, 1, "one sentence for the system's question: \(why)")
+        }
     }
 }

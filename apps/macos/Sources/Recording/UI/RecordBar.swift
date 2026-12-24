@@ -10,13 +10,21 @@ final class RecordBar: CapturePanel {
     /// Which microphone.
     let devices = MenuPill(name: "Choose a Microphone", glass: false)
     let computerAudio = SymbolToggle(title: "Computer Audio", on: .computerAudio, off: .computerAudioOff)
+    let camera = SymbolToggle(title: "Camera", on: .camera, off: .cameraOff)
+    /// Which camera, and how large its picture is.
+    let cameras = MenuPill(name: "Choose a Camera", glass: false)
+    let cursor = SymbolToggle(title: "Cursor", on: .cursor, off: .cursorOff)
+    let clicks = SymbolToggle(title: "Clicks", on: .clicks, off: .clicksOff)
+    let keystrokes = SymbolToggle(title: "Keystrokes", on: .keystrokes, off: .keystrokesOff)
 
     init() {
-        devices.shown = []
-        devices.body.padding = ChromeDrawing.gap
-        devices.body.worksWhileInactive = true
-        devices.setFrameSize(CGSize(width: devices.naturalWidth, height: ChromeDrawing.pillHeight))
-        super.init(content: SymbolRow([[record, window], [microphone, devices, computerAudio]]))
+        for menu in [devices, cameras] {
+            menu.shown = []
+            menu.body.padding = ChromeDrawing.gap
+            menu.body.worksWhileInactive = true
+            menu.setFrameSize(CGSize(width: menu.naturalWidth, height: ChromeDrawing.pillHeight))
+        }
+        super.init(content: SymbolRow([[record, window], [microphone, devices, computerAudio], [camera, cameras, cursor, clicks, keystrokes]]))
         // What Return does.
         record.isLit = true
     }

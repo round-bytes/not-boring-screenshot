@@ -1106,14 +1106,16 @@ Capture Window has none of its own until you record one.
 
 ## 12. Screen recording
 
-Recording needs no permission beyond Screen Recording, and the Microphone
-permission only when the microphone is turned on.
+Recording needs no permission beyond Screen Recording. Microphone, Camera
+and Input Monitoring are each asked for once, and only when the microphone,
+the camera or the keystrokes are turned on.
 
 ### 12a. An area, a window, a display
 
 1. Menu bar menu › Record Screen: the screen dims except an area in its
-   middle, with Record Video, Window, Microphone and Computer Audio beside
-   the size panel. Move and resize it, type a size, lock a shape: all as in
+   middle, with Record Video, Window, Microphone, Computer Audio, Camera,
+   Cursor, Clicks and Keystrokes beside the size panel; on a narrow display
+   the size panel is in a second row. Move and resize it, type a size, lock a shape: all as in
    All-In-One (11a). Esc leaves.
 2. Put the area over a playing video and press Return. The rest of the
    screen stays a little dimmed and can still be clicked and typed in. Below
@@ -1212,3 +1214,52 @@ browsers and chat apps play only the first: the microphone, if there is one.
 10. Record with Bluetooth headphones as the microphone: the voice is at the
     right speed and pitch and in step. Note how long the start takes.
 11. An audio interface with several inputs: the first two are recorded.
+
+### 12d. Cursor, clicks, keystrokes and camera
+
+Each is as it was left when the app is opened again. All of them go into the
+movie, unlike the controls and the dimming.
+
+1. Cursor off: the pointer is not in the movie. On: it is.
+2. Clicks on; no permission is asked for. Record an area: each click in it,
+   with any button, has a yellow ring that widens and fades, on the screen and
+   in the movie, in the right place also at the area's edges. The click does
+   what it always does. A click outside the area, or on the controls, has none.
+3. With Reduce Motion on (System Settings › Accessibility), the ring stands
+   still for a moment instead.
+4. Keystrokes, the first time: the selection goes, and macOS asks for Input
+   Monitoring. Nothing covers the question, and a notice says what to do.
+   Allow the app in System Settings, quitting and opening it again if macOS
+   says so. Record Screen, Keystrokes: it is on. The question never comes
+   again, and never before the click.
+5. Record and press ⇧⌘4, ⌘C, ⌃→ and ⌥⌫: each shows at the bottom of the area
+   for a moment. Type a word and a password: nothing shows. Hold ⌘C down: it
+   stays while the key is down.
+6. The first key pressed right after the recording began is in the movie, and
+   so is the first click.
+7. Camera, the first time: macOS asks for the camera, uncovered, with a
+   sentence that says what it is for. Allow: the selection is back and Camera
+   is on.
+8. Record: a round picture is at the bottom right of the area, as in a mirror,
+   and is there from the first moment of the movie. Drag it about: it stays in
+   the area. With Show countdown on it is there during the countdown.
+9. Settings › Shortcuts › Toggle Camera Fullscreen: record a key. While
+   recording it fills the area with the camera, and puts it back where it was.
+10. The arrow beside Camera: System Default, each camera, and the three sizes,
+    with a check on those in use. Choosing a camera turns it on.
+11. Restart: the rings, the keys and the camera are still there, the camera
+    where it was dragged to. Stop: they go, and the camera's light goes off.
+    The same after Esc in the countdown and after Discard.
+12. Unplug a USB camera while it records: a notice says so and the recording
+    goes on without it. Use the camera in another app at the same time: both
+    have it, or a notice says why this one does not.
+13. Turn the app off under Camera, and under Input Monitoring, in Privacy &
+    Security and open it again. Record Screen: the switch is off and a notice
+    says that macOS does not allow it. Return still records. Open Settings
+    opens the right list.
+14. Turn all of them on and record a window: a notice says that they show only
+    when an area or the whole screen is recorded. The movie has the window
+    alone, with the pointer. They are still on for the next area.
+15. Record a whole display with the camera on, and rearrange the displays or
+    change the resolution meanwhile: the camera and the rings stay in it.
+16. All of it in light and in dark, over a white and over a black window.

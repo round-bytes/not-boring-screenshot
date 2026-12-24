@@ -1,8 +1,8 @@
 import AppKit
 
 /// A panel over the screen, small and of glass unless said otherwise.
-/// Borderless and never marked `AppearsInCaptures`, so no capture shows it;
-/// it never activates the app.
+/// Borderless, so no capture shows it, but for the few marked
+/// `AppearsInCaptures`; it never activates the app.
 class CapturePanel: NSPanel {
     init(content: NSView, cornerRadius: CGFloat = ChromeDrawing.capturePanelCornerRadius, glass: Bool = true) {
         super.init(contentRect: CGRect(origin: .zero, size: content.frame.size), styleMask: [.borderless, .nonactivatingPanel],
@@ -23,9 +23,19 @@ class CapturePanel: NSPanel {
 
     /// Just above the selection overlay.
     static let usualLevel = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+    /// For what stays up while recording: under the selection overlay and
+    /// every panel that goes with it, over everything else.
+    static let recordingLevel = NSWindow.Level(rawValue: SelectionPanel.usualLevel.rawValue - 1)
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    /// Fades away and is gone; no click reaches it meanwhile.
+    func fadeOut() {
+        guard isVisible else { return }
+        ignoresMouseEvents = true
+        Motion.animate({ animator().alphaValue = 0 }, completion: { self.orderOut(nil) })
+    }
 
     /// Moves the panel, and redraws its shadow when its size changed.
     func place(_ frame: CGRect) {

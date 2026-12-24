@@ -33,6 +33,7 @@ extension KeyboardShortcuts.Name {
     static let recordScreen = Self("recordScreen")
     static let pauseResumeRecording = Self("pauseResumeRecording")
     static let restartRecording = Self("restartRecording")
+    static let toggleCameraFullscreen = Self("toggleCameraFullscreen")
     static let toggleOverlays = Self("toggleOverlays")
     static let saveAllOverlays = Self("saveAllOverlays")
     static let closeAllOverlays = Self("closeAllOverlays")
@@ -127,6 +128,7 @@ enum ShortcutCatalogue {
                 .recording(.selectWindow), .recording(.startVideo),
                 .global(.pauseResumeRecording, "Pause/Resume Recording"),
                 .global(.restartRecording, "Restart Recording"),
+                .global(.toggleCameraFullscreen, "Toggle Camera Fullscreen"),
             ]),
             ShortcutGroup(title: "OCR", rows: [
                 .global(.captureText, "Capture Text"),

@@ -59,8 +59,11 @@ final class RecordingFlowTests: XCTestCase {
     private var shortcuts: RecordingShortcutStore!
     private var maker: FakeSourceMaker!
     private var microphones: FakeMicrophones!
+    private var cameras: FakeCameras!
+    private var keys: FakeKeys!
+    private var clicks: FakeClicks!
     private var notices: FakeNotices!
-    private var settingsOpened = 0
+    private var settingsOpened: [RecordingPermission] = []
     private var clock: TestClock!
     private var capturer: FakeCapturer!
     private var key: FakeCancelKey!
@@ -89,7 +92,8 @@ final class RecordingFlowTests: XCTestCase {
         settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         settings.saveFolder = tmp
         shortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false)
-        maker = FakeSourceMaker(); microphones = FakeMicrophones(); notices = FakeNotices(); settingsOpened = 0; clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
+        maker = FakeSourceMaker(); microphones = FakeMicrophones(); notices = FakeNotices(); settingsOpened = [];
+        cameras = FakeCameras(); keys = FakeKeys(); clicks = FakeClicks(); clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
         key = FakeCancelKey(); timerKey = FakeCancelKey(); seconds = FakeTicker(); beat = FakeTicker()
         finished = []; windowFrames = [w1.id: w1.frame]; looks = 0
         screens = [StageScreen(id: 1, frame: screen, visibleFrame: CGRect(x: 0, y: 70, width: 1440, height: 805)),
@@ -100,7 +104,8 @@ final class RecordingFlowTests: XCTestCase {
         session = RecordingSession(store: store, sources: maker, microphones: microphones, watch: FakeRecordingWatch(), ticker: beat, now: { [clock] in clock!.now })
         session.onFinished = { [unowned self] in finished.append($0) }
         flow = RecordingFlow(session: session, overlay: overlay, settings: settings, shortcuts: shortcuts,
-                             microphones: microphones, notices: notices, openMicrophoneSettings: { [unowned self] in settingsOpened += 1 },
+                             inputs: RecordingInputs(microphones: microphones, cameras: cameras, keys: keys, clicks: clicks), notices: notices,
+                             openSettings: { [unowned self] in settingsOpened.append($0) },
                              countdown: SelfTimerController(name: "Recording", ticker: seconds, cancelKey: timerKey, displays: displays, settle: {}),
                              displays: displays, stage: RecordingStage { [unowned self] in screens },
                              windowDisplay: { [unowned self] rect in
@@ -369,9 +374,9 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertEqual(notices.shown.count, 1)
         XCTAssertEqual(notice.detail.filter { $0 == "." }.count, 1, "one sentence: \(notice.detail)")
         XCTAssertEqual(notice.action?.title, "Open Settings")
-        XCTAssertEqual(settingsOpened, 0)
+        XCTAssertEqual(settingsOpened, [])
         notice.action?.run()
-        XCTAssertEqual(settingsOpened, 1)
+        XCTAssertEqual(settingsOpened, [.microphone])
         XCTAssertEqual(session.state, .recording, "it goes on")
     }
 
@@ -407,7 +412,7 @@ final class RecordingFlowTests: XCTestCase {
             notices.shown.first?.action?.run()
             XCTAssertFalse(overlay.isSelecting)
         }
-        XCTAssertEqual(settingsOpened, 1); XCTAssertEqual(session.state, .idle); XCTAssertEqual(microphones.requests, 0)
+        XCTAssertEqual(settingsOpened, [.microphone]); XCTAssertEqual(session.state, .idle); XCTAssertEqual(microphones.requests, 0)
     }
 
     func testAPermissionTakenAwayTurnsTheMicrophoneOff() async throws {
@@ -588,6 +593,280 @@ final class RecordingFlowTests: XCTestCase {
         for _ in 0..<3 { beat.advance() }
         XCTAssertEqual(looks, 0)
         XCTAssertEqual(stage.dims.map(\.hole), holes); XCTAssertEqual(stage.controls?.frame, frame)
+    }
+
+    // MARK: In the picture
+
+    private var inPicture: InPicture { flow.inPicture }
+
+    func testTheCursorIsInTheMovieUnlessItIsTurnedOff() async throws {
+        try await record()
+        XCTAssertEqual(asked?.showsCursor, true)
+        await session.discard()
+        try await open {
+            XCTAssertTrue(bar.cursor.isOn)
+            bar.cursor.performClick(nil)
+            XCTAssertFalse(bar.cursor.isOn); XCTAssertFalse(settings.showCursorInRecordings)
+            pressReturn()
+        }
+        XCTAssertEqual(asked, RecordingOptions(showsCursor: false))
+    }
+
+    func testClicksKeysAndTheCameraAreInThePicture() async throws {
+        try await open {
+            for toggle in [bar.clicks, bar.keystrokes, bar.camera] {
+                XCTAssertFalse(toggle.isOn)
+                toggle.performClick(nil)
+                await settle()
+                XCTAssertTrue(toggle.isOn)
+            }
+            XCTAssertEqual(cameras.requests, 0, "allowed already"); XCTAssertEqual(keys.requests, 0)
+            XCTAssertTrue(inPicture.panels.isEmpty, "not before it records")
+            maker.whileMaking = { [unowned self] in
+                XCTAssertEqual(inPicture.panels.count, 3, "up before the stream looks for them")
+                XCTAssertEqual(cameras.opened.map(\.isRunning), [true], "and the camera sees something")
+            }
+            pressReturn()
+        }
+        XCTAssertEqual(session.state, .recording); XCTAssertEqual(inPicture.panels.count, 3)
+        for panel in inPicture.panels {
+            XCTAssertTrue(CaptureVisibility.appearsInCaptures(panel)); XCTAssertTrue(half.contains(panel.frame), "\(panel.frame)")
+        }
+        clicks.onClick?(CGPoint(x: half.minX + 10, y: half.minY + 20))
+        clicks.onClick?(CGPoint(x: 1, y: 1))
+        XCTAssertEqual(inPicture.rings?.rings.map(\.position), [CGPoint(x: 10, y: 20)])
+        keys.onKey?(KeyPress(keyCode: 0, characters: "a", modifiers: []))
+        XCTAssertNil(inPicture.keystrokes?.text)
+        keys.onKey?(KeyPress(keyCode: 21, characters: "4", modifiers: [.command, .shift]))
+        XCTAssertEqual(inPicture.keystrokes?.text, "⇧⌘4")
+
+        await session.stop()
+        await settle()
+        XCTAssertTrue(inPicture.panels.isEmpty); XCTAssertNil(clicks.onClick); XCTAssertNil(keys.onKey)
+        XCTAssertEqual(cameras.opened.map(\.isRunning), [false]); XCTAssertEqual(notices.shown.count, 0)
+        // As they were left.
+        try await open {
+            XCTAssertTrue(bar.clicks.isOn); XCTAssertTrue(bar.keystrokes.isOn); XCTAssertTrue(bar.camera.isOn)
+            overlay.cancel()
+        }
+        XCTAssertTrue(inPicture.panels.isEmpty); XCTAssertEqual(cameras.opened.count, 1)
+    }
+
+    func testNothingIsPutInThePictureUnlessItIsOn() async throws {
+        try await record()
+        XCTAssertTrue(inPicture.panels.isEmpty); XCTAssertNil(clicks.onClick); XCTAssertNil(keys.onKey); XCTAssertEqual(cameras.opened.count, 0)
+        flow.toggleCameraFullscreen()
+    }
+
+    func testTheyStayThroughARestart() async throws {
+        (settings.highlightClicks, settings.showKeystrokes, settings.showCamera) = (true, true, true)
+        try await record()
+        let before = inPicture.panels
+        inPicture.camera?.drag(to: CGPoint(x: 400, y: 300))
+        maker.whileMaking = { [unowned self] in XCTAssertEqual(inPicture.panels.count, 3) }
+        await session.restart()
+        XCTAssertEqual(maker.requests.count, 2); XCTAssertEqual(session.state, .recording)
+        XCTAssertEqual(before.count, 3); XCTAssertTrue(zip(before, inPicture.panels).allSatisfy { $0 === $1 })
+        XCTAssertEqual(inPicture.camera?.frame.origin, CGPoint(x: 400, y: 300)); XCTAssertEqual(cameras.opened.map(\.isRunning), [true])
+        XCTAssertNotNil(clicks.onClick); XCTAssertNotNil(keys.onKey)
+        await session.discard()
+        XCTAssertTrue(inPicture.panels.isEmpty)
+    }
+
+    func testAWindowIsRecordedWithoutThemAndTheUserIsTold() async throws {
+        try await recordWindow()
+        XCTAssertEqual(notices.shown.count, 0, "nothing is missing")
+        await session.discard()
+        (settings.highlightClicks, settings.showCamera, settings.showCursorInRecordings) = (true, true, false)
+        try await recordWindow()
+        XCTAssertTrue(inPicture.panels.isEmpty); XCTAssertEqual(cameras.opened.count, 0); XCTAssertNil(clicks.onClick)
+        XCTAssertEqual(asked?.showsCursor, false, "the pointer is another matter")
+        XCTAssertEqual(notices.shown.count, 1); XCTAssertEqual(notices.shown.first?.detail.filter { $0 == "." }.count, 1)
+        XCTAssertTrue(settings.highlightClicks); XCTAssertTrue(settings.showCamera, "for the next area")
+    }
+
+    func testCameraRefusedTurnsItOff() async throws {
+        cameras.status = .notDetermined; cameras.answer = false
+        try await open {
+            bar.camera.performClick(nil)
+            for _ in 0..<1000 where notices.shown.isEmpty { await Task.yield() }
+            XCTAssertFalse(bar.camera.isOn); XCTAssertFalse(settings.showCamera)
+            XCTAssertTrue(flow.chooser.panels.isShown, "the choice goes on")
+            bar.camera.performClick(nil)
+            for _ in 0..<1000 where notices.shown.count < 2 { await Task.yield() }
+            pressReturn()
+        }
+        XCTAssertEqual(cameras.requests, 1, "asked once")
+        XCTAssertEqual(session.state, .recording); XCTAssertEqual(cameras.opened.count, 0); XCTAssertTrue(inPicture.panels.isEmpty)
+        let notice = try XCTUnwrap(notices.shown.first)
+        XCTAssertEqual(notice.detail.filter { $0 == "." }.count, 1, "one sentence: \(notice.detail)")
+        notice.action?.run()
+        XCTAssertEqual(settingsOpened, [.camera])
+        await session.discard()
+
+        // Taken away later: off, with a word.
+        settings.showCamera = true
+        try await open {
+            XCTAssertFalse(bar.camera.isOn); XCTAssertEqual(notices.shown.count, 3)
+            pressReturn()
+        }
+        XCTAssertEqual(session.state, .recording); XCTAssertEqual(cameras.opened.count, 0)
+    }
+
+    func testKeystrokesNeedInputMonitoring() async throws {
+        keys.isGranted = false
+        try await open {
+            bar.keystrokes.performClick(nil)
+            await settle()
+            XCTAssertFalse(bar.keystrokes.isOn); XCTAssertFalse(settings.showKeystrokes)
+            XCTAssertEqual(keys.requests, 0, "answered before: the system would show nothing")
+            XCTAssertTrue(flow.chooser.panels.isShown, "the choice goes on")
+            pressReturn()
+        }
+        XCTAssertEqual(session.state, .recording); XCTAssertNil(keys.onKey); XCTAssertTrue(inPicture.panels.isEmpty)
+        let notice = try XCTUnwrap(notices.shown.first)
+        XCTAssertEqual(notices.shown.count, 1); XCTAssertEqual(notice.detail.filter { $0 == "." }.count, 1, notice.detail)
+        notice.action?.run()
+        XCTAssertEqual(settingsOpened, [.inputMonitoring])
+        await session.discard()
+
+        // Taken away later: off, with a word.
+        settings.showKeystrokes = true
+        try await open {
+            XCTAssertFalse(bar.keystrokes.isOn); XCTAssertEqual(notices.shown.count, 2)
+            pressReturn()
+        }
+        XCTAssertEqual(session.state, .recording); XCTAssertNil(keys.onKey); XCTAssertEqual(keys.requests, 0)
+    }
+
+    func testTheQuestionAboutTheKeyboardIsNotCovered() async throws {
+        (keys.isGranted, keys.isUndecided) = (false, true)
+        keys.whileAsking = { [unowned self] in
+            XCTAssertFalse(flow.chooser.panels.isShown); XCTAssertTrue(overlay.isAside)
+        }
+        // The request comes back before the user has answered, so the choice
+        // ends: the question is still on the screen.
+        try await open {
+            bar.keystrokes.performClick(nil)
+            for _ in 0..<1000 where overlay.isSelecting { await Task.yield() }
+            XCTAssertFalse(overlay.isSelecting)
+        }
+        XCTAssertEqual(session.state, .idle); XCTAssertEqual(keys.requests, 1); XCTAssertFalse(settings.showKeystrokes)
+        XCTAssertEqual(notices.shown.count, 1); XCTAssertNil(notices.shown.first?.action, "the question has a button for it")
+        // Never twice, whatever the system says about it.
+        try await open {
+            bar.keystrokes.performClick(nil)
+            await settle()
+            XCTAssertTrue(flow.chooser.panels.isShown); XCTAssertFalse(bar.keystrokes.isOn)
+            overlay.cancel()
+        }
+        XCTAssertEqual(keys.requests, 1); XCTAssertEqual(notices.shown.count, 2)
+        // Allowed meanwhile: a click is enough.
+        (keys.isGranted, keys.isUndecided) = (true, false)
+        try await open {
+            bar.keystrokes.performClick(nil)
+            await settle()
+            XCTAssertTrue(bar.keystrokes.isOn)
+            pressReturn()
+        }
+        XCTAssertNotNil(keys.onKey); XCTAssertEqual(notices.shown.count, 2)
+    }
+
+    func testAKeyboardThatCannotBeHeardYetIsSaid() async throws {
+        settings.showKeystrokes = true; keys.starts = false
+        try await record()
+        XCTAssertEqual(session.state, .recording); XCTAssertTrue(inPicture.panels.isEmpty)
+        XCTAssertEqual(notices.shown.count, 1)
+    }
+
+    func testACameraThatFailsIsLeftOut() async throws {
+        struct Broken: LocalizedError { var errorDescription: String? { "It is in use." } }
+        settings.showCamera = true; settings.highlightClicks = true
+        cameras.startError = Broken()
+        try await record()
+        XCTAssertEqual(inPicture.panels.count, 1, "the rings are there"); XCTAssertNil(inPicture.camera)
+        XCTAssertEqual(notices.shown.count, 1); XCTAssertEqual(notices.shown.first?.detail.contains("It is in use."), true)
+        await session.discard()
+
+        // Unplugged while it records.
+        cameras.startError = nil
+        try await record()
+        XCTAssertNotNil(inPicture.camera)
+        cameras.opened.last?.onLost()
+        for _ in 0..<1000 where inPicture.camera != nil { await Task.yield() }
+        XCTAssertNil(inPicture.camera); XCTAssertEqual(session.state, .recording); XCTAssertEqual(notices.shown.count, 2)
+        XCTAssertNotNil(inPicture.rings)
+    }
+
+    func testARecordingCanBeCalledOffWhileTheCameraStarts() async throws {
+        settings.showCamera = true
+        cameras.whileStarting = { [unowned self] in
+            XCTAssertNotNil(inPicture.camera); XCTAssertEqual(maker.requests.count, 0)
+            XCTAssertTrue(flow.stopIfRunning())
+        }
+        try await open { pressReturn() }
+        await settle()
+        XCTAssertEqual(session.state, .idle); XCTAssertEqual(maker.requests.count, 0)
+        XCTAssertTrue(inPicture.panels.isEmpty); XCTAssertEqual(stage.panels.count, 0); XCTAssertEqual(cameras.opened.map(\.isRunning), [false])
+        XCTAssertFalse(flow.stopIfRunning())
+        cameras.whileStarting = nil
+        try await record()
+        XCTAssertNotNil(inPicture.camera)
+    }
+
+    func testTheCameraIsUpDuringTheCountdown() async throws {
+        settings.showCamera = true; settings.showRecordingCountdown = true
+        for finishes in [false, true] {
+            try await open {
+                pressReturn()
+                for _ in 0..<200 where !seconds.isRunning { await Task.yield() }
+                XCTAssertNotNil(inPicture.camera, "to get into place")
+                if finishes { seconds.advance(3) } else { timerKey.press() }
+            }
+            await settle()
+            XCTAssertEqual(session.state, finishes ? .recording : .idle); XCTAssertEqual(inPicture.camera != nil, finishes)
+            XCTAssertEqual(cameras.opened.last?.isRunning, finishes)
+        }
+    }
+
+    func testTheCameraMenu() async throws {
+        try await open {
+            var menu = bar.cameras.menu()
+            XCTAssertEqual(menu.items.map(\.title), ["System Default", "", "Built-in Camera", "USB Camera", "", "Size", "Small", "Medium", "Large"])
+            XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["System Default", "Medium"])
+            (menu.items.last as? ActionMenuItem)?.fire()
+            XCTAssertEqual(settings.cameraSize, .large); XCTAssertFalse(bar.camera.isOn)
+            (menu.items[3] as? ActionMenuItem)?.fire()
+            await settle()
+            XCTAssertEqual(settings.cameraDeviceID, "usb"); XCTAssertTrue(bar.camera.isOn, "choosing one turns it on")
+            menu = bar.cameras.menu()
+            XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["USB Camera", "Large"])
+            pressReturn()
+        }
+        XCTAssertEqual(cameras.opened.last?.deviceID, "usb"); XCTAssertEqual(inPicture.camera?.frame.width, CameraSize.large.side)
+        cameras.connected = []
+        XCTAssertEqual(bar.cameras.menu().items.first?.title, "No Camera Connected"); XCTAssertEqual(bar.cameras.menu().items.first?.isEnabled, false)
+    }
+
+    func testTheCameraFillsThePictureAndGoesBack() async throws {
+        settings.showCamera = true
+        try await record()
+        let round = try XCTUnwrap(inPicture.camera?.frame)
+        flow.toggleCameraFullscreen()
+        XCTAssertEqual(inPicture.camera?.frame, half)
+        flow.toggleCameraFullscreen()
+        XCTAssertEqual(inPicture.camera?.frame, round)
+    }
+
+    func testTheyGoWithTheirDisplay() async throws {
+        (settings.highlightClicks, settings.showCamera, settings.dimScreenWhileRecording, settings.showRecordingControls) = (true, true, false, false)
+        try await record()
+        let camera = try XCTUnwrap(inPicture.camera?.frame)
+        XCTAssertTrue(stage.panels.isEmpty, "with nothing else on the screen either")
+        screens[0] = StageScreen(id: 1, frame: screen.offsetBy(dx: 0, dy: 600), visibleFrame: screen.offsetBy(dx: 0, dy: 600))
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        await settle()
+        XCTAssertEqual(inPicture.rings?.frame, half.offsetBy(dx: 0, dy: 600)); XCTAssertEqual(inPicture.camera?.frame, camera.offsetBy(dx: 0, dy: 600))
     }
 
     func testControlsAndDimmingAreExcludedFromTheFilter() async throws {
@@ -799,7 +1078,7 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertEqual(env.history.entries.count, 1)
         XCTAssertEqual(env.quickAccess.panels.count, 1, "its thumbnail")
         let names = env.otherShortcutActions().map(\.0)
-        for name in [KeyboardShortcuts.Name.recordScreen, .pauseResumeRecording, .restartRecording] {
+        for name in [KeyboardShortcuts.Name.recordScreen, .pauseResumeRecording, .restartRecording, .toggleCameraFullscreen] {
             XCTAssertTrue(names.contains(name), name.rawValue); XCTAssertNil(name.initialShortcut)
         }
         env.quickAccess.closeAll()

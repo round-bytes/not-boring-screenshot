@@ -101,6 +101,26 @@ final class AppSettings: ObservableObject {
     /// nil is the microphone chosen in System Settings.
     @Published var microphoneDeviceID: String? { didSet { defaults.set(microphoneDeviceID, forKey: Key.microphoneDeviceID) } }
     @Published var recordAudioInMono: Bool { didSet { defaults.set(recordAudioInMono, forKey: Key.recordAudioInMono) } }
+    @Published var showCursorInRecordings: Bool { didSet { defaults.set(showCursorInRecordings, forKey: Key.showCursorInRecordings) } }
+    /// A ring round each click.
+    @Published var highlightClicks: Bool { didSet { defaults.set(highlightClicks, forKey: Key.highlightClicks) } }
+    @Published var clickStyle: ClickStyle {
+        didSet {
+            defaults.set(clickStyle.colorHex, forKey: Key.clickColor)
+            defaults.set(Double(clickStyle.size), forKey: Key.clickSize)
+        }
+    }
+    @Published var showKeystrokes: Bool { didSet { defaults.set(showKeystrokes, forKey: Key.showKeystrokes) } }
+    @Published var keystrokeStyle: KeystrokeStyle {
+        didSet {
+            defaults.set(keystrokeStyle.onlyShortcuts, forKey: Key.keystrokesOnlyShortcuts)
+            defaults.set(keystrokeStyle.position.rawValue, forKey: Key.keystrokePosition)
+        }
+    }
+    @Published var showCamera: Bool { didSet { defaults.set(showCamera, forKey: Key.showCamera) } }
+    /// nil is the camera the system prefers.
+    @Published var cameraDeviceID: String? { didSet { defaults.set(cameraDeviceID, forKey: Key.cameraDeviceID) } }
+    @Published var cameraSize: CameraSize { didSet { defaults.set(cameraSize.rawValue, forKey: Key.cameraSize) } }
 
     // MARK: Text recognition
     /// A language identifier the recogniser reads; nil detects it.
@@ -241,6 +261,17 @@ final class AppSettings: ObservableObject {
         recordMicrophone = defaults.bool(forKey: Key.recordMicrophone, default: false)
         microphoneDeviceID = defaults.string(forKey: Key.microphoneDeviceID)
         recordAudioInMono = defaults.bool(forKey: Key.recordAudioInMono, default: false)
+        showCursorInRecordings = defaults.bool(forKey: Key.showCursorInRecordings, default: true)
+        highlightClicks = defaults.bool(forKey: Key.highlightClicks, default: false)
+        let ring = ClickStyle()
+        clickStyle = ClickStyle(colorHex: defaults.string(forKey: Key.clickColor).flatMap { HexColor.color($0) == nil ? nil : $0 } ?? ring.colorHex,
+                                size: defaults.double(forKey: Key.clickSize, default: ring.size, in: ClickStyle.sizes))
+        showKeystrokes = defaults.bool(forKey: Key.showKeystrokes, default: false)
+        keystrokeStyle = KeystrokeStyle(onlyShortcuts: defaults.bool(forKey: Key.keystrokesOnlyShortcuts, default: true),
+                                        position: defaults.value(forKey: Key.keystrokePosition, default: KeystrokePosition.bottomCenter))
+        showCamera = defaults.bool(forKey: Key.showCamera, default: false)
+        cameraDeviceID = defaults.string(forKey: Key.cameraDeviceID)
+        cameraSize = defaults.value(forKey: Key.cameraSize, default: CameraSize.medium)
         ocrLanguage = defaults.string(forKey: Key.ocrLanguage)
         ocrKeepLineBreaks = defaults.bool(forKey: Key.ocrKeepLineBreaks, default: false)
         ocrDetectLinks = defaults.bool(forKey: Key.ocrDetectLinks, default: true)
@@ -383,6 +414,16 @@ final class AppSettings: ObservableObject {
         static let recordMicrophone = "recordMicrophone"
         static let microphoneDeviceID = "microphoneDeviceID"
         static let recordAudioInMono = "recordAudioInMono"
+        static let showCursorInRecordings = "showCursorInRecordings"
+        static let highlightClicks = "highlightClicks"
+        static let clickColor = "clickColor"
+        static let clickSize = "clickSize"
+        static let showKeystrokes = "showKeystrokes"
+        static let keystrokesOnlyShortcuts = "keystrokesOnlyShortcuts"
+        static let keystrokePosition = "keystrokePosition"
+        static let showCamera = "showCamera"
+        static let cameraDeviceID = "cameraDeviceID"
+        static let cameraSize = "cameraSize"
         static let lastRecordingSelections = "lastRecordingSelections"
         static let ocrLanguage = "ocrLanguage"
         static let ocrKeepLineBreaks = "ocrKeepLineBreaks"
