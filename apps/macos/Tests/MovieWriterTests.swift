@@ -107,6 +107,32 @@ final class MovieWriterTests: XCTestCase {
         XCTAssertEqual(duration, 5, accuracy: 0.05)
     }
 
+    /// The screen changes while the encoder is busy, and then not again: that
+    /// one picture is all there is of the rest of the recording.
+    func testAPictureTheEncoderHadNoTimeForIsNotLost() async throws {
+        for (name, keepsUp) in [("while it goes on", true), ("at the end", false)] {
+            url = tmp.appendingPathComponent("\(keepsUp).mp4")
+            let writer = try makeWriter()
+            for _ in 0..<500 {
+                writer.append(video: try TestMedia.frame(warm, at: clock.now))
+                clock.advance(1 / 30)
+                if !writer.isReady { break }
+            }
+            let change = writer.recordedTime
+            writer.append(video: try TestMedia.frame(cool, at: clock.now))
+            clock.advance(3)
+            if keepsUp {
+                try await untilReady(writer)
+                writer.keepUp()
+            }
+            let length = try await writer.finish()
+            XCTAssertEqual(length, change + 3, accuracy: 0.001)
+            let last = try await TestMedia.frames(of: url).last
+            XCTAssertEqual(try XCTUnwrap(last).time, change, accuracy: 0.001, "\(name): shown from when it was taken")
+            XCTAssertGreaterThan(try XCTUnwrap(last).tone.blue, 150, name)
+        }
+    }
+
     func testNothingRecordedLeavesNoFile() async throws {
         let writer = try makeWriter()
         do {

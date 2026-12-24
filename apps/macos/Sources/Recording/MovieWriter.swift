@@ -5,8 +5,10 @@ import ScreenCaptureKit
 /// Writes a recording's pictures and sound to an MP4 file as they arrive.
 ///
 /// Nothing is kept: a picture that comes while the encoder is busy is left
-/// out, so memory does not grow with the length or the size of a recording.
-/// The one picture held is the newest, for a screen that does not change.
+/// out for the next one, so memory does not grow with the length or the size
+/// of a recording. Two are held at most: the newest, for a screen that does
+/// not change, and the last one left out, which is written after all when no
+/// other comes.
 final class MovieWriter: @unchecked Sendable {
     enum Failure: LocalizedError {
         case nothingRecorded, unsupported
@@ -35,6 +37,8 @@ final class MovieWriter: @unchecked Sendable {
     private var sounds: [SoundSource: SoundTrack] = [:]
     private var timeline = RecordingTimeline()
     private var newest: CVPixelBuffer?
+    /// The last picture the encoder had no time for, and when it is shown.
+    private var missed: (picture: CVPixelBuffer, time: CMTime)?
     private var lastTime: CMTime?
     private var failure: Error?
     private var isClosed = false
@@ -43,6 +47,8 @@ final class MovieWriter: @unchecked Sendable {
     /// second, 45 for the largest picture at 60. Sharp for text that scrolls;
     /// a still screen takes far less.
     private static let bitsPerPixel = 0.08
+    /// How often the last picture is tried at the end: for a second.
+    private static let lastChances = 200
     /// Small areas still need to look like the screen.
     private static let lowestRate = 1_000_000.0
     private static let timescale: CMTimeScale = 60000
@@ -127,11 +133,12 @@ final class MovieWriter: @unchecked Sendable {
         }
     }
 
-    /// Keeps the sound as long as the movie while nothing is heard. Called
-    /// now and then.
+    /// Writes a picture that was left out, and keeps the sound as long as the
+    /// movie while nothing is heard. Called now and then.
     func keepUp() {
         queue.sync {
             guard canWrite else { return }
+            catchUp()
             let time = timeline.recorded(at: now())
             if !sounds.values.allSatisfy({ $0.keepUp(with: time) }) { gaveUp() }
         }
@@ -160,6 +167,7 @@ final class MovieWriter: @unchecked Sendable {
     /// Completes the file and returns the movie's length. When there is no
     /// movie it throws, and leaves no file.
     func finish() async throws -> TimeInterval {
+        for _ in 0..<Self.lastChances where !hasCaughtUp() { try? await Task.sleep(for: .milliseconds(5)) }
         do {
             let end: CMTime = try queue.sync {
                 defer { close() }
@@ -210,6 +218,7 @@ final class MovieWriter: @unchecked Sendable {
     private func close() {
         isClosed = true
         newest = nil
+        missed = nil
     }
 
     private func gaveUp() { report(writer.error ?? Failure.unsupported) }
@@ -220,8 +229,24 @@ final class MovieWriter: @unchecked Sendable {
         onFailure?(error)
     }
 
+    private func hasCaughtUp() -> Bool {
+        queue.sync {
+            if canWrite { catchUp() }
+            return missed == nil || !canWrite
+        }
+    }
+
+    private func catchUp() {
+        if let missed { write(missed.picture, at: missed.time) }
+    }
+
     private func write(_ picture: CVPixelBuffer, at time: CMTime) {
-        guard lastTime.map({ time > $0 }) ?? true, pictures.isReadyForMoreMediaData else { return }
+        guard lastTime.map({ time > $0 }) ?? true else { return }
+        guard pictures.isReadyForMoreMediaData else {
+            missed = (picture, time)
+            return
+        }
+        missed = nil
         if CVBufferCopyAttachment(picture, kCVImageBufferCGColorSpaceKey, nil) == nil,
            CVBufferCopyAttachment(picture, kCVImageBufferColorPrimariesKey, nil) == nil {
             // Without one the encoder takes the values for something else and
