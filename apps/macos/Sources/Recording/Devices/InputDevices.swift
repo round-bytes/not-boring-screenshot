@@ -49,15 +49,9 @@ protocol CameraProviding: DeviceAuthorizing {
     func camera(_ deviceID: String?, onLost: @escaping () -> Void) -> CameraFilming
 }
 
-/// The keys pressed in any app, from `start` to `stop`.
-protocol KeyListening: AnyObject {
-    /// Whether macOS lets this app see them ("Input Monitoring").
-    var isGranted: Bool { get }
-    /// The user was never asked.
-    var isUndecided: Bool { get }
-    /// Brings up the system's question and returns at once, with the
-    /// question still on the screen; true when the keys may be seen already.
-    func request() -> Bool
+/// The keys pressed in any app, from `start` to `stop`. macOS has to let this
+/// app see them ("Input Monitoring").
+protocol KeyListening: SettingsPermission {
     /// False when they cannot be seen.
     func start(_ onKey: @escaping (KeyPress) -> Void) -> Bool
     func stop()

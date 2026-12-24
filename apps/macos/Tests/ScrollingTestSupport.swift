@@ -74,6 +74,60 @@ final class FakeScrollingSources: ScrollingSourceMaking {
     }
 }
 
+/// Time that passes only when a test says so, and what waits for it.
+final class MadeUpTime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _now: TimeInterval = 100
+    /// From any thread; everything else on the main one.
+    private(set) var now: TimeInterval {
+        get { lock.withLock { _now } }
+        set { lock.withLock { _now = newValue } }
+    }
+    private var waiting: [(due: TimeInterval, run: () -> Void)] = []
+
+    func later(_ delay: TimeInterval, _ run: @escaping () -> Void) { waiting.append((now + delay, run)) }
+
+    /// The app was busy: nothing ran meanwhile.
+    func stall(_ seconds: TimeInterval) { now += seconds }
+
+    func pass(_ seconds: TimeInterval) {
+        let end = now + seconds + 1e-9
+        while let next = waiting.indices.min(by: { waiting[$0].due < waiting[$1].due }), waiting[next].due <= end {
+            let (due, run) = waiting.remove(at: next)
+            now = max(now, due)
+            run()
+        }
+        now = end
+    }
+}
+
+/// Writes down the steps, and scrolls nothing.
+final class FakeScrolls: ScrollSending {
+    struct Step: Equatable {
+        let points: Int
+        let axis: Axis
+    }
+
+    var isGranted = true
+    var isUndecided = false
+    private(set) var requests = 0
+    private(set) var steps: [Step] = []
+    /// Called with each step, once it is written down.
+    var onStep: ((Step) -> Void)?
+
+    /// The answer is given in System Settings, later.
+    func request() -> Bool {
+        requests += 1
+        return isGranted
+    }
+
+    func scroll(by points: Int, along axis: Axis) {
+        let step = Step(points: points, axis: axis)
+        steps.append(step)
+        onStep?(step)
+    }
+}
+
 /// Stands in for the choice of the area and the capture.
 @MainActor
 final class FakeScrolling: ScrollingCapturing {

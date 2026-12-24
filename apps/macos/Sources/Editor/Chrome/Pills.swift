@@ -407,6 +407,37 @@ final class PillButton: Pill {
     func performClick() { body.performClick(nil) }
 }
 
+/// A pill that is on or off, its box ticked while it is on.
+@MainActor
+final class CheckPill: Pill {
+    let body: PillBody
+    let name: String
+    var isOn = false { didSet { show() } }
+
+    init(name: String, glass: Bool = true) {
+        self.name = name
+        body = PillBody(name: name)
+        super.init(content: body, glass: glass)
+        body.setAccessibilityRole(.checkBox)
+        show()
+    }
+
+    override var naturalWidth: CGFloat { body.naturalWidth }
+
+    var onPress: (() -> Void)? {
+        get { body.onPress }
+        set { body.onPress = newValue }
+    }
+
+    func performClick() { body.performClick(nil) }
+
+    private func show() {
+        body.lookChanged()
+        body.parts = [Icon.image(isOn ? .checked : .unchecked, name).map(PillPart.image), .text(name)].compactMap { $0 }
+        body.setAccessibilityValue(isOn ? 1 : 0)
+    }
+}
+
 /// A menu item that runs a closure.
 final class ActionMenuItem: NSMenuItem {
     private let handler: () -> Void

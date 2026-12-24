@@ -16,6 +16,7 @@ final class ScrollingInAppTests: InAppRecordingCase {
         (env.permission as? FakePermission)?.isGranted = true
         sources = FakeScrollingSources(); chords = FakeChordRegistrar(); beeps = 0
         env.scrollingKeys = SessionKeys(chords: chords, escape: FakeCancelKey(), isDown: { _ in false }, later: { _, _ in })
+        env.scrolls = FakeScrolls()
         env.scrollingSession = ScrollingSession(sources: sources, watch: FakeRecordingWatch(), makeStitcher: { _, _, _ in FakeStitcher() },
                                                 patience: .milliseconds(50))
         env.beep = { [unowned self] in beeps += 1 }

@@ -22,7 +22,15 @@ final class ScrollingFlowTests: XCTestCase {
     private var flow: ScrollingFlow!
     private var screens: [StageScreen] = []
     private var keysDown: Set<Int> = []
-    private var waiting: [() -> Void] = []
+    private var time: MadeUpTime!
+    private var settings: AppSettings!
+    private var scrolls: FakeScrolls!
+    private var notices: FakeNotices!
+    /// What is asked before the system asks, and what the user says to it.
+    private var questions = 0, wantsToBeAsked = true
+    private var settingsOpened = 0
+    /// Over the area.
+    private var pointer = CGPoint(x: 700, y: 400)
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private let half = CGRect(x: 288, y: 180, width: 864, height: 540)
     private var stage: ScrollingStage { flow.stage }
@@ -32,15 +40,28 @@ final class ScrollingFlowTests: XCTestCase {
         shortcuts = ScrollingShortcutStore(defaults: UserDefaults(suiteName: suiteName)!, isCloudAvailable: false)
         sources = FakeScrollingSources(); stitcher = FakeStitcher(); watch = FakeRecordingWatch()
         overlayKey = FakeCancelKey(); sessionKey = FakeCancelKey(); chords = FakeChordRegistrar()
-        keysDown = []; waiting = []
+        keysDown = []; time = MadeUpTime()
+        settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!); scrolls = FakeScrolls(); notices = FakeNotices()
+        (questions, wantsToBeAsked, settingsOpened, pointer) = (0, true, 0, CGPoint(x: 700, y: 400))
         screens = [StageScreen(id: 1, frame: screen, visibleFrame: CGRect(x: 0, y: 70, width: 1440, height: 805)),
                    StageScreen(id: 2, frame: CGRect(x: 1440, y: 0, width: 800, height: 600), visibleFrame: CGRect(x: 1440, y: 0, width: 800, height: 575))]
         overlay = SelectionOverlayController(screens: { [] }, cancelKey: overlayKey)
-        session = ScrollingSession(sources: sources, watch: watch, makeStitcher: { [unowned self] _, _, _ in stitcher }, patience: .milliseconds(50))
-        let later: Later.Runner = { [unowned self] _, work in waiting.append(work) }
-        flow = ScrollingFlow(session: session, overlay: overlay, shortcuts: shortcuts,
+        session = ScrollingSession(sources: sources, watch: watch, makeStitcher: { [unowned self] _, _, _ in stitcher }, now: { [time] in time!.now },
+                                   patience: .milliseconds(50))
+        flow = makeFlow()
+    }
+
+    private func makeFlow(mayStart: @escaping () -> Bool = { true }) -> ScrollingFlow {
+        let later: Later.Runner = { [time] in time!.later($0, $1) }
+        let autoScroll = AutoScrollSwitch(settings, permission: scrolls, notices: notices, explain: { [unowned self] in
+            questions += 1
+            XCTAssertFalse(flow.panels.isShown, "nothing of ours covers it"); XCTAssertTrue(overlay.isAside)
+            return wantsToBeAsked
+        }, openSettings: { [unowned self] in settingsOpened += 1 })
+        return ScrollingFlow(session: session, overlay: overlay, shortcuts: shortcuts, autoScroll: autoScroll, scrolls: scrolls,
                              keys: SessionKeys(chords: chords, escape: sessionKey, isDown: { [unowned self] in keysDown.contains($0) }, later: later),
-                             stage: ScrollingStage { [unowned self] in screens }, later: later)
+                             stage: ScrollingStage { [unowned self] in screens }, pointer: { [unowned self] in pointer }, now: { [time] in time!.now },
+                             later: later, mayStart: mayStart)
     }
 
     override func tearDown() async throws {
@@ -75,18 +96,17 @@ final class ScrollingFlowTests: XCTestCase {
 
     private func pressStartStop() { chords.registered.first?.action() }
 
-    private func runWaiting() {
-        let all = waiting
-        waiting = []
-        all.forEach { $0() }
-    }
-
     private func frame() throws -> CMSampleBuffer { try TestMedia.frame(try TestMedia.pixelBuffer(width: 4, height: 3, tone: .grey), at: .zero) }
 
     /// Sends a frame of which the stitcher says `push`.
     private func scroll(_ push: Push) async throws {
         var came = false
-        session.onPush = { _ in came = true }
+        let usual = session.onPush
+        defer { session.onPush = usual }
+        session.onPush = {
+            usual?($0)
+            came = true
+        }
         stitcher.say(push)
         sources.frames.onVideo?(try frame())
         await eventually("nothing came of a frame") { came }
@@ -220,8 +240,7 @@ final class ScrollingFlowTests: XCTestCase {
 
     /// All-In-One hands over with its overlay still up.
     func testARefusedStartTakesTheOverlayDown() async throws {
-        flow = ScrollingFlow(session: session, overlay: overlay, shortcuts: shortcuts, keys: SessionKeys(chords: chords, escape: sessionKey),
-                             stage: ScrollingStage { [unowned self] in screens }, mayStart: { false })
+        flow = makeFlow(mayStart: { false })
         let area: ChosenArea = (half, 1, screen)
         let choosing = Task { await overlay.adjust(area.rect, displayID: 1, screenFrame: screen) }
         await eventually("no overlay") { overlay.isAdjusting }
@@ -285,11 +304,11 @@ final class ScrollingFlowTests: XCTestCase {
         sources.frames.onVideo?(try frame())
         pressStartStop()
         XCTAssertEqual(session.state, .capturing)
-        runWaiting()
+        time.pass(0.05)
         pressStartStop()
         XCTAssertEqual(session.state, .capturing, "still down")
         keysDown = []
-        runWaiting()
+        time.pass(0.05)
         pressStartStop()
         XCTAssertNotEqual(session.state, .capturing)
         let result = try await task.value
@@ -338,13 +357,13 @@ final class ScrollingFlowTests: XCTestCase {
         let controls = try XCTUnwrap(stage.controls), usual = controls.text
         try await scroll(.lost)
         XCTAssertEqual(session.hint, .lost); XCTAssertEqual(controls.text, usual)
+        time.pass(0.2)
         try await scroll(.appended(added: 10))
         try await scroll(.lost)
         // The wait of the first loss is over; the second has just begun.
-        XCTAssertEqual(waiting.count, 2)
-        if !waiting.isEmpty { waiting.removeFirst()() }
+        time.pass(0.2)
         XCTAssertEqual(controls.text, usual)
-        runWaiting()
+        time.pass(0.1)
         XCTAssertEqual(controls.text, "Lost track. Scroll back a little.")
         try await scroll(.appended(added: 10))
         XCTAssertEqual(controls.text, usual, "at once")
@@ -354,10 +373,10 @@ final class ScrollingFlowTests: XCTestCase {
 
     func testEveryHintFitsThePanel() {
         let panel = ScrollingPanel.controls()
-        for hint in ScrollingHint.allCases {
-            XCTAssertFalse(hint.line.isEmpty)
-            panel.text = hint.line
-            XCTAssertLessThanOrEqual(panel.textWidth, panel.frame.width - 2 * ScrollingPanel.inset, hint.line)
+        for line in ScrollingHint.allCases.map(\.line) + AutoScroller.State.allCases.compactMap(\.line) {
+            XCTAssertFalse(line.isEmpty)
+            panel.text = line
+            XCTAssertLessThanOrEqual(panel.textWidth, panel.frame.width - 2 * ScrollingPanel.inset, line)
         }
     }
 
@@ -383,6 +402,254 @@ final class ScrollingFlowTests: XCTestCase {
         XCTAssertTrue(stage.dims.allSatisfy(\.isOutlined))
         XCTAssertEqual(stage.controls?.frame, frame.offsetBy(dx: 0, dy: 300))
         session.cancel()
+        _ = try await task.value
+    }
+
+    // MARK: Auto-Scroll's switch
+
+    private var toggle: CheckPill { flow.start.autoScroll! }
+
+    /// What came of a choice that was to end by itself.
+    private func ended(_ task: Task<Result, Error>, _ message: String, line: UInt = #line) async throws -> Result {
+        await eventually(message, line: line) { !flow.isActive }
+        if flow.isActive { overlay.cancel() }
+        return try await task.value
+    }
+
+    func testSwitchWithPermissionTurnsOn() async throws {
+        let task = await choose()
+        XCTAssertFalse(toggle.isOn); XCTAssertEqual(toggle.name, "Auto-Scroll")
+        toggle.performClick()
+        XCTAssertTrue(toggle.isOn); XCTAssertTrue(settings.scrollingAutoScroll)
+        toggle.performClick()
+        XCTAssertFalse(toggle.isOn); XCTAssertFalse(settings.scrollingAutoScroll)
+        toggle.performClick()
+        overlay.cancel()
+        _ = try await task.value
+        XCTAssertTrue(AppSettings(defaults: UserDefaults(suiteName: suiteName)!).scrollingAutoScroll, "it is remembered")
+        let another = await choose()
+        XCTAssertTrue(toggle.isOn); XCTAssertEqual(questions, 0); XCTAssertEqual(scrolls.requests, 0); XCTAssertTrue(notices.shown.isEmpty)
+        overlay.cancel()
+        _ = try await another.value
+        settings.scrollingAutoScroll = false
+        let last = await choose()
+        XCTAssertFalse(toggle.isOn, "it shows what is set")
+        overlay.cancel()
+        _ = try await last.value
+    }
+
+    func testSwitchWithoutPermissionAsksOnceAndStaysOffWhenRefused() async throws {
+        (scrolls.isGranted, scrolls.isUndecided) = (false, true)
+        let task = await choose()
+        XCTAssertEqual(questions, 0, "not before it is turned on")
+        // Twice, as fast as one can.
+        toggle.performClick(); toggle.performClick()
+        await eventually("it was not asked for") { scrolls.requests == 1 }
+        let result = try await ended(task, "the system's question would be under the overlay")
+        XCTAssertNil(result); assertAllGone("asking")
+        await eventually("nothing was said") { !notices.shown.isEmpty }
+        XCTAssertEqual(questions, 1); XCTAssertFalse(settings.scrollingAutoScroll)
+        XCTAssertEqual(notices.shown.map(\.title), ["Auto-Scroll Off"])
+        XCTAssertEqual(notices.shown.last?.detail, "Allow this app under Accessibility in System Settings, then turn Auto-Scroll on again.")
+        XCTAssertNil(notices.shown.last?.action, "the question has a button of its own")
+
+        // The question is still there, or was answered with no.
+        let another = await choose()
+        toggle.performClick()
+        XCTAssertFalse(toggle.isOn); XCTAssertEqual(questions, 1); XCTAssertEqual(scrolls.requests, 1); XCTAssertTrue(overlay.isAdjusting)
+        XCTAssertEqual(notices.shown.count, 2)
+        XCTAssertEqual(notices.shown.last?.detail, "macOS does not allow this app to scroll for you. You can still scroll yourself.")
+        notices.shown.last?.action?.run()
+        XCTAssertEqual(settingsOpened, 1)
+        _ = try await ended(another, "the overlay would cover System Settings")
+        assertAllGone("the settings")
+
+        // Allowed there meanwhile.
+        scrolls.isGranted = true
+        let last = await choose()
+        toggle.performClick()
+        XCTAssertTrue(toggle.isOn); XCTAssertEqual(scrolls.requests, 1)
+        overlay.cancel()
+        _ = try await last.value
+    }
+
+    func testNotNowAsksNothingAndKeepsTheChoice() async throws {
+        (scrolls.isGranted, scrolls.isUndecided, wantsToBeAsked) = (false, true, false)
+        let task = await choose()
+        toggle.performClick()
+        await eventually("nothing was asked") { questions == 1 && !overlay.isAside }
+        XCTAssertEqual(scrolls.requests, 0); XCTAssertFalse(toggle.isOn); XCTAssertTrue(notices.shown.isEmpty)
+        XCTAssertTrue(flow.panels.isShown); XCTAssertTrue(overlay.isAdjusting)
+        // The user said no to a sentence of ours, not to the system.
+        await Task.yield()
+        toggle.performClick()
+        await eventually("it cannot be turned on any more") { questions == 2 && !overlay.isAside }
+        press("\r", keyCode: 36)
+        await eventually("it never started") { session.state == .capturing }
+        XCTAssertEqual(stage.controls?.text, "Scroll slowly. Press Done when you reach the end.", "scrolling oneself works as before")
+        session.cancel()
+        _ = try await task.value
+    }
+
+    /// Taken back in System Settings since it was turned on.
+    func testWhatIsNotAllowedAnyMoreIsOffAgain() async throws {
+        settings.scrollingAutoScroll = true
+        (scrolls.isGranted, scrolls.isUndecided) = (false, false)
+        let task = await choose()
+        XCTAssertFalse(toggle.isOn); XCTAssertFalse(settings.scrollingAutoScroll); XCTAssertEqual(notices.shown.count, 1)
+        // macOS does not ask again what it has an answer to.
+        toggle.performClick()
+        XCTAssertEqual(notices.shown.count, 2); XCTAssertNotNil(notices.shown.last?.action, "only its settings help")
+        overlay.cancel()
+        _ = try await task.value
+
+        // All-In-One goes on with the area, and the user scrolls.
+        settings.scrollingAutoScroll = true
+        let another = Task { try await flow.capture(from: (half, 1, screen), on: (id: 1, frame: screen)) }
+        await eventually("it never started") { session.state == .capturing }
+        XCTAssertFalse(settings.scrollingAutoScroll); XCTAssertEqual(notices.shown.count, 3)
+        try await scroll(.first)
+        time.pass(2)
+        XCTAssertTrue(scrolls.steps.isEmpty); XCTAssertEqual(questions, 0); XCTAssertEqual(scrolls.requests, 0)
+        session.cancel()
+        _ = try await another.value
+    }
+
+    /// The panel gets wider for a long key, so that nothing is over the switch.
+    func testTheSwitchHasItsPlaceBesideTheButtons() {
+        defer { Glass.usesSystemMaterials = true }
+        for isGlass in [true, false] {
+            Glass.usesSystemMaterials = isGlass
+            let panel = ScrollingPanel.start(), toggle = panel.autoScroll!
+            for key in [nil, "↩", "⌃⌥⇧⌘F12", "↩"] {
+                panel.key = key
+                XCTAssertGreaterThanOrEqual(panel.cancel.frame.minX, toggle.frame.maxX, key ?? "none")
+                XCTAssertEqual(panel.action.frame.maxX, panel.frame.width - ScrollingPanel.inset, key ?? "none")
+                XCTAssertLessThanOrEqual(panel.textWidth, panel.frame.width - 2 * ScrollingPanel.inset)
+            }
+        }
+        XCTAssertNil(ScrollingPanel.controls().autoScroll)
+    }
+
+    // MARK: Auto-Scroll
+
+    /// Starts one that scrolls by itself, up to its first step.
+    private func startItself() async throws -> Task<Result, Error> {
+        settings.scrollingAutoScroll = true
+        let task = await start()
+        try await scroll(.first)
+        time.pass(0.32)
+        XCTAssertEqual(scrolls.steps.count, 1)
+        return task
+    }
+
+    func testItScrollsAndSaysSo() async throws {
+        settings.scrollingAutoScroll = true
+        stitcher.direction = .horizontal
+        let task = await start()
+        let controls = try XCTUnwrap(stage.controls)
+        XCTAssertEqual(controls.text, "Scrolling for you. Press Done to stop here.", "from the beginning")
+        time.pass(1)
+        XCTAssertTrue(scrolls.steps.isEmpty, "no picture came yet")
+        try await scroll(.first)
+        time.pass(0.32)
+        XCTAssertEqual(scrolls.steps, [.init(points: 120, axis: .vertical)])
+        try await scroll(.appended(added: 240))
+        await eventually("no preview") { stage.preview != nil }
+        time.pass(0.06)
+        XCTAssertEqual(scrolls.steps.last, .init(points: 120, axis: .horizontal), "the way the capture grows")
+        time.pass(1.2)
+        XCTAssertEqual(controls.text, "Nothing more to scroll. Press Done.")
+        XCTAssertEqual(session.state, .capturing, "it waits for Done")
+        // The user scrolls on.
+        try await scroll(.lost)
+        time.pass(0.32)
+        XCTAssertEqual(controls.text, "Lost track. Scroll back a little.")
+        try await scroll(.revisited)
+        XCTAssertEqual(controls.text, "Nothing more to scroll. Press Done.")
+        session.done()
+        let result = try await task.value
+        XCTAssertNotNil(result)
+    }
+
+    func testItDoesNotScrollWhenItIsOff() async throws {
+        let task = await start()
+        try await scroll(.first)
+        time.pass(3)
+        XCTAssertTrue(scrolls.steps.isEmpty)
+        session.cancel()
+        _ = try await task.value
+    }
+
+    /// Over the area with none of our own windows between, wherever it is.
+    func testItWaitsForThePointer() async throws {
+        // The panel has nowhere to go but into the area.
+        screens.removeLast()
+        settings.scrollingAutoScroll = true
+        let task = await start(screen)
+        let controls = try XCTUnwrap(stage.controls)
+        pointer = CGPoint(x: controls.frame.midX, y: controls.frame.midY)
+        XCTAssertTrue(screen.contains(pointer))
+        try await scroll(.first)
+        time.pass(1)
+        XCTAssertTrue(scrolls.steps.isEmpty)
+        XCTAssertEqual(controls.text, "Move the pointer over the area to scroll it.")
+        pointer = CGPoint(x: controls.frame.midX, y: controls.frame.maxY + 20)
+        time.pass(0.04)
+        XCTAssertEqual(scrolls.steps.count, 1); XCTAssertEqual(controls.text, "Scrolling for you. Press Done to stop here.")
+        session.cancel()
+        _ = try await task.value
+    }
+
+    /// It finds its own way back, and asks for help only when it cannot.
+    func testLosingThePlaceIsSaidOnlyWhenItGivesUp() async throws {
+        let task = try await startItself(), controls = try XCTUnwrap(stage.controls)
+        try await scroll(.lost)
+        time.pass(0.32)
+        XCTAssertEqual(session.hint, .lost); XCTAssertEqual(controls.text, "Scrolling for you. Press Done to stop here.")
+        for _ in 0..<20 where flow.scroller.isGoingOn {
+            try await scroll(.lost)
+            time.pass(0.08)
+        }
+        XCTAssertEqual(flow.scroller.state, .off); XCTAssertEqual(controls.text, "Lost track. Scroll back a little.")
+        try await scroll(.revisited)
+        XCTAssertEqual(controls.text, "Scroll slowly. Press Done when you reach the end.", "it is the user's now")
+        session.cancel()
+        _ = try await task.value
+    }
+
+    func testBeingStuckStopsIt() async throws {
+        let task = try await startItself()
+        try await scroll(.ambiguous)
+        time.pass(2)
+        XCTAssertEqual(flow.scroller.state, .scrolling)
+        try await scroll(.ambiguous)
+        XCTAssertEqual(flow.scroller.state, .off); XCTAssertEqual(stage.controls?.text, "Can't line this part up. Pause any video, or press Done.")
+        session.cancel()
+        _ = try await task.value
+    }
+
+    func testFullDoneCancelAndInterruptionStopIt() async throws {
+        let ends: [(String, () throws -> Void)] = [
+            ("done", { [unowned self] in session.done() }),
+            ("cancelled", { [unowned self] in session.cancel() }),
+            ("the display went", { [unowned self] in watch.onEnd?(.displayGone) }),
+            ("the stream broke", { [unowned self] in sources.frames.onStopped?(CaptureError.failed("gone")) }),
+        ]
+        for (name, end) in ends {
+            sources.frames = FakeFrameSource(); stitcher = FakeStitcher(); scrolls = FakeScrolls(); flow = makeFlow()
+            let task = try await startItself()
+            try end()
+            _ = try await task.value
+            time.pass(2)
+            XCTAssertEqual(scrolls.steps.count, 1, name); XCTAssertEqual(flow.scroller.state, .off, name)
+        }
+        sources.frames = FakeFrameSource(); stitcher = FakeStitcher(); scrolls = FakeScrolls(); flow = makeFlow()
+        let task = try await startItself()
+        try await scroll(.full)
+        time.pass(2)
+        XCTAssertEqual(scrolls.steps.count, 1); XCTAssertEqual(stage.controls?.text, "This is the longest capture the app can keep.")
+        session.done()
         _ = try await task.value
     }
 }

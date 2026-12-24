@@ -1400,12 +1400,14 @@ Look at these first, they are the ones only a real screen can show:
   nor Esc is typed into that app. Both work there again as soon as the
   capture is over, however it ended.
 - After a scrolling capture, ⌃⌥⇧4 still copies an area only.
+- Auto-Scroll moves a page down, not up, with Natural scrolling on and off
+  (13d, step 3).
 
 ### 13a. A page
 
 1. Menu bar menu › Scrolling Capture: the screen dims except an area in its
-   middle, with one line of help, Cancel and Start Capture beside the size
-   panel. Move and resize it, type a size, lock a shape: all as in All-In-One
+   middle, with one line of help, Auto-Scroll (off), Cancel and Start Capture
+   beside the size panel. Move and resize it, type a size, lock a shape: all as in All-In-One
    (11a). Space does nothing. Esc and Cancel leave.
 2. Put the area over a long web page and press Return. The page can be
    scrolled and clicked at once. The rest of the screen stays a little dimmed,
@@ -1468,3 +1470,41 @@ Look at these first, they are the ones only a real screen can show:
    click on the readout shows it at its real size.
 4. Copy, Save as PNG, JPEG and HEIC, and drag it into Finder: the same length
    each time.
+
+### 13d. Auto-Scroll
+
+Until step 2 has been done, System Settings › Privacy & Security ›
+Accessibility must not list the app.
+
+1. Click Auto-Scroll. A sentence of ours says why macOS will ask. Not Now: the
+   switch stays off, macOS asks nothing, and the area is still there to be
+   captured by hand. Click it again and choose Continue: the choice of the area
+   closes, so that nothing covers the question of macOS, and a notice says to
+   allow the app and to turn Auto-Scroll on again. Deny it: a capture scrolled
+   by hand works as before.
+2. Click it again: no question a second time, but a notice with Open Settings,
+   which opens the Accessibility list. Allow the app there and click
+   Auto-Scroll once more: it is on, without starting the app again if macOS
+   lets it. It is still on after the app was quit and opened.
+3. Put the area over a long web page, press Return, and leave the pointer in
+   the area. After a moment the page scrolls down by itself, evenly, and the
+   panel says "Scrolling for you. Press Done to stop here." At the end of the
+   page it says "Nothing more to scroll. Press Done." and waits. The result
+   has every line once. Do it with Natural scrolling on and off, with a page
+   of text, a native list and a chat.
+4. While it scrolls, move the pointer out of the area, and onto the panel when
+   the area is under it: it waits and says so, and nothing else on the screen
+   is scrolled. Back in the area it goes on.
+5. Scroll along with it, and against it: nothing is in the result twice. Hold
+   ⌘, ⌃ and ⇧ in turn: the page does not zoom and does not go sideways.
+6. A page that loads more at its end: it goes on when more comes within about
+   a second. A page that glides or jumps when it is scrolled: it goes back a
+   little and on in shorter steps, and when that does not help it says "Lost
+   track. Scroll back a little." and leaves the scrolling to you.
+7. A wide table or a timeline that only scrolls sideways: after a moment
+   without anything moving it tries sideways, and goes on that way.
+8. Done, Return, Esc and Cancel in the middle of it: the page stops at once.
+9. From All-In-One: Scrolling uses Auto-Scroll when it was left on.
+10. Take the permission away in System Settings while it is on, then start a
+    scrolling capture: a notice says that Auto-Scroll is off, and the capture
+    can be scrolled by hand.

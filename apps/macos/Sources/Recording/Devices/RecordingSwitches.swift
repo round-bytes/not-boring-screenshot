@@ -17,7 +17,7 @@ enum MicrophoneChoice: Hashable {
 @MainActor
 final class RecordingSwitches: ObservableObject {
     /// The last one that could not be turned on.
-    @Published private(set) var refused: (part: RecordingPermission, refusal: RecordingAccess.Refusal)?
+    @Published private(set) var refused: (part: RecordingPermission, refusal: PermissionRefusal)?
     private let settings: AppSettings
     private let access: RecordingAccess
 
@@ -33,7 +33,7 @@ final class RecordingSwitches: ObservableObject {
         Task { finish(part, true, await access.ask(part)) }
     }
 
-    private func finish(_ part: RecordingPermission, _ isWanted: Bool, _ refusal: RecordingAccess.Refusal?) {
+    private func finish(_ part: RecordingPermission, _ isWanted: Bool, _ refusal: PermissionRefusal?) {
         settings[keyPath: part.setting] = isWanted && refusal == nil
         if let refusal {
             refused = (part, refusal)

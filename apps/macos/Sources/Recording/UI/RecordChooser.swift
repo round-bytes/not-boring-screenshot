@@ -20,7 +20,7 @@ final class RecordChooser {
     /// What the chosen area is recorded as.
     private var media: MediaType = .video
     /// A part of the recording stays off.
-    var onRefused: ((RecordingPermission, RecordingAccess.Refusal) -> Void)?
+    var onRefused: ((RecordingPermission, PermissionRefusal) -> Void)?
     private(set) lazy var bar = RecordBar()
     private(set) lazy var panels = makePanels()
     /// The display a window is on.
@@ -120,7 +120,7 @@ final class RecordChooser {
         guard let part = RecordingPermission.allCases.first(where: { $0.setting == setting }) else { return set(setting, true) }
         guard access.needsToAsk(part) else { return turnOn(part, access.refusal(of: part)) }
         Task {
-            var refusal: RecordingAccess.Refusal?
+            var refusal: PermissionRefusal?
             await panels.stepAside {
                 refusal = await access.ask(part)
                 // The question is still on the screen. The choice ends, and
@@ -132,7 +132,7 @@ final class RecordChooser {
     }
 
     /// Off again at once when macOS does not allow it, and the user is told.
-    private func turnOn(_ part: RecordingPermission, _ refusal: RecordingAccess.Refusal?) {
+    private func turnOn(_ part: RecordingPermission, _ refusal: PermissionRefusal?) {
         set(part.setting, refusal == nil)
         if let refusal { onRefused?(part, refusal) }
     }

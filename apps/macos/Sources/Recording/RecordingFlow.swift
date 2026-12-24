@@ -121,7 +121,7 @@ final class RecordingFlow: RecordingFlowing {
     }
 
     /// A part of the recording stays off.
-    private func tell(_ permission: RecordingPermission, _ refusal: RecordingAccess.Refusal) {
+    private func tell(_ permission: RecordingPermission, _ refusal: PermissionRefusal) {
         let open = Notice.Action(title: "Open Settings", name: "Open the \(permission.settingsName) Settings") { [weak self] in
             // The overlay would cover them.
             self?.overlay.cancel()

@@ -122,11 +122,14 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     lazy var scrollingSession = ScrollingSession(
         sources: ScreenSources(hidesDesktopIcons: { [settings] in settings.hideDesktopIconsWhileCapturing }), watch: RecordingWatch())
     lazy var scrollingKeys = SessionKeys()
+    /// What scrolls the page for the user. Replaceable like them.
+    lazy var scrolls: ScrollSending = SystemScrolls()
     private(set) lazy var scrollingFlow: ScrollingFlow = {
         scrollingSession.onNotice = { [weak self] in
             self?.notices.show(Notice(title: "Scrolling Capture", detail: $0, role: .captureScrolling, seconds: 8, lines: 4))
         }
-        return ScrollingFlow(session: scrollingSession, overlay: selection, shortcuts: scrollingShortcuts, keys: scrollingKeys, mayStart: { [weak self] in
+        return ScrollingFlow(session: scrollingSession, overlay: selection, shortcuts: scrollingShortcuts,
+                             autoScroll: AutoScrollSwitch(settings, permission: scrolls, notices: notices), scrolls: scrolls, keys: scrollingKeys, mayStart: { [weak self] in
             // One or the other: both follow the screen and hold keys.
             guard let self, recorder.state != .idle else { return true }
             beep()

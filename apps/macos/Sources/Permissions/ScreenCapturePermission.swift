@@ -27,6 +27,8 @@ enum SystemSettingsLinks {
     static let camera = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Camera")!
     /// Privacy & Security › Input Monitoring.
     static let inputMonitoring = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent")!
+    /// Privacy & Security › Accessibility.
+    static let accessibility = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!
     /// Privacy & Security, the parent pane.
     static let privacy = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!
     /// Keyboard, the parent pane.

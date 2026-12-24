@@ -27,23 +27,11 @@ final class DeviceAccess {
 /// them, so that nothing is asked twice wherever it is turned on.
 @MainActor
 final class RecordingAccess {
-    /// Why a part of a recording stays off.
-    enum Refusal {
-        /// macOS does not allow it.
-        case refused
-        /// macOS was never asked. That happens only when the part is turned
-        /// on.
-        case notAsked
-        /// macOS is asking, and has not had an answer yet.
-        case asking
-    }
-
     private let microphone: DeviceAccess, camera: DeviceAccess
-    private let keys: KeyListening
-    private var hasAskedForKeys = false
+    private let keys: SettingsAccess
 
     init(_ inputs: RecordingInputs) {
-        (microphone, camera, keys) = (DeviceAccess(inputs.microphones), DeviceAccess(inputs.cameras), inputs.keys)
+        (microphone, camera, keys) = (DeviceAccess(inputs.microphones), DeviceAccess(inputs.cameras), SettingsAccess(inputs.keys))
     }
 
     /// Whether turning the part on brings up the system's question.
@@ -51,16 +39,16 @@ final class RecordingAccess {
         switch permission {
         case .microphone: microphone.needsToAsk
         case .camera: camera.needsToAsk
-        case .inputMonitoring: !hasAskedForKeys && !keys.isGranted && keys.isUndecided
+        case .inputMonitoring: keys.needsToAsk
         }
     }
 
     /// nil when it is allowed.
-    func refusal(of permission: RecordingPermission) -> Refusal? {
+    func refusal(of permission: RecordingPermission) -> PermissionRefusal? {
         let isAllowed = switch permission {
         case .microphone: microphone.isAllowed
         case .camera: camera.isAllowed
-        case .inputMonitoring: keys.isGranted
+        case .inputMonitoring: keys.refusal == nil
         }
         return isAllowed ? nil : needsToAsk(permission) ? .notAsked : .refused
     }
@@ -69,14 +57,12 @@ final class RecordingAccess {
     /// what came of it. For a device that is when the user has answered. For
     /// the keyboard the answer is given in System Settings and nobody says
     /// when, so it returns at once, with the question on the screen.
-    func ask(_ permission: RecordingPermission) async -> Refusal? {
+    func ask(_ permission: RecordingPermission) async -> PermissionRefusal? {
         guard needsToAsk(permission) else { return refusal(of: permission) }
         switch permission {
         case .microphone: await microphone.ask()
         case .camera: await camera.ask()
-        case .inputMonitoring:
-            hasAskedForKeys = true
-            if !keys.request() { return .asking }
+        case .inputMonitoring: return keys.ask()
         }
         return refusal(of: permission)
     }

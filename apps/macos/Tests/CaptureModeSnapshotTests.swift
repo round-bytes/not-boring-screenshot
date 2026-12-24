@@ -276,7 +276,8 @@ final class CaptureModeSnapshotTests: XCTestCase {
             let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
             let session = ScrollingSession(sources: FakeScrollingSources(), watch: FakeRecordingWatch())
             let flow = ScrollingFlow(session: session, overlay: overlay, shortcuts: ScrollingShortcutStore(defaults: UserDefaults(suiteName: suite)!, isCloudAvailable: false),
-                                     keys: SessionKeys(chords: FakeChordRegistrar(), escape: FakeCancelKey(), isDown: { _ in false }))
+                                     autoScroll: AutoScrollSwitch(AppSettings(defaults: UserDefaults(suiteName: suite)!), permission: FakeScrolls(), notices: FakeNotices()),
+                                     scrolls: FakeScrolls(), keys: SessionKeys(chords: FakeChordRegistrar(), escape: FakeCancelKey(), isDown: { _ in false }))
             let task = Task { try await flow.capture(from: nil, on: (id: 1, frame: screen)) }
             for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
             let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
@@ -284,6 +285,18 @@ final class CaptureModeSnapshotTests: XCTestCase {
                        to: dir.appendingPathComponent("scrolling-choose-\(suffix).png"))
             overlay.cancel()
             _ = try await task.value
+            for (name, key) in [("usual", "↩"), ("long", "⌃⌥⇧⌘F12")] {
+                let start = ScrollingPanel.start()
+                start.key = key
+                start.autoScroll?.isOn = true
+                try render([content(of: start)], size: start.frame.size, appearance: appearance, to: dir.appendingPathComponent("scrolling-start-\(name)-\(suffix).png"))
+            }
+            for state in AutoScroller.State.allCases {
+                guard let line = state.line else { continue }
+                let controls = ScrollingPanel.controls()
+                (controls.text, controls.length, controls.key) = (line, 4200, "↩")
+                try render([content(of: controls)], size: controls.frame.size, appearance: appearance, to: dir.appendingPathComponent("scrolling-auto-\(state)-\(suffix).png"))
+            }
 
             let looks: [(String, ScrollingHint, Int, Int, Axis)] = [
                 ("begin", .scroll, 0, 0, .vertical), ("scroll", .scroll, 1900, 1900, .vertical), ("lost", .lost, 2400, 2400, .vertical),

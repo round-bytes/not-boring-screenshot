@@ -10,6 +10,11 @@ final class ScrollingFlow: ScrollingCapturing {
     /// Beside the area while it is being chosen.
     let start = ScrollingPanel.start()
     private(set) lazy var panels = makePanels()
+    let autoScroll: AutoScrollSwitch
+    private(set) lazy var scroller = makeScroller()
+    private let scrolls: ScrollSending
+    private let pointer: () -> CGPoint
+    private let now: () -> TimeInterval
     private let overlay: SelectionOverlayController
     private let shortcuts: ScrollingShortcutStore
     private let keys: SessionKeys
@@ -19,12 +24,22 @@ final class ScrollingFlow: ScrollingCapturing {
     private(set) var isActive = false
     /// Tells a hint that lasts from one that came back.
     private var hints = 0
+    /// The hint that was shown last, or would be if the scroller had nothing
+    /// to say.
+    private var told = ScrollingHint.scroll
     private var observers: Set<AnyCancellable> = []
 
-    /// `mayStart` is asked before anything shows.
-    init(session: ScrollingSession, overlay: SelectionOverlayController, shortcuts: ScrollingShortcutStore, keys: SessionKeys? = nil,
-         stage: ScrollingStage? = nil, later: @escaping Later.Runner = Later.onMain, mayStart: @escaping () -> Bool = { true }) {
+    /// `mayStart` is asked before anything shows; `scrolls` is asked for
+    /// nothing while Auto-Scroll is off.
+    init(session: ScrollingSession, overlay: SelectionOverlayController, shortcuts: ScrollingShortcutStore, autoScroll: AutoScrollSwitch,
+         scrolls: ScrollSending, keys: SessionKeys? = nil, stage: ScrollingStage? = nil, pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation },
+         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, later: @escaping Later.Runner = Later.onMain,
+         mayStart: @escaping () -> Bool = { true }) {
         self.session = session
+        self.autoScroll = autoScroll
+        self.scrolls = scrolls
+        self.pointer = pointer
+        self.now = now
         self.overlay = overlay
         self.shortcuts = shortcuts
         self.keys = keys ?? SessionKeys()
@@ -36,6 +51,10 @@ final class ScrollingFlow: ScrollingCapturing {
             MainActor.assumeIsolated { if state == .finishing { self?.leave() } }
         }.store(in: &observers)
         session.$hint.dropFirst().sink { [weak self] hint in MainActor.assumeIsolated { self?.show(hint) } }.store(in: &observers)
+        session.onPush = { [weak self] in self?.scroller.pushed($0) }
+        autoScroll.onChange = { [weak self] in self?.showSwitch() }
+        autoScroll.aside = { [weak self] in await self?.panels.stepAside(for: $0) }
+        autoScroll.leave = { [weak self] in self?.overlay.cancel() }
         session.$length.dropFirst().sink { [weak self] length in MainActor.assumeIsolated { self?.stage.controls?.length = length } }.store(in: &observers)
         session.$preview.dropFirst().sink { [weak self] preview in
             MainActor.assumeIsolated { if let preview { self?.stage.show(preview) } }
@@ -53,6 +72,7 @@ final class ScrollingFlow: ScrollingCapturing {
         }
         isActive = true
         defer { isActive = false }
+        autoScroll.check()
         let chosen = if let area { area } else { await choose(on: display) }
         guard let area = chosen else {
             overlay.dismiss()
@@ -63,6 +83,7 @@ final class ScrollingFlow: ScrollingCapturing {
         stage.open(around: area, key: key?.displayString, onDone: { [session] in session.done() }, onCancel: { [session] in session.cancel() })
         // The overlay gives up Esc before it is taken again.
         overlay.dismiss()
+        if autoScroll.isOn { scroller.start() }
         keys.hold(startStop: key, onStartStop: { [session] in session.done() }, onEscape: { [session] in session.cancel() })
         defer { leave() }
         return try await session.capture(area.rect, on: area.displayID).map { ($0, area.displayID) }
@@ -73,32 +94,62 @@ final class ScrollingFlow: ScrollingCapturing {
         hints += 1
         keys.release()
         stage.clear()
+        scroller.stop()
     }
+
+    // MARK: While it goes on
 
     private func show(_ hint: ScrollingHint) {
         hints += 1
+        if hint == .stuck { scroller.stop() }
         guard hint.isPassing else { return tell(hint) }
         later(0.3) { [weak self, hints] in
             MainActor.assumeIsolated { if self?.hints == hints { self?.tell(hint) } }
         }
     }
 
-    private func tell(_ hint: ScrollingHint) { stage.controls?.text = hint.line }
+    private func tell(_ hint: ScrollingHint) {
+        told = hint
+        showLine()
+    }
+
+    /// The scroller's own line comes first while all is well, and when it is
+    /// about to find its place again by itself.
+    private func showLine() {
+        let isItsOwn = told == .scroll || told.isPassing && scroller.isGoingOn
+        stage.controls?.text = isItsOwn ? scroller.state.line ?? told.line : told.line
+    }
+
+    private func makeScroller() -> AutoScroller {
+        let scroller = AutoScroller(scrolls, place: { [weak self] in self?.place ?? .init(area: .zero, isUnderPointer: false, axis: nil) }, now: now, later: later)
+        scroller.onState = { [weak self] _ in self?.showLine() }
+        return scroller
+    }
+
+    private var place: AutoScroller.Place {
+        let area = stage.area.rect, pointer = pointer()
+        let isUnderPointer = area.contains(pointer) && stage.controls?.frame.contains(pointer) != true
+        return .init(area: area, isUnderPointer: isUnderPointer, axis: session.preview?.axis)
+    }
 
     // MARK: Choosing the area
 
     /// nil when the user left. The overlay stays up; the caller takes it down.
     private func choose(on display: (id: CGDirectDisplayID, frame: CGRect)) async -> ChosenArea? {
         start.key = shortcuts.shortcut(for: .startStop)?.displayString
+        showSwitch()
         let (result, _) = await panels.choose(from: SelectionModel.defaultRect(in: display.frame), displayID: display.id, screenFrame: display.frame)
         guard case let .area(rect, displayID, screenFrame) = result else { return nil }
         return (rect, displayID, screenFrame)
     }
 
+    private func showSwitch() { start.autoScroll?.isOn = autoScroll.isOn }
+
     private func makePanels() -> SelectionPanels {
         let panels = SelectionPanels(overlay: overlay, leading: start)
         start.action.onPress = { [weak self] in self?.finishChoosing() }
         start.cancel.onPress = { [weak self] in self?.overlay.cancel() }
+        start.autoScroll?.onPress = { [weak self] in self?.autoScroll.press() }
         panels.onKey = { [weak self] event in
             if self?.shortcuts.command(matching: event) == .startStop {
                 self?.finishChoosing()

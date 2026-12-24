@@ -15,6 +15,18 @@ extension ScrollingHint {
     var isPassing: Bool { self == .lost || self == .uncertain }
 }
 
+extension AutoScroller.State {
+    /// What to do now, instead of scrolling; nil when that is all there is.
+    var line: String? {
+        switch self {
+        case .off: nil
+        case .scrolling: "Scrolling for you. Press Done to stop here."
+        case .pointerOutside: "Move the pointer over the area to scroll it."
+        case .ended: "Nothing more to scroll. Press Done."
+        }
+    }
+}
+
 /// The small panel beside the area: one line that says what to do, and under
 /// it the two buttons.
 @MainActor
@@ -24,28 +36,32 @@ final class ScrollingPanel: CapturePanel {
     /// Return presses it.
     let action: PillButton
     let cancel = PillButton(name: "Cancel", parts: [.text("Cancel")], glass: false)
+    /// Before the capture only.
+    let autoScroll: CheckPill?
     private let line = LabelPill(text: "")
     private let count = LabelPill(text: "")
     private let row = NSView()
+    private let widest: CGFloat
 
     /// Before the capture.
     static func start() -> ScrollingPanel {
         let line = "Select the area that scrolls, then start."
-        let panel = ScrollingPanel(action: "Start Capture", lines: [line])
+        let panel = ScrollingPanel(action: "Start Capture", lines: [line], autoScroll: CheckPill(name: "Auto-Scroll", glass: false))
         panel.text = line
         return panel
     }
 
     /// While it goes on.
     static func controls() -> ScrollingPanel {
-        let panel = ScrollingPanel(action: "Done", lines: ScrollingHint.allCases.map(\.line))
+        let panel = ScrollingPanel(action: "Done", lines: ScrollingHint.allCases.map(\.line) + AutoScroller.State.allCases.compactMap(\.line))
         panel.text = ScrollingHint.scroll.line
         return panel
     }
 
     /// Wide enough for the longest of `lines`: a panel that changed its size
     /// with each would jump about.
-    private init(action title: String, lines: [String]) {
+    private init(action title: String, lines: [String], autoScroll: CheckPill? = nil) {
+        self.autoScroll = autoScroll
         action = PillButton(name: title, parts: [.text(title)], accent: true, glass: false)
         line.label.font = Typography.toolbarSecondary
         count.label.font = Typography.toolbarDigits
@@ -56,10 +72,11 @@ final class ScrollingPanel: CapturePanel {
             line.label.stringValue = text
             widest = max(widest, line.naturalWidth)
         }
+        self.widest = widest
         row.frame.size = CGSize(width: widest + 2 * Self.inset, height: ChromeDrawing.capturePanelHeight)
-        [line, count, action, cancel].forEach(row.addSubview)
+        ([line, count, action, cancel] + [autoScroll].compactMap { $0 }).forEach(row.addSubview)
         super.init(content: row)
-        for button in [action, cancel] { button.body.worksWhileInactive = true }
+        for body in [action.body, cancel.body, autoScroll?.body] { body?.worksWhileInactive = true }
         arrange()
     }
 
@@ -84,7 +101,8 @@ final class ScrollingPanel: CapturePanel {
     var lengthText: String { count.label.stringValue }
 
     private func arrange() {
-        let bounds = CGRect(origin: .zero, size: row.frame.size).insetBy(dx: Self.inset, dy: 0), height = ChromeDrawing.pillHeight
+        let size = CGSize(width: naturalWidth, height: ChromeDrawing.capturePanelHeight)
+        let bounds = CGRect(origin: .zero, size: size).insetBy(dx: Self.inset, dy: 0), height = ChromeDrawing.pillHeight
         let bottom = ChromeDrawing.capturePanelSpacing
         var x = bounds.maxX
         for button in [action, cancel] {
@@ -92,6 +110,18 @@ final class ScrollingPanel: CapturePanel {
             button.frame = CGRect(x: x, y: bottom, width: button.naturalWidth, height: height)
         }
         count.frame = CGRect(x: bounds.minX, y: bottom, width: max(x - bounds.minX, 0), height: height)
-        line.frame = CGRect(x: bounds.minX, y: bottom + height, width: bounds.width, height: row.frame.height - 2 * bottom - height + 4)
+        line.frame = CGRect(x: bounds.minX, y: bottom + height, width: bounds.width, height: size.height - 2 * bottom - height + 4)
+        // Its box is in line with the text above it.
+        if let autoScroll {
+            autoScroll.frame = CGRect(x: bounds.minX - autoScroll.body.padding, y: bottom, width: autoScroll.naturalWidth, height: height)
+        }
+        if size != frame.size { setContentSize(size) }
+    }
+
+    /// With the switch it is wider for a long key: the switch keeps its place
+    /// beside the buttons.
+    private var naturalWidth: CGFloat {
+        let buttons = autoScroll.map { $0.naturalWidth - $0.body.padding + action.naturalWidth + cancel.naturalWidth } ?? 0
+        return max(widest, buttons) + 2 * Self.inset
     }
 }

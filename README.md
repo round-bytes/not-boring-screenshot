@@ -16,9 +16,9 @@ telemetry.
 - **All-In-One** (⌥⇧5): a selection you can move, resize, type a size for or
   lock to a shape before choosing what to capture.
 - **Scrolling Capture** of a page, a list or a wide table that is longer than
-  the screen: scroll it yourself, in any app, and it becomes one picture, up
-  to 16,384 pixels long. A header that stays put is in it once, and the
-  picture grows beside the area while you scroll.
+  the screen: scroll it yourself, in any app, or let Auto-Scroll do it, and it
+  becomes one picture, up to 16,384 pixels long. A header that stays put is in
+  it once, and the picture grows beside the area while it scrolls.
 - **Self-Timer**: select an area, then 3, 5 or 10 seconds to set it up.
 - **Capture Text** (OCR) puts the text of an area on the clipboard, read on
   your Mac by the system's recogniser, with or without its line breaks.
@@ -82,11 +82,11 @@ when asked: `NBS_SLOW_TESTS=1 cargo test -p nbs-core --test blur_drag` (in
 ### Permissions
 
 Capturing needs the Screen Recording permission, which macOS asks you to
-confirm again from time to time. Three more are asked for only when you turn
-on what needs them for a recording, and everything else works without them:
-Microphone, Camera, and Input Monitoring for showing the keys you press. No
-other permission is needed: the global shortcuts work without Accessibility
-access.
+confirm again from time to time. Four more are asked for only when you turn on
+what needs them, and everything else works without them: for a recording,
+Microphone, Camera, and Input Monitoring for showing the keys you press; for
+a scrolling capture, Accessibility for Auto-Scroll. No other permission is
+needed: the global shortcuts work without any.
 
 ### Signing
 
@@ -116,9 +116,8 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-Next: letting a scrolling capture scroll by itself. Later: uploading to your
-own Google Drive, update checks, a video editor, editable project files, and
-the Windows and Linux apps on the same core.
+Uploading to your own Google Drive, update checks, a video editor, editable
+project files, and the Windows and Linux apps on the same core.
 
 ## Licence
 

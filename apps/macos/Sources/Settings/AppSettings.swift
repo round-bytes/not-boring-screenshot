@@ -105,6 +105,8 @@ final class AppSettings: ObservableObject {
     @Published var dimScreenWhileRecording: Bool { didSet { defaults.set(dimScreenWhileRecording, forKey: Key.dimScreenWhileRecording) } }
     @Published var showRecordingCountdown: Bool { didSet { defaults.set(showRecordingCountdown, forKey: Key.showRecordingCountdown) } }
     @Published var recordComputerAudio: Bool { didSet { defaults.set(recordComputerAudio, forKey: Key.recordComputerAudio) } }
+    /// A scrolling capture scrolls by itself.
+    @Published var scrollingAutoScroll: Bool { didSet { defaults.set(scrollingAutoScroll, forKey: Key.scrollingAutoScroll) } }
     @Published var recordMicrophone: Bool { didSet { defaults.set(recordMicrophone, forKey: Key.recordMicrophone) } }
     /// nil is the microphone chosen in System Settings.
     @Published var microphoneDeviceID: String? { didSet { defaults.set(microphoneDeviceID, forKey: Key.microphoneDeviceID) } }
@@ -287,6 +289,7 @@ final class AppSettings: ObservableObject {
         dimScreenWhileRecording = defaults.bool(forKey: Key.dimScreenWhileRecording, default: true)
         showRecordingCountdown = defaults.bool(forKey: Key.showRecordingCountdown, default: false)
         recordComputerAudio = defaults.bool(forKey: Key.recordComputerAudio, default: false)
+        scrollingAutoScroll = defaults.bool(forKey: Key.scrollingAutoScroll, default: false)
         recordMicrophone = defaults.bool(forKey: Key.recordMicrophone, default: false)
         microphoneDeviceID = defaults.string(forKey: Key.microphoneDeviceID)
         recordAudioInMono = defaults.bool(forKey: Key.recordAudioInMono, default: false)
@@ -452,6 +455,7 @@ final class AppSettings: ObservableObject {
         static let dimScreenWhileRecording = "dimScreenWhileRecording"
         static let showRecordingCountdown = "showRecordingCountdown"
         static let recordComputerAudio = "recordComputerAudio"
+        static let scrollingAutoScroll = "scrollingAutoScroll"
         static let recordMicrophone = "recordMicrophone"
         static let microphoneDeviceID = "microphoneDeviceID"
         static let recordAudioInMono = "recordAudioInMono"

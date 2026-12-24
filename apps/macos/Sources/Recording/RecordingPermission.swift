@@ -23,7 +23,7 @@ enum RecordingPermission: CaseIterable {
     }
 
     /// Why the part stays off, for the user.
-    func explanation(_ refusal: RecordingAccess.Refusal) -> String {
+    func explanation(_ refusal: PermissionRefusal) -> String {
         refusal == .asking ? "Allow this app under \(settingsName) in System Settings, then turn \(toggle) on again." : missing
     }
 
