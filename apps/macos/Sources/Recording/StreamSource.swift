@@ -132,7 +132,7 @@ struct ScreenSources: FrameSourceMaking {
         return content
     }
 
-    private func displayFilter(_ id: CGDirectDisplayID, content: SCShareableContent) async throws -> SCContentFilter {
+    func displayFilter(_ id: CGDirectDisplayID, content: SCShareableContent) async throws -> SCContentFilter {
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.displayNotFound }
         let left = CaptureExclusions(recording: SCKScreenCapturer.listed(content), ownApp: SCKScreenCapturer.ownBundleID,
                                      keptOwn: await SCKScreenCapturer.keptOwnWindowIDs(), hidesDesktopIcons: await hidesDesktopIcons())

@@ -109,7 +109,7 @@ final class MovieWriter: @unchecked Sendable {
     /// The caller waits for the encoder to take the picture, not for it to
     /// be encoded: a queue here could grow without end.
     func append(video sample: CMSampleBuffer) {
-        guard Self.isWhole(sample), let picture = CMSampleBufferGetImageBuffer(sample) else { return }
+        guard sample.isWholeFrame, let picture = CMSampleBufferGetImageBuffer(sample) else { return }
         let moment = CMSampleBufferGetPresentationTimeStamp(sample)
         queue.sync {
             guard canWrite else { return }
@@ -260,14 +260,5 @@ final class MovieWriter: @unchecked Sendable {
         }
         guard adaptor.append(picture, withPresentationTime: time) else { return gaveUp() }
         lastTime = time
-    }
-
-    /// Whether the sample carries a picture: the stream also sends samples
-    /// that only say that nothing changed.
-    private static func isWhole(_ sample: CMSampleBuffer) -> Bool {
-        guard CMSampleBufferIsValid(sample) else { return false }
-        let info = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first
-        guard let status = info?[.status] as? Int else { return true }
-        return status == SCFrameStatus.complete.rawValue
     }
 }

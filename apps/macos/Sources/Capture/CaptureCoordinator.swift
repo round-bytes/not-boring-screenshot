@@ -61,6 +61,15 @@ protocol CaptureDestinations: CapturePresenting {
     func upload(_ capture: Capture)
 }
 
+/// Scrolling Capture: the area, and its content stitched while it scrolls.
+@MainActor
+protocol ScrollingCapturing: AnyObject {
+    /// Asks for the area on `display` unless there is one, and returns the
+    /// picture with the display it is from; nil when the user left.
+    func capture(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect)) async throws
+        -> (image: CapturedImage, displayID: CGDirectDisplayID)?
+}
+
 @MainActor
 protocol ErrorPresenting: AnyObject {
     func show(_ message: String)
@@ -96,6 +105,7 @@ final class CaptureCoordinator {
     private let allInOne: AllInOneProviding?
     private let selfTimer: CountingDown?
     private let recording: RecordingFlowing?
+    private let scrolling: ScrollingCapturing?
     private let snapshots: DisplaySnapshotting
     /// Takes a picture whose text is wanted, and whether to keep its line
     /// breaks (nil: as set).
@@ -128,6 +138,7 @@ final class CaptureCoordinator {
          allInOne: AllInOneProviding? = nil,
          selfTimer: CountingDown? = nil,
          recording: RecordingFlowing? = nil,
+         scrolling: ScrollingCapturing? = nil,
          snapshots: DisplaySnapshotting? = nil,
          recognizeText: ((CGImage, Bool?) -> Void)? = nil,
          namePrompt: NamePrompting? = nil,
@@ -153,6 +164,7 @@ final class CaptureCoordinator {
         self.allInOne = allInOne
         self.selfTimer = selfTimer
         self.recording = recording
+        self.scrolling = scrolling
         self.snapshots = snapshots ?? CapturerSnapshots(capturer: capturer)
         self.recognizeText = recognizeText
         self.namePrompt = namePrompt
@@ -384,6 +396,22 @@ final class CaptureCoordinator {
         let windowsTask = listWindows()
         await recording?.open(from: area, on: display)
         windowsTask.cancel()
+    }
+
+    // MARK: Scrolling Capture
+
+    /// From the area to the thumbnail. Other captures are ignored until it is
+    /// over.
+    func startScrolling() async {
+        await run { try await scroll(from: nil, on: currentDisplay()) }
+    }
+
+    private func scroll(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect)) async throws {
+        guard let (image, displayID) = try await scrolling?.capture(from: area, on: display) else { return }
+        shutter()
+        // No place on the screen has its size any more.
+        let capture = try await writeFile(image, kind: .area, screenRect: nil, displayID: displayID)
+        afterCapture(capture, disposition: .settings)
     }
 
     // MARK: Self-Timer

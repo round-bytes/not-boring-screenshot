@@ -1,0 +1,50 @@
+import CoreMedia
+import ScreenCaptureKit
+
+/// A piece of a display on whole pixels, so that a frame of it has the
+/// screen's own.
+struct PixelPiece: Equatable {
+    /// In the display's own points, from its upper left corner.
+    let rect: CGRect
+    let width: Int, height: Int
+
+    /// `rect` and `screenFrame` are in global AppKit points.
+    init(of rect: CGRect, screenFrame: CGRect, scale: CGFloat) {
+        let local = Geometry.displayLocalRect(fromGlobal: rect, screenFrame: screenFrame)
+        (width, height) = Geometry.pixelSize(points: local.size, scale: scale)
+        self.rect = CGRect(x: (local.minX * scale).rounded() / scale, y: (local.minY * scale).rounded() / scale,
+                           width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+    }
+}
+
+extension StreamSource {
+    /// For stitching: no pointer, no sound, and only as many frames as can be
+    /// placed.
+    static func configuration(of piece: PixelPiece, in colorSpace: CGColorSpace) -> SCStreamConfiguration {
+        let configuration = SCStreamConfiguration()
+        configuration.width = piece.width
+        configuration.height = piece.height
+        configuration.sourceRect = piece.rect
+        configuration.captureResolution = .best
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        configuration.pixelFormat = kCVPixelFormatType_32BGRA
+        if let name = colorSpace.name { configuration.colorSpaceName = name }
+        configuration.queueDepth = 3
+        configuration.showsCursor = false
+        configuration.capturesAudio = false
+        return configuration
+    }
+}
+
+extension ScreenSources: ScrollingSourceMaking {
+    func source(rect: CGRect, displayID: CGDirectDisplayID) async throws -> ScrollingSource {
+        try await SCKScreenCapturer.withPermission {
+            let filter = try await displayFilter(displayID, content: try await SCKScreenCapturer.shareableContent())
+            guard let frame = await MainActor.run(body: { displays.frame(for: displayID) }) else { throw CaptureError.displayNotFound }
+            let scale = CGFloat(filter.pointPixelScale), piece = PixelPiece(of: rect, screenFrame: frame, scale: scale)
+            let colorSpace = ScrollingSource.colorSpace(for: CGDisplayCopyColorSpace(displayID))
+            return ScrollingSource(frames: StreamSource(filter: filter, configuration: StreamSource.configuration(of: piece, in: colorSpace)),
+                                   width: piece.width, height: piece.height, scale: scale, colorSpace: colorSpace)
+        }
+    }
+}

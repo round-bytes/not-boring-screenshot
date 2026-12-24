@@ -218,6 +218,96 @@ final class CaptureCoordinatorTests: XCTestCase {
         try? FileManager.default.removeItem(at: tmp)
     }
 
+    // MARK: Scrolling capture
+
+    private func makeScrolling() -> FakeScrolling {
+        let scrolling = FakeScrolling()
+        coordinator = CaptureCoordinator(
+            capturer: capturer, permission: permission, permissionUI: permissionUI, selection: selection, presenter: presenter, errors: errors,
+            store: CaptureStore(root: tmp.appendingPathComponent("Captures")), settings: settings,
+            actions: CaptureActions(settings: settings, pasteboard: pasteboard, savePanel: FakeSavePanel()),
+            currentDisplay: { (id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900)) }, displays: displays, sound: sound, scrolling: scrolling)
+        return scrolling
+    }
+
+    func testAScrollingCaptureGoesWhereEveryCaptureGoes() async throws {
+        let scrolling = makeScrolling()
+        scrolling.image = CapturedImage(image: makeTestImage(width: 20, height: 400), scale: 2)
+        var heard: [Capture] = []
+        coordinator.onCaptured = { capture, _ in heard.append(capture) }
+        settings.copyAfterCapture = true
+        settings.playSounds = true
+        await coordinator.startScrolling()
+        let capture = try XCTUnwrap(presenter.presented.first)
+        XCTAssertEqual(heard.map(\.id), [capture.id])
+        XCTAssertEqual(capture.pixelSize, CGSize(width: 20, height: 400))
+        XCTAssertEqual(capture.scale, 2)
+        XCTAssertEqual(capture.displayID, 1)
+        XCTAssertEqual(capture.kind, .area)
+        XCTAssertNil(capture.screenRect, "it is longer than the area it came from")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: capture.fileURL.path))
+        XCTAssertNotNil(pasteboard.data(forType: .png))
+        XCTAssertEqual(sound.played.count, 1)
+    }
+
+    /// One border around the whole, not one for each piece.
+    func testAScrollingCaptureIsPostProcessedOnce() async throws {
+        let scrolling = makeScrolling()
+        let plain = makeTestImage(width: 20, height: 400)
+        scrolling.image = CapturedImage(image: plain, scale: 2)
+        settings.addBorder = true
+        await coordinator.startScrolling()
+        let url = try XCTUnwrap(presenter.presented.first).fileURL
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let kept = try pixels(of: XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil)))
+        XCTAssertEqual(kept, try pixels(of: CapturePostProcessor.process(CapturedImage(image: plain, scale: 2), PostProcessOptions(settings: settings)).image))
+        XCTAssertNotEqual(kept, try pixels(of: plain))
+    }
+
+    private func pixels(of image: CGImage) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return bytes
+    }
+
+    func testAScrollingCaptureThatWasLeftGivesNothing() async {
+        let scrolling = makeScrolling()
+        await coordinator.startScrolling()
+        XCTAssertEqual(scrolling.count, 1)
+        XCTAssertEqual(presenter.presented.count, 0)
+        XCTAssertEqual(sound.played.count, 0)
+        XCTAssertEqual(errors.messages, [])
+    }
+
+    func testAScrollingCaptureThatCannotStartSaysWhy() async {
+        let scrolling = makeScrolling()
+        scrolling.error = CaptureError.failed("Too large")
+        await coordinator.startScrolling()
+        XCTAssertEqual(errors.messages, ["Too large"])
+        scrolling.error = CaptureError.permissionDenied
+        await coordinator.startScrolling()
+        XCTAssertEqual(permissionUI.showCount, 1)
+    }
+
+    /// They would fight over the overlay and Esc.
+    func testNothingElseIsCapturedMeanwhile() async {
+        let scrolling = makeScrolling()
+        let gate = Gate()
+        scrolling.whileCapturing = { await gate.wait() }
+        let task = Task { await coordinator.startScrolling() }
+        await eventually("never began") { scrolling.count == 1 }
+        await coordinator.start(.fullscreen)
+        await coordinator.startScrolling()
+        XCTAssertEqual(capturer.calls, [])
+        XCTAssertEqual(scrolling.count, 1)
+        await gate.open()
+        await task.value
+        await coordinator.start(.fullscreen)
+        XCTAssertEqual(capturer.calls.count, 1)
+    }
+
     func testNoPermissionShowsPermissionWindowAndCapturesNothing() async {
         permission.isGranted = false; await coordinator.start(.fullscreen)
         XCTAssertEqual(permissionUI.showCount, 1); XCTAssertEqual(capturer.calls, [])

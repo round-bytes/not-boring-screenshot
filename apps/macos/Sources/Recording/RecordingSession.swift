@@ -10,13 +10,15 @@ enum RecordingEnd: Equatable {
     case failed(String)
 
     /// What to tell the user, whose recording was kept.
-    var notice: String? {
+    var notice: String? { notice(of: "recording") }
+
+    func notice(of what: String) -> String? {
         switch self {
         case .stopped: return nil
-        case .displayGone: return "The recording ended because its display was disconnected."
-        case .windowClosed: return "The recording ended because its window was closed."
-        case .sleep: return "The recording ended because the Mac went to sleep."
-        case .failed(let reason): return "The recording ended early. \(reason)"
+        case .displayGone: return "The \(what) ended because its display was disconnected."
+        case .windowClosed: return "The \(what) ended because its window was closed."
+        case .sleep: return "The \(what) ended because the Mac went to sleep."
+        case .failed(let reason): return "The \(what) ended early. \(reason)"
         }
     }
 }
