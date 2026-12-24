@@ -59,6 +59,13 @@ final class AfterRecordingTests: InAppRecordingCase {
         XCTAssertEqual(env.quickAccess.panels.values.map(\.thumbnail.badgeText).filter { $0 == "GIF" }, ["GIF"])
     }
 
+    /// The clipboard's copy goes with the next thing copied.
+    func testOneThatIsOnlyCopiedIsShown() async throws {
+        settings.showOverlayAfterRecording = false; settings.historyRetention = .never; settings.copyAfterRecording = true
+        try await film(.video)
+        XCTAssertEqual(copied, "mp4"); XCTAssertEqual(env.quickAccess.panels.count, 1)
+    }
+
     /// It is the GIF that is saved and copied, not the movie it is made from.
     func testAGIFIsSavedAndCopiedOnceItIsMade() async throws {
         settings.saveAfterRecording = true; settings.copyAfterRecording = true

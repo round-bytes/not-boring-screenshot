@@ -306,8 +306,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         let capture = wanted.contains(.save) ? coordinator.save(capture) : capture
         if wanted.contains(.copy) { actions.copy(capture) }
         // It cannot be made again: with nothing else to keep it, it gets its
-        // thumbnail all the same.
-        let isKept = capture.savedURL != nil || wanted.contains(.copy) || history.contains(capture.id) || quickAccess.contains(id: capture.id)
+        // thumbnail all the same. The clipboard keeps nothing for long.
+        let isKept = capture.savedURL != nil || history.contains(capture.id) || quickAccess.contains(id: capture.id)
         if !isKept || wanted.contains(.showOverlay) && !isGIF { present(capture) }
     }
 
