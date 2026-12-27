@@ -9,6 +9,7 @@ struct Notice {
         let run: () -> Void
     }
 
+    /// An empty detail leaves the title alone.
     let title: String, detail: String
     let role: Icon.Role
     var action: Action?
@@ -58,8 +59,9 @@ final class NoticeController: NoticePresenting, TextNoticePresenting {
                            width: size.width, height: size.height))
         self.panel = panel
         ScreenPresence.orderFront(panel)
+        let announcement = panel.preview.isEmpty ? panel.title : "\(panel.title). \(panel.preview)"
         NSAccessibility.post(element: panel, notification: .announcementRequested,
-                             userInfo: [.announcement: "\(panel.title). \(panel.preview)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
+                             userInfo: [.announcement: announcement, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         after(notice.seconds) { [weak self, weak panel] in
             guard let self, let panel, self.panel === panel else { return }
             self.dismiss()
@@ -131,7 +133,8 @@ private final class NoticeView: NSView {
         previewLabel.lineBreakMode = .byWordWrapping
         previewLabel.cell?.truncatesLastVisibleLine = true
         previewLabel.preferredMaxLayoutWidth = ChromeDrawing.noticeTextWidth
-        let titleSize = titleLabel.fittingSize, previewSize = previewLabel.fittingSize
+        let hasDetail = !notice.detail.isEmpty
+        let titleSize = titleLabel.fittingSize, previewSize = hasDetail ? previewLabel.fittingSize : .zero
         let textWidth = max(titleSize.width, previewSize.width).rounded(.up)
         let height = inset * 2 + titleSize.height + previewSize.height
         let iconSize = icon.fittingSize
@@ -139,7 +142,8 @@ private final class NoticeView: NSView {
         let x = icon.frame.maxX + gap
         titleLabel.frame = CGRect(x: x, y: height - inset - titleSize.height, width: textWidth, height: titleSize.height)
         previewLabel.frame = CGRect(x: x, y: inset, width: textWidth, height: previewSize.height)
-        [icon, titleLabel, previewLabel].forEach(addSubview)
+        [icon, titleLabel].forEach(addSubview)
+        if hasDetail { addSubview(previewLabel) }
         var right = x + textWidth
         if let button {
             button.frame = CGRect(x: right + gap, y: (height - ChromeDrawing.pillHeight) / 2, width: button.naturalWidth,

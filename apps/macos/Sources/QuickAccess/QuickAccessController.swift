@@ -45,6 +45,10 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     var onCancelled: ((UUID) -> Void)?
     /// Called when the user calls off a card's upload.
     var onCancelUpload: ((UUID) -> Void)?
+    /// Whether the capture is being uploaded: from the press, including while
+    /// the destination is asked whether it is ready. A card is not closed by
+    /// its time meanwhile.
+    var isUploading: (UUID) -> Bool = { _ in false }
 
     /// Temporary copies for drag-out. `AppEnvironment` points this at its
     /// own `CaptureStore`.
@@ -235,7 +239,10 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         let wasMaking = isMaking(id)
         var wasUploading = false
         if case .uploading = statuses[id] { wasUploading = true }
-        statuses[id] = status == .idle ? nil : status
+        // How an upload ended is not kept for a card that is not there.
+        var isOutcome = false
+        if case .done = status { isOutcome = true } else if case .failed = status { isOutcome = true }
+        statuses[id] = status == .idle || (isOutcome && panels[id] == nil) ? nil : status
         panels[id]?.thumbnail.setStatus(status)
         switch status {
         case .done where settings.closeAfterUploading && isUploadAvailable: scheduleCloseAfterUpload(id)
@@ -246,6 +253,13 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         case .idle, .making, .uploading: break
         }
     }
+
+    /// The status kept for the capture's card; nil when none is.
+    func status(for id: UUID) -> CardStatus? { statuses[id] }
+
+    /// Whether a card on screen shows the capture now: not closed, not
+    /// retired, and the overlays not hidden.
+    func showsCard(for id: UUID) -> Bool { !isHidden && panels[id] != nil }
 
     /// Whether the capture's GIF is still being made. Until then its file is
     /// the movie, which nobody asked for.
@@ -298,6 +312,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         if hovered.contains(id) { return }                       // restarts when the pointer leaves
         if actions.names.isAsking(for: id) { return }            // restarts when the name is given
         if case .uploading = statuses[id] { return }             // restarts when the upload ends
+        if isUploading(id) { return }                            // likewise
         if isMaking(id) { return }                               // restarts when the GIF is made
         if hooks?.isOpenInAnEditor(id) == true { return }        // restarts when that closes
         switch settings.autoCloseAction {

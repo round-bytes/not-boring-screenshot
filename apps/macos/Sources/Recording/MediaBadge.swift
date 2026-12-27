@@ -42,7 +42,7 @@ struct MediaBadge {
     }
 
     private var label: NSAttributedString {
-        NSAttributedString(string: text, attributes: [.font: Typography.cardStatus, .foregroundColor: NSColor.white])
+        NSAttributedString(string: text, attributes: [.font: Typography.cardStatus, .foregroundColor: OverlayLayout.cardInk])
     }
 
     var size: CGSize {
@@ -57,7 +57,7 @@ struct MediaBadge {
         NSBezierPath(roundedRect: frame, xRadius: Self.height / 2, yRadius: Self.height / 2).fill()
         var x = frame.minX + Self.padding
         if let symbol {
-            ChromeDrawing.draw(symbol, in: CGRect(origin: CGPoint(x: x, y: frame.midY - symbol.size.height / 2), size: symbol.size), tint: .white)
+            ChromeDrawing.draw(symbol, in: CGRect(origin: CGPoint(x: x, y: frame.midY - symbol.size.height / 2), size: symbol.size), tint: OverlayLayout.cardInk)
             x += symbol.size.width + Self.gap
         }
         let line = label.size()

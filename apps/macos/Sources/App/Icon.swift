@@ -30,6 +30,8 @@ enum Icon {
         /// Over a card's status words ("Link copied"): larger than the card's
         /// buttons' glyphs, at the words' weight.
         case cardStatus
+        /// In the small cancel at the end of an upload's bar.
+        case uploadCancel
         /// Above the centred sentence of a settings pane, as for the Cloud
         /// tab's account: large enough to lead the pane, at the tab's weight.
         case paneHero
@@ -49,6 +51,7 @@ enum Icon {
             case .gridCell: 15
             case .listRow: 17
             case .cardStatus: 14
+            case .uploadCancel: 8
             case .paneHero: 32
             }
         }
@@ -60,7 +63,10 @@ enum Icon {
             case .menu, .menuBar, .tab: .semibold
             // Thin strokes, as in the record bar's cells; the list's glyphs are filled.
             case .gridCell, .listRow: .medium
-            case .cardStatus, .paneHero: .semibold
+            case .paneHero: .semibold
+            // As `Typography.uploadStatus`.
+            case .cardStatus: .medium
+            case .uploadCancel: .bold
             }
         }
     }

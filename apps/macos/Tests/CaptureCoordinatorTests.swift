@@ -709,6 +709,19 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(presenter.log, ["pin"])
     }
 
+    /// "Capture Area & Upload", and an after-capture Upload without the
+    /// overlay: the capture is uploaded and no card is presented, so how the
+    /// upload ends is told by a notice (`UploadNoticeTests`).
+    func testAnUploadWithoutTheOverlayPresentsNoCard() async {
+        presenter.isCloudAvailable = true
+        await coordinator.start(.fullscreen, disposition: .only(.upload))
+        XCTAssertEqual(presenter.log, ["upload"])
+        settings.uploadAfterCapture = true
+        settings.showOverlayAfterCapture = false
+        await coordinator.start(.fullscreen)
+        XCTAssertEqual(presenter.log, ["upload", "upload"])
+    }
+
     func testUploadRunsOnlyWithCloud() async {
         settings.uploadAfterCapture = true
         settings.showOverlayAfterCapture = false

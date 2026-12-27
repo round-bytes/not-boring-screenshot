@@ -28,7 +28,10 @@ enum Typography {
     static let countdown = NSFont.monospacedDigitSystemFont(ofSize: 48, weight: .semibold)
     /// The keys pressed, in the picture of a recording.
     static let keystrokes = NSFont.systemFont(ofSize: 28, weight: .semibold)
+    /// A recording's badge on its card and in the history.
     static let cardStatus = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    /// The words of an upload's status on a card ("Uploading…", "Link copied").
+    static let uploadStatus = NSFont.systemFont(ofSize: 12, weight: .medium)
     /// The size readout on a pinned image.
     static let pinReadout = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize + 1, weight: .semibold)
 }

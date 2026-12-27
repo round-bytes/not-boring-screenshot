@@ -13,6 +13,7 @@ final class ThumbnailViewTests: XCTestCase {
 
     func testCornerButtonsReceiveClicks() {
         let view = makeView()
+        view.showHoverForSnapshot(true)
         // Corner buttons are 24 points, inset 10: centres at 22 points from each edge.
         for point in [CGPoint(x: 22, y: 22), CGPoint(x: 198, y: 22), CGPoint(x: 22, y: 118), CGPoint(x: 198, y: 118)] {
             XCTAssertTrue(view.hitTest(point) is NSButton, "no button at \(point)")
@@ -21,6 +22,7 @@ final class ThumbnailViewTests: XCTestCase {
 
     func testCentreButtonsReceiveClicks() {
         let view = makeView()
+        view.showHoverForSnapshot(true)
         // Two 28-point capsules, 8 apart, about the centre.
         XCTAssertTrue(view.hitTest(CGPoint(x: 110, y: 70 + 18)) is NSButton)
         XCTAssertTrue(view.hitTest(CGPoint(x: 110, y: 70 - 18)) is NSButton)

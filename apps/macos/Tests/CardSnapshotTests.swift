@@ -77,28 +77,35 @@ final class CardSnapshotTests: XCTestCase {
         }
     }
 
-    /// A card in each status of an upload, in light and dark appearance.
+    /// A card in each look of an upload, over a striped capture, a white one
+    /// and a black one; and how far the words stand out from the backdrop
+    /// beside them, written to `contrast.txt`.
     func testRenderTheUploadCards() throws {
         guard let dir = ProcessInfo.processInfo.environment["NBS_SNAPSHOT_DIR"] else {
             throw XCTSkip("set NBS_SNAPSHOT_DIR to write the card renders")
         }
-        let statuses: [(String, CardStatus, MediaType)] = [
-            ("idle", .idle, .image),
-            ("uploading", .uploading(0.4), .image),
-            ("uploading-start", .uploading(0.02), .image),
-            ("uploading-recording", .uploading(0.4), .video),
-            ("done", .done(link: "https://example.com/s/one", isPublic: true), .image),
-            ("done-private", .done(link: "https://example.com/s/one", isPublic: false), .image),
-            ("failed", .failed("No connection. Try again."), .image),
-            ("failed-long", .failed("This server does not take this kind of file."), .image),
+        let size = CGSize(width: 1440, height: 900)
+        func filled(_ color: NSColor) -> NSImage {
+            NSImage(size: size, flipped: false) { rect in
+                color.setFill()
+                rect.fill()
+                return true
+            }
+        }
+        let images: [(String, NSImage, NSColor?)] = [("striped", sample(size), nil), ("white", filled(.white), .white), ("black", filled(.black), .black)]
+        let statuses: [(String, CardStatus)] = [
+            ("uploading", .uploading(0.4)),
+            ("uploading-start", .uploading(0)),
+            ("done", .done(link: "https://example.com/s/one", isPublic: true)),
+            ("done-private", .done(link: "https://example.com/s/one", isPublic: false)),
+            ("failed-long", .failed("This server does not take this kind of file.")),
         ]
-        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-            let look = appearance == .aqua ? "light" : "dark"
-            for (name, status, media) in statuses {
-                let view = card(CGSize(width: 1440, height: 900), media: media, duration: media == .video ? 65 : nil)
+        var contrasts: [String] = []
+        for (imageName, image, fill) in images {
+            for (name, status) in statuses {
+                let view = ThumbnailView(captureID: UUID(), image: image, size: OverlayLayout.cardSize, showsUpload: true)
                 let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: view.frame.size),
                                       styleMask: .borderless, backing: .buffered, defer: false)
-                window.appearance = NSAppearance(named: appearance)
                 window.contentView = view
                 view.setStatus(status)
                 view.layoutSubtreeIfNeeded()
@@ -106,8 +113,14 @@ final class CardSnapshotTests: XCTestCase {
                 let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
                 view.cacheDisplay(in: view.bounds, to: rep)
                 let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("upload-\(name)-\(look).png"))
+                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("upload-\(imageName)-\(name).png"))
+                if let fill {
+                    let ratio = try UploadStatusCardTests.contrast(over: fill, status)
+                    contrasts.append("\(imageName) \(name): \(String(format: "%.2f", ratio)):1")
+                }
             }
         }
+        try (contrasts.joined(separator: "\n") + "\n").write(to: URL(fileURLWithPath: dir).appendingPathComponent("contrast.txt"),
+                                                            atomically: true, encoding: .utf8)
     }
 }

@@ -56,6 +56,7 @@ final class FakeDestination: UploadDestination {
     private(set) var lastFile: UploadFile?
     private(set) var lastMakePublic: Bool?
     private(set) var lastProgress: (@Sendable (Double) -> Void)?
+    private(set) var lastToken: CancelToken?
     /// The file was there when the upload began, and when it was held.
     private(set) var fileWasThere: [Bool] = []
     /// The upload's task was cancelled while it was held.
@@ -76,6 +77,7 @@ final class FakeDestination: UploadDestination {
         lastFile = file
         lastMakePublic = makePublic
         lastProgress = progress
+        lastToken = cancel
         fileWasThere.append(FileManager.default.fileExists(atPath: file.url.path))
         // As the core does: from another thread, before the call returns.
         let steps = progressSteps
@@ -107,6 +109,7 @@ final class UploadCoordinatorTests: XCTestCase {
     private var settings: AppSettings!
     private var pb: NSPasteboard!
     private var actions: CaptureActions!
+    private var store: CaptureStore!
     private var fake: FakeDestination!
     private var cloud: FakeDestination!
     private var coordinator: UploadCoordinator!
@@ -122,6 +125,7 @@ final class UploadCoordinatorTests: XCTestCase {
         settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         pb = makeTestPasteboard()
         actions = CaptureActions(settings: settings, pasteboard: pb, savePanel: FakeSavePanel())
+        store = CaptureStore(root: tmp.appendingPathComponent("Captures"))
         fake = FakeDestination(.googleDrive)
         cloud = FakeDestination(.notBoringCloud)
         statuses = []
@@ -133,7 +137,7 @@ final class UploadCoordinatorTests: XCTestCase {
             settings: settings, pasteboard: pb,
             setStatus: { [unowned self] status, id in statuses.append(status); statusIDs.append(id) },
             showCloudSettings: { [unowned self] in settingsOpened += 1 },
-            actions: actions, isBeingMade: { [unowned self] in gifsBeingMade.contains($0) })
+            actions: actions, store: store, isBeingMade: { [unowned self] in gifsBeingMade.contains($0) })
     }
 
     override func tearDown() async throws {
@@ -193,6 +197,19 @@ final class UploadCoordinatorTests: XCTestCase {
         destination.onReadinessAsked = nil
     }
 
+    /// Whether `token` is raised within a few seconds, asked off the main
+    /// thread as the core's calls must be.
+    private static func untilRaised(_ token: CancelToken) async -> Bool {
+        await Task.detached {
+            let deadline = Date().addingTimeInterval(5)
+            while Date() < deadline {
+                if token.isCancelled() { return true }
+                await Task.yield()
+            }
+            return token.isCancelled()
+        }.value
+    }
+
     /// Reports `fraction` from a background thread, the way the core does, and
     /// returns once the main thread has handled whatever it sent there.
     private func reportLate(_ fraction: Double, through progress: (@Sendable (Double) -> Void)?) async throws {
@@ -237,7 +254,7 @@ final class UploadCoordinatorTests: XCTestCase {
         await uploadToTheEnd(try screenshot())
         XCTAssertEqual(fake.uploadCount, 0)
         XCTAssertEqual(settingsOpened, 1)
-        XCTAssertEqual(statuses, [.failed("Connect a cloud in Settings")])
+        XCTAssertEqual(statuses, [.uploading(0), .failed("Connect a cloud in Settings")], "uploading from the press")
     }
 
     func testReconnectRequiredOpensCloudSettingsAndNamesTheDestination() async throws {
@@ -304,6 +321,9 @@ final class UploadCoordinatorTests: XCTestCase {
         XCTAssertEqual(statuses, [.uploading(0), .idle])
         XCTAssertEqual(fake.returnedCount, 0, "the destination's call has not returned yet")
         XCTAssertTrue(fake.sawCancel.isSet, "the call is told to stop")
+        let token = try XCTUnwrap(fake.lastToken)
+        let raised = await Self.untilRaised(token)
+        XCTAssertTrue(raised, "the core's cancel token is raised")
         XCTAssertFalse(coordinator.isUploading(capture.id))
         fake.finish.open()
         await coordinator.settled()
@@ -360,7 +380,7 @@ final class UploadCoordinatorTests: XCTestCase {
         let capture = try screenshot()
         coordinator.upload(capture)
         await untilAsked(fake)
-        XCTAssertEqual(statuses, [], "nothing is shown before the destination says it is ready")
+        XCTAssertEqual(statuses, [.uploading(0)], "it shows as uploading from the press, while readiness is asked")
         XCTAssertTrue(coordinator.isUploading(capture.id), "it counts as uploading from the press")
         coordinator.upload(capture)
         fake.readiness.open()
@@ -375,11 +395,11 @@ final class UploadCoordinatorTests: XCTestCase {
         coordinator.upload(capture)
         await untilAsked(fake)
         coordinator.cancel(id: capture.id)
-        XCTAssertEqual(statuses, [.idle])
+        XCTAssertEqual(statuses, [.uploading(0), .idle])
         fake.readiness.open()
         await coordinator.settled()
         XCTAssertEqual(fake.uploadCount, 0)
-        XCTAssertEqual(statuses, [.idle])
+        XCTAssertEqual(statuses, [.uploading(0), .idle])
         XCTAssertEqual(settingsOpened, 0)
 
         // Not ready, cancelled meanwhile: nothing about Settings either.
@@ -392,7 +412,7 @@ final class UploadCoordinatorTests: XCTestCase {
         fake.readiness.open()
         await coordinator.settled()
         XCTAssertEqual(settingsOpened, 0)
-        XCTAssertEqual(statuses, [.idle, .idle])
+        XCTAssertEqual(statuses, [.uploading(0), .idle, .uploading(0), .idle])
     }
 
     func testProgressNeverGoesDownAndLateProgressIsDropped() async throws {
@@ -408,7 +428,7 @@ final class UploadCoordinatorTests: XCTestCase {
         let capture = try screenshot()
         coordinator = UploadCoordinator(destination: { [unowned self] in fake }, settings: settings, pasteboard: pb,
                                         setStatus: { _, _ in onMain.append(Thread.isMainThread) }, showCloudSettings: {},
-                                        actions: actions)
+                                        actions: actions, store: store)
         fake.progressSteps = [0.2, 0.4]
         await uploadToTheEnd(capture)
         XCTAssertEqual(onMain, [true, true, true, true])
@@ -471,6 +491,9 @@ final class UploadCoordinatorTests: XCTestCase {
         XCTAssertEqual((file.name as NSString).pathExtension, "jpg")
         XCTAssertEqual(file.mimeType, "image/jpeg")
         XCTAssertNotEqual(file.url, capture.fileURL, "JPEG bytes, not the PNG session file")
+        XCTAssertTrue(file.url.path.hasPrefix(store.dragRoot.path + "/"), "made where the launch purge looks")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.deletingLastPathComponent().path),
+                       "its folder is removed with it")
         XCTAssertEqual(fake.fileWasThere, [true, true], "there for the whole upload")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path), "removed once the upload ended")
         XCTAssertTrue(FileManager.default.fileExists(atPath: capture.fileURL.path), "the session file stays")
@@ -486,6 +509,7 @@ final class UploadCoordinatorTests: XCTestCase {
         fake.finish.open()
         await coordinator.settled()
         XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertNotEqual(copy.deletingLastPathComponent(), file.url.deletingLastPathComponent(), "a folder per upload")
     }
 
     func testTheChosenDestinationIsAskedEachTime() async throws {

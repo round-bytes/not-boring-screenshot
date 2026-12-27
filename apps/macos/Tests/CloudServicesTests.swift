@@ -261,6 +261,24 @@ final class CloudServicesTests: XCTestCase {
         XCTAssertEqual(store.readsOnTheCallersThread, 0)
     }
 
+    /// As the app makes it at launch, on the main thread, without endpoints:
+    /// no client is built there, so nothing is asked of the core. Google's own
+    /// endpoints are asked for when the client is first needed, on the
+    /// service's queue: the sign-in then goes to Google's page.
+    func testDriveWithoutEndpointsAsksTheCoreForGooglesOnlyWhenItBuildsItsClient() async throws {
+        settings.googleClientID = clientID
+        let store = GatedSecretStore()
+        let browser = FakeBrowser()
+        browser.answer = false
+        let drive = DriveService(settings: settings, secrets: store, openURL: { browser.open($0) })
+        await drive.settled()
+        XCTAssertEqual(store.reads, 0, "init built a client")
+        await assertThrows(.Io("the browser could not be opened")) { try await drive.connect() }
+        XCTAssertGreaterThan(store.reads, 0, "the client was built for the sign-in")
+        XCTAssertEqual(store.readsOnTheCallersThread, 0)
+        XCTAssertEqual(try XCTUnwrap(browser.opened.first).host, "accounts.google.com")
+    }
+
     func testDriveNeverWaitsForTheStoreOnTheCallersThread() async throws {
         settings.googleClientID = clientID
         let store = GatedSecretStore()

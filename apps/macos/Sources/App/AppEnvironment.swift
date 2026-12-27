@@ -28,9 +28,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         UploadCoordinator(
             destination: { [settings] in destinations[settings.uploadDestination] },
             settings: settings, pasteboard: pasteboard,
-            setStatus: { [weak self] status, id in self?.quickAccess.setStatus(status, for: id) },
+            setStatus: { [weak self] status, id in self?.showUploadStatus(status, for: id) },
             showCloudSettings: { [weak self] in self?.showCloudSettings() },
-            actions: actions,
+            actions: actions, store: store,
             isBeingMade: { [weak self] id in self?.quickAccess.isMaking(id) ?? false })
     }
     let store: CaptureStore
@@ -86,6 +86,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
         controller.onCancelled = { [weak self] id in self?.gifs.cancel(id) }
         controller.onCancelUpload = { [weak self] id in self?.cancelUpload(id) }
+        controller.isUploading = { [weak self] id in self?.uploads?.isUploading(id) ?? false }
         return controller
     }()
     private(set) lazy var pins: PinController = {
@@ -652,6 +653,36 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Calls off the capture's upload, if one is under way.
     func cancelUpload(_ id: UUID) {
         uploads?.cancel(id: id)
+    }
+
+    /// How an upload goes, and how it ended: on the capture's card while a
+    /// card on screen shows it. This is the one place that decides, as each
+    /// status arrives. An end with no card on screen is told by a notice
+    /// instead, and nothing of it is kept for a card; a card hidden meanwhile
+    /// is idle again, so the end is told once. While it uploads, the status is
+    /// kept for a card about to appear (an after-capture upload starts before
+    /// its card is presented).
+    private func showUploadStatus(_ status: CardStatus, for id: UUID) {
+        switch status {
+        case .done, .failed:
+            guard !quickAccess.showsCard(for: id) else { return quickAccess.setStatus(status, for: id) }
+            quickAccess.setStatus(.idle, for: id)
+            Self.notice(for: status).map(notices.show)
+        case .idle, .making, .uploading:
+            quickAccess.setStatus(status, for: id)
+        }
+    }
+
+    /// The notice for an upload's end: the card's words, under a title.
+    static func notice(for status: CardStatus) -> Notice? {
+        switch status {
+        case .done(_, let isPublic):
+            return Notice(title: "Link copied", detail: isPublic ? "" : "The link is private.", role: .upload)
+        case .failed(let message):
+            return Notice(title: "Upload failed", detail: message, role: .upload, seconds: 8)
+        case .idle, .making, .uploading:
+            return nil
+        }
     }
 
     /// Pins the capture. Its thumbnail, if it has one, stays where it is:

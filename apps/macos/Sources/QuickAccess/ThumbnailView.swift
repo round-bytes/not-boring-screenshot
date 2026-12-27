@@ -100,11 +100,25 @@ final class CardButton: FirstMouseButton {
     override func highlight(_ flag: Bool) {
         layer?.backgroundColor = (flag ? Self.pressedFill : Self.fill).cgColor
     }
+
+    /// The second and later clicks of a multiple click do nothing.
+    var takesOnlyTheFirstClick = false
+
+    override func mouseDown(with event: NSEvent) {
+        guard !takesOnlyTheFirstClick || event.clickCount <= 1 else { return }
+        super.mouseDown(with: event)
+    }
 }
 
-/// A container whose own area does not take clicks; its subviews still do.
+/// A container whose own area does not take clicks; its subviews still do,
+/// while it can be seen and nothing covers it.
 final class PassThroughView: NSView {
+    /// Off while something covers it.
+    var takesClicks = true
+
     override func hitTest(_ point: NSPoint) -> NSView? {
+        // A button nobody can see is never pressed.
+        guard takesClicks, alphaValue > 0 else { return nil }
         let hit = super.hitTest(point)
         return hit === self ? nil : hit
     }
@@ -128,23 +142,16 @@ final class ThumbnailView: NSView, NSDraggingSource {
 
     private let backdropView = NonHittableView()
     private let imageView = NonHittableImageView()
-    /// Under the progress of a GIF being made, and under an upload's status.
-    private let statusDim = NonHittableView()
-    // Layered above the image: the scrim with its buttons, then the status,
-    // which is display-only so it never covers the buttons, then the one
-    // control an upload has.
+    /// Under the progress of a GIF being made.
+    private let makingDim = NonHittableView()
+    // Layered above the image: the scrim with its buttons, then the ring,
+    // which is display-only so it never covers the buttons, then an upload's
+    // status, which covers them all.
     private let hoverLayer = PassThroughView()
     private let statusContainer = NonHittableView()
     private let progressTrack = CAShapeLayer()
     private let progressRing = CAShapeLayer()
-    private let barTrack = CAShapeLayer()
-    private let barFill = CAShapeLayer()
-    /// The check mark over the words, centred.
-    private let statusStack = NSStackView()
-    private let statusGlyph = NonHittableImageView()
-    private let statusLabel = NSTextField(wrappingLabelWithString: "")
-    private let statusControls = PassThroughView()
-    private var cancelUploadButton: NSButton?
+    private let uploadStatus = UploadStatusView()
     private let centerStack = NSStackView()
     private var centerButtons: [NSButton] = []
     private var cancelButton: NSButton?
@@ -164,9 +171,13 @@ final class ThumbnailView: NSView, NSDraggingSource {
     private var isHovering = false
 
     /// What an upload shows: under way (the words, the bar and cancel), or
-    /// over (the words alone, for a while).
-    private enum UploadLook { case uploading, outcome }
-    private var uploadLook: UploadLook?
+    /// over (the words alone, for a while). nil from the moment it ends, while
+    /// the status fades.
+    private var uploadLook: UploadStatusView.Look?
+    /// What VoiceOver was told last, so each change is told once.
+    private var announced: String?
+    /// Tells VoiceOver a status's words. Tests replace it.
+    var announce: @MainActor (String) -> Void = { _ in }
     /// Bumped by every status, so an end or a fade meant for an older one
     /// does nothing.
     private var statusNumber = 0
@@ -210,12 +221,12 @@ final class ThumbnailView: NSView, NSDraggingSource {
         imageView.shadow = lift
         addSubview(imageView)
         setImage(image)
-        statusDim.frame = bounds
-        statusDim.autoresizingMask = [.width, .height]
-        statusDim.wantsLayer = true
-        statusDim.layer?.backgroundColor = Self.dim
-        statusDim.isHidden = true
-        addSubview(statusDim)
+        makingDim.frame = bounds
+        makingDim.autoresizingMask = [.width, .height]
+        makingDim.wantsLayer = true
+        makingDim.layer?.backgroundColor = Self.dim
+        makingDim.isHidden = true
+        addSubview(makingDim)
 
         buildHoverLayer()
         buildStatus()
@@ -224,6 +235,11 @@ final class ThumbnailView: NSView, NSDraggingSource {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(isRecording ? "Recording" : "Screenshot")
+        announce = { [weak self] text in
+            guard let self else { return }
+            NSAccessibility.post(element: self, notification: .announcementRequested,
+                                 userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
     }
 
     @available(*, unavailable)
@@ -241,6 +257,8 @@ final class ThumbnailView: NSView, NSDraggingSource {
             backdrop = CardBackdrop.image(from: cgImage, card: bounds.size, scale: 2)
         }
         backdropView.layer?.contents = backdrop
+        // An upload's status sits on the same blurred copy.
+        uploadStatus.setBackdrop(backdrop)
         needsLayout = true
     }
 
@@ -259,8 +277,6 @@ final class ThumbnailView: NSView, NSDraggingSource {
         badgeView = MediaBadge(media: isMaking ? .gif : media.type, duration: media.duration).map(MediaBadgeView.init)
         guard let badgeView else { return }
         badgeView.setFrameOrigin(CGPoint(x: MediaBadge.inset, y: MediaBadge.inset))
-        // Where the upload bar runs.
-        badgeView.isHidden = uploadLook != nil
         addSubview(badgeView, positioned: .below, relativeTo: hoverLayer)
     }
 
@@ -270,8 +286,6 @@ final class ThumbnailView: NSView, NSDraggingSource {
     override func layout() {
         super.layout()
         imageView.frame = OverlayLayout.imageFrame(for: imageView.image?.size ?? .zero, in: bounds.size)
-        statusLabel.preferredMaxLayoutWidth = max(bounds.width - 2 * OverlayLayout.statusTextInset, 0)
-        layOutUploadBar()
     }
 
     // MARK: Hover
@@ -342,6 +356,9 @@ final class ThumbnailView: NSView, NSDraggingSource {
         }
         if showsUpload {
             let upload = iconButton("icloud.and.arrow.up", "Upload", "Upload (⌘U)", #selector(uploadClicked))
+            // A double click would start it and, on the cancel that takes its
+            // place, call it off.
+            upload.takesOnlyTheFirstClick = true
             uploadButton = upload
             cornerButtons.append(upload)
         }
@@ -376,33 +393,42 @@ final class ThumbnailView: NSView, NSDraggingSource {
         return button
     }
 
-    private func iconButton(_ symbol: String, _ label: String, _ toolTip: String, _ action: Selector) -> NSButton {
+    private func iconButton(_ symbol: String, _ label: String, _ toolTip: String, _ action: Selector) -> CardButton {
         CardButton(image: Icon.image(symbol, label, for: .card), label: label, toolTip: toolTip, target: self, action: action)
     }
 
-    /// What the recording's badge says; nil on a screenshot's card, and while
-    /// an upload's status hides it.
-    var badgeText: String? { badgeView.flatMap { $0.isHidden ? nil : $0.badge.text } }
+    /// What the recording's badge says; nil on a screenshot's card.
+    var badgeText: String? { badgeView?.badge.text }
 
     /// Every button the card offers now, for tests.
     var allButtons: [NSButton] {
-        if let uploadLook { return uploadLook == .uploading ? [cancelUploadButton].compactMap { $0 } : [] }
+        if let uploadLook { return uploadLook == .uploading ? [uploadStatus.cancelButton] : [] }
         return (isMaking ? [cancelButton].compactMap { $0 } : centerButtons) + cornerButtons.filter { $0 !== trimButton || isVideo }
     }
+    /// The font of an upload's words.
+    var statusFont: NSFont? { uploadStatus.font }
+    /// The scrim's buttons, whatever shows, for tests.
+    var hoverButtons: [NSButton] { centerButtons + cornerButtons }
     /// How far the ring has gone; nil without one.
     var progress: Double? { progressRing.isHidden ? nil : progressRing.strokeEnd }
     /// How far the upload bar has gone; nil without one.
-    var uploadProgress: Double? { uploadLook == .uploading ? Double(barFill.strokeEnd) : nil }
+    var uploadProgress: Double? { uploadLook == .uploading ? uploadStatus.progress : nil }
     /// What an upload's status says; nil when none shows.
-    var statusText: String? { uploadLook == nil ? nil : statusLabel.stringValue }
+    var statusText: String? { uploadLook == nil ? nil : uploadStatus.text }
     /// The check mark of "Link copied" shows.
-    var showsStatusGlyph: Bool { uploadLook != nil && !statusGlyph.isHidden }
+    var showsStatusGlyph: Bool { uploadLook != nil && uploadStatus.showsGlyph }
     /// Where the status's words are, in the card.
-    var statusTextFrame: CGRect { statusLabel.convert(statusLabel.bounds, to: self) }
+    var statusTextFrame: CGRect { uploadStatus.convert(uploadStatus.textFrame, to: self) }
     /// Where the check mark is, in the card; nil when it is not shown.
-    var statusGlyphFrame: CGRect? { showsStatusGlyph ? statusGlyph.convert(statusGlyph.bounds, to: self) : nil }
+    var statusGlyphFrame: CGRect? { showsStatusGlyph ? uploadStatus.convert(uploadStatus.glyphFrame, to: self) : nil }
     /// Where the upload bar runs, in the card, ends and line included.
-    private(set) var uploadBarFrame: CGRect = .zero
+    var uploadBarFrame: CGRect { uploadStatus.convert(uploadStatus.barFrame, to: self) }
+    /// The hover scrim's opacity as set (not as drawn mid-animation).
+    var hoverAlpha: CGFloat { hoverLayer.isHidden ? 0 : hoverLayer.alphaValue }
+    /// What covers the capture while an upload's status shows.
+    var statusCover: NSView { uploadStatus }
+    /// The hover scrim with its buttons.
+    var hoverLayerView: NSView { hoverLayer }
 
     /// Shows or hides the hover scrim at once, for renders in tests.
     func showHoverForSnapshot(_ shown: Bool) {
@@ -421,79 +447,22 @@ final class ThumbnailView: NSView, NSDraggingSource {
         let path = CGMutablePath()
         path.addArc(center: CGPoint(x: bounds.midX, y: bounds.midY), radius: OverlayLayout.progressRingRadius,
                     startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi, clockwise: true)
-        progressTrack.path = path
-        progressRing.path = path
-        // The bar's path follows the card's size (`layOutUploadBar`).
-        for (shape, track) in [(progressTrack, true), (progressRing, false), (barTrack, true), (barFill, false)] {
+        for (shape, color) in [(progressTrack, OverlayLayout.progressTrack), (progressRing, Brand.accent)] {
+            shape.path = path
             shape.fillColor = nil
-            shape.strokeColor = (track ? OverlayLayout.progressTrack : Brand.accent).cgColor
+            shape.strokeColor = color.cgColor
             shape.lineWidth = OverlayLayout.progressLineWidth
             shape.lineCap = .round
             shape.isHidden = true
             statusContainer.layer?.addSublayer(shape)
         }
 
-        statusLabel.font = Typography.cardStatus
-        statusLabel.textColor = OverlayLayout.statusInk
-        statusLabel.alignment = .center
-        statusLabel.maximumNumberOfLines = OverlayLayout.statusMaxLines
-        statusLabel.lineBreakMode = .byWordWrapping
-        statusLabel.cell?.truncatesLastVisibleLine = true
-        statusLabel.isSelectable = false
-        statusLabel.preferredMaxLayoutWidth = max(bounds.width - 2 * OverlayLayout.statusTextInset, 0)  // and in `layout`
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusGlyph.image = Icon.image(.done, "Link copied", for: .cardStatus)
-        statusGlyph.contentTintColor = OverlayLayout.statusInk
-        statusStack.setViews([statusGlyph, statusLabel], in: .center)
-        statusStack.orientation = .vertical
-        statusStack.alignment = .centerX
-        statusStack.spacing = OverlayLayout.statusGlyphGap
-        statusStack.translatesAutoresizingMaskIntoConstraints = false
-        statusStack.isHidden = true
-        statusContainer.addSubview(statusStack)
-        let inset = OverlayLayout.statusTextInset
-        NSLayoutConstraint.activate([
-            statusStack.centerXAnchor.constraint(equalTo: statusContainer.centerXAnchor),
-            statusStack.centerYAnchor.constraint(equalTo: statusContainer.centerYAnchor),
-            statusLabel.widthAnchor.constraint(lessThanOrEqualTo: statusContainer.widthAnchor, constant: -2 * inset),
-        ])
-
-        // Above the status: the cancel at the bar's right end, where the
-        // upload button was pressed.
-        statusControls.frame = bounds
-        statusControls.autoresizingMask = [.width, .height]
-        addSubview(statusControls)
-        let cancel = CardButton(image: Icon.image(.close, "Cancel Upload", for: .card), label: "Cancel Upload", toolTip: "Cancel Upload",
-                                target: self, action: #selector(cancelUploadClicked))
-        cancel.translatesAutoresizingMaskIntoConstraints = false
-        cancel.isHidden = true
-        statusControls.addSubview(cancel)
-        NSLayoutConstraint.activate([
-            cancel.widthAnchor.constraint(equalToConstant: Self.cornerButtonSize),
-            cancel.heightAnchor.constraint(equalToConstant: Self.cornerButtonSize),
-            cancel.trailingAnchor.constraint(equalTo: statusControls.trailingAnchor, constant: -Self.cornerInset),
-            cancel.bottomAnchor.constraint(equalTo: statusControls.bottomAnchor, constant: -Self.cornerInset),
-        ])
-        cancelUploadButton = cancel
-    }
-
-    /// The bar runs from the card's leading inset to just short of the cancel
-    /// button, level with its middle.
-    private func layOutUploadBar() {
-        let line = OverlayLayout.progressLineWidth
-        let midY = Self.cornerInset + Self.cornerButtonSize / 2
-        let start = OverlayLayout.uploadBarInset
-        let end = bounds.width - Self.cornerInset - Self.cornerButtonSize - OverlayLayout.uploadBarGap
-        uploadBarFrame = CGRect(x: start, y: midY - line / 2, width: max(end - start, line), height: line)
-        // Round caps reach half the line past each end of the path.
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: uploadBarFrame.minX + line / 2, y: midY))
-        path.addLine(to: CGPoint(x: uploadBarFrame.maxX - line / 2, y: midY))
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        barTrack.path = path
-        barFill.path = path
-        CATransaction.commit()
+        // Over everything, the scrim included: an upload's status.
+        uploadStatus.frame = bounds
+        uploadStatus.autoresizingMask = [.width, .height]
+        uploadStatus.isHidden = true
+        uploadStatus.onCancel = { [weak self] in self?.cancelUploadClicked() }
+        addSubview(uploadStatus)
     }
 
     @MainActor
@@ -517,10 +486,10 @@ final class ThumbnailView: NSView, NSDraggingSource {
             progressRing.strokeEnd = CGFloat(min(max(fraction, 0), 1))
             CATransaction.commit()
         case .uploading(let fraction):
-            // A new upload's bar starts where it is; it never runs back.
+            // A new upload's bar starts empty; it never runs back.
             let wasUploading = uploadLook == .uploading
             showUpload(.uploading, text: "Uploading…")
-            setBar(fraction, animated: wasUploading)
+            uploadStatus.setProgress(fraction, animated: wasUploading && isOnScreen && Motion.currentDuration > 0)
         case .done(_, let isPublic):
             showUpload(.outcome, text: isPublic ? "Link copied" : "Link copied (private)", glyph: true)
             endStatusLater()
@@ -531,50 +500,34 @@ final class ThumbnailView: NSView, NSDraggingSource {
         }
     }
 
-    /// Shows an upload's look, or none. While one shows, the card is dimmed
-    /// and its hover buttons and badge are hidden.
+    /// Shows an upload's look, or ends it. The status comes in over the card
+    /// as it is, hover scrim and all, and goes from over it, so no moment is
+    /// brighter than the card before and after: the scrim stays as the pointer
+    /// has it throughout. While a status shows, none of the scrim's buttons
+    /// takes a click; they are back before the status goes.
     @MainActor
-    private func showUpload(_ look: UploadLook?, text: String = "", glyph: Bool = false) {
+    private func showUpload(_ look: UploadStatusView.Look?, text: String = "", glyph: Bool = false) {
         let wasShown = uploadLook != nil
         uploadLook = look
-        statusLabel.stringValue = text
-        statusGlyph.isHidden = !glyph
-        statusStack.isHidden = look == nil
-        barTrack.isHidden = look != .uploading
-        barFill.isHidden = look != .uploading
-        cancelUploadButton?.isHidden = look != .uploading
-        hoverLayer.isHidden = look != nil
-        badgeView?.isHidden = look != nil
-        statusDim.isHidden = look == nil && !isMaking
-        setAccessibilityValue(look == nil ? nil : text)
-        if look != nil {
-            if !wasShown {
-                statusStack.alphaValue = 0
-                statusDim.alphaValue = 0
+        if let look {
+            uploadStatus.show(look, text: text, showsGlyph: glyph)
+            hoverLayer.takesClicks = false
+            setAccessibilityValue(text)
+            if text != announced {
+                announced = text
+                announce(text)
             }
-            // Fades in; and back, should it have been fading out.
-            if statusStack.alphaValue < 1 || statusDim.alphaValue < 1 { fade([statusStack, statusDim], to: 1) }
+            if !wasShown { fade(uploadStatus, to: 1) }
         } else if wasShown {
-            statusStack.alphaValue = 1
-            statusDim.alphaValue = 1
-            // A pointer still on the card gets its buttons back.
-            if isHovering {
-                hoverLayer.alphaValue = 0
-                fade([hoverLayer], to: 1)
+            uploadStatus.end()
+            hoverLayer.takesClicks = true
+            setAccessibilityValue(nil)
+            announced = nil
+            let number = statusNumber
+            fade(uploadStatus, to: 0) { [weak self] in
+                guard let self, self.statusNumber == number else { return }
+                self.uploadStatus.isHidden = true
             }
-        }
-    }
-
-    /// The bar's coloured part, with the app's motion while on screen.
-    @MainActor
-    private func setBar(_ fraction: Double, animated: Bool) {
-        let from = barFill.strokeEnd
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        barFill.strokeEnd = CGFloat(min(max(fraction, 0), 1))
-        CATransaction.commit()
-        if animated && isOnScreen && Motion.currentDuration > 0 && from != barFill.strokeEnd {
-            Motion.animate(barFill, from: ["strokeEnd": from])
         }
     }
 
@@ -585,31 +538,36 @@ final class ThumbnailView: NSView, NSDraggingSource {
         cancelStatusEnd = scheduleStatusEnd(OverlayLayout.statusShowTime) { [weak self] in
             guard let self, self.statusNumber == number else { return }
             self.cancelStatusEnd = nil
-            self.fade([self.statusStack, self.statusDim], to: 0) { [weak self] in
-                guard let self, self.statusNumber == number else { return }
-                self.toolTip = nil
-                self.showUpload(nil)
-            }
+            self.toolTip = nil
+            self.showUpload(nil)
         }
     }
 
     private var isOnScreen: Bool { window?.isVisible == true && !isHiddenOrHasHiddenAncestor }
 
-    /// With the app's motion while the card is on screen; at once otherwise.
+    /// `view` goes to `alpha` from what is drawn now (from nothing while it
+    /// is hidden), with the app's motion while the card is on screen, and at
+    /// once otherwise or under Reduce Motion. `completion` runs once it is
+    /// there.
     @MainActor
-    private func fade(_ views: [NSView], to alpha: CGFloat, then completion: (() -> Void)? = nil) {
-        guard isOnScreen else {
-            views.forEach { $0.alphaValue = alpha }
+    private func fade(_ view: NSView, to alpha: CGFloat, then completion: (() -> Void)? = nil) {
+        let from = view.isHidden ? 0 : view.layer?.presentation()?.opacity ?? Float(view.alphaValue)
+        view.isHidden = false
+        view.alphaValue = alpha
+        guard isOnScreen, Motion.currentDuration > 0, let layer = view.layer, from != Float(alpha) else {
             completion?()
             return
         }
-        Motion.animate({ views.forEach { $0.animator().alphaValue = alpha } }, completion: completion)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { completion?() } }
+        Motion.animate(layer, from: ["opacity": from])
+        CATransaction.commit()
     }
 
     @MainActor
     private func setMaking(_ isMaking: Bool) {
         self.isMaking = isMaking
-        statusDim.isHidden = !isMaking && uploadLook == nil
+        makingDim.isHidden = !isMaking
         // One dim is enough.
         hoverLayer.layer?.backgroundColor = isMaking ? nil : Self.dim
         centerStack.isHidden = isMaking

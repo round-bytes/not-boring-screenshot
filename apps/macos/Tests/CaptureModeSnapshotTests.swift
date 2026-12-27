@@ -366,6 +366,26 @@ final class CaptureModeSnapshotTests: XCTestCase {
         }
     }
 
+    /// How an upload with no card on screen ended: a title alone, or a title
+    /// over the card's words.
+    func testRenderTheUploadNotices() throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let screen = CGRect(x: 0, y: 0, width: 720, height: 200)
+        let statuses: [(String, CardStatus)] = [("copied", .done(link: "https://example.com/s/one", isPublic: true)),
+                                                ("private", .done(link: "https://example.com/s/one", isPublic: false)),
+                                                ("failed", .failed("Google Drive needs to be reconnected"))]
+        for (suffix, appearance) in Self.appearances {
+            for (name, status) in statuses {
+                let controller = NoticeController(screen: { screen }, after: { _, _ in })
+                controller.show(try XCTUnwrap(AppEnvironment.notice(for: status)))
+                try render([content(of: XCTUnwrap(controller.panel))], size: screen.size, appearance: appearance,
+                           to: dir.appendingPathComponent("notice-upload-\(name)-\(suffix).png"))
+            }
+        }
+    }
+
     func testRenderTheTextNotice() throws {
         let dir = try directory()
         Glass.usesSystemMaterials = false

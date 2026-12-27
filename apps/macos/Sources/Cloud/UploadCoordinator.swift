@@ -19,11 +19,11 @@ struct UploadDestinations {
 /// the card that shows it: from the destination's readiness, through the
 /// progress, to the link on the clipboard or a short message of our own.
 ///
-/// One upload per capture at a time; it counts from the press until it ends
-/// or is cancelled. A cancel is immediate for the person: the capture is idle
-/// at once, and whatever the cancelled call returns later is ignored. Every
-/// upload ends in `.done`, `.failed` or (cancelled) `.idle`, never staying in
-/// `.uploading`.
+/// One upload per capture at a time; it counts, and shows as `.uploading`,
+/// from the press until it ends or is cancelled. A cancel is immediate for the
+/// person: the capture is idle at once, and whatever the cancelled call returns
+/// later is ignored. Every upload ends in `.done`, `.failed` or (cancelled)
+/// `.idle`, never staying in `.uploading`.
 ///
 /// The main thread never waits here: readiness, the core and any copy of the
 /// file are awaited off it, and the core is never called on it.
@@ -44,6 +44,8 @@ final class UploadCoordinator {
     private let showCloudSettings: () -> Void
     /// Names a file the way Save would.
     private let actions: CaptureActions
+    /// Where a converted copy is made.
+    private let store: CaptureStore
     private let isBeingMade: (UUID) -> Bool
 
     /// One upload of one capture, told apart from a later one of the same
@@ -66,29 +68,34 @@ final class UploadCoordinator {
     private var lastNumber = 0
 
     /// `destination` is asked at each press, so the upload goes where the
-    /// settings say at that moment. `actions` names an unsaved capture's
-    /// file; `isBeingMade` says whether a capture's GIF is still being made.
-    /// Nothing is asked of a destination until someone uploads.
+    /// settings say at that moment. `actions` names an unsaved capture's file
+    /// (the app's own, so a name given to a capture is used); a converted copy
+    /// is made under `store`; `isBeingMade` says whether a capture's GIF is
+    /// still being made. Nothing is asked of a destination until someone
+    /// uploads.
     init(destination: @escaping () -> UploadDestination, settings: AppSettings, pasteboard: NSPasteboard = .general,
          setStatus: @escaping (CardStatus, UUID) -> Void, showCloudSettings: @escaping () -> Void,
-         actions: CaptureActions? = nil, isBeingMade: @escaping (UUID) -> Bool = { _ in false }) {
+         actions: CaptureActions, store: CaptureStore, isBeingMade: @escaping (UUID) -> Bool = { _ in false }) {
         self.destination = destination
         self.settings = settings
         self.pasteboard = pasteboard
         self.setStatus = setStatus
         self.showCloudSettings = showCloudSettings
-        self.actions = actions ?? CaptureActions(settings: settings, pasteboard: pasteboard, savePanel: SystemSavePanel(settings: settings))
+        self.actions = actions
+        self.store = store
         self.isBeingMade = isBeingMade
     }
 
-    /// Starts uploading `capture`. Does nothing while it is uploading already,
-    /// or while its GIF is being made.
+    /// Starts uploading `capture`, which shows as uploading at once, while the
+    /// destination is asked whether it is ready. Does nothing while it is
+    /// uploading already, or while its GIF is being made.
     func upload(_ capture: Capture) {
         let id = capture.id
         guard running[id] == nil, !isBeingMade(id) else { return }
         lastNumber += 1
         let run = Run(number: lastNumber)
         running[id] = run
+        setStatus(.uploading(0), id)
         let destination = destination()
         let makePublic = settings.sharePublicly
         let number = run.number
@@ -129,7 +136,6 @@ final class UploadCoordinator {
         let ready = await destination.isReady()
         guard isCurrent(run, id) else { return }
         guard ready else { return fail(id, Self.notReadyMessage, opensSettings: true) }
-        setStatus(.uploading(0), id)
 
         let token = await Self.makeToken()
         guard isCurrent(run, id) else { return }
@@ -206,11 +212,11 @@ final class UploadCoordinator {
 
     private struct PreparedFile {
         let file: UploadFile
-        /// Made for this upload alone.
+        /// Made for this upload alone, in a folder of its own.
         let copy: URL?
 
         func removeCopy() {
-            if let copy { try? FileManager.default.removeItem(at: copy) }
+            if let copy { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
         }
     }
 
@@ -226,18 +232,19 @@ final class UploadCoordinator {
         guard let format = actions.exportFormat(for: capture), ExportFormat(fileExtension: capture.fileURL.pathExtension) != format else {
             return PreparedFile(file: Self.file(capture.fileURL, named: name), copy: nil)
         }
-        let copy = FileManager.default.temporaryDirectory
-            .appendingPathComponent("upload-\(UUID().uuidString).\(format.fileExtension)", isDirectory: false)
+        let url = store.uploadCopyURL(fileExtension: format.fileExtension)
+        let copy = PreparedFile(file: Self.file(url, named: name), copy: url)
         do {
-            try await Self.export(capture.fileURL, scale: capture.scale, as: format, to: copy)
+            try await Self.export(capture.fileURL, scale: capture.scale, as: format, to: url)
         } catch {
-            try? FileManager.default.removeItem(at: copy)
+            copy.removeCopy()
             throw error
         }
-        return PreparedFile(file: Self.file(copy, named: name), copy: copy)
+        return copy
     }
 
     private nonisolated static func export(_ source: URL, scale: CGFloat, as format: ExportFormat, to destination: URL) async throws {
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try ExportFormat.export(source, scale: scale, as: format, to: destination)
     }
 

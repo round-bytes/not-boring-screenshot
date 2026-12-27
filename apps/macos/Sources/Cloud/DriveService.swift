@@ -51,17 +51,19 @@ final class DriveService: UploadDestination {
     private let client: LazyClient<String, DriveClient>
 
     /// Call on the main thread. Copies the client ID out of `settings` and
-    /// returns: nothing is read from the Keychain and no client is built here.
+    /// returns: nothing is read from the Keychain, nothing is asked of the
+    /// core and no client is built here. Without `endpoints`, Google's are
+    /// asked of the core when the client is built, on the service's queue.
     /// `openURL` sends the browser to the sign-in page and says whether it did.
     @MainActor
-    init(settings: AppSettings, secrets: SecretStore, endpoints: Endpoints = googleEndpoints(), bundle: Bundle = .main,
+    init(settings: AppSettings, secrets: SecretStore, endpoints: Endpoints? = nil, bundle: Bundle = .main,
          openURL: @escaping @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
         self.settings = settings
         self.openURL = openURL
         client = LazyClient(name: "drive", configuration: settings.googleClientID) { clientID in
             guard !clientID.isEmpty else { return nil }
             let config = DriveConfig(clientId: clientID, clientSecret: GoogleCredentials.clientSecret(secrets: secrets, bundle: bundle),
-                                     endpoints: endpoints)
+                                     endpoints: endpoints ?? googleEndpoints())
             return try? DriveClient(config: config, store: secrets)
         }
     }

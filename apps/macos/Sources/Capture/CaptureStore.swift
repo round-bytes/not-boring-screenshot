@@ -97,6 +97,15 @@ struct CaptureStore {
         return url
     }
 
+    /// Where the copy an upload sends goes, when the session file will not
+    /// do: a folder of its own under the drag root, so two uploads never share
+    /// one and the launch purge covers a copy a quit left behind. The folder
+    /// is not made here.
+    func uploadCopyURL(fileExtension: String) -> URL {
+        dragRoot.appendingPathComponent("Upload-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("upload.\(fileExtension)", isDirectory: false)
+    }
+
     /// Removes every drag copy of one capture.
     func removeDragCopies(id: UUID) {
         try? FileManager.default.removeItem(at: dragRoot.appendingPathComponent(id.uuidString, isDirectory: true))

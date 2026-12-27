@@ -10,8 +10,14 @@ final class CloudSwitchTests: XCTestCase {
     private var suiteName: String!
     private var settings: AppSettings!
     private var pasteboard: NSPasteboard!
+    /// Every fake a test made, and every app: a test that fails while a gate
+    /// is closed leaves no upload waiting.
+    private var destinations: [FakeDestination] = []
+    private var environments: [AppEnvironment] = []
 
     override func setUp() async throws {
+        destinations = []
+        environments = []
         tmp = try makeTempFolder("CloudSwitchTests")
         suiteName = "CloudSwitchTests.\(UUID().uuidString)"
         settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
@@ -19,6 +25,13 @@ final class CloudSwitchTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        for destination in destinations {
+            destination.readiness.open()
+            destination.finish.open()
+        }
+        for env in environments { await env.uploads?.settled() }
+        environments = []
+        destinations = []
         pasteboard.releaseGlobally()
         UserDefaults().removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: tmp)
@@ -52,6 +65,7 @@ final class CloudSwitchTests: XCTestCase {
 
     func testThumbnailWithoutCloudHasNoUploadButtonAndIgnoresCommandU() throws {
         let view = thumbnail(showsUpload: false)
+        view.showHoverForSnapshot(true)
         let delegate = RecordingThumbnailDelegate()
         view.delegate = delegate
         // Upload sat in the bottom-right corner; the other three remain.
@@ -65,6 +79,7 @@ final class CloudSwitchTests: XCTestCase {
 
     func testThumbnailWithCloudHasTheUploadButtonAndCommandU() throws {
         let view = thumbnail(showsUpload: true)
+        view.showHoverForSnapshot(true)
         let delegate = RecordingThumbnailDelegate()
         view.delegate = delegate
         let button = try XCTUnwrap(view.hitTest(CGPoint(x: 198, y: 22)) as? NSButton)
@@ -130,10 +145,13 @@ final class CloudSwitchTests: XCTestCase {
     /// The app with uploads to fakes: nothing here reaches the Keychain or
     /// the network.
     private func environment(_ drive: FakeDestination, cloud: FakeDestination? = nil, available: Bool = true) -> AppEnvironment {
+        let cloud = cloud ?? FakeDestination(.notBoringCloud)
+        destinations += [drive, cloud]
         let env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: available,
-                                 uploadDestinations: UploadDestinations(googleDrive: drive, notBoringCloud: cloud ?? FakeDestination(.notBoringCloud)),
+                                 uploadDestinations: UploadDestinations(googleDrive: drive, notBoringCloud: cloud),
                                  historyRoot: tmp.appendingPathComponent("History"), captureRoot: tmp.appendingPathComponent("Captures"))
         env.pasteboard = pasteboard
+        environments.append(env)
         return env
     }
 
@@ -173,6 +191,12 @@ final class CloudSwitchTests: XCTestCase {
         await untilHeld(drive)
         XCTAssertEqual(card.statusText, "Uploading…")
         XCTAssertEqual(card.uploadProgress ?? 0, 0.5, accuracy: 0.0001)
+        // The pointer is on the card, yet none of its buttons takes a click.
+        card.showHoverForSnapshot(true)
+        for button in card.hoverButtons {
+            let centre = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: card)
+            XCTAssertFalse(card.hitTest(centre) is CardButton, "\(button.toolTip ?? "") takes a click while uploading")
+        }
         drive.finish.open()
         await env.uploads?.settled()
         XCTAssertEqual(card.statusText, "Link copied")
@@ -252,6 +276,54 @@ final class CloudSwitchTests: XCTestCase {
         XCTAssertNil(card.statusText, "what the cancelled call returned is ignored")
         scheduler.fireAll()
         XCTAssertFalse(env.quickAccess.isShowing(id: c.id))
+    }
+
+    /// The press shows the upload at once, while the destination is still
+    /// asked whether it is ready, and the card is not closed by its time
+    /// meanwhile.
+    func testTheCardShowsTheUploadFromThePressAndStaysWhileReadinessIsAsked() async throws {
+        let drive = FakeDestination()
+        drive.readiness.close()
+        settings.autoCloseEnabled = true
+        settings.autoCloseAction = .close
+        let env = environment(drive)
+        defer { env.quickAccess.closeAll() }
+        let scheduler = FakeScheduler()
+        env.quickAccess.schedule = { scheduler.schedule($0, $1) }
+        let c = try capture()
+        env.quickAccess.present(c)
+        let card = try XCTUnwrap(env.quickAccess.panels[c.id]?.thumbnail)
+        env.quickAccess.thumbnailUpload(c.id)
+        XCTAssertEqual(card.statusText, "Uploading…")
+        XCTAssertEqual(card.uploadProgress, 0, "an empty bar")
+        XCTAssertEqual(card.allButtons.compactMap(\.toolTip), ["Cancel Upload"])
+        scheduler.fireAll()
+        XCTAssertTrue(env.quickAccess.isShowing(id: c.id), "a card stays while readiness is asked")
+        drive.readiness.open()
+        await env.uploads?.settled()
+        XCTAssertEqual(card.statusText, "Link copied")
+    }
+
+    /// Whatever the card shows, it is not closed by its time while its
+    /// capture uploads.
+    func testACardIsNotClosedByItsTimeWhileItsCaptureUploads() throws {
+        settings.autoCloseEnabled = true
+        settings.autoCloseAction = .close
+        let controller = quickAccess(FakeHooks(isCloudAvailable: true))
+        defer { controller.closeAll() }
+        let scheduler = FakeScheduler()
+        controller.schedule = { scheduler.schedule($0, $1) }
+        var uploading = true
+        controller.isUploading = { _ in uploading }
+        let c = try capture()
+        controller.present(c)
+        scheduler.fireAll()
+        XCTAssertTrue(controller.isShowing(id: c.id))
+        uploading = false
+        controller.setStatus(.uploading(0), for: c.id)
+        controller.setStatus(.idle, for: c.id)
+        scheduler.fireAll()
+        XCTAssertFalse(controller.isShowing(id: c.id), "closed once it is no longer uploading")
     }
 
     func testDeletingACardStopsItsUpload() async throws {

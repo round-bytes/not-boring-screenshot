@@ -92,14 +92,32 @@ enum OverlayLayout {
     static let progressLineWidth: CGFloat = 4
     /// The ring in the middle of a card whose GIF is being made.
     static let progressRingRadius: CGFloat = 17
-    /// Under the coloured part of the ring and of the bar.
+    /// Under the coloured part of the ring.
     static let progressTrack = NSColor.white.withAlphaComponent(0.3)
-    /// The words and the check mark over the card's dim.
-    static let statusInk = NSColor.white
+    /// White words and glyphs over a card's dark fills: an upload's status,
+    /// and a recording's badge.
+    static let cardInk = NSColor.white
+    /// Under the blurred copy of the capture an upload's status sits on, and
+    /// all there is without one: nothing of the card shows through.
+    static let statusBackdropFill = NSColor.black
+    /// Over the blurred copy of the capture an upload's status sits on: dark
+    /// enough that the words read over a white capture (at least 4.5:1).
+    static let statusBackdropDim = NSColor.black.withAlphaComponent(0.6)
+    /// Under the coloured part of the upload bar: darker than the backdrop over
+    /// a light capture, and set off from a black one by its edge.
+    static let uploadBarTrack = NSColor.black.withAlphaComponent(0.35)
+    static let uploadBarTrackEdge = NSColor.white.withAlphaComponent(0.3)
+    static let uploadBarTrackEdgeWidth: CGFloat = 1
     /// From the card's leading edge to the upload bar.
     static let uploadBarInset: CGFloat = 14
-    /// From the upload bar's end to the cancel button at its right end.
+    /// From the upload bar's end to the cancel button's disc.
     static let uploadBarGap: CGFloat = 8
+    /// The upload's cancel: a small disc, lighter than the corner buttons. It
+    /// takes clicks over a corner button's area, centred on the disc.
+    static let uploadCancelSize: CGFloat = 16
+    static let uploadCancelFill = NSColor.white.withAlphaComponent(0.78)
+    static let uploadCancelPressedFill = NSColor.white.withAlphaComponent(0.6)
+    static let uploadCancelInk = NSColor(white: 0.12, alpha: 1)
     /// Between the check mark and "Link copied" under it.
     static let statusGlyphGap: CGFloat = 8
     /// From the card's sides to a status's words.
