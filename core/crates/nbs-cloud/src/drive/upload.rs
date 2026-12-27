@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use reqwest::StatusCode;
 use reqwest::blocking::{Body, RequestBuilder, Response};
-use reqwest::header::{CONTENT_RANGE, LOCATION, RANGE};
+use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, LOCATION, RANGE};
 use serde::Deserialize;
 
 use super::auth::{percent_encode, unexpected_response};
@@ -26,8 +26,9 @@ pub const CHUNK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 const CHUNK_UNIT: u64 = 256 * 1024;
 const DEFAULT_BACKOFF: Duration = Duration::from_millis(500);
-/// The most a single read of the file hands over, so progress moves in small steps.
-const READ_STEP: usize = 32 * 1024;
+/// Progress is passed on only after this many new bytes, or a 200th of the file if larger.
+const MIN_REPORT_STEP: u64 = 64 * 1024;
+const REPORT_DIVISOR: u64 = 200;
 /// Deleting an abandoned session must not keep a cancel waiting.
 const SESSION_DELETE_TIMEOUT: Duration = Duration::from_secs(5);
 const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
@@ -92,10 +93,21 @@ struct Reporter {
 }
 
 impl Reporter {
+    /// Reports bytes handed to the network, but only once they add up to a visible step.
     fn report(&self, sent: u64) {
+        self.pass_on(sent, false);
+    }
+
+    /// Reports bytes the server has acknowledged, whatever the step.
+    fn report_acknowledged(&self, sent: u64) {
+        self.pass_on(sent, true);
+    }
+
+    fn pass_on(&self, sent: u64, always: bool) {
+        let step = MIN_REPORT_STEP.max(self.total / REPORT_DIVISOR);
         let sent = sent.min(self.total.saturating_sub(1));
         let mut highest = self.highest.lock().unwrap_or_else(|p| p.into_inner());
-        if sent > *highest {
+        if sent > *highest && (always || sent - *highest >= step) {
             *highest = sent;
             // Held across the call so two reports cannot arrive out of order.
             self.sink.on_progress(sent, self.total);
@@ -108,8 +120,8 @@ impl Reporter {
     }
 }
 
-/// The body of one chunk: a slice of the file, read in small steps. Every read stops at once
-/// when the upload is cancelled and reports how much has been handed over.
+/// The body of one chunk: a slice of the file. Every read stops at once when the upload is
+/// cancelled and reports how much has been handed over.
 struct ChunkReader {
     file: io::Take<File>,
     start: u64,
@@ -121,10 +133,9 @@ struct ChunkReader {
 impl Read for ChunkReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.cancel.is_cancelled() {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+            return Err(io::Error::other("cancelled"));
         }
-        let room = buf.len().min(READ_STEP);
-        let n = self.file.read(&mut buf[..room])?;
+        let n = self.file.read(buf)?;
         if n > 0 {
             self.handed += n as u64;
             self.reporter.report(self.start + self.handed);
@@ -184,6 +195,11 @@ impl DriveClient {
             }
             Err(other) => return Err(other),
         };
+        if cancel.is_cancelled() {
+            // The last bytes were in when the cancel came: nothing may be shared or kept.
+            self.delete_file(&id);
+            return Err(CloudError::Cancelled);
+        }
         reporter.finish();
         let is_public = request.make_public && self.share(&id);
         Ok(UploadResult {
@@ -255,7 +271,8 @@ impl DriveClient {
                 .bearer_auth(token)
                 .header("X-Upload-Content-Type", &request.mime_type)
                 .header("X-Upload-Content-Length", total)
-                .json(&metadata))
+                .header(CONTENT_TYPE, "application/json; charset=UTF-8")
+                .body(metadata.to_string()))
         })?;
         if !response.status().is_success() {
             return Err(failure(response));
@@ -286,6 +303,8 @@ impl DriveClient {
         let settings = self.upload_settings;
         let mut offset = 0;
         let mut failures = 0u32;
+        // The most the server has ever acknowledged; failures are forgiven only past it.
+        let mut high_water = 0;
         let mut ask_server = false;
         loop {
             if cancel.is_cancelled() {
@@ -300,28 +319,31 @@ impl DriveClient {
             match outcome {
                 Ok(Step::Done(id)) => return Ok(id),
                 Ok(Step::Next(stored)) if stored >= total => return Err(unexpected_response()),
-                Ok(Step::Next(stored)) if ask_server => {
-                    // The server's count is the truth, even when it is behind our own.
-                    offset = stored;
-                    ask_server = false;
-                    reporter.report(stored);
-                }
-                Ok(Step::Next(stored)) if stored > offset => {
-                    offset = stored;
-                    failures = 0;
-                    reporter.report(stored);
-                }
-                // A chunk that moved the session nowhere is a failure like any other.
-                Ok(Step::Next(_)) => {
-                    failures += 1;
-                    if failures >= MAX_ATTEMPTS {
-                        return Err(CloudError::Server {
-                            status: 308,
-                            message: "the upload made no progress".into(),
-                        });
+                Ok(Step::Next(stored)) => {
+                    let advanced = stored > high_water;
+                    if advanced {
+                        high_water = stored;
+                        failures = 0;
+                        reporter.report_acknowledged(stored);
                     }
-                    self.wait_before_retry(failures);
-                    ask_server = true;
+                    if ask_server {
+                        // The server's count is the truth, even when it is behind our own.
+                        offset = stored;
+                        ask_server = false;
+                    } else if stored > offset {
+                        offset = stored;
+                    } else {
+                        // A chunk that moved the session nowhere is a failure like any other.
+                        failures += 1;
+                        if failures >= MAX_ATTEMPTS {
+                            return Err(CloudError::Server {
+                                status: 308,
+                                message: "the upload made no progress".into(),
+                            });
+                        }
+                        self.wait_before_retry(failures);
+                        ask_server = true;
+                    }
                 }
                 Err(_) if cancel.is_cancelled() => return Err(CloudError::Cancelled),
                 Err(error) if is_transient(&error) => {
@@ -403,8 +425,16 @@ impl DriveClient {
         });
     }
 
-    /// Lets anyone with the link read the file. A refusal leaves the upload private: the
-    /// file is already there, and failing now would only invite a duplicate.
+    /// Removes a file that was uploaded but must not stay. Nothing depends on the answer.
+    fn delete_file(&self, id: &str) {
+        let url = format!("{}/files/{}", self.config.endpoints.api, percent_encode(id));
+        let timeout = self.request_timeout.min(SESSION_DELETE_TIMEOUT);
+        let _ = self.send(|token| Ok(self.http.delete(&url).timeout(timeout).bearer_auth(token)));
+    }
+
+    /// Lets anyone with the link read the file, trying again when the failure is transient.
+    /// A refusal leaves the upload private: the file is already there, and failing now would
+    /// only invite a duplicate.
     fn share(&self, id: &str) -> bool {
         let url = format!(
             "{}/files/{}/permissions",
@@ -412,15 +442,32 @@ impl DriveClient {
             percent_encode(id)
         );
         let permission = serde_json::json!({ "role": "reader", "type": "anyone" });
-        self.send(|token| {
-            Ok(self
-                .http
-                .post(&url)
-                .timeout(self.request_timeout)
-                .bearer_auth(token)
-                .json(&permission))
-        })
-        .is_ok_and(|response| response.status().is_success())
+        for attempt in 1..=MAX_ATTEMPTS {
+            let outcome = self
+                .send(|token| {
+                    Ok(self
+                        .http
+                        .post(&url)
+                        .timeout(self.request_timeout)
+                        .bearer_auth(token)
+                        .json(&permission))
+                })
+                .and_then(|response| {
+                    if response.status().is_success() {
+                        Ok(())
+                    } else {
+                        Err(failure(response))
+                    }
+                });
+            match outcome {
+                Ok(()) => return true,
+                Err(error) if is_transient(&error) && attempt < MAX_ATTEMPTS => {
+                    self.wait_before_retry(attempt);
+                }
+                Err(_) => return false,
+            }
+        }
+        false
     }
 
     /// Sends a request with the access token. A 401 means the token was refused: it is
@@ -485,26 +532,33 @@ fn stored_bytes(response: &Response) -> Result<u64, CloudError> {
         .ok_or_else(unexpected_response)
 }
 
-/// The error for a refused request. Only the status and, for a 403, the quota reason are read.
+/// The error for a refused request. Only the status and, for a 403, the reason are read.
+/// A 403 for too many requests is a transient failure, so it is reported as a 429.
 fn failure(response: Response) -> CloudError {
     let status = response.status();
-    if status == StatusCode::FORBIDDEN && is_quota_error(response) {
-        return CloudError::QuotaExceeded;
+    if status == StatusCode::FORBIDDEN {
+        let reasons = error_reasons(response);
+        let has = |name: &str| reasons.iter().any(|reason| reason == name);
+        if has("storageQuotaExceeded") {
+            return CloudError::QuotaExceeded;
+        }
+        if has("rateLimitExceeded") || has("userRateLimitExceeded") {
+            return http::status_error(StatusCode::TOO_MANY_REQUESTS);
+        }
+        return http::status_error(status);
     }
     http::status_error(status)
 }
 
-fn is_quota_error(response: Response) -> bool {
+/// The `reason` of each error in a Google error body.
+fn error_reasons(response: Response) -> Vec<String> {
     response
         .json::<ErrorBody>()
         .ok()
         .and_then(|body| body.error)
         .and_then(|detail| detail.errors)
-        .is_some_and(|items| {
-            items
-                .iter()
-                .any(|item| item.reason.as_deref() == Some("storageQuotaExceeded"))
-        })
+        .map(|items| items.into_iter().filter_map(|item| item.reason).collect())
+        .unwrap_or_default()
 }
 
 /// A failure that another try may cure: the network, a busy or broken server.
