@@ -1,0 +1,455 @@
+//! The client of Not Boring Cloud, the small server a person hosts themselves. A capture is
+//! uploaded in parts and answered with a share link.
+
+use std::io::Read;
+use std::sync::Arc;
+use std::time::Duration;
+
+use reqwest::blocking::{Body, Client, Response};
+use reqwest::header::CONTENT_TYPE;
+use reqwest::{StatusCode, Url};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+use crate::transfer::{
+    CHUNK_TIMEOUT, Reporter, file_length, is_transient, open_slice, same_origin, wait_before_retry,
+};
+use crate::{
+    CancelToken, CloudError, MAX_ATTEMPTS, SecretStore, UploadProgress, UploadRequest,
+    UploadResult, http,
+};
+
+/// Where the token of the server is kept in the `SecretStore`.
+pub const KEY_CLOUD_TOKEN: &str = "cloud.token";
+
+const DEFAULT_BACKOFF: Duration = Duration::from_millis(500);
+/// Removing an abandoned upload must not keep a cancel or a failure waiting.
+const DISCARD_TIMEOUT: Duration = Duration::from_secs(5);
+/// No answer of the server is longer than this; anything more is not read.
+const MAX_BODY: u64 = 64 * 1024;
+const MAX_CODE_LEN: usize = 64;
+const MAX_ID_LEN: usize = 64;
+
+/// Which server to talk to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudConfig {
+    pub base_url: String,
+}
+
+/// What the server says about itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Instance {
+    pub name: String,
+    pub max_size: u64,
+    pub part_size: u64,
+}
+
+pub struct CloudClient {
+    base: String,
+    store: Arc<dyn SecretStore>,
+    http: Client,
+    backoff: Duration,
+    chunk_timeout: Duration,
+}
+
+#[derive(Deserialize)]
+struct MeBody {
+    name: Option<String>,
+    max_size: Option<u64>,
+    part_size: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct CreatedBody {
+    id: Option<String>,
+    part_size: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct CompleteBody {
+    link: Option<String>,
+}
+
+/// An upload the server has started.
+struct Created {
+    id: String,
+    part_size: Option<u64>,
+}
+
+impl CloudClient {
+    /// The address must be `https://`, or `http://` for `localhost` and `127.0.0.1` only, and
+    /// carry no path, query, fragment or user info.
+    pub fn new(config: CloudConfig, store: Arc<dyn SecretStore>) -> Result<Self, CloudError> {
+        let base = normalize(&config.base_url).ok_or(CloudError::NotConfigured)?;
+        let http = http::client(http::is_loopback(&base))?;
+        Ok(Self {
+            base,
+            store,
+            http,
+            backoff: DEFAULT_BACKOFF,
+            chunk_timeout: CHUNK_TIMEOUT,
+        })
+    }
+
+    /// Sets the wait before the first retry; it doubles after each failure.
+    pub fn with_backoff(mut self, first: Duration) -> Self {
+        self.backoff = first;
+        self
+    }
+
+    /// Replaces the 10 minute limit on one part request.
+    #[doc(hidden)]
+    pub fn with_chunk_timeout(mut self, timeout: Duration) -> Self {
+        self.chunk_timeout = timeout;
+        self
+    }
+
+    /// True when a token is stored.
+    pub fn is_connected(&self) -> bool {
+        self.store.get(KEY_CLOUD_TOKEN.to_string()).is_some()
+    }
+
+    /// Asks the server about itself with this token and keeps the token only if it works.
+    pub fn connect(&self, token: String) -> Result<Instance, CloudError> {
+        let token = token.trim().to_string();
+        if !is_token(&token) {
+            return Err(CloudError::AccessDenied);
+        }
+        let instance = self.fetch_instance(&token)?;
+        self.store
+            .set(KEY_CLOUD_TOKEN.to_string(), token)
+            .map_err(CloudError::Store)?;
+        Ok(instance)
+    }
+
+    /// What the server says about itself, asked with the stored token.
+    pub fn instance(&self) -> Result<Instance, CloudError> {
+        let token = self.token()?;
+        self.attempt(&CancelToken::new(), || self.fetch_instance(&token))
+    }
+
+    /// Forgets the token.
+    pub fn disconnect(&self) -> Result<(), CloudError> {
+        self.store
+            .delete(KEY_CLOUD_TOKEN.to_string())
+            .map_err(CloudError::Store)
+    }
+
+    /// Uploads a file and returns its share link. Blocks until done, failed or cancelled; a
+    /// cancelled or failed upload is removed from the server. Every link of this server is
+    /// public to whoever has it, so `make_public` changes nothing.
+    pub fn upload(
+        &self,
+        request: UploadRequest,
+        progress: Arc<dyn UploadProgress>,
+        cancel: Arc<CancelToken>,
+    ) -> Result<UploadResult, CloudError> {
+        let token = self.token()?;
+        let total = file_length(&request.path)?;
+        if cancel.is_cancelled() {
+            return Err(CloudError::Cancelled);
+        }
+        let created = self.attempt(&cancel, || self.create(&token, &request, total))?;
+        let reporter = Arc::new(Reporter::new(progress, total));
+        let sent = self.send_parts(&token, &created, (&request.path, total), &reporter, &cancel);
+        let link = match sent {
+            Ok(link) => link,
+            // A dead token could not delete anything either.
+            Err(CloudError::ReconnectRequired) => return Err(CloudError::ReconnectRequired),
+            Err(error) => {
+                self.discard(&token, &created.id);
+                return Err(error);
+            }
+        };
+        if cancel.is_cancelled() {
+            self.discard(&token, &created.id);
+            return Err(CloudError::Cancelled);
+        }
+        reporter.finish();
+        Ok(UploadResult {
+            remote_id: created.id,
+            link,
+            is_public: true,
+        })
+    }
+
+    /// Removes an upload. An upload that is already gone counts as removed.
+    pub fn delete(&self, remote_id: String) -> Result<(), CloudError> {
+        let token = self.token()?;
+        if !is_id(&remote_id) {
+            return Err(CloudError::Server {
+                status: 400,
+                message: "invalid upload id".into(),
+            });
+        }
+        let url = self.upload_url(&remote_id, "");
+        self.attempt(&CancelToken::new(), || {
+            let response = self
+                .http
+                .delete(&url)
+                .timeout(http::SHORT_REQUEST_TIMEOUT)
+                .bearer_auth(&token)
+                .send()
+                .map_err(|e| http::network_error(&e))?;
+            let status = response.status();
+            if status.is_success() || status == StatusCode::NOT_FOUND {
+                Ok(())
+            } else {
+                Err(refusal(response))
+            }
+        })
+    }
+
+    fn token(&self) -> Result<String, CloudError> {
+        self.store
+            .get(KEY_CLOUD_TOKEN.to_string())
+            .ok_or(CloudError::NotConnected)
+    }
+
+    fn upload_url(&self, id: &str, tail: &str) -> String {
+        format!("{}/api/v1/uploads/{id}{tail}", self.base)
+    }
+
+    fn fetch_instance(&self, token: &str) -> Result<Instance, CloudError> {
+        let response = self
+            .http
+            .get(format!("{}/api/v1/me", self.base))
+            .timeout(http::SHORT_REQUEST_TIMEOUT)
+            .bearer_auth(token)
+            .send()
+            .map_err(|e| http::network_error(&e))?;
+        if response.status() != StatusCode::OK {
+            return Err(refusal(response));
+        }
+        let body: Option<MeBody> = read_json(response);
+        match body {
+            Some(MeBody {
+                name: Some(name),
+                max_size: Some(max_size),
+                part_size: Some(part_size),
+            }) if part_size > 0 => Ok(Instance {
+                name,
+                max_size,
+                part_size,
+            }),
+            _ => Err(bad_answer(200, "unexpected response")),
+        }
+    }
+
+    fn create(
+        &self,
+        token: &str,
+        request: &UploadRequest,
+        total: u64,
+    ) -> Result<Created, CloudError> {
+        let body = serde_json::json!({
+            "name": request.name,
+            "mime_type": request.mime_type,
+            "size": total,
+        });
+        let response = self
+            .http
+            .post(format!("{}/api/v1/uploads", self.base))
+            .timeout(http::SHORT_REQUEST_TIMEOUT)
+            .bearer_auth(token)
+            .json(&body)
+            .send()
+            .map_err(|e| http::network_error(&e))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(refusal(response));
+        }
+        let created: Option<CreatedBody> = read_json(response);
+        match created {
+            Some(CreatedBody {
+                id: Some(id),
+                part_size,
+            }) if is_id(&id) => Ok(Created { id, part_size }),
+            _ => Err(bad_answer(status.as_u16(), "unexpected upload id")),
+        }
+    }
+
+    /// Sends the file part by part, then completes the upload and returns its link.
+    fn send_parts(
+        &self,
+        token: &str,
+        created: &Created,
+        (path, total): (&str, u64),
+        reporter: &Arc<Reporter>,
+        cancel: &Arc<CancelToken>,
+    ) -> Result<String, CloudError> {
+        let part_size = created
+            .part_size
+            .filter(|&size| size > 0)
+            .ok_or_else(|| bad_answer(201, "unexpected part size"))?;
+        for n in 1..=total.div_ceil(part_size) {
+            let start = (n - 1) * part_size;
+            let end = start.saturating_add(part_size).min(total);
+            let url = self.upload_url(&created.id, &format!("/parts/{n}"));
+            self.attempt(cancel, || {
+                let body = open_slice(path, (start, end), cancel, reporter)?;
+                let response = self
+                    .http
+                    .put(&url)
+                    .timeout(self.chunk_timeout)
+                    .bearer_auth(token)
+                    .header(CONTENT_TYPE, "application/octet-stream")
+                    .body(Body::sized(body, end - start))
+                    .send()
+                    .map_err(|e| http::network_error(&e))?;
+                if response.status().is_success() {
+                    Ok(())
+                } else {
+                    Err(refusal(response))
+                }
+            })?;
+            reporter.report_acknowledged(end);
+        }
+        self.attempt(cancel, || self.complete(token, &created.id))
+    }
+
+    /// Finishes the upload. Only a link to the configured server is passed on, since the app
+    /// puts it on the clipboard.
+    fn complete(&self, token: &str, id: &str) -> Result<String, CloudError> {
+        let response = self
+            .http
+            .post(self.upload_url(id, "/complete"))
+            .timeout(http::SHORT_REQUEST_TIMEOUT)
+            .bearer_auth(token)
+            .send()
+            .map_err(|e| http::network_error(&e))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(refusal(response));
+        }
+        match read_json::<CompleteBody>(response) {
+            Some(CompleteBody { link: Some(link) }) if self.owns(&link) => Ok(link),
+            _ => Err(bad_answer(status.as_u16(), "unexpected link")),
+        }
+    }
+
+    /// True when the link is on the scheme, host and port of the configured address.
+    fn owns(&self, link: &str) -> bool {
+        same_origin(link, &self.base)
+            && Url::parse(link).is_ok_and(|u| u.username().is_empty() && u.password().is_none())
+    }
+
+    /// Asks the server to forget an upload. Nothing depends on the answer.
+    fn discard(&self, token: &str, id: &str) {
+        let _ = self
+            .http
+            .delete(self.upload_url(id, ""))
+            .timeout(DISCARD_TIMEOUT)
+            .bearer_auth(token)
+            .send();
+    }
+
+    /// Runs one request, again after a transient failure, at most `MAX_ATTEMPTS` times in all.
+    /// A refused token is forgotten. A cancel ends it at once.
+    fn attempt<T>(
+        &self,
+        cancel: &CancelToken,
+        mut once: impl FnMut() -> Result<T, CloudError>,
+    ) -> Result<T, CloudError> {
+        let mut failures = 0;
+        loop {
+            if cancel.is_cancelled() {
+                return Err(CloudError::Cancelled);
+            }
+            match once() {
+                Ok(value) => return Ok(value),
+                Err(_) if cancel.is_cancelled() => return Err(CloudError::Cancelled),
+                Err(CloudError::AccessDenied) => {
+                    let _ = self.store.delete(KEY_CLOUD_TOKEN.to_string());
+                    return Err(CloudError::ReconnectRequired);
+                }
+                Err(error) if is_transient(&error) => {
+                    failures += 1;
+                    if failures >= MAX_ATTEMPTS {
+                        return Err(error);
+                    }
+                    wait_before_retry(self.backoff, failures);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+}
+
+/// The address as scheme, host and port, or `None` when it is not one this client may use.
+fn normalize(text: &str) -> Option<String> {
+    let url = Url::parse(text.trim()).ok()?;
+    let host = url.host_str()?;
+    let local = matches!(host, "localhost" | "127.0.0.1");
+    let allowed = match url.scheme() {
+        "https" => true,
+        "http" => local,
+        _ => false,
+    };
+    let bare = url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && !url.authority().contains('@');
+    (allowed && bare).then(|| url.origin().ascii_serialization())
+}
+
+/// A token is sent in a header: visible ASCII only, no spaces.
+fn is_token(token: &str) -> bool {
+    !token.is_empty() && token.bytes().all(|b| (0x21..=0x7e).contains(&b))
+}
+
+/// An upload id goes into addresses, so it may only be letters, digits, `_` and `-`.
+fn is_id(id: &str) -> bool {
+    (1..=MAX_ID_LEN).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// The body of an answer, if it is JSON of the wanted shape and not unreasonably long.
+fn read_json<T: DeserializeOwned>(response: Response) -> Option<T> {
+    let mut body = Vec::new();
+    response.take(MAX_BODY).read_to_end(&mut body).ok()?;
+    serde_json::from_slice(&body).ok()
+}
+
+/// An answer that is not what the API promises. The message is fixed.
+fn bad_answer(status: u16, message: &str) -> CloudError {
+    CloudError::Server {
+        status,
+        message: message.into(),
+    }
+}
+
+/// The error for a refused request. A 401 is `AccessDenied`; the caller decides what that
+/// means. For other 4xx the server's error code is the message, if it looks like one.
+fn refusal(response: Response) -> CloudError {
+    let status = response.status();
+    match status.as_u16() {
+        401 => CloudError::AccessDenied,
+        413 => CloudError::TooLarge,
+        415 => CloudError::UnsupportedType,
+        400..=499 if status != StatusCode::TOO_MANY_REQUESTS => match error_code(response) {
+            Some(message) => CloudError::Server {
+                status: status.as_u16(),
+                message,
+            },
+            None => http::status_error(status),
+        },
+        _ => http::status_error(status),
+    }
+}
+
+/// The `error` of a JSON error body, when it is 1 to 64 characters of `a-z`, `0-9` and `_`.
+fn error_code(response: Response) -> Option<String> {
+    let body: serde_json::Value = read_json(response)?;
+    let code = body.get("error")?.as_str()?;
+    let fine = !code.is_empty()
+        && code.len() <= MAX_CODE_LEN
+        && code
+            .bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'));
+    fine.then(|| code.to_string())
+}

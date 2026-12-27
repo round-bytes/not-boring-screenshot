@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod drive;
 mod http;
+pub mod notboring;
+mod transfer;
 
 /// Where tokens and other secrets are kept. The app backs it with the Keychain.
 pub trait SecretStore: Send + Sync {

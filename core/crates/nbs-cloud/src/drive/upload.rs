@@ -1,8 +1,6 @@
 //! Resumable uploads to Google Drive, with an optional public link.
 
-use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::StatusCode;
@@ -12,6 +10,9 @@ use serde::Deserialize;
 
 use super::auth::{percent_encode, unexpected_response};
 use super::{DriveClient, KEY_FOLDER_ID};
+use crate::transfer::{
+    Reporter, file_length, is_transient, open_slice, same_origin, wait_before_retry,
+};
 use crate::{
     CancelToken, CloudError, MAX_ATTEMPTS, UploadProgress, UploadRequest, UploadResult, http,
 };
@@ -20,15 +21,10 @@ use crate::{
 pub const FOLDER_NAME: &str = "Not Boring Screenshot";
 /// Bytes sent per request; Drive wants a multiple of 256 KiB for all but the last one.
 pub const CHUNK_SIZE: u64 = 8 * 1024 * 1024;
-/// How long one chunk request may take in total. The blocking client has no limit for
-/// "no progress", so this bounds a connection that goes quiet; a timed-out chunk is resumed.
-pub const CHUNK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+pub use crate::transfer::CHUNK_TIMEOUT;
 
 const CHUNK_UNIT: u64 = 256 * 1024;
 const DEFAULT_BACKOFF: Duration = Duration::from_millis(500);
-/// Progress is passed on only after this many new bytes, or a 200th of the file if larger.
-const MIN_REPORT_STEP: u64 = 64 * 1024;
-const REPORT_DIVISOR: u64 = 200;
 /// Deleting an abandoned session must not keep a cancel waiting.
 const SESSION_DELETE_TIMEOUT: Duration = Duration::from_secs(5);
 const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
@@ -84,66 +80,6 @@ enum Step {
     Next(u64),
 }
 
-/// Passes progress on to the caller: it never goes down, and it stays below the total
-/// until `finish`, which is called once the server has acknowledged the last byte.
-struct Reporter {
-    sink: Arc<dyn UploadProgress>,
-    total: u64,
-    highest: Mutex<u64>,
-}
-
-impl Reporter {
-    /// Reports bytes handed to the network, but only once they add up to a visible step.
-    fn report(&self, sent: u64) {
-        self.pass_on(sent, false);
-    }
-
-    /// Reports bytes the server has acknowledged, whatever the step.
-    fn report_acknowledged(&self, sent: u64) {
-        self.pass_on(sent, true);
-    }
-
-    fn pass_on(&self, sent: u64, always: bool) {
-        let step = MIN_REPORT_STEP.max(self.total / REPORT_DIVISOR);
-        let sent = sent.min(self.total.saturating_sub(1));
-        let mut highest = self.highest.lock().unwrap_or_else(|p| p.into_inner());
-        if sent > *highest && (always || sent - *highest >= step) {
-            *highest = sent;
-            // Held across the call so two reports cannot arrive out of order.
-            self.sink.on_progress(sent, self.total);
-        }
-    }
-
-    fn finish(&self) {
-        let _held = self.highest.lock().unwrap_or_else(|p| p.into_inner());
-        self.sink.on_progress(self.total, self.total);
-    }
-}
-
-/// The body of one chunk: a slice of the file. Every read stops at once when the upload is
-/// cancelled and reports how much has been handed over.
-struct ChunkReader {
-    file: io::Take<File>,
-    start: u64,
-    handed: u64,
-    cancel: Arc<CancelToken>,
-    reporter: Arc<Reporter>,
-}
-
-impl Read for ChunkReader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.cancel.is_cancelled() {
-            return Err(io::Error::other("cancelled"));
-        }
-        let n = self.file.read(buf)?;
-        if n > 0 {
-            self.handed += n as u64;
-            self.reporter.report(self.start + self.handed);
-        }
-        Ok(n)
-    }
-}
-
 impl DriveClient {
     /// Sets how many bytes each chunk request carries, rounded down to a multiple of 256 KiB
     /// (and at least one such unit), as Drive requires.
@@ -182,11 +118,7 @@ impl DriveClient {
         }
         let folder = self.ensure_folder()?;
         let session = self.start_session(&request, &folder, total)?;
-        let reporter = Arc::new(Reporter {
-            sink: progress,
-            total,
-            highest: Mutex::new(0),
-        });
+        let reporter = Arc::new(Reporter::new(progress, total));
         let id = match self.send_chunks(&session, &request.path, total, &reporter, &cancel) {
             Ok(id) => id,
             Err(CloudError::Cancelled) => {
@@ -371,15 +303,7 @@ impl DriveClient {
     ) -> Result<Step, CloudError> {
         let (start, end) = range;
         let response = self.send(|token| {
-            let mut file = File::open(path).map_err(file_error)?;
-            file.seek(SeekFrom::Start(start)).map_err(file_error)?;
-            let reader = ChunkReader {
-                file: file.take(end - start),
-                start,
-                handed: 0,
-                cancel: cancel.clone(),
-                reporter: reporter.clone(),
-            };
+            let reader = open_slice(path, (start, end), cancel, reporter)?;
             Ok(self
                 .http
                 .put(session)
@@ -406,11 +330,7 @@ impl DriveClient {
     }
 
     fn wait_before_retry(&self, failures: u32) {
-        let factor = 1u32 << (failures - 1).min(10);
-        let wait = self.upload_settings.backoff.saturating_mul(factor);
-        if !wait.is_zero() {
-            std::thread::sleep(wait);
-        }
+        wait_before_retry(self.upload_settings.backoff, failures);
     }
 
     /// Tells Drive to forget a session. Nothing depends on the answer.
@@ -489,22 +409,6 @@ impl DriveClient {
     }
 }
 
-/// The length of a file that exists and is not empty.
-fn file_length(path: &str) -> Result<u64, CloudError> {
-    let meta = std::fs::metadata(path).map_err(file_error)?;
-    if !meta.is_file() || meta.len() == 0 {
-        return Err(CloudError::Io(
-            "the file is empty or is not a regular file".into(),
-        ));
-    }
-    File::open(path).map_err(file_error)?;
-    Ok(meta.len())
-}
-
-fn file_error(error: io::Error) -> CloudError {
-    CloudError::Io(format!("could not read the file ({:?})", error.kind()))
-}
-
 /// Turns the answer to a chunk or a status query into what it says about the session.
 fn read_step(response: Response) -> Result<Step, CloudError> {
     let status = response.status();
@@ -559,24 +463,4 @@ fn error_reasons(response: Response) -> Vec<String> {
         .and_then(|detail| detail.errors)
         .map(|items| items.into_iter().filter_map(|item| item.reason).collect())
         .unwrap_or_default()
-}
-
-/// A failure that another try may cure: the network, a busy or broken server.
-fn is_transient(error: &CloudError) -> bool {
-    match error {
-        CloudError::Network(_) => true,
-        CloudError::Server { status, .. } => *status == 429 || *status >= 500,
-        _ => false,
-    }
-}
-
-/// True when `address` is on the same scheme, host and port as `endpoint`.
-fn same_origin(address: &str, endpoint: &str) -> bool {
-    let (Ok(address), Ok(endpoint)) = (reqwest::Url::parse(address), reqwest::Url::parse(endpoint))
-    else {
-        return false;
-    };
-    address.scheme() == endpoint.scheme()
-        && address.host_str() == endpoint.host_str()
-        && address.port_or_known_default() == endpoint.port_or_known_default()
 }
