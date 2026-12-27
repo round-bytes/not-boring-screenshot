@@ -8,7 +8,7 @@ use reqwest::blocking::{Body, RequestBuilder, Response};
 use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, LOCATION, RANGE};
 use serde::Deserialize;
 
-use super::auth::{percent_encode, unexpected_response};
+use super::auth::{encode_form, percent_encode, unexpected_response};
 use super::{DriveClient, KEY_FOLDER_ID};
 use crate::transfer::{
     Reporter, file_length, is_transient, open_slice, same_origin, wait_before_retry,
@@ -55,6 +55,12 @@ struct FolderState {
 #[derive(Deserialize)]
 struct FileId {
     id: Option<String>,
+}
+
+/// The answer to a folder lookup. An empty list may be left out altogether.
+#[derive(Deserialize)]
+struct FileList {
+    files: Option<Vec<FileId>>,
 }
 
 #[derive(Deserialize)]
@@ -116,7 +122,7 @@ impl DriveClient {
         if cancel.is_cancelled() {
             return Err(CloudError::Cancelled);
         }
-        let folder = self.ensure_folder()?;
+        let folder = self.ensure_folder(&cancel)?;
         let session = self.start_session(&request, &folder, total)?;
         let reporter = Arc::new(Reporter::new(progress, total));
         let id = match self.send_chunks(&session, &request.path, total, &reporter, &cancel) {
@@ -150,8 +156,9 @@ impl DriveClient {
         })
     }
 
-    /// The id of the app's folder: the stored one if it still exists, else a new one.
-    fn ensure_folder(&self) -> Result<String, CloudError> {
+    /// The id of the app's folder: the stored one if it still exists, else one of ours that
+    /// Drive still has, else a new one. Whichever it is, it is stored.
+    fn ensure_folder(&self, cancel: &CancelToken) -> Result<String, CloudError> {
         let api = &self.config.endpoints.api;
         if let Some(id) = self.store.get(KEY_FOLDER_ID.to_string()) {
             let url = format!("{api}/files/{}?fields=id,trashed", percent_encode(&id));
@@ -173,7 +180,57 @@ impl DriveClient {
                 _ => return Err(failure(response)),
             }
         }
-        let url = format!("{api}/files");
+        if cancel.is_cancelled() {
+            return Err(CloudError::Cancelled);
+        }
+        let id = match self.find_folder()? {
+            Some(id) => id,
+            None => {
+                if cancel.is_cancelled() {
+                    return Err(CloudError::Cancelled);
+                }
+                self.create_folder()?
+            }
+        };
+        self.store
+            .set(KEY_FOLDER_ID.to_string(), id.clone())
+            .map_err(CloudError::Store)?;
+        Ok(id)
+    }
+
+    /// The oldest folder of ours with the folder's name that is not in the trash, wherever
+    /// it was moved. Under the `drive.file` scope Drive lists only files this app made for
+    /// this account, so whatever it finds is ours. A failed lookup is an error, never "none".
+    fn find_folder(&self) -> Result<Option<String>, CloudError> {
+        let query = encode_form(&[
+            ("q", &folder_query()),
+            ("spaces", "drive"),
+            ("orderBy", "createdTime"),
+            ("pageSize", "1"),
+            ("fields", "files(id)"),
+        ]);
+        let url = format!("{}/files?{query}", self.config.endpoints.api);
+        let response = self.send(|token| {
+            Ok(self
+                .http
+                .get(&url)
+                .timeout(self.request_timeout)
+                .bearer_auth(token))
+        })?;
+        if !response.status().is_success() {
+            return Err(failure(response));
+        }
+        let list: FileList = response.json().map_err(|_| unexpected_response())?;
+        Ok(list
+            .files
+            .unwrap_or_default()
+            .into_iter()
+            .find_map(|file| file.id))
+    }
+
+    /// Makes the app's folder in the root of the account's Drive.
+    fn create_folder(&self) -> Result<String, CloudError> {
+        let url = format!("{}/files", self.config.endpoints.api);
         let metadata = serde_json::json!({ "name": FOLDER_NAME, "mimeType": FOLDER_MIME });
         let response = self.send(|token| {
             Ok(self
@@ -187,11 +244,7 @@ impl DriveClient {
             return Err(failure(response));
         }
         let created: FileId = response.json().map_err(|_| unexpected_response())?;
-        let id = created.id.ok_or_else(unexpected_response)?;
-        self.store
-            .set(KEY_FOLDER_ID.to_string(), id.clone())
-            .map_err(CloudError::Store)?;
-        Ok(id)
+        created.id.ok_or_else(unexpected_response)
     }
 
     /// Opens a resumable session and returns its address.
@@ -449,6 +502,28 @@ fn stored_bytes(response: &Response) -> Result<u64, CloudError> {
         .ok_or_else(unexpected_response)
 }
 
+/// The Drive search for the app's folder: its name, the folder type, not in the trash.
+fn folder_query() -> String {
+    format!(
+        "name = '{}' and mimeType = '{}' and trashed = false",
+        quote_in_query(FOLDER_NAME),
+        quote_in_query(FOLDER_MIME)
+    )
+}
+
+/// `value` ready to go between single quotes in a Drive search: each `\` and `'` in it gets
+/// a `\` in front.
+fn quote_in_query(value: &str) -> String {
+    let mut quoted = String::with_capacity(value.len());
+    for c in value.chars() {
+        if c == '\\' || c == '\'' {
+            quoted.push('\\');
+        }
+        quoted.push(c);
+    }
+    quoted
+}
+
 /// The error for a refused request. Only the status and, for a 403, the reason are read.
 /// A 403 for too many requests is a transient failure, so it is reported as a 429.
 fn failure(response: Response) -> CloudError {
@@ -476,4 +551,29 @@ fn error_reasons(response: Response) -> Vec<String> {
         .and_then(|detail| detail.errors)
         .map(|items| items.into_iter().filter_map(|item| item.reason).collect())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quotes_and_backslashes_are_escaped_in_a_search_value() {
+        // Google's own example: name contains 'quinn\'s paper\\essay'.
+        assert_eq!(
+            quote_in_query("quinn's paper\\essay"),
+            "quinn\\'s paper\\\\essay"
+        );
+        assert_eq!(quote_in_query("\\'"), "\\\\\\'");
+        assert_eq!(quote_in_query(FOLDER_NAME), FOLDER_NAME);
+    }
+
+    #[test]
+    fn the_folder_query_names_the_folder_its_type_and_not_the_trash() {
+        assert_eq!(
+            folder_query(),
+            "name = 'Not Boring Screenshot' and mimeType = 'application/vnd.google-apps.folder' \
+             and trashed = false"
+        );
+    }
 }

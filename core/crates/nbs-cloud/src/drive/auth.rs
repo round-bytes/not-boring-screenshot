@@ -585,7 +585,7 @@ fn random_token(bytes: usize) -> Result<String, CloudError> {
     Ok(URL_SAFE_NO_PAD.encode(buffer))
 }
 
-fn encode_form(pairs: &[(&str, &str)]) -> String {
+pub(super) fn encode_form(pairs: &[(&str, &str)]) -> String {
     pairs
         .iter()
         .map(|(key, value)| format!("{}={}", percent_encode(key), percent_encode(value)))

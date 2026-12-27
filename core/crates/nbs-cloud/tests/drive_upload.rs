@@ -68,7 +68,11 @@ impl Setup {
     fn new() -> Self {
         let server = MockServer::start();
         server.reply("/token", 200, &token_ok(None, 3600));
-        server.reply(FILES, 200, r#"{"id":"D1"}"#);
+        route_files(
+            &server,
+            Reply::json(200, r#"{"files":[]}"#),
+            Reply::json(200, r#"{"id":"D1"}"#),
+        );
         let location = format!("{}{SESSION}?upload_id=U1", server.base);
         server.route(START, move |_| {
             Reply::json(200, "{}").with_header("Location", &location)
@@ -120,6 +124,24 @@ impl Setup {
             .collect()
     }
 
+    /// The folder lookups: `GET` on the files path.
+    fn lookups(&self) -> Vec<Recorded> {
+        self.files_requests("GET")
+    }
+
+    /// The folder creates: `POST` on the files path.
+    fn creates(&self) -> Vec<Recorded> {
+        self.files_requests("POST")
+    }
+
+    fn files_requests(&self, method: &str) -> Vec<Recorded> {
+        self.server
+            .requests(FILES)
+            .into_iter()
+            .filter(|r| r.method == method)
+            .collect()
+    }
+
     fn puts(&self) -> Vec<Recorded> {
         self.server
             .requests(SESSION)
@@ -127,6 +149,18 @@ impl Setup {
             .filter(|r| r.method == "PUT")
             .collect()
     }
+}
+
+/// Answers the folder lookup (`GET` on the files path) with `lookup` and a folder create
+/// (`POST` on it) with `create`.
+fn route_files(server: &MockServer, lookup: Reply, create: Reply) {
+    server.route(FILES, move |r| {
+        if r.method == "GET" {
+            lookup.clone()
+        } else {
+            create.clone()
+        }
+    });
 }
 
 fn resume_at(last: u64) -> Reply {
@@ -155,6 +189,7 @@ fn uploads_small_file_into_new_folder_and_shares_it() {
     assert_eq!(
         s.calls(),
         [
+            format!("GET {FILES}"),
             format!("POST {FILES}"),
             format!("POST {START}"),
             format!("PUT {SESSION}"),
@@ -163,8 +198,7 @@ fn uploads_small_file_into_new_folder_and_shares_it() {
     );
     assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
 
-    let folder: serde_json::Value =
-        serde_json::from_str(&s.server.requests(FILES)[0].body).unwrap();
+    let folder: serde_json::Value = serde_json::from_str(&s.creates()[0].body).unwrap();
     assert_eq!(folder["name"], "Not Boring Screenshot");
     assert_eq!(folder["mimeType"], "application/vnd.google-apps.folder");
 
@@ -237,12 +271,212 @@ fn recreates_trashed_or_missing_folder() {
         s.server.reply("/drive/v3/files/D9", status, body);
         let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
         assert!(result.is_ok(), "{status}: {result:?}");
-        assert_eq!(s.server.requests(FILES).len(), 1);
+        assert_eq!(s.lookups().len(), 1);
+        assert_eq!(s.creates().len(), 1);
         assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
         let metadata: serde_json::Value =
             serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
         assert_eq!(metadata["parents"], serde_json::json!(["D1"]));
     }
+}
+
+/// The lookup's query, written out by hand.
+const FOLDER_QUERY: &str = "name = 'Not Boring Screenshot' and \
+mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+
+#[test]
+fn the_lookup_asks_drive_for_a_folder_of_ours_exactly() {
+    let s = Setup::new();
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    let lookup = &s.lookups()[0];
+    assert_eq!(
+        parse_pairs(&lookup.query),
+        [
+            ("q".to_string(), FOLDER_QUERY.to_string()),
+            ("spaces".to_string(), "drive".to_string()),
+            ("orderBy".to_string(), "createdTime".to_string()),
+            ("pageSize".to_string(), "1".to_string()),
+            ("fields".to_string(), "files(id)".to_string()),
+        ]
+    );
+    assert_eq!(lookup.header("authorization").unwrap(), "Bearer a1");
+    assert!(lookup.body.is_empty());
+}
+
+#[test]
+fn an_existing_folder_is_found_reused_and_stored_without_a_create() {
+    let s = Setup::new();
+    route_files(
+        &s.server,
+        Reply::json(200, r#"{"files":[{"id":"D7"}]}"#),
+        Reply::json(200, r#"{"id":"D1"}"#),
+    );
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        s.calls(),
+        [
+            format!("GET {FILES}"),
+            format!("POST {START}"),
+            format!("PUT {SESSION}"),
+        ]
+    );
+    assert!(s.creates().is_empty());
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D7".into()));
+    let metadata: serde_json::Value =
+        serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
+    assert_eq!(metadata["parents"], serde_json::json!(["D7"]));
+}
+
+#[test]
+fn with_no_folder_found_one_is_created() {
+    let s = Setup::new();
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        s.calls()[..2],
+        [format!("GET {FILES}"), format!("POST {FILES}")]
+    );
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
+}
+
+#[test]
+fn a_stored_folder_that_is_gone_is_looked_up_and_the_found_one_reused() {
+    let s = Setup::new();
+    s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+    s.server.reply("/drive/v3/files/D9", 404, "{}");
+    route_files(
+        &s.server,
+        Reply::json(200, r#"{"files":[{"id":"D7"}]}"#),
+        Reply::json(200, r#"{"id":"D1"}"#),
+    );
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        s.calls(),
+        [
+            "GET /drive/v3/files/D9".to_string(),
+            format!("GET {FILES}"),
+            format!("POST {START}"),
+            format!("PUT {SESSION}"),
+        ]
+    );
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D7".into()));
+}
+
+#[test]
+fn a_trashed_stored_folder_is_looked_up_then_a_folder_is_created() {
+    let s = Setup::new();
+    s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+    s.server
+        .reply("/drive/v3/files/D9", 200, r#"{"id":"D9","trashed":true}"#);
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        s.calls()[..3],
+        [
+            "GET /drive/v3/files/D9".to_string(),
+            format!("GET {FILES}"),
+            format!("POST {FILES}"),
+        ]
+    );
+    // The lookup leaves trashed folders out, so the trashed one is never found again.
+    let q = parse_pairs(&s.lookups()[0].query).remove(0).1;
+    assert!(q.ends_with(" and trashed = false"), "{q}");
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
+}
+
+#[test]
+fn a_failed_lookup_fails_the_upload_and_creates_nothing() {
+    let forbidden = r#"{"error":{"code":403,"errors":[{"reason":"insufficientPermissions"}]}}"#;
+    for (status, body) in [(403, forbidden), (503, "{}")] {
+        let s = Setup::new();
+        route_files(
+            &s.server,
+            Reply::json(status, body),
+            Reply::json(200, r#"{"id":"D1"}"#),
+        );
+        let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+        assert!(
+            matches!(result, Err(CloudError::Server { status: got, .. }) if got == status),
+            "{status}: {result:?}"
+        );
+        // Like the other folder requests, the lookup is not retried by itself.
+        assert_eq!(s.calls(), [format!("GET {FILES}")], "{status}");
+        assert_eq!(s.store.get(KEY_FOLDER_ID.into()), None);
+    }
+}
+
+#[test]
+fn a_lookup_answer_without_a_list_finds_none_and_one_that_is_not_json_creates_nothing() {
+    // An empty list may be left out of the answer altogether.
+    let s = Setup::new();
+    route_files(
+        &s.server,
+        Reply::json(200, "{}"),
+        Reply::json(200, r#"{"id":"D1"}"#),
+    );
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        s.calls()[..2],
+        [format!("GET {FILES}"), format!("POST {FILES}")]
+    );
+
+    let s = Setup::new();
+    route_files(
+        &s.server,
+        Reply::json(200, "<html>"),
+        Reply::json(200, r#"{"id":"D1"}"#),
+    );
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(
+        matches!(result, Err(CloudError::Server { status: 200, .. })),
+        "{result:?}"
+    );
+    assert_eq!(s.calls(), [format!("GET {FILES}")]);
+}
+
+#[test]
+fn a_cancel_during_a_folder_request_stops_before_the_next_one() {
+    // Raised while the stored folder is checked: no lookup follows.
+    let s = Setup::new();
+    let cancel = CancelToken::new();
+    s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+    let raise = cancel.clone();
+    s.server.route("/drive/v3/files/D9", move |_| {
+        raise.cancel();
+        Reply::json(404, "{}")
+    });
+    let result = s.drive.upload(
+        s.request(&pattern(1000), "image/png", false),
+        Progress::new(),
+        cancel,
+    );
+    assert_eq!(result, Err(CloudError::Cancelled));
+    assert_eq!(s.calls(), ["GET /drive/v3/files/D9".to_string()]);
+
+    // Raised while the lookup runs: no folder is created.
+    let s = Setup::new();
+    let cancel = CancelToken::new();
+    let raise = cancel.clone();
+    s.server.route(FILES, move |r| {
+        if r.method == "GET" {
+            raise.cancel();
+            Reply::json(200, r#"{"files":[]}"#)
+        } else {
+            Reply::json(200, r#"{"id":"D1"}"#)
+        }
+    });
+    let result = s.drive.upload(
+        s.request(&pattern(1000), "image/png", false),
+        Progress::new(),
+        cancel,
+    );
+    assert_eq!(result, Err(CloudError::Cancelled));
+    assert_eq!(s.calls(), [format!("GET {FILES}")]);
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), None);
 }
 
 #[test]
@@ -596,17 +830,23 @@ fn expired_access_token_is_refreshed_once_and_the_call_retried() {
             Reply::json(200, r#"{"access_token":"new","expires_in":3600}"#),
         ],
     );
-    s.server.route_sequence(
-        FILES,
-        vec![Reply::json(401, "{}"), Reply::json(200, r#"{"id":"D1"}"#)],
-    );
+    // The lookup is the first request of the upload: its 401 is answered with a fresh token.
+    let lookups = AtomicUsize::new(0);
+    s.server.route(FILES, move |r| match r.method.as_str() {
+        "GET" if lookups.fetch_add(1, Ordering::SeqCst) == 0 => Reply::json(401, "{}"),
+        "GET" => Reply::json(200, r#"{"files":[]}"#),
+        _ => Reply::json(200, r#"{"id":"D1"}"#),
+    });
     let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(s.server.requests("/token").len(), 2);
-    let creates = s.server.requests(FILES);
-    assert_eq!(creates.len(), 2);
-    assert_eq!(creates[0].header("authorization").unwrap(), "Bearer old");
-    assert_eq!(creates[1].header("authorization").unwrap(), "Bearer new");
+    let lookups = s.lookups();
+    assert_eq!(lookups.len(), 2);
+    assert_eq!(lookups[0].header("authorization").unwrap(), "Bearer old");
+    assert_eq!(lookups[1].header("authorization").unwrap(), "Bearer new");
+    let creates = s.creates();
+    assert_eq!(creates.len(), 1);
+    assert_eq!(creates[0].header("authorization").unwrap(), "Bearer new");
     assert_eq!(
         s.server.requests(START)[0].header("authorization").unwrap(),
         "Bearer new"
@@ -622,7 +862,8 @@ fn a_second_401_is_an_error_not_a_loop() {
         matches!(result, Err(CloudError::Server { status: 401, .. })),
         "{result:?}"
     );
-    assert_eq!(s.server.requests(FILES).len(), 2);
+    assert_eq!(s.lookups().len(), 2);
+    assert!(s.creates().is_empty());
 }
 
 #[test]
