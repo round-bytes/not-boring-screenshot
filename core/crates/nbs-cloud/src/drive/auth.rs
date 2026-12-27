@@ -44,12 +44,23 @@ struct CachedToken {
     expires_at: Instant,
 }
 
+/// The cached access token. `epoch` changes whenever the credentials change under it
+/// (sign-in, sign-out), so a refresh that finishes late can tell its result is stale.
+#[derive(Default)]
+struct TokenState {
+    cached: Option<CachedToken>,
+    epoch: u64,
+}
+
 pub struct DriveClient {
     config: DriveConfig,
     store: Arc<dyn SecretStore>,
     http: Client,
-    token: Mutex<Option<CachedToken>>,
+    token: Mutex<TokenState>,
+    /// Lets one refresh run at a time without holding `token` during the request.
+    refresh_gate: Mutex<()>,
     pending: Mutex<Option<Arc<PendingSignIn>>>,
+    request_timeout: Duration,
 }
 
 #[derive(Deserialize)]
@@ -88,13 +99,31 @@ impl DriveClient {
         if config.client_id.trim().is_empty() {
             return Err(CloudError::NotConfigured);
         }
+        let endpoints = &config.endpoints;
+        let bypass_proxy = [
+            &endpoints.token,
+            &endpoints.revoke,
+            &endpoints.api,
+            &endpoints.upload,
+        ]
+        .into_iter()
+        .any(|url| http::is_loopback(url));
         Ok(Self {
             config,
             store,
-            http: http::client()?,
-            token: Mutex::new(None),
+            http: http::client(bypass_proxy)?,
+            token: Mutex::new(TokenState::default()),
+            refresh_gate: Mutex::new(()),
             pending: Mutex::new(None),
+            request_timeout: http::SHORT_REQUEST_TIMEOUT,
         })
+    }
+
+    /// Replaces the 30 s limit on token, revoke and account requests.
+    #[doc(hidden)]
+    pub fn with_request_timeout(mut self, timeout: Duration) -> Self {
+        self.request_timeout = timeout;
+        self
     }
 
     /// True when a refresh token is stored.
@@ -175,6 +204,7 @@ impl DriveClient {
             let response = self
                 .http
                 .get(&url)
+                .timeout(self.request_timeout)
                 .bearer_auth(&token)
                 .send()
                 .map_err(|e| http::network_error(&e))?;
@@ -182,7 +212,7 @@ impl DriveClient {
                 StatusCode::FORBIDDEN => return Ok(Account::default()),
                 StatusCode::UNAUTHORIZED if attempt == 0 => {
                     // The cached token was rejected: drop it and try once with a fresh one.
-                    *lock(&self.token) = None;
+                    lock(&self.token).cached = None;
                 }
                 status if status.is_success() => {
                     let about: AboutResponse =
@@ -199,56 +229,90 @@ impl DriveClient {
         Err(http::status_error(StatusCode::UNAUTHORIZED))
     }
 
-    /// Revokes the token (best effort) and forgets the account.
+    /// Forgets the account at once, then revokes the token (best effort).
     pub fn sign_out(&self) -> Result<(), CloudError> {
         self.cancel_sign_in();
-        if let Some(refresh) = self.store.get(KEY_REFRESH_TOKEN.to_string()) {
-            // A failed revoke must not keep the user signed in locally.
-            let _ = self
-                .http
-                .post(&self.config.endpoints.revoke)
-                .form(&[("token", refresh.as_str())])
-                .send();
+        let (refresh, deleted) = {
+            let mut state = lock(&self.token);
+            let refresh = self.store.get(KEY_REFRESH_TOKEN.to_string());
+            state.cached = None;
+            state.epoch += 1;
+            let first = self.store.delete(KEY_REFRESH_TOKEN.to_string());
+            let second = self.store.delete(KEY_FOLDER_ID.to_string());
+            (refresh, first.and(second))
+        };
+        if let Some(refresh) = refresh {
+            self.revoke(&refresh);
         }
-        *lock(&self.token) = None;
-        let refresh = self.store.delete(KEY_REFRESH_TOKEN.to_string());
-        let folder = self.store.delete(KEY_FOLDER_ID.to_string());
-        refresh.and(folder).map_err(CloudError::Store)
+        deleted.map_err(CloudError::Store)
+    }
+
+    /// Asks Google to invalidate a token. A failure changes nothing for the user.
+    fn revoke(&self, token: &str) {
+        let _ = self
+            .http
+            .post(&self.config.endpoints.revoke)
+            .timeout(self.request_timeout)
+            .form(&[("token", token)])
+            .send();
     }
 
     /// A valid access token: the cached one, or a fresh one when it is about to expire.
     pub(crate) fn access_token(&self) -> Result<String, CloudError> {
-        let mut cache = lock(&self.token);
-        if let Some(cached) = cache.as_ref()
-            && Instant::now() + REFRESH_MARGIN < cached.expires_at
-        {
-            return Ok(cached.value.clone());
+        if let Some(value) = self.cached_token() {
+            return Ok(value);
         }
-        let refresh = self
-            .store
-            .get(KEY_REFRESH_TOKEN.to_string())
-            .ok_or(CloudError::NotConnected)?;
-        let fresh = match self.request_token(&[
+        // One refresh at a time; the token lock is not held while the request runs.
+        let _gate = lock(&self.refresh_gate);
+        if let Some(value) = self.cached_token() {
+            return Ok(value);
+        }
+        let (refresh, epoch) = {
+            let state = lock(&self.token);
+            let refresh = self
+                .store
+                .get(KEY_REFRESH_TOKEN.to_string())
+                .ok_or(CloudError::NotConnected)?;
+            (refresh, state.epoch)
+        };
+        let result = self.request_token(&[
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh.as_str()),
-        ]) {
-            Ok(fresh) => fresh,
+        ]);
+        let mut state = lock(&self.token);
+        if state.epoch != epoch {
+            // Signed out or in again while the request ran: its answer no longer applies.
+            return Err(CloudError::NotConnected);
+        }
+        match result {
+            Ok(fresh) => {
+                let lifetime = Duration::from_secs(fresh.expires_in.unwrap_or(3600));
+                state.cached = Some(CachedToken {
+                    value: fresh.access_token.clone(),
+                    expires_at: Instant::now() + lifetime,
+                });
+                Ok(fresh.access_token)
+            }
             Err(CloudError::ReconnectRequired) => {
                 // Google no longer accepts this token, so keeping it only repeats the failure.
-                *cache = None;
+                state.cached = None;
+                state.epoch += 1;
                 self.store
                     .delete(KEY_REFRESH_TOKEN.to_string())
                     .map_err(CloudError::Store)?;
-                return Err(CloudError::ReconnectRequired);
+                Err(CloudError::ReconnectRequired)
             }
-            Err(other) => return Err(other),
-        };
-        let lifetime = Duration::from_secs(fresh.expires_in.unwrap_or(3600));
-        *cache = Some(CachedToken {
-            value: fresh.access_token.clone(),
-            expires_at: Instant::now() + lifetime,
-        });
-        Ok(fresh.access_token)
+            Err(other) => Err(other),
+        }
+    }
+
+    fn cached_token(&self) -> Option<String> {
+        let state = lock(&self.token);
+        state
+            .cached
+            .as_ref()
+            .filter(|cached| Instant::now() + REFRESH_MARGIN < cached.expires_at)
+            .map(|cached| cached.value.clone())
     }
 
     /// Posts a grant to the token endpoint with the client credentials added.
@@ -259,6 +323,7 @@ impl DriveClient {
         let response = self
             .http
             .post(&self.config.endpoints.token)
+            .timeout(self.request_timeout)
             .form(&form)
             .send()
             .map_err(|e| http::network_error(&e))?;
@@ -296,7 +361,7 @@ impl DriveClient {
                 return Err(CloudError::TimedOut);
             }
             match pending.listener.accept() {
-                Ok((mut stream, _)) => match read_callback(&mut stream, &pending.state) {
+                Ok((mut stream, _)) => match read_callback(&mut stream, pending, deadline) {
                     Callback::Ignore => {}
                     Callback::Failed(error) => {
                         respond(&mut stream, 200, &failure_page(&error));
@@ -333,16 +398,33 @@ impl DriveClient {
             status: 200,
             message: "no refresh token was returned".into(),
         })?;
-        self.store
-            .set(KEY_REFRESH_TOKEN.to_string(), refresh)
-            .map_err(CloudError::Store)?;
-        let lifetime = Duration::from_secs(tokens.expires_in.unwrap_or(3600));
-        *lock(&self.token) = Some(CachedToken {
-            value: tokens.access_token,
-            expires_at: Instant::now() + lifetime,
-        });
-        // The account name is a nicety: a failure here must not undo a finished sign-in.
-        Ok(self.account().unwrap_or_default())
+        let stored = {
+            // The slot lock is the one cancel_sign_in and begin_sign_in take, so a cancel
+            // either happened before this check or waits until the token is stored.
+            let _slot = lock(&self.pending);
+            if pending.cancelled.load(Ordering::SeqCst) {
+                false
+            } else {
+                let mut state = lock(&self.token);
+                self.store
+                    .set(KEY_REFRESH_TOKEN.to_string(), refresh.clone())
+                    .map_err(CloudError::Store)?;
+                let lifetime = Duration::from_secs(tokens.expires_in.unwrap_or(3600));
+                state.cached = Some(CachedToken {
+                    value: tokens.access_token,
+                    expires_at: Instant::now() + lifetime,
+                });
+                state.epoch += 1;
+                true
+            }
+        };
+        if stored {
+            // The account name is a nicety: a failure must not undo a finished sign-in.
+            return Ok(self.account().unwrap_or_default());
+        }
+        // Cancelled while the code was being exchanged: keep nothing, and revoke the new token.
+        self.revoke(&refresh);
+        Err(CloudError::Cancelled)
     }
 }
 
@@ -381,11 +463,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Reads one browser request and decides what it means for the sign-in.
 /// Anything that is not the redirect gets a 404 here and is waited past.
-fn read_callback(stream: &mut TcpStream, expected_state: &str) -> Callback {
+fn read_callback(
+    stream: &mut TcpStream,
+    pending: &PendingSignIn,
+    sign_in_deadline: Instant,
+) -> Callback {
     let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(REQUEST_READ_TIMEOUT));
     let _ = stream.set_write_timeout(Some(REQUEST_READ_TIMEOUT));
-    let Some(target) = read_request_target(stream) else {
+    // One absolute limit for the whole request, so a trickling client cannot stall the sign-in.
+    let deadline = sign_in_deadline.min(Instant::now() + REQUEST_READ_TIMEOUT);
+    let Some(target) = read_request_target(stream, pending, deadline) else {
         return Callback::Ignore;
     };
     let (path, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
@@ -401,23 +488,34 @@ fn read_callback(stream: &mut TcpStream, expected_state: &str) -> Callback {
         respond(stream, 404, "Not found");
         return Callback::Ignore;
     }
-    if param("state").is_some_and(|state| state != expected_state) {
+    // Neither a code nor an error is acted on without the state of this sign-in.
+    if param("state") != Some(pending.state.as_str()) {
         return Callback::Failed(CloudError::StateMismatch);
     }
     if param("error").is_some() {
         return Callback::Failed(CloudError::AccessDenied);
     }
-    match (param("code"), param("state")) {
-        (Some(code), Some(_)) => Callback::Code(code.to_string()),
-        _ => Callback::Failed(CloudError::StateMismatch),
+    match param("code") {
+        Some(code) => Callback::Code(code.to_string()),
+        None => Callback::Ignore,
     }
 }
 
 /// Reads up to the end of the request headers and returns the target of a GET request.
-fn read_request_target(stream: &mut TcpStream) -> Option<String> {
+/// Gives up at `deadline` or when the sign-in is cancelled.
+fn read_request_target(
+    stream: &mut TcpStream,
+    pending: &PendingSignIn,
+    deadline: Instant,
+) -> Option<String> {
     let mut data = Vec::new();
     let mut chunk = [0u8; 1024];
     while !data.windows(4).any(|w| w == b"\r\n\r\n") && data.len() < 16 * 1024 {
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        if remaining.is_zero() || pending.cancelled.load(Ordering::SeqCst) {
+            return None;
+        }
+        stream.set_read_timeout(Some(remaining)).ok()?;
         match stream.read(&mut chunk) {
             Ok(0) | Err(_) => break,
             Ok(n) => data.extend_from_slice(&chunk[..n]),

@@ -7,11 +7,19 @@ use reqwest::blocking::Client;
 
 use crate::CloudError;
 
+/// How long one short request (token, revoke, account) may take in total.
+pub(crate) const SHORT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// A blocking client: 30 s to connect, no overall timeout because uploads are long.
-pub(crate) fn client() -> Result<Client, CloudError> {
-    Client::builder()
+/// Short requests set their own timeout. The system proxy is used unless `bypass_proxy`.
+pub(crate) fn client(bypass_proxy: bool) -> Result<Client, CloudError> {
+    let mut builder = Client::builder()
         .connect_timeout(Duration::from_secs(30))
-        .timeout(None::<Duration>)
+        .timeout(None::<Duration>);
+    if bypass_proxy {
+        builder = builder.no_proxy();
+    }
+    builder
         .build()
         .map_err(|_| CloudError::Network("could not start the HTTP client".into()))
 }
@@ -37,4 +45,15 @@ pub(crate) fn status_error(status: StatusCode) -> CloudError {
         status: status.as_u16(),
         message: status.canonical_reason().unwrap_or("error").to_string(),
     }
+}
+
+/// True when the URL points at this machine, which is never sent through a proxy.
+pub(crate) fn is_loopback(url: &str) -> bool {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| matches!(h, "127.0.0.1" | "localhost" | "[::1]" | "::1"))
+        })
+        .unwrap_or(false)
 }

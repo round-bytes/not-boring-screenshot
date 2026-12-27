@@ -286,3 +286,137 @@ fn errors_never_contain_secrets() {
     }
     assert!(!format!("{:?}", server.config()).contains("client-secret-value"));
 }
+
+fn quick(server: &MockServer, store: &Arc<MemoryStore>) -> Arc<DriveClient> {
+    let drive = DriveClient::new(server.config(), store.clone())
+        .unwrap()
+        .with_request_timeout(Duration::from_millis(300));
+    Arc::new(drive)
+}
+
+fn waiting(
+    drive: &Arc<DriveClient>,
+    secs: u64,
+) -> std::thread::JoinHandle<Result<Account, CloudError>> {
+    let drive = drive.clone();
+    std::thread::spawn(move || drive.finish_sign_in(secs))
+}
+
+#[test]
+fn stalled_token_endpoint_fails_within_the_request_timeout() {
+    let server = MockServer::start();
+    server.route("/token", |_| {
+        std::thread::sleep(Duration::from_secs(2));
+        Reply::json(200, &token_ok(Some("r1"), 3600))
+    });
+    let store = MemoryStore::new();
+    let drive = quick(&server, &store);
+    let url = drive.begin_sign_in().unwrap();
+    let started = std::time::Instant::now();
+    let handle = waiting(&drive, 30);
+    redirect_with(&url, "code=abc&state={state}");
+    let result = handle.join().unwrap();
+    assert!(matches!(result, Err(CloudError::Network(_))), "{result:?}");
+    assert!(started.elapsed() < Duration::from_millis(1500));
+    assert!(!drive.is_connected());
+}
+
+#[test]
+fn cancel_during_the_exchange_stores_nothing() {
+    let server = MockServer::start();
+    server.route("/token", |_| {
+        std::thread::sleep(Duration::from_millis(600));
+        Reply::json(200, &token_ok(Some("r1"), 3600))
+    });
+    let store = MemoryStore::new();
+    let drive = client(&server, &store);
+    let url = drive.begin_sign_in().unwrap();
+    let handle = waiting(&drive, 30);
+    let browser = std::thread::spawn(move || redirect_with(&url, "code=abc&state={state}"));
+    std::thread::sleep(Duration::from_millis(250));
+    drive.cancel_sign_in();
+    assert_eq!(handle.join().unwrap(), Err(CloudError::Cancelled));
+    browser.join().unwrap();
+    assert!(!drive.is_connected());
+    assert_eq!(
+        nbs_cloud::SecretStore::get(&*store, KEY_REFRESH_TOKEN.into()),
+        None
+    );
+    let revoked = server.requests("/revoke");
+    assert_eq!(revoked.len(), 1);
+    assert_eq!(revoked[0].field("token").as_deref(), Some("r1"));
+}
+
+#[test]
+fn a_trickling_client_does_not_outlive_the_sign_in_deadline() {
+    let server = MockServer::start();
+    let drive = client(&server, &MemoryStore::new());
+    let url = drive.begin_sign_in().unwrap();
+    let addr = auth_params(&url)["redirect_uri"]
+        .trim_start_matches("http://")
+        .to_string();
+    let trickler = std::thread::spawn(move || {
+        use std::io::Write;
+        let mut stream = TcpStream::connect(addr).unwrap();
+        for byte in b"GET /?code=abc&state=x HTTP/1.1 padding padding padding" {
+            if stream.write_all(&[*byte]).is_err() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
+    let started = std::time::Instant::now();
+    assert_eq!(drive.finish_sign_in(1), Err(CloudError::TimedOut));
+    assert!(started.elapsed() < Duration::from_millis(1600));
+    trickler.join().unwrap();
+}
+
+#[test]
+fn error_redirect_needs_the_right_state() {
+    let server = MockServer::start();
+    let drive = client(&server, &MemoryStore::new());
+    let url = drive.begin_sign_in().unwrap();
+    let handle = waiting(&drive, 10);
+    redirect_with(&url, "error=access_denied");
+    assert_eq!(handle.join().unwrap(), Err(CloudError::StateMismatch));
+
+    let url = drive.begin_sign_in().unwrap();
+    let handle = waiting(&drive, 10);
+    redirect_with(&url, "error=access_denied&state={state}");
+    assert_eq!(handle.join().unwrap(), Err(CloudError::AccessDenied));
+}
+
+#[test]
+fn sign_out_is_prompt_when_revoke_stalls_or_is_unreachable() {
+    let server = MockServer::start();
+    server.route("/revoke", |_| {
+        std::thread::sleep(Duration::from_secs(2));
+        Reply::json(200, "{}")
+    });
+    let store = MemoryStore::new();
+    nbs_cloud::SecretStore::set(&*store, KEY_REFRESH_TOKEN.into(), "r1".into()).unwrap();
+    nbs_cloud::SecretStore::set(&*store, KEY_FOLDER_ID.into(), "f".into()).unwrap();
+    let drive = quick(&server, &store);
+    let started = std::time::Instant::now();
+    assert_eq!(drive.sign_out(), Ok(()));
+    assert!(started.elapsed() < Duration::from_millis(1500));
+    assert!(!drive.is_connected());
+    assert_eq!(
+        nbs_cloud::SecretStore::get(&*store, KEY_FOLDER_ID.into()),
+        None
+    );
+
+    // A port nothing listens on.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let mut config = server.config();
+    config.endpoints.revoke = format!("http://{closed}/revoke");
+    nbs_cloud::SecretStore::set(&*store, KEY_REFRESH_TOKEN.into(), "r1".into()).unwrap();
+    let drive = DriveClient::new(config, store.clone()).unwrap();
+    let started = std::time::Instant::now();
+    assert_eq!(drive.sign_out(), Ok(()));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(!drive.is_connected());
+}
