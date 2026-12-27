@@ -1,6 +1,7 @@
 //! The client of Not Boring Cloud, the small server a person hosts themselves. A capture is
 //! uploaded in parts and answered with a share link.
 
+use std::cell::Cell;
 use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,10 +20,9 @@ use crate::{
     UploadResult, http,
 };
 
-/// Where the token of the server is kept in the `SecretStore`.
+/// Where the connection is kept in the `SecretStore`: one value holding the token and the
+/// address it was issued for, so the two can never be read apart.
 pub const KEY_CLOUD_TOKEN: &str = "cloud.token";
-/// Where the address the token belongs to is kept; a token is only ever sent to that address.
-pub const KEY_CLOUD_ORIGIN: &str = "cloud.origin";
 
 const DEFAULT_BACKOFF: Duration = Duration::from_millis(500);
 /// Removing an abandoned upload must not keep a cancel or a failure waiting.
@@ -71,6 +71,12 @@ struct CreatedBody {
     part_size: Option<u64>,
 }
 
+#[derive(Deserialize)]
+struct Connection {
+    origin: String,
+    token: String,
+}
+
 /// An upload the server has started.
 struct Created {
     id: String,
@@ -117,16 +123,10 @@ impl CloudClient {
             return Err(CloudError::AccessDenied);
         }
         let instance = self.fetch_instance(&token)?;
+        let value = serde_json::json!({ "origin": self.base, "token": token }).to_string();
         self.store
-            .set(KEY_CLOUD_TOKEN.to_string(), token)
+            .set(KEY_CLOUD_TOKEN.to_string(), value)
             .map_err(CloudError::Store)?;
-        if let Err(error) = self
-            .store
-            .set(KEY_CLOUD_ORIGIN.to_string(), self.base.clone())
-        {
-            let _ = self.store.delete(KEY_CLOUD_TOKEN.to_string());
-            return Err(CloudError::Store(error));
-        }
         Ok(instance)
     }
 
@@ -138,9 +138,9 @@ impl CloudClient {
 
     /// Forgets the token and the address it belongs to.
     pub fn disconnect(&self) -> Result<(), CloudError> {
-        let token = self.store.delete(KEY_CLOUD_TOKEN.to_string());
-        let origin = self.store.delete(KEY_CLOUD_ORIGIN.to_string());
-        token.and(origin).map_err(CloudError::Store)
+        self.store
+            .delete(KEY_CLOUD_TOKEN.to_string())
+            .map_err(CloudError::Store)
     }
 
     /// Uploads a file and returns its share link. Blocks until done, failed or cancelled; a
@@ -157,18 +157,23 @@ impl CloudClient {
         if cancel.is_cancelled() {
             return Err(CloudError::Cancelled);
         }
-        let created = self.attempt(&cancel, || self.create(&token, &request, total))?;
+        let refused = Cell::new(false);
+        let created =
+            self.attempt_noting(&cancel, &refused, || self.create(&token, &request, total))?;
         let reporter = Arc::new(Reporter::new(progress, total));
-        let sent = self.send_parts(&token, &created, (&request.path, total), &reporter, &cancel);
-        match sent {
-            Ok(()) => {}
-            // A dead token could not delete anything either.
-            Err(CloudError::ReconnectRequired) => return Err(CloudError::ReconnectRequired),
-            Err(error) => {
+        let sent = self.send_parts(
+            &token,
+            &created,
+            (&request.path, total),
+            (&reporter, &cancel, &refused),
+        );
+        if let Err(error) = sent {
+            // A refused token could not delete anything either.
+            if !refused.get() {
                 self.discard(&token, &created.id);
-                return Err(error);
             }
-        };
+            return Err(error);
+        }
         if cancel.is_cancelled() {
             self.discard(&token, &created.id);
             return Err(CloudError::Cancelled);
@@ -208,18 +213,18 @@ impl CloudClient {
         })
     }
 
-    /// The stored token, but only when it was issued for this client's address.
+    /// The stored token, but only when it was issued for this client's address. A value that
+    /// is not the JSON written by `connect` (an older plain token) counts as not connected.
     fn token(&self) -> Result<String, CloudError> {
-        let origin = self.store.get(KEY_CLOUD_ORIGIN.to_string());
-        match self.store.get(KEY_CLOUD_TOKEN.to_string()) {
-            Some(token) if origin.as_deref() == Some(self.base.as_str()) => Ok(token),
+        let stored = self.store.get(KEY_CLOUD_TOKEN.to_string());
+        match stored.and_then(|text| serde_json::from_str::<Connection>(&text).ok()) {
+            Some(connection) if connection.origin == self.base => Ok(connection.token),
             _ => Err(CloudError::NotConnected),
         }
     }
 
     fn forget_token(&self) {
         let _ = self.store.delete(KEY_CLOUD_TOKEN.to_string());
-        let _ = self.store.delete(KEY_CLOUD_ORIGIN.to_string());
     }
 
     fn upload_url(&self, id: &str, tail: &str) -> String {
@@ -291,8 +296,7 @@ impl CloudClient {
         token: &str,
         created: &Created,
         (path, total): (&str, u64),
-        reporter: &Arc<Reporter>,
-        cancel: &Arc<CancelToken>,
+        (reporter, cancel, refused): (&Arc<Reporter>, &Arc<CancelToken>, &Cell<bool>),
     ) -> Result<(), CloudError> {
         let part_size = created
             .part_size
@@ -303,7 +307,7 @@ impl CloudClient {
             let start = (n - 1) * part_size;
             let end = start.saturating_add(part_size).min(total);
             let url = self.upload_url(&created.id, &format!("/parts/{n}"));
-            self.attempt(cancel, || {
+            self.attempt_noting(cancel, refused, || {
                 let body = open_slice(path, (start, end), cancel, reporter)?;
                 let response = self
                     .http
@@ -322,7 +326,7 @@ impl CloudClient {
             })?;
             reporter.report_acknowledged(end);
         }
-        self.attempt(cancel, || self.complete(token, &created.id))
+        self.attempt_noting(cancel, refused, || self.complete(token, &created.id))
     }
 
     /// Finishes the upload. The link is not taken from the answer: the app puts it on the
@@ -357,6 +361,17 @@ impl CloudClient {
     fn attempt<T>(
         &self,
         cancel: &CancelToken,
+        once: impl FnMut() -> Result<T, CloudError>,
+    ) -> Result<T, CloudError> {
+        self.attempt_noting(cancel, &Cell::new(false), once)
+    }
+
+    /// Like `attempt`, and sets `refused` when the server refused the token, whatever error
+    /// is finally returned.
+    fn attempt_noting<T>(
+        &self,
+        cancel: &CancelToken,
+        refused: &Cell<bool>,
         mut once: impl FnMut() -> Result<T, CloudError>,
     ) -> Result<T, CloudError> {
         let mut failures = 0;
@@ -368,6 +383,7 @@ impl CloudClient {
                 Ok(value) => return Ok(value),
                 // A refused token is forgotten even when a cancel arrived at the same time.
                 Err(CloudError::AccessDenied) => {
+                    refused.set(true);
                     self.forget_token();
                     return Err(if cancel.is_cancelled() {
                         CloudError::Cancelled

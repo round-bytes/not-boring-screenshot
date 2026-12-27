@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use nbs_cloud::notboring::{CloudClient, CloudConfig, Instance, KEY_CLOUD_ORIGIN, KEY_CLOUD_TOKEN};
+use nbs_cloud::notboring::{CloudClient, CloudConfig, Instance, KEY_CLOUD_TOKEN};
 use nbs_cloud::{
     CancelToken, CloudError, SecretStore, UploadProgress, UploadRequest, UploadResult,
 };
@@ -58,6 +58,32 @@ fn pattern(len: usize) -> Vec<u8> {
     (0..len).map(|i| (i % 251) as u8).collect()
 }
 
+/// What `connect` keeps for a token issued by the server at `base`.
+fn stored(token: &str, base: &str) -> String {
+    serde_json::json!({ "origin": base, "token": token }).to_string()
+}
+
+/// A store whose writes can be made to fail.
+struct FlakyStore {
+    inner: Arc<MemoryStore>,
+    fail_sets: std::sync::atomic::AtomicBool,
+}
+
+impl SecretStore for FlakyStore {
+    fn get(&self, key: String) -> Option<String> {
+        self.inner.get(key)
+    }
+    fn set(&self, key: String, value: String) -> Result<(), String> {
+        if self.fail_sets.load(Ordering::SeqCst) {
+            return Err("disk full".into());
+        }
+        self.inner.set(key, value)
+    }
+    fn delete(&self, key: String) -> Result<(), String> {
+        self.inner.delete(key)
+    }
+}
+
 fn part(n: u32) -> String {
     format!("{ITEM}/parts/{n}")
 }
@@ -92,9 +118,8 @@ impl Setup {
         );
         server.reply(ITEM, 204, "");
         let store = MemoryStore::new();
-        store.set(KEY_CLOUD_TOKEN.into(), "t1".into()).unwrap();
         store
-            .set(KEY_CLOUD_ORIGIN.into(), server.base.clone())
+            .set(KEY_CLOUD_TOKEN.into(), stored("t1", &server.base))
             .unwrap();
         let cloud = client(&server, &store);
         Self {
@@ -270,7 +295,10 @@ fn connect_checks_the_token_and_stores_it_only_when_it_works() {
         }
     );
     assert!(cloud.is_connected());
-    assert_eq!(store.get(KEY_CLOUD_TOKEN.into()).as_deref(), Some("t1"));
+    assert_eq!(
+        store.get(KEY_CLOUD_TOKEN.into()),
+        Some(stored("t1", &server.base))
+    );
     let last = server.log().pop().unwrap();
     assert_eq!(last.header("authorization").as_deref(), Some("Bearer t1"));
     assert!(last.query.is_empty() && !last.path.contains("t1"));
@@ -778,31 +806,67 @@ fn a_token_is_only_sent_to_the_server_it_was_issued_for() {
     assert_eq!(elsewhere.delete(ID.into()), Err(CloudError::NotConnected));
     assert!(other.log().is_empty());
 
-    // A token stored without an address (an older store) counts as not connected.
-    s.store.delete(KEY_CLOUD_ORIGIN.into()).unwrap();
+    // A plain token (an older store) counts as not connected and is never sent.
+    s.store.set(KEY_CLOUD_TOKEN.into(), "t1".into()).unwrap();
     assert!(!s.cloud.is_connected());
     assert_eq!(s.cloud.instance(), Err(CloudError::NotConnected));
+    assert_eq!(s.cloud.delete(ID.into()), Err(CloudError::NotConnected));
     assert!(s.server.log().is_empty());
 
-    // Connecting stores both; disconnecting removes both.
+    // Connecting keeps one value; disconnecting removes it.
     s.cloud.connect("t2".into()).unwrap();
     assert_eq!(
-        s.store.get(KEY_CLOUD_ORIGIN.into()).as_deref(),
-        Some(s.server.base.as_str())
+        s.store.get(KEY_CLOUD_TOKEN.into()),
+        Some(stored("t2", &s.server.base))
     );
     assert!(s.cloud.is_connected());
     s.cloud.disconnect().unwrap();
     assert_eq!(s.store.get(KEY_CLOUD_TOKEN.into()), None);
-    assert_eq!(s.store.get(KEY_CLOUD_ORIGIN.into()), None);
 }
 
 #[test]
-fn a_dead_token_takes_its_address_with_it() {
+fn connecting_to_another_server_replaces_the_connection_in_one_value() {
+    let a = Setup::new();
+    let b = MockServer::start();
+    b.reply(ME, 200, ME_BODY);
+    let to_b = client(&b, &a.store);
+    to_b.connect("tb".into()).unwrap();
+    assert_eq!(
+        a.store.get(KEY_CLOUD_TOKEN.into()),
+        Some(stored("tb", &b.base))
+    );
+    assert!(to_b.is_connected());
+    assert!(!a.cloud.is_connected());
+}
+
+#[test]
+fn a_failing_write_keeps_the_previous_connection() {
+    let a = Setup::new();
+    let flaky = Arc::new(FlakyStore {
+        inner: a.store.clone(),
+        fail_sets: true.into(),
+    });
+    let cloud = CloudClient::new(
+        CloudConfig {
+            base_url: a.server.base.clone(),
+        },
+        flaky,
+    )
+    .unwrap();
+    let result = cloud.connect("t9".into());
+    assert!(matches!(result, Err(CloudError::Store(_))), "{result:?}");
+    assert_eq!(
+        a.store.get(KEY_CLOUD_TOKEN.into()),
+        Some(stored("t1", &a.server.base))
+    );
+}
+
+#[test]
+fn a_dead_token_is_forgotten_whole() {
     let s = Setup::new();
     s.server.reply(ME, 401, "{}");
     assert_eq!(s.cloud.instance(), Err(CloudError::ReconnectRequired));
     assert_eq!(s.store.get(KEY_CLOUD_TOKEN.into()), None);
-    assert_eq!(s.store.get(KEY_CLOUD_ORIGIN.into()), None);
 }
 
 #[test]
@@ -818,8 +882,9 @@ fn a_refused_token_is_forgotten_even_when_a_cancel_arrives_with_it() {
         .cloud
         .upload(s.request(&pattern(KIB)), Progress::new(), cancel);
     assert_eq!(result, Err(CloudError::Cancelled));
+    // The token is dead: no clean-up request is sent with it.
+    assert_eq!(s.deletes(), 0);
     assert_eq!(s.store.get(KEY_CLOUD_TOKEN.into()), None);
-    assert_eq!(s.store.get(KEY_CLOUD_ORIGIN.into()), None);
 }
 
 #[test]
@@ -998,9 +1063,8 @@ fn errors_never_contain_the_token() {
                 server.base
             ),
         );
-        store.set(KEY_CLOUD_TOKEN.into(), token.into()).unwrap();
         store
-            .set(KEY_CLOUD_ORIGIN.into(), server.base.clone())
+            .set(KEY_CLOUD_TOKEN.into(), stored(token, &server.base))
             .unwrap();
         let path = dir.path().join(format!("token-test-{status}"));
         std::fs::write(&path, b"abc").unwrap();
