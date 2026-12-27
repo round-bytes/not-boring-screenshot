@@ -29,7 +29,8 @@ unset SDKROOT IPHONEOS_DEPLOYMENT_TARGET
 # Xcode also names the Xcode and toolchain in use. Build scripts of C dependencies
 # (aws-lc-sys) rebuild when these change, so when they only name the defaults they are
 # dropped: a build from Xcode then reuses a terminal build's output, and the other way round.
-if [[ "${DEVELOPER_DIR:-}" == "$(xcode-select -p 2>/dev/null)" ]]; then
+# `xcode-select -p` answers with DEVELOPER_DIR when it is set, so it is asked without it.
+if [[ -n "${DEVELOPER_DIR:-}" && "$DEVELOPER_DIR" == "$(env -u DEVELOPER_DIR xcode-select -p 2>/dev/null)" ]]; then
   unset DEVELOPER_DIR
 fi
 if [[ "${TOOLCHAINS:-}" == "com.apple.dt.toolchain.XcodeDefault" ]]; then
