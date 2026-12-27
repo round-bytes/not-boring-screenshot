@@ -9,11 +9,12 @@
 # rebuild the app on every run.
 set -euo pipefail
 
-# Xcode script phases do not inherit the login shell's PATH, and they put Xcode's own
-# clang first, which finds no system headers without SDKROOT. /usr/bin goes ahead of it so
-# C code in dependencies (aws-lc-sys) is built by the same `cc` as in a terminal, which
-# finds the macOS SDK by itself.
-export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/bin:$PATH"
+# Xcode script phases do not inherit the login shell's PATH.
+export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+# Xcode's PATH also puts its own clang first, which finds no system headers without
+# SDKROOT. C code in dependencies (aws-lc-sys) is built by /usr/bin/cc instead, the one a
+# terminal uses, which finds the macOS SDK by itself.
+export CC=/usr/bin/cc
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,6 +26,15 @@ export CARGO_TARGET_DIR
 
 # Xcode sets SDKROOT and friends for the app; cargo must build for the host.
 unset SDKROOT IPHONEOS_DEPLOYMENT_TARGET
+# Xcode also names the Xcode and toolchain in use. Build scripts of C dependencies
+# (aws-lc-sys) rebuild when these change, so when they only name the defaults they are
+# dropped: a build from Xcode then reuses a terminal build's output, and the other way round.
+if [[ "${DEVELOPER_DIR:-}" == "$(xcode-select -p 2>/dev/null)" ]]; then
+  unset DEVELOPER_DIR
+fi
+if [[ "${TOOLCHAINS:-}" == "com.apple.dt.toolchain.XcodeDefault" ]]; then
+  unset TOOLCHAINS
+fi
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT

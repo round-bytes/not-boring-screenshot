@@ -17,8 +17,17 @@ fn client(server: &MockServer, store: &Arc<MemoryStore>) -> Arc<DriveClient> {
 
 fn connected(server: &MockServer, refresh: &str) -> (Arc<DriveClient>, Arc<MemoryStore>) {
     let store = MemoryStore::new();
-    nbs_cloud::SecretStore::set(&*store, KEY_REFRESH_TOKEN.into(), refresh.into()).unwrap();
+    plant(&store, &google_sign_in("client-id", refresh));
     (client(server, &store), store)
+}
+
+/// Puts a raw value where the sign-in is kept.
+fn plant(store: &MemoryStore, value: &str) {
+    nbs_cloud::SecretStore::set(store, KEY_REFRESH_TOKEN.into(), value.into()).unwrap();
+}
+
+fn raw(store: &MemoryStore, key: &str) -> Option<String> {
+    nbs_cloud::SecretStore::get(store, key.into())
 }
 
 #[test]
@@ -97,8 +106,8 @@ fn sign_in_exchanges_code_with_verifier_and_stores_refresh_token() {
         p["code_challenge"]
     );
     assert_eq!(
-        nbs_cloud::SecretStore::get(&*store, KEY_REFRESH_TOKEN.into()),
-        Some("r1".into())
+        stored_google_sign_in(&store),
+        Some(("client-id".into(), "r1".into()))
     );
     assert!(drive.is_connected());
 }
@@ -394,7 +403,7 @@ fn sign_out_is_prompt_when_revoke_stalls_or_is_unreachable() {
         Reply::json(200, "{}")
     });
     let store = MemoryStore::new();
-    nbs_cloud::SecretStore::set(&*store, KEY_REFRESH_TOKEN.into(), "r1".into()).unwrap();
+    plant(&store, &google_sign_in("client-id", "r1"));
     nbs_cloud::SecretStore::set(&*store, KEY_FOLDER_ID.into(), "f".into()).unwrap();
     let drive = quick(&server, &store);
     let started = std::time::Instant::now();
@@ -413,10 +422,172 @@ fn sign_out_is_prompt_when_revoke_stalls_or_is_unreachable() {
         .unwrap();
     let mut config = server.config();
     config.endpoints.revoke = format!("http://{closed}/revoke");
-    nbs_cloud::SecretStore::set(&*store, KEY_REFRESH_TOKEN.into(), "r1".into()).unwrap();
+    plant(&store, &google_sign_in("client-id", "r1"));
     let drive = DriveClient::new(config, store.clone()).unwrap();
     let started = std::time::Instant::now();
     assert_eq!(drive.sign_out(), Ok(()));
     assert!(started.elapsed() < Duration::from_secs(2));
     assert!(!drive.is_connected());
+}
+
+#[test]
+fn a_sign_in_bound_to_this_client_id_is_connected() {
+    let server = MockServer::start();
+    server.reply("/token", 200, &token_ok(None, 3600));
+    server.reply("/drive/v3/about", 200, "{}");
+    let store = MemoryStore::new();
+    plant(&store, &google_sign_in("client-id", "r1"));
+    // The configured ID is compared trimmed.
+    let mut config = server.config();
+    config.client_id = "  client-id \n".into();
+    let drive = DriveClient::new(config, store.clone()).unwrap();
+    assert!(drive.is_connected());
+    drive.account().unwrap();
+    let refresh = server.requests("/token");
+    assert_eq!(refresh.len(), 1);
+    assert_eq!(refresh[0].field("refresh_token").as_deref(), Some("r1"));
+    assert_eq!(refresh[0].field("client_id").as_deref(), Some("client-id"));
+}
+
+#[test]
+fn a_sign_in_for_another_client_id_is_not_connected_and_sends_nothing() {
+    let server = MockServer::start();
+    server.reply("/token", 200, &token_ok(None, 3600));
+    server.reply("/drive/v3/about", 200, "{}");
+    let store = MemoryStore::new();
+    let foreign = google_sign_in("other-client-id", "r9");
+    plant(&store, &foreign);
+    let drive = client(&server, &store);
+    assert!(!drive.is_connected());
+    assert_eq!(drive.account(), Err(CloudError::NotConnected));
+    let request = nbs_cloud::UploadRequest {
+        path: "/nonexistent/capture.png".into(),
+        name: "capture.png".into(),
+        mime_type: "image/png".into(),
+        make_public: true,
+    };
+    let progress: Arc<dyn nbs_cloud::UploadProgress> = Arc::new(NoProgress);
+    let upload = drive.upload(request, progress, nbs_cloud::CancelToken::new());
+    assert_eq!(upload, Err(CloudError::NotConnected));
+    assert!(server.log().is_empty());
+    // The value stays until a sign-in replaces it or a sign-out removes it.
+    assert_eq!(raw(&store, KEY_REFRESH_TOKEN), Some(foreign));
+}
+
+#[test]
+fn a_plain_old_style_value_is_not_connected() {
+    let server = MockServer::start();
+    server.reply("/token", 200, &token_ok(None, 3600));
+    server.reply("/drive/v3/about", 200, "{}");
+    let store = MemoryStore::new();
+    plant(&store, "r1");
+    let drive = client(&server, &store);
+    assert!(!drive.is_connected());
+    assert_eq!(drive.account(), Err(CloudError::NotConnected));
+    assert!(server.log().is_empty());
+    assert_eq!(raw(&store, KEY_REFRESH_TOKEN), Some("r1".into()));
+
+    // JSON with a field missing is no better.
+    plant(&store, r#"{"refresh_token":"r1"}"#);
+    assert!(!drive.is_connected());
+    assert_eq!(drive.account(), Err(CloudError::NotConnected));
+    assert!(server.log().is_empty());
+}
+
+#[test]
+fn sign_out_with_a_foreign_value_deletes_it_without_a_revoke() {
+    for value in [google_sign_in("other-client-id", "r9"), "r1".to_string()] {
+        let server = MockServer::start();
+        server.reply("/revoke", 200, "{}");
+        let store = MemoryStore::new();
+        plant(&store, &value);
+        nbs_cloud::SecretStore::set(&*store, KEY_FOLDER_ID.into(), "folder".into()).unwrap();
+        let drive = client(&server, &store);
+        assert_eq!(drive.sign_out(), Ok(()));
+        assert_eq!(raw(&store, KEY_REFRESH_TOKEN), None);
+        assert_eq!(raw(&store, KEY_FOLDER_ID), None);
+        assert!(server.log().is_empty(), "{value}");
+    }
+}
+
+#[test]
+fn a_new_sign_in_replaces_a_foreign_value_and_clears_the_folder() {
+    let server = MockServer::start();
+    server.reply("/token", 200, &token_ok(Some("r1"), 3600));
+    server.reply("/drive/v3/about", 200, "{}");
+    let store = MemoryStore::new();
+    plant(&store, &google_sign_in("other-client-id", "r9"));
+    nbs_cloud::SecretStore::set(&*store, KEY_FOLDER_ID.into(), "old-folder".into()).unwrap();
+    let drive = client(&server, &store);
+    assert!(!drive.is_connected());
+    let url = drive.begin_sign_in().unwrap();
+    let handle = waiting(&drive, 10);
+    redirect_with(&url, "code=abc&state={state}");
+    assert!(handle.join().unwrap().is_ok());
+    assert_eq!(
+        stored_google_sign_in(&store),
+        Some(("client-id".into(), "r1".into()))
+    );
+    assert_eq!(raw(&store, KEY_FOLDER_ID), None);
+    assert!(drive.is_connected());
+    assert!(server.requests("/revoke").is_empty());
+}
+
+#[test]
+fn a_sign_in_clears_the_folder_of_the_previous_account() {
+    let server = MockServer::start();
+    server.reply("/token", 200, &token_ok(Some("r2"), 3600));
+    server.reply("/drive/v3/about", 200, "{}");
+    let (drive, store) = connected(&server, "r1");
+    nbs_cloud::SecretStore::set(&*store, KEY_FOLDER_ID.into(), "old-folder".into()).unwrap();
+    let url = drive.begin_sign_in().unwrap();
+    let handle = waiting(&drive, 10);
+    redirect_with(&url, "code=abc&state={state}");
+    assert!(handle.join().unwrap().is_ok());
+    assert_eq!(
+        stored_google_sign_in(&store),
+        Some(("client-id".into(), "r2".into()))
+    );
+    assert_eq!(raw(&store, KEY_FOLDER_ID), None);
+}
+
+struct NoProgress;
+
+impl nbs_cloud::UploadProgress for NoProgress {
+    fn on_progress(&self, _sent: u64, _total: u64) {}
+}
+
+/// Reads like an empty store and refuses every write.
+struct RefusingStore;
+
+impl nbs_cloud::SecretStore for RefusingStore {
+    fn get(&self, _key: String) -> Option<String> {
+        None
+    }
+    fn set(&self, _key: String, _value: String) -> Result<(), String> {
+        Err("locked".into())
+    }
+    fn delete(&self, _key: String) -> Result<(), String> {
+        Err("locked".into())
+    }
+}
+
+#[test]
+fn a_sign_in_that_cannot_be_kept_revokes_the_new_token() {
+    let server = MockServer::start();
+    server.reply("/token", 200, &token_ok(Some("r1"), 3600));
+    server.reply("/revoke", 200, "{}");
+    let drive = Arc::new(DriveClient::new(server.config(), Arc::new(RefusingStore)).unwrap());
+    let url = drive.begin_sign_in().unwrap();
+    let handle = waiting(&drive, 10);
+    let (_, page) = redirect_with(&url, "code=abc&state={state}");
+    assert!(page.contains("failed"));
+    assert_eq!(
+        handle.join().unwrap(),
+        Err(CloudError::Store("locked".into()))
+    );
+    let revoked = server.requests("/revoke");
+    assert_eq!(revoked.len(), 1);
+    assert_eq!(revoked[0].field("token").as_deref(), Some("r1"));
+    assert!(server.requests("/drive/v3/about").is_empty());
 }

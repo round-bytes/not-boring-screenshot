@@ -37,6 +37,9 @@ targets:
         link: true
       # The core's HTTP client reads the system proxy settings.
       - sdk: SystemConfiguration.framework
+      # The core's TLS checks certificates with the system trust store, and the app keeps
+      # tokens in the Keychain.
+      - sdk: Security.framework
     preBuildScripts:
       - name: Build Rust core
         script: |

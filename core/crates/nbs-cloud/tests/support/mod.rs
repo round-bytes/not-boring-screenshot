@@ -353,6 +353,22 @@ pub fn redirect_with(url: &str, query: &str) -> (u16, String) {
     browse(&params["redirect_uri"], &format!("/?{query}"))
 }
 
+/// The value a finished Google sign-in stores: the refresh token and the client ID it was
+/// issued to.
+pub fn google_sign_in(client_id: &str, refresh: &str) -> String {
+    serde_json::json!({ "client_id": client_id, "refresh_token": refresh }).to_string()
+}
+
+/// The stored Google sign-in, read back as (client ID, refresh token).
+pub fn stored_google_sign_in(store: &MemoryStore) -> Option<(String, String)> {
+    let text = SecretStore::get(store, nbs_cloud::drive::KEY_REFRESH_TOKEN.into())?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    Some((
+        value["client_id"].as_str()?.to_string(),
+        value["refresh_token"].as_str()?.to_string(),
+    ))
+}
+
 pub fn token_ok(refresh: Option<&str>, expires_in: u64) -> String {
     match refresh {
         Some(r) => format!(

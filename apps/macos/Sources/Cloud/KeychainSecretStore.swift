@@ -33,12 +33,17 @@ final class KeychainSecretStore: SecretStore {
     /// Replaces the item's value, or adds the item.
     func set(key: String, value: String) throws {
         let data = Data(value.utf8)
-        let updated = SecItemUpdate(item(key) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let change = [kSecValueData as String: data] as CFDictionary
+        let updated = SecItemUpdate(item(key) as CFDictionary, change)
         if updated == errSecSuccess { return }
         guard updated == errSecItemNotFound else { throw Self.failure(updated) }
         var added = item(key)
         added[kSecValueData as String] = data
-        let status = SecItemAdd(added as CFDictionary, nil)
+        var status = SecItemAdd(added as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            // Another writer added the item in between: replace its value instead.
+            status = SecItemUpdate(item(key) as CFDictionary, change)
+        }
         guard status == errSecSuccess else { throw Self.failure(status) }
     }
 

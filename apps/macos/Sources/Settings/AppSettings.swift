@@ -39,11 +39,19 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(uploadDestination.rawValue, forKey: Key.uploadDestination) }
     }
     /// The Google client ID entered in Settings; while that is empty, the one
-    /// the build supplies (`NBSGoogleClientID` in Info.plist). The client
-    /// secret is never kept here: see `GoogleCredentials`.
+    /// the build supplies (`NBSGoogleClientID` in Info.plist). Always without
+    /// surrounding spaces. Setting the build's own ID, or nothing, stores
+    /// nothing, so a later build's ID takes over. The client secret is never
+    /// kept here: see `GoogleCredentials`.
     var googleClientID: String {
-        get { enteredGoogleClientID.isEmpty ? bundledGoogleClientID : enteredGoogleClientID }
-        set { enteredGoogleClientID = newValue }
+        get {
+            let entered = enteredGoogleClientID.trimmingCharacters(in: .whitespacesAndNewlines)
+            return entered.isEmpty ? bundledGoogleClientID : entered
+        }
+        set {
+            let entered = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            enteredGoogleClientID = entered == bundledGoogleClientID ? "" : entered
+        }
     }
     @Published private var enteredGoogleClientID: String {
         didSet { defaults.set(enteredGoogleClientID, forKey: Key.googleClientID) }
@@ -274,7 +282,8 @@ final class AppSettings: ObservableObject {
         uploadAfterCapture = defaults.bool(forKey: Key.uploadAfterCapture, default: false)
         uploadDestination = defaults.value(forKey: Key.uploadDestination, default: UploadDestinationKind.googleDrive)
         enteredGoogleClientID = defaults.string(forKey: Key.googleClientID) ?? ""
-        bundledGoogleClientID = bundle.object(forInfoDictionaryKey: Self.bundledGoogleClientIDKey) as? String ?? ""
+        bundledGoogleClientID = (bundle.object(forInfoDictionaryKey: Self.bundledGoogleClientIDKey) as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         sharePublicly = defaults.bool(forKey: Key.sharePublicly, default: true)
         cloudServerURL = defaults.string(forKey: Key.cloudServerURL) ?? ""
         uploadAfterRecording = defaults.bool(forKey: Key.uploadAfterRecording, default: false)

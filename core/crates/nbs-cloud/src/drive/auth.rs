@@ -71,6 +71,14 @@ struct TokenResponse {
     refresh_token: Option<String>,
 }
 
+/// What a finished sign-in keeps under `KEY_REFRESH_TOKEN`: the refresh token and the client
+/// ID it was issued to, so a client with another ID never sends it.
+#[derive(Deserialize)]
+struct StoredSignIn {
+    client_id: String,
+    refresh_token: String,
+}
+
 #[derive(Deserialize)]
 struct TokenErrorBody {
     error: Option<String>,
@@ -96,8 +104,9 @@ enum Callback {
 }
 
 impl DriveClient {
-    pub fn new(config: DriveConfig, store: Arc<dyn SecretStore>) -> Result<Self, CloudError> {
-        if config.client_id.trim().is_empty() {
+    pub fn new(mut config: DriveConfig, store: Arc<dyn SecretStore>) -> Result<Self, CloudError> {
+        config.client_id = config.client_id.trim().to_string();
+        if config.client_id.is_empty() {
             return Err(CloudError::NotConfigured);
         }
         let endpoints = &config.endpoints;
@@ -128,9 +137,19 @@ impl DriveClient {
         self
     }
 
-    /// True when a refresh token is stored.
+    /// True when a refresh token issued to this client ID is stored.
     pub fn is_connected(&self) -> bool {
-        self.store.get(KEY_REFRESH_TOKEN.to_string()).is_some()
+        self.refresh_token().is_some()
+    }
+
+    /// The stored refresh token, but only when it was issued to this client ID. A value that is
+    /// not the JSON a sign-in writes (an older plain token) or that belongs to another client ID
+    /// counts as not connected. It stays where it is until a sign-in replaces it or `sign_out`
+    /// removes it.
+    fn refresh_token(&self) -> Option<String> {
+        let text = self.store.get(KEY_REFRESH_TOKEN.to_string())?;
+        let stored: StoredSignIn = serde_json::from_str(&text).ok()?;
+        (stored.client_id == self.config.client_id).then_some(stored.refresh_token)
     }
 
     /// Opens the loopback listener and returns the URL the browser must visit.
@@ -236,12 +255,13 @@ impl DriveClient {
         lock(&self.token).cached = None;
     }
 
-    /// Forgets the account at once, then revokes the token (best effort).
+    /// Forgets whatever sign-in is stored at once, then revokes the token (best effort). Only a
+    /// token issued to this client ID is revoked.
     pub fn sign_out(&self) -> Result<(), CloudError> {
         self.cancel_sign_in();
         let (refresh, deleted) = {
             let mut state = lock(&self.token);
-            let refresh = self.store.get(KEY_REFRESH_TOKEN.to_string());
+            let refresh = self.refresh_token();
             state.cached = None;
             state.epoch += 1;
             let first = self.store.delete(KEY_REFRESH_TOKEN.to_string());
@@ -276,10 +296,7 @@ impl DriveClient {
         }
         let (refresh, epoch) = {
             let state = lock(&self.token);
-            let refresh = self
-                .store
-                .get(KEY_REFRESH_TOKEN.to_string())
-                .ok_or(CloudError::NotConnected)?;
+            let refresh = self.refresh_token().ok_or(CloudError::NotConnected)?;
             (refresh, state.epoch)
         };
         let result = self.request_token(&[
@@ -302,11 +319,14 @@ impl DriveClient {
             }
             Err(CloudError::ReconnectRequired) => {
                 // Google no longer accepts this token, so keeping it only repeats the failure.
+                // Another client may have stored a sign-in of its own meanwhile: that one stays.
                 state.cached = None;
                 state.epoch += 1;
-                self.store
-                    .delete(KEY_REFRESH_TOKEN.to_string())
-                    .map_err(CloudError::Store)?;
+                if self.refresh_token().as_deref() == Some(refresh.as_str()) {
+                    self.store
+                        .delete(KEY_REFRESH_TOKEN.to_string())
+                        .map_err(CloudError::Store)?;
+                }
                 Err(CloudError::ReconnectRequired)
             }
             Err(other) => Err(other),
@@ -410,28 +430,41 @@ impl DriveClient {
             // either happened before this check or waits until the token is stored.
             let _slot = lock(&self.pending);
             if pending.cancelled.load(Ordering::SeqCst) {
-                false
+                Err(CloudError::Cancelled)
             } else {
                 let mut state = lock(&self.token);
-                self.store
-                    .set(KEY_REFRESH_TOKEN.to_string(), refresh.clone())
-                    .map_err(CloudError::Store)?;
-                let lifetime = Duration::from_secs(tokens.expires_in.unwrap_or(3600));
-                state.cached = Some(CachedToken {
-                    value: tokens.access_token,
-                    expires_at: Instant::now() + lifetime,
-                });
-                state.epoch += 1;
-                true
+                let value = serde_json::json!({
+                    "client_id": self.config.client_id,
+                    "refresh_token": refresh,
+                })
+                .to_string();
+                // This may be another account: the folder found for the last one is not its own.
+                let saved = self
+                    .store
+                    .delete(KEY_FOLDER_ID.to_string())
+                    .and_then(|()| self.store.set(KEY_REFRESH_TOKEN.to_string(), value))
+                    .map_err(CloudError::Store);
+                if saved.is_ok() {
+                    let lifetime = Duration::from_secs(tokens.expires_in.unwrap_or(3600));
+                    state.cached = Some(CachedToken {
+                        value: tokens.access_token,
+                        expires_at: Instant::now() + lifetime,
+                    });
+                    state.epoch += 1;
+                }
+                saved
             }
         };
-        if stored {
+        match stored {
             // The account name is a nicety: a failure must not undo a finished sign-in.
-            return Ok(self.account().unwrap_or_default());
+            Ok(()) => Ok(self.account().unwrap_or_default()),
+            Err(error) => {
+                // Cancelled while the code was being exchanged, or the token could not be kept:
+                // keep nothing, and revoke the new token.
+                self.revoke(&refresh);
+                Err(error)
+            }
         }
-        // Cancelled while the code was being exchanged: keep nothing, and revoke the new token.
-        self.revoke(&refresh);
-        Err(CloudError::Cancelled)
     }
 }
 

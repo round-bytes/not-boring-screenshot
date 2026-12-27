@@ -76,7 +76,9 @@ impl Setup {
         server.reply(SESSION, 200, r#"{"id":"F1"}"#);
         server.reply(PERMISSIONS, 200, "{}");
         let store = MemoryStore::new();
-        store.set(KEY_REFRESH_TOKEN.into(), "r1".into()).unwrap();
+        store
+            .set(KEY_REFRESH_TOKEN.into(), google_sign_in("client-id", "r1"))
+            .unwrap();
         let drive = DriveClient::new(server.config(), store.clone())
             .unwrap()
             .with_chunk_size(CHUNK)
@@ -630,6 +632,20 @@ fn not_connected_fails_without_any_request() {
     let (result, _) = s.upload(s.request(&pattern(1000), "image/png", true));
     assert_eq!(result, Err(CloudError::NotConnected));
     assert!(s.server.log().is_empty());
+}
+
+#[test]
+fn a_sign_in_for_another_client_or_in_the_old_form_uploads_nothing() {
+    for value in [google_sign_in("other-client-id", "r9"), "r1".to_string()] {
+        let s = Setup::new();
+        s.store
+            .set(KEY_REFRESH_TOKEN.into(), value.clone())
+            .unwrap();
+        s.store.set(KEY_FOLDER_ID.into(), "D1".into()).unwrap();
+        let (result, _) = s.upload(s.request(&pattern(1000), "image/png", true));
+        assert_eq!(result, Err(CloudError::NotConnected), "{value}");
+        assert!(s.server.log().is_empty(), "{value}");
+    }
 }
 
 #[test]

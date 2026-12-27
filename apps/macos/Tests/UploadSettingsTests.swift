@@ -67,6 +67,36 @@ final class UploadSettingsTests: XCTestCase {
         XCTAssertEqual(AppSettings(defaults: fresh, bundle: bare).googleClientID, "")
     }
 
+    func testTheClientIDIsTrimmedAndTheBundledOneIsNotStoredAgain() throws {
+        let bundled = try makeBundle(["NBSGoogleClientID": " bundled.apps.example\n"])
+        let settings = AppSettings(defaults: fresh, bundle: bundled)
+        XCTAssertEqual(settings.googleClientID, "bundled.apps.example")
+        settings.googleClientID = "  typed.apps.example\t"
+        XCTAssertEqual(settings.googleClientID, "typed.apps.example")
+        XCTAssertEqual(fresh.string(forKey: "googleClientID"), "typed.apps.example")
+        // The build's own ID, however spaced, is not kept as an entered one.
+        settings.googleClientID = "bundled.apps.example "
+        XCTAssertEqual(fresh.string(forKey: "googleClientID"), "")
+        XCTAssertEqual(settings.googleClientID, "bundled.apps.example")
+        settings.googleClientID = "typed.apps.example"
+        settings.googleClientID = " \n "
+        XCTAssertEqual(fresh.string(forKey: "googleClientID"), "")
+        XCTAssertEqual(settings.googleClientID, "bundled.apps.example")
+        // A value stored with spaces reads without them.
+        fresh.set("  old.apps.example ", forKey: "googleClientID")
+        XCTAssertEqual(AppSettings(defaults: fresh, bundle: bare).googleClientID, "old.apps.example")
+    }
+
+    func testTheClientSecretIsTrimmed() throws {
+        let secrets = MemorySecretStore()
+        let bundled = try makeBundle(["NBSGoogleClientSecret": "  bundled-secret\n"])
+        XCTAssertEqual(GoogleCredentials.clientSecret(secrets: secrets, bundle: bundled), "bundled-secret")
+        try secrets.set(key: GoogleCredentials.secretKey, value: "\ttyped-secret  ")
+        XCTAssertEqual(GoogleCredentials.clientSecret(secrets: secrets, bundle: bundled), "typed-secret")
+        try secrets.set(key: GoogleCredentials.secretKey, value: "   ")
+        XCTAssertEqual(GoogleCredentials.clientSecret(secrets: secrets, bundle: bundled), "bundled-secret")
+    }
+
     func testTheClientSecretComesFromTheKeychainElseTheBundle() throws {
         let secrets = MemorySecretStore()
         let bundled = try makeBundle(["NBSGoogleClientSecret": "bundled-secret"])

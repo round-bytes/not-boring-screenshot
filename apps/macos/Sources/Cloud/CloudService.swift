@@ -1,63 +1,79 @@
 import Foundation
-import os
 
 /// Not Boring Cloud as an upload destination: the server a person hosts
-/// themselves, reached with a token made on it. Every call into the core that
-/// can reach the network goes through `BlockingCall`.
+/// themselves, reached with a token made on it.
+///
+/// No member waits on the caller's thread. The client is built when first
+/// needed, on the service's own queue; calls that read the Keychain or can
+/// take long run through `BlockingCall`.
 final class CloudService: UploadDestination {
     let kind = UploadDestinationKind.notBoringCloud
     private let settings: AppSettings
-    private let secrets: SecretStore
-    /// nil while the address is not one the core accepts.
-    private let client = OSAllocatedUnfairLock<CloudClient?>(initialState: nil)
+    /// Built from the address; none while the address is not one the core accepts.
+    private let client: LazyClient<String, CloudClient>
 
+    /// Call on the main thread. Copies the address out of `settings` and
+    /// returns: nothing is read from the Keychain and no client is built here.
+    @MainActor
     init(settings: AppSettings, secrets: SecretStore) {
         self.settings = settings
-        self.secrets = secrets
-        reloadConfiguration()
+        client = LazyClient(name: "notboring", configuration: settings.cloudServerURL) { address in
+            try? CloudClient(config: CloudConfig(baseUrl: address), store: secrets)
+        }
     }
 
     /// The address is one the core accepts: `https://`, or `http://` on this
     /// Mac, with nothing after the host and port.
-    var isConfigured: Bool { current != nil }
+    func isConfigured() async -> Bool {
+        await client.get() != nil
+    }
 
-    /// Configured, and a token is stored for this address. Asks only the
-    /// Keychain.
-    var isReady: Bool { current?.isConnected() ?? false }
-
-    private var current: CloudClient? { client.withLock { $0 } }
+    /// Configured, and a token is stored for this address. False too when the
+    /// Keychain cannot be read.
+    func isReady() async -> Bool {
+        guard let client = await client.get() else { return false }
+        return (try? await BlockingCall.run { client.isConnected() }) ?? false
+    }
 
     /// Checks `token` with the server and keeps it only if the server takes it.
     func connect(token: String) async throws -> Instance {
-        guard let client = current else { throw CloudError.NotConfigured }
+        guard let client = await client.get() else { throw CloudError.NotConfigured }
         return try await BlockingCall.run { try client.connect(token: token) }
     }
 
     /// Forgets the token.
     func disconnect() async throws {
-        guard let client = current else { throw CloudError.NotConfigured }
+        guard let client = await client.get() else { throw CloudError.NotConfigured }
         try await BlockingCall.run { try client.disconnect() }
     }
 
     /// What the server says about itself; nil when not connected or on any
     /// failure.
     func instance() async -> Instance? {
-        guard let client = current else { return nil }
+        guard let client = await client.get() else { return nil }
         return try? await BlockingCall.run { try client.instance() }
     }
 
-    /// Builds the client again from the current address.
+    /// Call on the main thread when the address changed. Copies it and
+    /// returns; the client is built again when next needed.
+    @MainActor
     func reloadConfiguration() {
-        let fresh = try? CloudClient(config: CloudConfig(baseUrl: settings.cloudServerURL), store: secrets)
-        client.withLock { $0 = fresh }
+        client.reconfigure(settings.cloudServerURL)
     }
 
     func upload(_ file: UploadFile, makePublic: Bool, progress: @escaping @Sendable (Double) -> Void,
                 cancel: CancelToken) async throws -> UploadedFile {
-        guard let client = current else { throw CloudError.NotConfigured }
+        guard let client = await client.get() else { throw CloudError.NotConfigured }
         let request = UploadRequest(file, makePublic: makePublic)
         let fraction = UploadFraction(progress)
-        let result = try await BlockingCall.run { try client.upload(request: request, progress: fraction, cancel: cancel) }
+        let result = try await BlockingCall.run(raising: cancel) {
+            try client.upload(request: request, progress: fraction, cancel: cancel)
+        }
         return UploadedFile(result)
+    }
+
+    /// Returns once the work already on the service's queue has run.
+    func settled() async {
+        await client.settled()
     }
 }

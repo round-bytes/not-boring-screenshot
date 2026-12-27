@@ -11,6 +11,11 @@ use nbs_cloud::{self as core, drive, notboring};
 /// deadline the core computes from it.
 const MAX_SIGN_IN_TIMEOUT_SECS: u64 = 600;
 
+/// The wait `finish_sign_in` hands to the core for the one the app asked for.
+fn sign_in_timeout(requested_secs: u64) -> u64 {
+    requested_secs.min(MAX_SIGN_IN_TIMEOUT_SECS)
+}
+
 // ---- errors ----
 
 /// Everything that can go wrong. Messages never carry tokens, codes or response bodies.
@@ -40,7 +45,9 @@ impl std::fmt::Display for CloudError {
             CloudError::ReconnectRequired => f.write_str("the account must be connected again"),
             CloudError::Cancelled => f.write_str("cancelled"),
             CloudError::TimedOut => f.write_str("timed out"),
-            CloudError::StateMismatch => f.write_str("the sign-in answer did not belong to this sign-in"),
+            CloudError::StateMismatch => {
+                f.write_str("the sign-in answer did not belong to this sign-in")
+            }
             CloudError::AccessDenied => f.write_str("access was not granted"),
             CloudError::Network(message) => write!(f, "network: {message}"),
             CloudError::QuotaExceeded => f.write_str("the storage is full"),
@@ -162,13 +169,25 @@ pub struct Endpoints {
 
 impl From<drive::Endpoints> for Endpoints {
     fn from(e: drive::Endpoints) -> Self {
-        Endpoints { auth: e.auth, token: e.token, revoke: e.revoke, api: e.api, upload: e.upload }
+        Endpoints {
+            auth: e.auth,
+            token: e.token,
+            revoke: e.revoke,
+            api: e.api,
+            upload: e.upload,
+        }
     }
 }
 
 impl From<Endpoints> for drive::Endpoints {
     fn from(e: Endpoints) -> Self {
-        drive::Endpoints { auth: e.auth, token: e.token, revoke: e.revoke, api: e.api, upload: e.upload }
+        drive::Endpoints {
+            auth: e.auth,
+            token: e.token,
+            revoke: e.revoke,
+            api: e.api,
+            upload: e.upload,
+        }
     }
 }
 
@@ -183,7 +202,11 @@ pub struct DriveConfig {
 
 impl From<DriveConfig> for drive::DriveConfig {
     fn from(c: DriveConfig) -> Self {
-        drive::DriveConfig { client_id: c.client_id, client_secret: c.client_secret, endpoints: c.endpoints.into() }
+        drive::DriveConfig {
+            client_id: c.client_id,
+            client_secret: c.client_secret,
+            endpoints: c.endpoints.into(),
+        }
     }
 }
 
@@ -196,7 +219,10 @@ pub struct Account {
 
 impl From<drive::Account> for Account {
     fn from(a: drive::Account) -> Self {
-        Account { email: a.email, display_name: a.display_name }
+        Account {
+            email: a.email,
+            display_name: a.display_name,
+        }
     }
 }
 
@@ -208,7 +234,9 @@ pub struct CloudConfig {
 
 impl From<CloudConfig> for notboring::CloudConfig {
     fn from(c: CloudConfig) -> Self {
-        notboring::CloudConfig { base_url: c.base_url }
+        notboring::CloudConfig {
+            base_url: c.base_url,
+        }
     }
 }
 
@@ -222,7 +250,11 @@ pub struct Instance {
 
 impl From<notboring::Instance> for Instance {
     fn from(i: notboring::Instance) -> Self {
-        Instance { name: i.name, max_size: i.max_size, part_size: i.part_size }
+        Instance {
+            name: i.name,
+            max_size: i.max_size,
+            part_size: i.part_size,
+        }
     }
 }
 
@@ -237,7 +269,12 @@ pub struct UploadRequest {
 
 impl From<UploadRequest> for core::UploadRequest {
     fn from(r: UploadRequest) -> Self {
-        core::UploadRequest { path: r.path, name: r.name, mime_type: r.mime_type, make_public: r.make_public }
+        core::UploadRequest {
+            path: r.path,
+            name: r.name,
+            mime_type: r.mime_type,
+            make_public: r.make_public,
+        }
     }
 }
 
@@ -251,7 +288,11 @@ pub struct UploadResult {
 
 impl From<core::UploadResult> for UploadResult {
     fn from(r: core::UploadResult) -> Self {
-        UploadResult { remote_id: r.remote_id, link: r.link, is_public: r.is_public }
+        UploadResult {
+            remote_id: r.remote_id,
+            link: r.link,
+            is_public: r.is_public,
+        }
     }
 }
 
@@ -273,7 +314,9 @@ pub struct CancelToken {
 impl CancelToken {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
-        Arc::new(CancelToken { inner: core::CancelToken::new() })
+        Arc::new(CancelToken {
+            inner: core::CancelToken::new(),
+        })
     }
 
     pub fn cancel(&self) {
@@ -300,7 +343,7 @@ impl DriveClient {
         Ok(Arc::new(DriveClient { inner }))
     }
 
-    /// True when a refresh token is stored. Asks only the store.
+    /// True when a refresh token issued to this client ID is stored. Asks only the store.
     pub fn is_connected(&self) -> bool {
         self.inner.is_connected()
     }
@@ -312,7 +355,10 @@ impl DriveClient {
 
     /// Waits for the browser to return, at most `timeout_secs` (and never more than 600 s).
     pub fn finish_sign_in(&self, timeout_secs: u64) -> Result<Account, CloudError> {
-        Ok(self.inner.finish_sign_in(timeout_secs.min(MAX_SIGN_IN_TIMEOUT_SECS))?.into())
+        Ok(self
+            .inner
+            .finish_sign_in(sign_in_timeout(timeout_secs))?
+            .into())
     }
 
     /// Stops a sign-in that is waiting and frees its port.
@@ -325,7 +371,8 @@ impl DriveClient {
         Ok(self.inner.account()?.into())
     }
 
-    /// Forgets the account at once, then revokes the token (best effort).
+    /// Forgets whatever sign-in is stored at once, then revokes the token (best effort). Only a
+    /// token issued to this client ID is revoked.
     pub fn sign_out(&self) -> Result<(), CloudError> {
         Ok(self.inner.sign_out()?)
     }
@@ -338,7 +385,10 @@ impl DriveClient {
         cancel: Arc<CancelToken>,
     ) -> Result<UploadResult, CloudError> {
         let progress = Arc::new(ProgressBridge(progress));
-        Ok(self.inner.upload(request.into(), progress, cancel.inner.clone())?.into())
+        Ok(self
+            .inner
+            .upload(request.into(), progress, cancel.inner.clone())?
+            .into())
     }
 }
 
@@ -385,7 +435,10 @@ impl CloudClient {
         cancel: Arc<CancelToken>,
     ) -> Result<UploadResult, CloudError> {
         let progress = Arc::new(ProgressBridge(progress));
-        Ok(self.inner.upload(request.into(), progress, cancel.inner.clone())?.into())
+        Ok(self
+            .inner
+            .upload(request.into(), progress, cancel.inner.clone())?
+            .into())
     }
 
     /// Removes an upload. One that is already gone counts as removed.
@@ -419,7 +472,9 @@ mod tests {
 
         fn set(&self, key: String, value: String) -> Result<(), SecretStoreError> {
             if let Some(message) = &self.failure {
-                return Err(SecretStoreError::Failed { message: message.clone() });
+                return Err(SecretStoreError::Failed {
+                    message: message.clone(),
+                });
             }
             self.values.lock().unwrap().insert(key, value);
             Ok(())
@@ -427,7 +482,9 @@ mod tests {
 
         fn delete(&self, key: String) -> Result<(), SecretStoreError> {
             if let Some(message) = &self.failure {
-                return Err(SecretStoreError::Failed { message: message.clone() });
+                return Err(SecretStoreError::Failed {
+                    message: message.clone(),
+                });
             }
             self.values.lock().unwrap().remove(&key);
             Ok(())
@@ -439,7 +496,11 @@ mod tests {
     }
 
     fn drive(store: Arc<dyn SecretStore>) -> Arc<DriveClient> {
-        let config = DriveConfig { client_id: "client".into(), client_secret: String::new(), endpoints: google_endpoints() };
+        let config = DriveConfig {
+            client_id: "client".into(),
+            client_secret: String::new(),
+            endpoints: google_endpoints(),
+        };
         DriveClient::new(config, store).unwrap()
     }
 
@@ -457,7 +518,10 @@ mod tests {
             core::CloudError::QuotaExceeded,
             core::CloudError::TooLarge,
             core::CloudError::UnsupportedType,
-            core::CloudError::Server { status: 503, message: "Service Unavailable".into() },
+            core::CloudError::Server {
+                status: 503,
+                message: "Service Unavailable".into(),
+            },
             core::CloudError::Io("the file is gone".into()),
             core::CloudError::Store("the keychain is locked".into()),
         ];
@@ -475,7 +539,10 @@ mod tests {
                 core::CloudError::QuotaExceeded => CloudError::QuotaExceeded,
                 core::CloudError::TooLarge => CloudError::TooLarge,
                 core::CloudError::UnsupportedType => CloudError::UnsupportedType,
-                core::CloudError::Server { status, message } => CloudError::Server { status: *status, message: message.clone() },
+                core::CloudError::Server { status, message } => CloudError::Server {
+                    status: *status,
+                    message: message.clone(),
+                },
                 core::CloudError::Io(message) => CloudError::Io(message.clone()),
                 core::CloudError::Store(message) => CloudError::Store(message.clone()),
             };
@@ -485,26 +552,65 @@ mod tests {
 
     #[test]
     fn a_failing_store_becomes_a_store_error() {
-        let failing: Arc<dyn SecretStore> = Arc::new(MemoryStore { failure: Some("keychain status -25308".into()), ..Default::default() });
+        let failing: Arc<dyn SecretStore> = Arc::new(MemoryStore {
+            failure: Some("keychain status -25308".into()),
+            ..Default::default()
+        });
         // The core sees the app's failure as its own `Err(message)`.
         let bridged = StoreBridge(failing.clone());
-        assert_eq!(core::SecretStore::set(&bridged, "k".into(), "v".into()), Err("keychain status -25308".to_string()));
-        assert_eq!(core::SecretStore::delete(&bridged, "k".into()), Err("keychain status -25308".to_string()));
+        assert_eq!(
+            core::SecretStore::set(&bridged, "k".into(), "v".into()),
+            Err("keychain status -25308".to_string())
+        );
+        assert_eq!(
+            core::SecretStore::delete(&bridged, "k".into()),
+            Err("keychain status -25308".to_string())
+        );
         // And reports it as `Store`. Both calls only delete, so nothing is sent anywhere.
-        let cloud = CloudClient::new(CloudConfig { base_url: "https://cloud.example.com".into() }, failing.clone()).unwrap();
-        assert_eq!(cloud.disconnect(), Err(CloudError::Store("keychain status -25308".into())));
-        assert_eq!(drive(failing).sign_out(), Err(CloudError::Store("keychain status -25308".into())));
+        let cloud = CloudClient::new(
+            CloudConfig {
+                base_url: "https://cloud.example.com".into(),
+            },
+            failing.clone(),
+        )
+        .unwrap();
+        assert_eq!(
+            cloud.disconnect(),
+            Err(CloudError::Store("keychain status -25308".into()))
+        );
+        assert_eq!(
+            drive(failing).sign_out(),
+            Err(CloudError::Store("keychain status -25308".into()))
+        );
         // Something else the app throws arrives as a failure too, not as a panic.
         let unexpected = uniffi::UnexpectedUniFFICallbackError::new("some other error");
-        assert_eq!(SecretStoreError::from(unexpected), SecretStoreError::Failed { message: "some other error".into() });
+        assert_eq!(
+            SecretStoreError::from(unexpected),
+            SecretStoreError::Failed {
+                message: "some other error".into()
+            }
+        );
     }
 
     #[test]
     fn an_unusable_address_is_not_configured() {
         for address in ["ftp://x", "", "http://example.com"] {
-            let client = CloudClient::new(CloudConfig { base_url: address.into() }, store());
+            let client = CloudClient::new(
+                CloudConfig {
+                    base_url: address.into(),
+                },
+                store(),
+            );
             assert_eq!(client.err(), Some(CloudError::NotConfigured), "{address:?}");
         }
+    }
+
+    #[test]
+    fn the_sign_in_timeout_is_at_most_ten_minutes() {
+        assert_eq!(sign_in_timeout(0), 0);
+        assert_eq!(sign_in_timeout(600), 600);
+        assert_eq!(sign_in_timeout(601), 600);
+        assert_eq!(sign_in_timeout(u64::MAX), 600);
     }
 
     #[test]

@@ -27,11 +27,12 @@ struct UploadedFile: Equatable {
 
 protocol UploadDestination: AnyObject {
     var kind: UploadDestinationKind { get }
-    /// Set up and connected. Cheap, and safe on the main thread.
-    var isReady: Bool { get }
+    /// Set up and connected; false too when the Keychain cannot be read.
+    /// Never waits on the caller's thread.
+    func isReady() async -> Bool
     /// Uploads `file`, calling `progress` with the share sent so far (0...1)
     /// on a background thread as it arrives. Throws a `CloudError`; raising
-    /// `cancel` ends it with `CloudError.Cancelled`.
+    /// `cancel`, or cancelling the task, ends it with `CloudError.Cancelled`.
     func upload(_ file: UploadFile, makePublic: Bool, progress: @escaping @Sendable (Double) -> Void,
                 cancel: CancelToken) async throws -> UploadedFile
 }
