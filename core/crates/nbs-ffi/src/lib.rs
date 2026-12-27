@@ -2,10 +2,12 @@
 
 uniffi::setup_scaffolding!();
 
+mod cloud;
 mod editor;
 mod gif;
 mod stitch;
 
+pub use cloud::*;
 pub use editor::*;
 pub use gif::*;
 pub use stitch::*;

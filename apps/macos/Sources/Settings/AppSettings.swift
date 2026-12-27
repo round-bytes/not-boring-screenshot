@@ -34,6 +34,28 @@ final class AppSettings: ObservableObject {
     /// Ignored while cloud upload is unavailable.
     @Published var uploadAfterCapture: Bool { didSet { defaults.set(uploadAfterCapture, forKey: Key.uploadAfterCapture) } }
 
+    // MARK: Uploads
+    @Published var uploadDestination: UploadDestinationKind {
+        didSet { defaults.set(uploadDestination.rawValue, forKey: Key.uploadDestination) }
+    }
+    /// The Google client ID entered in Settings; while that is empty, the one
+    /// the build supplies (`NBSGoogleClientID` in Info.plist). The client
+    /// secret is never kept here: see `GoogleCredentials`.
+    var googleClientID: String {
+        get { enteredGoogleClientID.isEmpty ? bundledGoogleClientID : enteredGoogleClientID }
+        set { enteredGoogleClientID = newValue }
+    }
+    @Published private var enteredGoogleClientID: String {
+        didSet { defaults.set(enteredGoogleClientID, forKey: Key.googleClientID) }
+    }
+    private let bundledGoogleClientID: String
+    /// Google Drive uploads are readable by anyone with the link.
+    @Published var sharePublicly: Bool { didSet { defaults.set(sharePublicly, forKey: Key.sharePublicly) } }
+    /// The address of the Not Boring Cloud server; empty when there is none.
+    @Published var cloudServerURL: String { didSet { defaults.set(cloudServerURL, forKey: Key.cloudServerURL) } }
+    /// Ignored while cloud upload is unavailable.
+    @Published var uploadAfterRecording: Bool { didSet { defaults.set(uploadAfterRecording, forKey: Key.uploadAfterRecording) } }
+
     // MARK: Desktop icons
     @Published var hideDesktopIconsWhileCapturing: Bool {
         didSet { defaults.set(hideDesktopIconsWhileCapturing, forKey: Key.hideDesktopIconsWhileCapturing) }
@@ -226,7 +248,8 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    /// `bundle` supplies the defaults a build may set in its Info.plist.
+    init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
         showOverlayAfterCapture = defaults.bool(forKey: Key.showOverlayAfterCapture, default: true)
         copyAfterCapture = defaults.bool(forKey: Key.copyAfterCapture, default: false)
@@ -249,6 +272,12 @@ final class AppSettings: ObservableObject {
         annotateAfterCapture = defaults.bool(forKey: Key.annotateAfterCapture, default: false)
         pinAfterCapture = defaults.bool(forKey: Key.pinAfterCapture, default: false)
         uploadAfterCapture = defaults.bool(forKey: Key.uploadAfterCapture, default: false)
+        uploadDestination = defaults.value(forKey: Key.uploadDestination, default: UploadDestinationKind.googleDrive)
+        enteredGoogleClientID = defaults.string(forKey: Key.googleClientID) ?? ""
+        bundledGoogleClientID = bundle.object(forInfoDictionaryKey: Self.bundledGoogleClientIDKey) as? String ?? ""
+        sharePublicly = defaults.bool(forKey: Key.sharePublicly, default: true)
+        cloudServerURL = defaults.string(forKey: Key.cloudServerURL) ?? ""
+        uploadAfterRecording = defaults.bool(forKey: Key.uploadAfterRecording, default: false)
         hideDesktopIconsWhileCapturing = defaults.bool(forKey: Key.hideDesktopIconsWhileCapturing, default: true)
         desktopCover = defaults.value(forKey: Key.desktopCover, default: DesktopCover.wallpaper)
         desktopCoverImage = defaults.string(forKey: Key.desktopCoverImage).map { URL(fileURLWithPath: $0) }
@@ -383,6 +412,9 @@ final class AppSettings: ObservableObject {
         Self.overlayScales[min(max(overlaySize, 0), Self.overlayScales.count - 1)]
     }
 
+    /// The Info.plist key of the Google client ID a build supplies.
+    static let bundledGoogleClientIDKey = "NBSGoogleClientID"
+
     static var defaultSaveFolder: URL {
         FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
@@ -415,6 +447,11 @@ final class AppSettings: ObservableObject {
         static let annotateAfterCapture = "annotateAfterCapture"
         static let pinAfterCapture = "pinAfterCapture"
         static let uploadAfterCapture = "uploadAfterCapture"
+        static let uploadDestination = "uploadDestination"
+        static let googleClientID = "googleClientID"
+        static let sharePublicly = "sharePublicly"
+        static let cloudServerURL = "cloudServerURL"
+        static let uploadAfterRecording = "uploadAfterRecording"
         static let hideDesktopIconsWhileCapturing = "hideDesktopIconsWhileCapturing"
         static let desktopCover = "desktopCover"
         static let desktopCoverImage = "desktopCoverImage"

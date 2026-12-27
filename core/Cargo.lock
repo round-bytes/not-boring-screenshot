@@ -1101,6 +1101,7 @@ dependencies = [
 name = "nbs-ffi"
 version = "0.1.0"
 dependencies = [
+ "nbs-cloud",
  "nbs-core",
  "uniffi",
 ]

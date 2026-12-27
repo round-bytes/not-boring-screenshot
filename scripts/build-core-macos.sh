@@ -9,8 +9,11 @@
 # rebuild the app on every run.
 set -euo pipefail
 
-# Xcode script phases do not inherit the login shell's PATH.
-export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+# Xcode script phases do not inherit the login shell's PATH, and they put Xcode's own
+# clang first, which finds no system headers without SDKROOT. /usr/bin goes ahead of it so
+# C code in dependencies (aws-lc-sys) is built by the same `cc` as in a terminal, which
+# finds the macOS SDK by itself.
+export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/bin:$PATH"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

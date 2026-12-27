@@ -20,4 +20,10 @@ CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 ENABLE_HARDENED_RUNTIME = YES
 
+// Google sign-in defaults: a client ID and secret the app uses while Settings
+// has none (Info.plist NBSGoogleClientID and NBSGoogleClientSecret). Empty
+// here; a build supplies them in Local.xcconfig, which is never committed.
+NBS_GOOGLE_CLIENT_ID =
+NBS_GOOGLE_CLIENT_SECRET =
+
 #include? "Local.xcconfig"

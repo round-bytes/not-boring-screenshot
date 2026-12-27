@@ -10,5 +10,6 @@ name = "nbs_ffi"
 crate-type = ["staticlib", "lib"]
 
 [dependencies]
+nbs-cloud.workspace = true
 nbs-core.workspace = true
 uniffi.workspace = true

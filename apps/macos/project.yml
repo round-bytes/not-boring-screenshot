@@ -35,6 +35,8 @@ targets:
       - framework: Generated/libnbs_ffi.a
         embed: false
         link: true
+      # The core's HTTP client reads the system proxy settings.
+      - sdk: SystemConfiguration.framework
     preBuildScripts:
       - name: Build Rust core
         script: |
@@ -67,6 +69,9 @@ targets:
         NSMicrophoneUsageDescription: "Your voice is added to the screen recordings you make with the microphone turned on."
         NSCameraUsageDescription: "Your camera is shown in the screen recordings you make with the camera turned on."
         NSHumanReadableCopyright: "Copyright © 2026 Not Boring Screenshot contributors. MIT License."
+        # Google sign-in defaults a build may supply (Config/Base.xcconfig); empty by default.
+        NBSGoogleClientID: $(NBS_GOOGLE_CLIENT_ID)
+        NBSGoogleClientSecret: $(NBS_GOOGLE_CLIENT_SECRET)
     scheme:
       testTargets:
         - NotBoringScreenshotTests

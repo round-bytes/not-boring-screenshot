@@ -26,6 +26,10 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NBSGoogleClientID</key>
+	<string>$(NBS_GOOGLE_CLIENT_ID)</string>
+	<key>NBSGoogleClientSecret</key>
+	<string>$(NBS_GOOGLE_CLIENT_SECRET)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Your camera is shown in the screen recordings you make with the camera turned on.</string>
 	<key>NSHumanReadableCopyright</key>
