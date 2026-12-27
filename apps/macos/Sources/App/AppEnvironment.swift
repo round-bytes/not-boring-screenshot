@@ -20,6 +20,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Where uploads go; none in tests that do not hand some in. Making them
     /// reads nothing from the Keychain and calls nothing in the core.
     let uploadDestinations: UploadDestinations?
+    /// Settings › Cloud, over the same services as `uploadDestinations`; none
+    /// in tests that do not hand one in.
+    let cloudSettings: CloudSettingsModel?
     /// Runs the uploads: nil without destinations.
     private(set) lazy var uploads: UploadCoordinator? = uploadDestinations.map { destinations in
         UploadCoordinator(
@@ -183,7 +186,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private var openingTrims: Set<UUID> = []
 
     init(settings: AppSettings = AppSettings(), permission: ScreenCapturePermission = SystemScreenCapturePermission(),
-         isCloudAvailable: Bool = false, uploadDestinations: UploadDestinations? = nil, sound: SoundPlaying? = nil,
+         isCloudAvailable: Bool = false, uploadDestinations: UploadDestinations? = nil,
+         cloudSettings: CloudSettingsModel? = nil, sound: SoundPlaying? = nil,
          inputs: RecordingInputs = .system, historyRoot: URL? = nil, captureRoot: URL = CaptureStore.defaultRoot) {
         self.inputs = inputs
         recordingAccess = RecordingAccess(inputs)
@@ -191,6 +195,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         self.permission = permission
         self.isCloudAvailable = isCloudAvailable
         self.uploadDestinations = uploadDestinations
+        self.cloudSettings = cloudSettings
         self.sound = sound ?? SoundPlayer()
         editorShortcuts = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
         recordingShortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)

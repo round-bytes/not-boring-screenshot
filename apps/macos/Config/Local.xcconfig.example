@@ -13,3 +13,8 @@
 
 CODE_SIGN_IDENTITY = Apple Development
 DEVELOPMENT_TEAM = <team id>
+
+// Optional: a Google client ID and secret for Drive uploads, used while
+// Settings › Cloud has none. See docs/google-drive-setup.md.
+NBS_GOOGLE_CLIENT_ID =
+NBS_GOOGLE_CLIENT_SECRET =

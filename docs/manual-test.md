@@ -35,8 +35,8 @@ Shortcut presses are logged; to watch them, run
 5. Settings › General › Start at login: turn it on, check System Settings ›
    General › Login Items lists the app, turn it off again.
 5a. The settings window shows these tabs, in order: General, Wallpaper,
-    Shortcuts, Quick Access, Recording, Screenshots, Annotate, Advanced,
-    About (no Cloud tab). Every tab is 600 points wide with its labels in one
+    Shortcuts, Quick Access, Recording, Screenshots, Annotate, Cloud,
+    Advanced and About. Every tab is 600 points wide with its labels in one
     right-aligned column ending in colons; switching tabs resizes the
     window to the pane, and popups in a pane are all the same width.
 6. Settings › About shows the app icon, the name, "Version 0.1.0 (1)", the
@@ -734,13 +734,12 @@ behaviour behind it.
 **The window**
 
 1. The toolbar shows General, Wallpaper, Shortcuts, Quick Access, Recording,
-   Screenshots, Annotate, Advanced and About (no Cloud while the cloud is
-   off), icon above label. General, Wallpaper, Quick Access, Recording,
-   Screenshots, Annotate and Advanced have the label column on the left,
-   right-aligned, with their controls beside it; Shortcuts is a grouped
-   list of rows with equal recorders; About's content sits in the controls
-   column. Check each
-   in light and in dark appearance.
+   Screenshots, Annotate, Cloud, Advanced and About, icon above label.
+   General, Wallpaper, Quick Access, Recording, Screenshots, Annotate, Cloud
+   and Advanced have the label column on the left, right-aligned, with
+   their controls beside it; Shortcuts is a grouped list of rows with equal
+   recorders; About's content sits in the controls column. Check each in
+   light and in dark appearance.
 2. Click through the tabs: the window resizes to fit each one, staying on
    screen, and nothing is clipped.
 
@@ -1537,3 +1536,65 @@ Accessibility must not list the app.
 10. Take the permission away in System Settings while it is on, then start a
     scrolling capture: a notice says that Auto-Scroll is off, and the capture
     can be scrolled by hand.
+
+## 14. Cloud
+
+Google Drive needs a client ID and secret of your own: see
+[google-drive-setup.md](google-drive-setup.md). Not Boring Cloud is tested
+against `npx wrangler dev` in `cloud/` (see [cloud/README.md](../cloud/README.md));
+type `http://localhost:8787` as the server address.
+
+### 14a. Choosing
+
+1. Settings › Cloud shows "Upload to:" with Google Drive and Not Boring
+   Cloud. Choose each in turn: the part below changes at once, the choice is
+   kept after the app was quit and opened, and an upload goes to the chosen
+   one. While the tab looks for an earlier sign-in it shows the sentence and
+   a small spinner, never a Connect that turns into Disconnect.
+2. With nothing connected, upload from a card (⌘U): Settings opens on the
+   Cloud tab, and the card says "Connect a cloud in Settings".
+3. Use the tab with the keyboard alone: Tab goes from top to bottom, Return
+   presses Connect (or Save while Advanced is open with a change), Esc
+   cancels a sign-in. VoiceOver reads every control and the status sentence.
+
+### 14b. Google Drive
+
+1. Without a client ID, Connect is dimmed and says to add one under
+   Advanced. Open Advanced, paste the ID and the secret, Save: the secret
+   field empties and says "Saved", and Connect can be pressed.
+2. Connect: the browser opens Google's sign-in and the tab says "Waiting for
+   the browser…" with Cancel. Cancel: it goes back to Connect with no
+   message. Connect again and allow access: "Connected as" and your e-mail,
+   with "Anyone with the link can view".
+3. Upload a screenshot from a card and one from the editor: each says "Link
+   copied", and the link opens the picture in a private browser window. A
+   "Not Boring Screenshot" folder in your Drive holds them.
+4. Turn "Anyone with the link can view" off and upload: the card says "Link
+   copied (private)", and the link asks a private window to sign in.
+5. Cancel an upload of a large recording from its card while it goes up:
+   nothing is put on the clipboard, and no half file is left in the folder.
+6. Upload a recording and a GIF (the after-recording Upload): both open
+   from their links.
+7. Turn Wi-Fi off and upload: the card says "No connection. Try again." Turn
+   it on and try again: it goes up.
+8. Delete the "Not Boring Screenshot" folder in Drive (and empty the trash),
+   then upload: a new folder is made and the upload goes into it.
+9. Change the client ID under Advanced while connected and Save: the tab is
+   disconnected first, then shows Connect for the new client.
+10. Disconnect: the tab shows Connect, and the app no longer appears under
+    your Google account's third-party connections.
+
+### 14c. Not Boring Cloud
+
+1. Type the address and a wrong token, Connect: a spinner beside Connect,
+   then "The server refused this token." under the fields, and the token
+   stays typed. An address with nothing behind it says "No connection.", one
+   that is not an address "That address is not usable."
+2. The right token: "Connected to" and the server's name, with its address
+   under it. The token field is not shown again.
+3. Upload a screenshot and a recording: each says "Link copied", and each
+   link opens a page with the capture and a Download button.
+4. A file the server refuses (one larger than its limit, or a kind it does
+   not take): the card says why, in a sentence of ours.
+5. Disconnect, then connect to another address: the old token is forgotten
+   first, and uploads go to the new server.

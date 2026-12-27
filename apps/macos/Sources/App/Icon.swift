@@ -30,6 +30,9 @@ enum Icon {
         /// Over a card's status words ("Link copied"): larger than the card's
         /// buttons' glyphs, at the words' weight.
         case cardStatus
+        /// Above the centred sentence of a settings pane, as for the Cloud
+        /// tab's account: large enough to lead the pane, at the tab's weight.
+        case paneHero
 
         /// Zero leaves the size to the system, which is what a menu and the
         /// settings toolbar expect of a symbol.
@@ -46,6 +49,7 @@ enum Icon {
             case .gridCell: 15
             case .listRow: 17
             case .cardStatus: 14
+            case .paneHero: 32
             }
         }
 
@@ -56,7 +60,7 @@ enum Icon {
             case .menu, .menuBar, .tab: .semibold
             // Thin strokes, as in the record bar's cells; the list's glyphs are filled.
             case .gridCell, .listRow: .medium
-            case .cardStatus: .semibold
+            case .cardStatus, .paneHero: .semibold
             }
         }
     }
@@ -103,6 +107,8 @@ extension Icon {
         case share, pin, copy, upload, undo, redo, close, save, grip
         // an upload that went through: its link is copied
         case done
+        // where uploads go (Settings › Cloud)
+        case googleDrive, notBoringCloud
         // a pinned image's controls: the open padlock locks, the closed one unlocks
         case padlockOpen, padlockClosed, file
         // the Background panel: add, and the card's nine places in the frame
@@ -141,6 +147,8 @@ extension Icon {
             case .copy: "doc.on.doc"
             case .upload: "icloud.and.arrow.up"
             case .done: "checkmark"
+            case .googleDrive: "icloud"
+            case .notBoringCloud: "server.rack"
             case .undo: "arrow.uturn.backward"
             case .redo: "arrow.uturn.forward"
             case .close: "xmark"

@@ -2,8 +2,7 @@ import AppKit
 import XCTest
 @testable import NotBoringScreenshot
 
-/// The settings window: ten tabs in a fixed order, of which only the
-/// ones with working settings are shown.
+/// The settings window: ten tabs in a fixed order, all of them shown.
 @MainActor
 final class SettingsTabTests: XCTestCase {
     private var suiteName: String!
@@ -24,10 +23,9 @@ final class SettingsTabTests: XCTestCase {
                         "Cloud", "Advanced", "About"])
     }
 
-    func testCloudIsNotAvailableYet() {
-        let off = SettingsTab.available(cloud: false)
-        XCTAssertEqual(SettingsTab.available, off)
-        XCTAssertEqual(off, [.general, .wallpaper, .shortcuts, .quickAccess, .recording, .screenshots, .annotate, .advanced, .about])
+    func testCloudIsShownWithUploadsOnOrOff() {
+        XCTAssertEqual(SettingsTab.available, SettingsTab.allCases)
+        XCTAssertEqual(SettingsTab.available(cloud: false), SettingsTab.allCases)
         XCTAssertEqual(SettingsTab.available(cloud: true), SettingsTab.allCases)
     }
 
@@ -57,7 +55,7 @@ final class SettingsTabTests: XCTestCase {
         controller.show(tab: .screenshots)
         XCTAssertEqual(controller.selectedTabIdentifier, "screenshots")
         controller.show(tab: .cloud)
-        XCTAssertEqual(controller.selectedTabIdentifier, "screenshots", "an unavailable tab leaves the selection alone")
+        XCTAssertEqual(controller.selectedTabIdentifier, "cloud")
         controller.show(tab: .recording)
         XCTAssertEqual(controller.selectedTabIdentifier, "recording")
         controller.show(tab: .about)

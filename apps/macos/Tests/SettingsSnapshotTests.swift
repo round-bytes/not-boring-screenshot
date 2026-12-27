@@ -14,8 +14,11 @@ final class SettingsSnapshotTests: XCTestCase {
         }
         let suiteName = "SettingsSnapshotTests.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: suiteName) }
-        let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
-        let env = AppEnvironment(settings: settings, permission: FakePermission(), inputs: .fake())
+        // The test bundle, so that no client ID a build supplies is drawn.
+        let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!, bundle: Bundle(for: Self.self))
+        let cloudSettings = CloudSettingsModel(drive: FakeDriveAccount(), cloud: FakeCloudServer(), settings: settings,
+                                               secrets: CountingSecretStore())
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), cloudSettings: cloudSettings, inputs: .fake())
 
         for tab in SettingsTab.available(cloud: true) {
             let view = SettingsWindowController.view(for: tab, environment: env)
@@ -42,6 +45,144 @@ final class SettingsSnapshotTests: XCTestCase {
                                      scrollingShortcuts: env.scrollingShortcuts, isCloudAvailable: true, listHeight: 1_900)
         try render(AnyView(fullList), to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-light.png"))
         try render(AnyView(fullList), appearance: .darkAqua, to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-dark.png"))
+    }
+
+    /// The Cloud tab in every state of each destination, over fakes: one
+    /// model per picture, set up the way a person would get there.
+    func testRenderTheCloudPane() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["NBS_SNAPSHOT_DIR"] else {
+            throw XCTSkip("NBS_SNAPSHOT_DIR is not set")
+        }
+        let suiteName = "SettingsSnapshotTests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), bundle: Bundle(for: Self.self))
+        let clientID = "123456789012-example.apps.googleusercontent.com"
+
+        func model(_ destination: UploadDestinationKind, clientID: String = clientID, server: String = "https://cloud.example.com",
+                   drive: FakeDriveAccount = FakeDriveAccount(), cloud: FakeCloudServer = FakeCloudServer(),
+                   secrets: CountingSecretStore = CountingSecretStore()) -> CloudSettingsModel {
+            settings.uploadDestination = destination
+            settings.googleClientID = clientID
+            settings.cloudServerURL = server
+            return CloudSettingsModel(drive: drive, cloud: cloud, settings: settings, secrets: secrets)
+        }
+        func draw(_ model: CloudSettingsModel, _ name: String, advanced: Bool = false) throws {
+            // The pane forgets what was typed as it goes away, so put it back
+            // for the second appearance.
+            let typed = (model.clientSecret, model.token)
+            for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                (model.clientSecret, model.token) = typed
+                try render(AnyView(CloudPane(model: model, showsAdvanced: advanced)), appearance: appearance,
+                           to: URL(fileURLWithPath: dir).appendingPathComponent("cloud-\(name)-\(suffix).png"))
+            }
+        }
+        func held(_ hold: FakeCallHold) -> XCTestExpectation {
+            let reached = expectation(description: "held")
+            hold.onHeld = { reached.fulfill() }
+            return reached
+        }
+
+        // Google Drive
+        try draw(model(.googleDrive), "drive-checking")
+        var drive = FakeDriveAccount()
+        drive.configured = false
+        var pane = model(.googleDrive, clientID: "", drive: drive)
+        await pane.refresh()
+        try draw(pane, "drive-not-configured")
+        try draw(pane, "drive-not-configured-advanced", advanced: true)
+
+        let secrets = CountingSecretStore()
+        secrets.plant(GoogleCredentials.secretKey, "s0")
+        pane = model(.googleDrive, secrets: secrets)
+        await pane.refresh()
+        try draw(pane, "drive-disconnected")
+        try draw(pane, "drive-disconnected-advanced", advanced: true)
+        pane.clientID = "098765432109-other.apps.googleusercontent.com"
+        try draw(pane, "drive-disconnected-edited", advanced: true)
+
+        drive = FakeDriveAccount()
+        pane = model(.googleDrive, drive: drive)
+        await pane.refresh()
+        let waiting = expectation(description: "the sign-in waits")
+        drive.onWaiting = { waiting.fulfill() }
+        let connecting = Task { await pane.connectDrive() }
+        await fulfillment(of: [waiting], timeout: 5)
+        try draw(pane, "drive-connecting", advanced: true)
+        pane.cancelConnectDrive()
+        await connecting.value
+
+        drive = FakeDriveAccount()
+        drive.ready = true
+        pane = model(.googleDrive, drive: drive)
+        await pane.refresh()
+        try draw(pane, "drive-connected")
+        try draw(pane, "drive-connected-advanced", advanced: true)
+        let disconnect = FakeCallHold()
+        drive.disconnectHold = disconnect
+        let disconnectHeld = held(disconnect)
+        let disconnecting = Task { await pane.disconnectDrive() }
+        await fulfillment(of: [disconnectHeld], timeout: 5)
+        try draw(pane, "drive-disconnecting")
+        disconnect.release()
+        await disconnecting.value
+
+        drive = FakeDriveAccount()
+        drive.ready = true
+        drive.goOffline()
+        pane = model(.googleDrive, drive: drive)
+        await pane.refresh()
+        try draw(pane, "drive-connected-offline")
+
+        drive = FakeDriveAccount()
+        pane = model(.googleDrive, drive: drive)
+        await pane.refresh()
+        drive.queue(.failure(.TimedOut))
+        await pane.connectDrive()
+        try draw(pane, "drive-error")
+
+        let refusing = CountingSecretStore()
+        refusing.refusesWrites = true
+        pane = model(.googleDrive, secrets: refusing)
+        await pane.refresh()
+        pane.clientSecret = "s1"
+        await pane.saveCredentials()
+        try draw(pane, "drive-secret-not-saved", advanced: true)
+
+        // Not Boring Cloud
+        try draw(model(.notBoringCloud), "server-checking")
+        pane = model(.notBoringCloud, server: "")
+        await pane.refresh()
+        try draw(pane, "server-disconnected")
+        pane.serverURL = "https://cloud.example.com"
+        pane.token = "a-long-token"
+        try draw(pane, "server-filled")
+
+        var cloud = FakeCloudServer()
+        let connect = FakeCallHold()
+        cloud.connectHold = connect
+        let connectHeld = held(connect)
+        pane = model(.notBoringCloud, cloud: cloud)
+        await pane.refresh()
+        pane.token = "a-long-token"
+        let joining = Task { await pane.connectCloud() }
+        await fulfillment(of: [connectHeld], timeout: 5)
+        try draw(pane, "server-connecting")
+        connect.release()
+        await joining.value
+
+        cloud = FakeCloudServer()
+        cloud.ready = true
+        pane = model(.notBoringCloud, cloud: cloud)
+        await pane.refresh()
+        try draw(pane, "server-connected")
+
+        cloud = FakeCloudServer()
+        pane = model(.notBoringCloud, cloud: cloud)
+        await pane.refresh()
+        pane.token = "a-wrong-token"
+        cloud.queue(.failure(.AccessDenied))
+        await pane.connectCloud()
+        try draw(pane, "server-error")
     }
 
     /// The editor's top bar with the Redaction tool chosen, so its style

@@ -54,6 +54,12 @@ telemetry.
 - **Backgrounds**: put a capture on a gradient, a colour, a blurred copy of
   itself or your own image, with padding, rounded corners, a shadow and a
   fixed shape, and add more screenshots to the same canvas.
+- **Uploads**: send a screenshot up from its thumbnail or the editor, or let
+  screenshots, recordings and GIFs go up as they are made, and the link is on
+  the clipboard. Uploads go to your own Google Drive or to Not Boring Cloud,
+  a small server you host yourself; choose one in Settings › Cloud. See
+  [docs/google-drive-setup.md](docs/google-drive-setup.md) and
+  [cloud/README.md](cloud/README.md).
 - **Pinned captures**: float any capture or image file above all windows;
   move, nudge, resize, fade, drag out into another app, or lock in place
   click-through.
@@ -104,11 +110,6 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Known gaps
 
-- **Cloud upload is not available.** Uploading to your own Google Drive is
-  designed but deferred. Until it exists, no upload
-  control is shown anywhere; one switch, `AppEnvironment.isCloudAvailable`,
-  turns them on.
-- No Cloud tab in Settings, for the same reason.
 - **A recorded window has no clicks, keystrokes or camera** in its picture:
   they show when an area or a whole display is recorded.
 - No update checks and no notarized builds: both need a release channel and
@@ -116,8 +117,8 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 ## Roadmap
 
-Uploading to your own Google Drive, update checks, a video editor, editable
-project files, and the Windows and Linux apps on the same core.
+Update checks, a video editor, editable project files, and the Windows and
+Linux apps on the same core.
 
 ## Licence
 

@@ -35,10 +35,11 @@ enum SettingsTab: String, CaseIterable {
         }
     }
 
-    /// Whether the tab is shown. Cloud follows the upload switch.
-    func isAvailable(cloud: Bool) -> Bool { self != .cloud || cloud }
+    /// Whether the tab is shown. Every tab is: Cloud is where uploads are set
+    /// up, so it does not wait for the upload switch.
+    func isAvailable(cloud: Bool) -> Bool { true }
 
-    /// With cloud upload off, as in this build.
+    /// With cloud upload off.
     var isAvailable: Bool { isAvailable(cloud: false) }
 
     static func available(cloud: Bool) -> [SettingsTab] {
@@ -92,7 +93,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         case .quickAccess:
             return AnyView(QuickAccessPane(settings: settings, isCloudAvailable: environment.isCloudAvailable))
         case .screenshots: return AnyView(ScreenshotsPane(settings: settings))
-        case .cloud: return AnyView(CloudPane())
+        case .cloud:
+            // The app hands in a model over its upload services; an
+            // environment made without one (in tests) shows an empty pane.
+            guard let model = environment.cloudSettings else { return AnyView(Pane {}) }
+            return AnyView(CloudPane(model: model))
         case .advanced: return AnyView(AdvancedPane(settings: settings))
         case .annotate: return AnyView(AnnotatePane(settings: settings))
         case .about: return AnyView(AboutPane(actions: environment))

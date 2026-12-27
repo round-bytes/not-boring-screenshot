@@ -9,6 +9,10 @@ let paneControlWidth: CGFloat = 220
 /// up from one tab to the next.
 let paneLabelWidth: CGFloat = 180
 
+/// A sentence centred in a pane wraps at about the controls column's width,
+/// so its lines are no longer than a row's.
+let paneSentenceWidth: CGFloat = 380
+
 /// A settings pane in the classic preferences layout: a right-aligned label
 /// column ending in colons, the controls beside it, 20 points of padding,
 /// content from the top.
