@@ -427,7 +427,7 @@ and dark appearance.
     shows "Pin to the Screen", Copy "Copy (⇧⌘C)", Upload "Upload (⌘U)"; a key
     given to Pin in Settings › Shortcuts shows too. Share opens the system sharing menu under the button.
 11. Undo and redo are in the Edit menu with ⌘Z and ⇧⌘Z; Save (⌘S), Save As
-    (⇧⌘S), Print (⌘P) are in the File menu.
+    (⇧⌘S), Upload (⌘U) and Print (⌘P) are in the File menu.
 
 **Drawing**
 
@@ -1650,8 +1650,9 @@ In both cases the link alone is on the clipboard.
 5. Disconnect: the address and token fields come back, with the token field
    empty. Upload: "Connect a cloud in Settings", and Settings opens on
    Cloud. Connect again with the token: uploads work again.
-6. While connected, change `NBS_TOKEN` in `cloud/.dev.vars`, start
-   `npx wrangler dev` again, and upload a screenshot from its thumbnail: it says
-   "Not Boring Cloud needs to be reconnected", and Settings opens on Cloud.
-   The tab asks again, without a spinner, and shows the address and an
-   empty token field. Connect with the new token: uploads work again.
+6. With Settings open on Cloud showing "Connected to …", change `NBS_TOKEN`
+   in `cloud/.dev.vars`, start `npx wrangler dev` again, and upload a
+   screenshot from its thumbnail: it says "Not Boring Cloud needs to be
+   reconnected" and Settings comes to the front. With no spinner, the tab
+   turns into the address and an empty token field. Connect with the new
+   token: uploads work again.
