@@ -819,10 +819,11 @@ fn an_expired_token_on_a_chunk_is_refreshed_and_the_same_range_sent_again() {
         match puts.fetch_add(1, Ordering::SeqCst) {
             0 => resume_at(262143),
             1 => Reply::json(401, "{}"),
-            _ => {
+            2 => {
                 assert_eq!(request.header("authorization").unwrap(), "Bearer new");
-                Reply::json(200, r#"{"id":"F1"}"#)
+                resume_at(524287)
             }
+            _ => Reply::json(200, r#"{"id":"F1"}"#),
         }
     });
     let content = pattern(600 * KIB);
@@ -839,11 +840,56 @@ fn an_expired_token_on_a_chunk_is_refreshed_and_the_same_range_sent_again() {
         [
             "bytes 0-262143/614400",
             "bytes 262144-524287/614400",
-            "bytes 262144-524287/614400"
+            "bytes 262144-524287/614400",
+            "bytes 524288-614399/614400"
         ]
     );
-    // The retried request carries the whole chunk, not a part of it.
-    assert_eq!(puts[2].body_bytes, content[262144..524288]);
+    // The refused request is not part of the file; the three accepted ones are, in full.
+    let accepted: Vec<u8> = [0, 2, 3]
+        .iter()
+        .flat_map(|&i| puts[i].body_bytes.clone())
+        .collect();
+    assert_eq!(accepted, content);
+}
+
+#[test]
+fn a_cancel_while_sharing_fails_removes_the_file_and_stops_retrying() {
+    let s = Setup::new();
+    let cancel = CancelToken::new();
+    let hook = cancel.clone();
+    s.server.route(PERMISSIONS, move |_| {
+        hook.cancel();
+        Reply::json(503, "{}")
+    });
+    s.server.reply("/drive/v3/files/F1", 204, "");
+    let request = s.request(&pattern(100 * KIB), "image/png", true);
+    let result = s.drive.upload(request, Progress::new(), cancel);
+    assert_eq!(result, Err(CloudError::Cancelled));
+    assert_eq!(s.server.requests(PERMISSIONS).len(), 1);
+    let deletes = s.server.requests("/drive/v3/files/F1");
+    assert_eq!(deletes.len(), 1);
+    assert_eq!(deletes[0].method, "DELETE");
+}
+
+#[test]
+fn a_cancel_while_the_permission_is_granted_removes_the_file() {
+    let s = Setup::new();
+    let cancel = CancelToken::new();
+    let hook = cancel.clone();
+    s.server.route(PERMISSIONS, move |_| {
+        hook.cancel();
+        Reply::json(200, "{}")
+    });
+    s.server.reply("/drive/v3/files/F1", 204, "");
+    let progress = Progress::new();
+    let request = s.request(&pattern(100 * KIB), "image/png", true);
+    let result = s.drive.upload(request, progress.clone(), cancel);
+    assert_eq!(result, Err(CloudError::Cancelled));
+    let deletes = s.server.requests("/drive/v3/files/F1");
+    assert_eq!(deletes.len(), 1);
+    assert_eq!(deletes[0].method, "DELETE");
+    let total = 100 * KIB as u64;
+    assert!(!progress.seen().contains(&(total, total)));
 }
 
 #[test]

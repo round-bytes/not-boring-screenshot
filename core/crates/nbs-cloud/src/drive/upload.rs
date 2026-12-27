@@ -132,8 +132,17 @@ impl DriveClient {
             self.delete_file(&id);
             return Err(CloudError::Cancelled);
         }
+        let shared = if request.make_public {
+            self.share(&id, &cancel)
+        } else {
+            Some(false)
+        };
+        // A cancel during sharing may have left a permission behind; deleting the file ends it.
+        let Some(is_public) = shared.filter(|_| !cancel.is_cancelled()) else {
+            self.delete_file(&id);
+            return Err(CloudError::Cancelled);
+        };
         reporter.finish();
-        let is_public = request.make_public && self.share(&id);
         Ok(UploadResult {
             link: format!("https://drive.google.com/file/d/{id}/view"),
             remote_id: id,
@@ -353,9 +362,10 @@ impl DriveClient {
     }
 
     /// Lets anyone with the link read the file, trying again when the failure is transient.
+    /// Returns `None` when the upload was cancelled before the sharing was done.
     /// A refusal leaves the upload private: the file is already there, and failing now would
     /// only invite a duplicate.
-    fn share(&self, id: &str) -> bool {
+    fn share(&self, id: &str, cancel: &CancelToken) -> Option<bool> {
         let url = format!(
             "{}/files/{}/permissions",
             self.config.endpoints.api,
@@ -363,6 +373,9 @@ impl DriveClient {
         );
         let permission = serde_json::json!({ "role": "reader", "type": "anyone" });
         for attempt in 1..=MAX_ATTEMPTS {
+            if cancel.is_cancelled() {
+                return None;
+            }
             let outcome = self
                 .send(|token| {
                     Ok(self
@@ -380,14 +393,14 @@ impl DriveClient {
                     }
                 });
             match outcome {
-                Ok(()) => return true,
+                Ok(()) => return Some(true),
                 Err(error) if is_transient(&error) && attempt < MAX_ATTEMPTS => {
                     self.wait_before_retry(attempt);
                 }
-                Err(_) => return false,
+                Err(_) => return Some(false),
             }
         }
-        false
+        Some(false)
     }
 
     /// Sends a request with the access token. A 401 means the token was refused: it is
