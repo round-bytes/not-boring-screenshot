@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { ORIGIN, bytes, call, createUpload, uploadFile } from "./helpers";
+import { ORIGIN, api, bytes, call, createUpload, uploadFile } from "./helpers";
 
 describe("the public pages", () => {
   it("shows a picture on its page and escapes its name", async () => {
@@ -16,6 +16,7 @@ describe("the public pages", () => {
     expect(html).not.toContain("<script");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;.png");
     expect(html).toContain(`<img src="/${id}/raw"`);
+    expect(res.headers.get("Cache-Control")).toBe("no-cache");
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).toContain('property="og:title"');
     expect(html).toContain(`property="og:image" content="${ORIGIN}/${id}/raw"`);
@@ -65,13 +66,34 @@ describe("the public pages", () => {
     expect(res.headers.get("Content-Type")).toBe("image/png");
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(res.headers.get("Content-Security-Policy")).toBe("default-src 'none'");
-    expect(res.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("Cache-Control")).toBe("no-cache");
     expect(res.headers.get("Accept-Ranges")).toBe("bytes");
     expect(res.headers.get("ETag")).toBeTruthy();
     expect(res.headers.get("Content-Disposition")).toBe(
       `inline; filename="shot.png"; filename*=UTF-8''shot.png`,
     );
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(data);
+  });
+
+  it("answers 304 for a matching If-None-Match, and 404 once the upload is deleted", async () => {
+    const id = await uploadFile("a.png", "image/png", bytes(50));
+    const first = await call(`/${id}/raw`);
+    const etag = first.headers.get("ETag")!;
+    await first.arrayBuffer();
+
+    const same = await call(`/${id}/raw`, { headers: { "If-None-Match": etag } });
+    expect(same.status).toBe(304);
+    expect(same.headers.get("ETag")).toBe(etag);
+    expect(same.headers.get("Cache-Control")).toBe("no-cache");
+    expect(await same.text()).toBe("");
+
+    const other = await call(`/${id}/raw`, { headers: { "If-None-Match": '"nope"' } });
+    expect(other.status).toBe(200);
+    await other.arrayBuffer();
+
+    await api(`/api/v1/uploads/${id}`, { method: "DELETE" });
+    const gone = await call(`/${id}/raw`, { headers: { "If-None-Match": etag } });
+    expect(gone.status).toBe(404);
   });
 
   it("serves a byte range", async () => {

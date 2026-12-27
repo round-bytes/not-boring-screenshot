@@ -5,6 +5,9 @@ import { baseUrl, instanceName, type Env, type UploadRow } from "./types";
 import { homePage, notFoundPage, viewPage } from "./view";
 
 const PENDING_LIFETIME_MS = 24 * 60 * 60 * 1000;
+// Each row costs about three storage and database calls; a run stays under the 50 subrequests
+// the free plan allows. Anything left over is taken the next day.
+const CLEANUP_BATCH = 15;
 
 async function completeUpload(env: Env, id: string): Promise<UploadRow | null> {
   const row = await env.DB.prepare("SELECT * FROM uploads WHERE id = ? AND status = 'complete'")
@@ -48,18 +51,21 @@ export default {
     }
   },
 
-  /** Daily: remove uploads that were started but never finished. */
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(
-      (async () => {
-        const cutoff = Date.now() - PENDING_LIFETIME_MS;
-        const { results } = await env.DB.prepare(
-          "SELECT * FROM uploads WHERE status = 'pending' AND created_at < ?",
-        )
-          .bind(cutoff)
-          .all<UploadRow>();
-        for (const row of results) await removeUpload(env, row);
-      })(),
-    );
+  /** Daily: remove uploads that were started but never finished, and retry failed deletions. */
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    const cutoff = Date.now() - PENDING_LIFETIME_MS;
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM uploads WHERE status = 'deleting' OR (status = 'pending' AND created_at < ?)
+       ORDER BY created_at LIMIT ?`,
+    )
+      .bind(cutoff, CLEANUP_BATCH)
+      .all<UploadRow>();
+    for (const row of results) {
+      try {
+        await removeUpload(env, row);
+      } catch (error) {
+        console.error("clean-up failed", error instanceof Error ? error.message : "unknown error");
+      }
+    }
   },
 } satisfies ExportedHandler<Env>;

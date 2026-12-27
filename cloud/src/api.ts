@@ -30,9 +30,21 @@ function expectedPartSize(size: number, n: number): number {
   return Math.min(PART_SIZE, size - (n - 1) * PART_SIZE);
 }
 
-async function findUpload(env: Env, id: string): Promise<UploadRow | null> {
+async function findAnyUpload(env: Env, id: string): Promise<UploadRow | null> {
   if (!ID_PATTERN.test(id)) return null;
   return env.DB.prepare("SELECT * FROM uploads WHERE id = ?").bind(id).first<UploadRow>();
+}
+
+/** An upload that can still be used: rows being deleted count as gone. */
+async function findUpload(env: Env, id: string): Promise<UploadRow | null> {
+  const row = await findAnyUpload(env, id);
+  return row && row.status !== "deleting" ? row : null;
+}
+
+/** True when storage reports that the multipart upload (or its object) no longer exists. */
+function isNoSuchUpload(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /does not exist|no such upload|NoSuchUpload|10024/i.test(message);
 }
 
 async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
@@ -92,8 +104,12 @@ async function putPart(request: Request, env: Env, id: string, nText: string): P
   if (n < 1 || n > partCount(row.size)) return badRequest();
   const expected = expectedPartSize(row.size, n);
 
+  // The length must be announced and right before a single byte is read, so a body without a
+  // length (chunked) or with a wrong one is never buffered.
   const declared = request.headers.get("Content-Length");
-  if (declared !== null && Number(declared) !== expected) return badRequest();
+  if (declared === null || !/^[0-9]+$/.test(declared) || Number(declared) !== expected) {
+    return badRequest();
+  }
   const data = await request.arrayBuffer();
   if (data.byteLength !== expected) return badRequest();
 
@@ -104,9 +120,9 @@ async function putPart(request: Request, env: Env, id: string, nText: string): P
       data,
     );
     etag = part.etag;
-  } catch {
-    // The storage no longer knows this upload (it was aborted or has expired).
-    return notFound();
+  } catch (error) {
+    // 404 only when storage no longer knows this upload; anything else may pass on a retry.
+    return isNoSuchUpload(error) ? notFound() : json({ error: "server_error" }, 500);
   }
   await env.DB.prepare(
     `INSERT INTO parts (upload_id, n, etag, size) VALUES (?, ?, ?, ?)
@@ -151,10 +167,10 @@ async function complete(request: Request, env: Env, id: string): Promise<Respons
       parts.map((p) => ({ partNumber: p.n, etag: p.etag })),
     );
   } catch {
-    // A parallel call may have finished it already.
-    const again = await findUpload(env, id);
-    if (again?.status === "complete") return json({ id, link });
-    return json({ error: "server_error" }, 500);
+    // A retry or a parallel call may have finished it in storage already (and the record may
+    // not have caught up). If the finished object is there, carry on; otherwise it failed.
+    const object = await env.BUCKET.head(id).catch(() => null);
+    if (!object || object.size !== row.size) return json({ error: "server_error" }, 500);
   }
   await env.DB.prepare(
     "UPDATE uploads SET status = 'complete', completed_at = ? WHERE id = ? AND status = 'pending'",
@@ -164,26 +180,36 @@ async function complete(request: Request, env: Env, id: string): Promise<Respons
   return json({ id, link });
 }
 
-/** Removes an upload's stored data and its records. Used by the delete call and the clean-up. */
-export async function removeUpload(env: Env, row: UploadRow): Promise<void> {
+/**
+ * Removes an upload's stored data and then its records. Whatever state the record is in, the
+ * object is deleted too, since a finished object may exist behind a record that still reads
+ * pending. If storage fails, the record is kept as `deleting` (never served) so the daily
+ * clean-up can try again. Returns whether everything is gone.
+ */
+export async function removeUpload(env: Env, row: UploadRow): Promise<boolean> {
   try {
-    if (row.status === "complete") {
-      await env.BUCKET.delete(row.id);
-    } else if (row.r2_upload_id) {
-      await env.BUCKET.resumeMultipartUpload(row.id, row.r2_upload_id).abort();
+    if (row.status !== "complete" && row.r2_upload_id) {
+      try {
+        await env.BUCKET.resumeMultipartUpload(row.id, row.r2_upload_id).abort();
+      } catch (error) {
+        if (!isNoSuchUpload(error)) throw error;
+      }
     }
+    await env.BUCKET.delete(row.id);
   } catch {
-    // Nothing left to remove in storage; the records still go.
+    await env.DB.prepare("UPDATE uploads SET status = 'deleting' WHERE id = ?").bind(row.id).run();
+    return false;
   }
   await env.DB.batch([
     env.DB.prepare("DELETE FROM parts WHERE upload_id = ?").bind(row.id),
     env.DB.prepare("DELETE FROM uploads WHERE id = ?").bind(row.id),
   ]);
+  return true;
 }
 
 async function remove(env: Env, id: string): Promise<Response> {
-  const row = await findUpload(env, id);
-  if (row) await removeUpload(env, row);
+  const row = await findAnyUpload(env, id);
+  if (row && !(await removeUpload(env, row))) return json({ error: "server_error" }, 500);
   return new Response(null, { status: 204 });
 }
 

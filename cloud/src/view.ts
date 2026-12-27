@@ -109,7 +109,7 @@ ${media}
 </footer>
 `;
   return new Response(document(name, head, body), {
-    headers: { ...PAGE_HEADERS, "Cache-Control": "public, max-age=60" },
+    headers: { ...PAGE_HEADERS, "Cache-Control": "no-cache" },
   });
 }
 

@@ -15,7 +15,7 @@ export interface UploadRow {
   name: string;
   mime_type: string;
   size: number;
-  status: "pending" | "complete";
+  status: "pending" | "complete" | "deleting";
   r2_upload_id: string | null;
   created_at: number;
   completed_at: number | null;

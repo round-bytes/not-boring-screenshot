@@ -11,6 +11,13 @@ export function contentDisposition(name: string, attachment: boolean): string {
   return `${attachment ? "attachment" : "inline"}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
+function matchesEtag(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  if (header.trim() === "*") return true;
+  const strip = (tag: string) => tag.trim().replace(/^W\//, "");
+  return header.split(",").some((tag) => strip(tag) === strip(etag));
+}
+
 type ByteRange = { start: number; end: number } | "unsatisfiable" | null;
 
 /** A single `bytes=` range. Anything else (several ranges, other units, nonsense) is ignored. */
@@ -51,11 +58,24 @@ export async function serveRaw(
   );
   if (!object) return new Response("Not found", { status: 404 });
 
+  if (matchesEtag(request.headers.get("If-None-Match"), object.httpEtag)) {
+    await object.body.cancel();
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: object.httpEtag,
+        "Cache-Control": "no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+      },
+    });
+  }
+
   const headers = new Headers({
     "Content-Type": row.mime_type,
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'",
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Cache-Control": "no-cache",
     "Accept-Ranges": "bytes",
     ETag: object.httpEtag,
     "Content-Disposition": contentDisposition(row.name, forceDownload),

@@ -4,6 +4,7 @@ import {
   PART_SIZE,
   ORIGIN,
   api,
+  bucketWith,
   bytes,
   call,
   createUpload,
@@ -264,12 +265,64 @@ describe("parts and completion", () => {
     expect((await putPart(id, 1, bytes(PART_SIZE))).status).toBe(200);
   });
 
+  it("refuses a part body without a length, or with a wrong one, before reading it", async () => {
+    const { id } = await createUpload("a.png", "image/png", 10);
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes(10));
+        controller.close();
+      },
+    });
+    const chunked = await api(`/api/v1/uploads/${id}/parts/1`, {
+      method: "PUT",
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(chunked.status).toBe(400);
+    for (const length of ["9", "11", "abc", ""]) {
+      const res = await api(`/api/v1/uploads/${id}/parts/1`, {
+        method: "PUT",
+        body: bytes(10),
+        headers: { "Content-Length": length },
+      });
+      expect(res.status, length).toBe(400);
+    }
+    expect((await putPart(id, 1, bytes(10))).status).toBe(200);
+  });
+
+  it("answers 404 when storage has lost the upload, and 500 for any other storage failure", async () => {
+    const lost = await createUpload("a.png", "image/png", 10);
+    const row = await env.DB.prepare("SELECT r2_upload_id FROM uploads WHERE id = ?")
+      .bind(lost.id)
+      .first<{ r2_upload_id: string }>();
+    await env.BUCKET.resumeMultipartUpload(lost.id, row!.r2_upload_id).abort();
+    const gone = await putPart(lost.id, 1, bytes(10));
+    expect(gone.status).toBe(404);
+
+    const flaky = await createUpload("b.png", "image/png", 10);
+    const failing = bucketWith({
+      resumeMultipartUpload: () => ({
+        uploadPart: async () => {
+          throw new Error("storage is having a bad moment");
+        },
+      }),
+    });
+    const res = await api(
+      `/api/v1/uploads/${flaky.id}/parts/1`,
+      { method: "PUT", body: bytes(10), headers: { "Content-Length": "10" } },
+      { BUCKET: failing },
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "server_error" });
+  });
+
   it("refuses part numbers out of range or not numbers", async () => {
     const { id } = await createUpload("a.png", "image/png", 10);
     for (const n of ["0", "2", "-1", "1.5", "abc", "99999999999999999999"]) {
       const res = await api(`/api/v1/uploads/${id}/parts/${n}`, {
         method: "PUT",
         body: bytes(10),
+        headers: { "Content-Length": "10" },
       });
       expect(res.status, n).toBe(400);
     }
@@ -312,6 +365,24 @@ describe("parts and completion", () => {
     expect(await second.json()).toEqual({ id, link });
   });
 
+  it("completes when storage already finished it but the record still says pending", async () => {
+    const { id, link } = await createUpload("a.png", "image/png", 10);
+    await putPart(id, 1, bytes(10));
+    const row = await env.DB.prepare("SELECT r2_upload_id FROM uploads WHERE id = ?")
+      .bind(id)
+      .first<{ r2_upload_id: string }>();
+    const part = await env.DB.prepare("SELECT etag FROM parts WHERE upload_id = ?")
+      .bind(id)
+      .first<{ etag: string }>();
+    await env.BUCKET.resumeMultipartUpload(id, row!.r2_upload_id).complete([
+      { partNumber: 1, etag: part!.etag },
+    ]);
+    const res = await api(`/api/v1/uploads/${id}/complete`, { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id, link });
+    expect(await (await api(`/api/v1/uploads/${id}`)).json()).toMatchObject({ status: "complete" });
+  });
+
   it("refuses parts for a complete upload", async () => {
     const { id } = await createUpload("a.png", "image/png", 10);
     await putPart(id, 1, bytes(10));
@@ -325,6 +396,48 @@ describe("parts and completion", () => {
 });
 
 describe("deleting", () => {
+  it("removes the finished object even when the record still says pending", async () => {
+    const { id } = await createUpload("a.png", "image/png", 10);
+    await putPart(id, 1, bytes(10));
+    const row = await env.DB.prepare("SELECT r2_upload_id FROM uploads WHERE id = ?")
+      .bind(id)
+      .first<{ r2_upload_id: string }>();
+    const part = await env.DB.prepare("SELECT etag FROM parts WHERE upload_id = ?")
+      .bind(id)
+      .first<{ etag: string }>();
+    await env.BUCKET.resumeMultipartUpload(id, row!.r2_upload_id).complete([
+      { partNumber: 1, etag: part!.etag },
+    ]);
+    expect(await env.BUCKET.head(id)).not.toBeNull();
+    expect((await api(`/api/v1/uploads/${id}`, { method: "DELETE" })).status).toBe(204);
+    expect(await env.BUCKET.head(id)).toBeNull();
+  });
+
+  it("keeps a record it could not fully delete, never serves it, and says so", async () => {
+    const { id } = await createUpload("a.png", "image/png", 10);
+    await putPart(id, 1, bytes(10));
+    await api(`/api/v1/uploads/${id}/complete`, { method: "POST" });
+    const failing = bucketWith({
+      delete: async () => {
+        throw new Error("storage is having a bad moment");
+      },
+    });
+    const res = await api(`/api/v1/uploads/${id}`, { method: "DELETE" }, { BUCKET: failing });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "server_error" });
+    const row = await env.DB.prepare("SELECT status FROM uploads WHERE id = ?")
+      .bind(id)
+      .first<{ status: string }>();
+    expect(row?.status).toBe("deleting");
+    expect((await call(`/${id}`)).status).toBe(404);
+    expect((await call(`/${id}/raw`)).status).toBe(404);
+    expect((await api(`/api/v1/uploads/${id}`)).status).toBe(404);
+    expect((await putPart(id, 1, bytes(10))).status).toBe(404);
+    // A second delete, with storage back, finishes the job.
+    expect((await api(`/api/v1/uploads/${id}`, { method: "DELETE" })).status).toBe(204);
+    expect(await env.BUCKET.head(id)).toBeNull();
+  });
+
   it("deletes a pending upload and a complete one, and an unknown id quietly", async () => {
     const pending = await createUpload("a.png", "image/png", 10);
     await putPart(pending.id, 1, bytes(10));

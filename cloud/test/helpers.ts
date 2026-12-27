@@ -44,7 +44,12 @@ export async function createUpload(
 }
 
 export function putPart(id: string, n: number, data: Uint8Array): Promise<Response> {
-  return api(`/api/v1/uploads/${id}/parts/${n}`, { method: "PUT", body: data });
+  // A request built in a test carries no length of its own; a real client always sends one.
+  return api(`/api/v1/uploads/${id}/parts/${n}`, {
+    method: "PUT",
+    body: data,
+    headers: { "Content-Length": String(data.byteLength) },
+  });
 }
 
 /** Creates a complete upload holding `data` and returns its id. */
@@ -61,4 +66,15 @@ export async function uploadFile(
   const done = await api(`/api/v1/uploads/${id}/complete`, { method: "POST" });
   if (done.status !== 200) throw new Error(`complete failed: ${done.status}`);
   return id;
+}
+
+/** The real bucket, except for the methods given: for making storage fail on purpose. */
+export function bucketWith(overrides: Record<string, unknown>): R2Bucket {
+  return new Proxy(env.BUCKET, {
+    get(target, property) {
+      if (typeof property === "string" && property in overrides) return overrides[property];
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 }

@@ -8,11 +8,11 @@ It is one Cloudflare Worker, one R2 bucket (the files) and one D1 database (a fe
 
 - **R2 storage** is billed per gigabyte per month, and R2 has **no egress fee**, so people opening your links costs nothing extra. R2 has a free monthly allowance; see Cloudflare's R2 pricing page.
 - Workers and D1 have free allowances that a personal screenshot tool is very unlikely to exceed.
-- Nothing is deleted automatically except uploads that were started and never finished (after 24 hours). Delete old files from the app, or from the R2 dashboard.
+- Nothing is deleted automatically except uploads that were started and never finished (after 24 hours) and deletions that failed and are retried daily. Delete old files from the app, or from the R2 dashboard.
 
 ## Set it up
 
-You need a Cloudflare account and Node.js 20 or newer.
+You need a Cloudflare account and Node.js 22.19 or newer. R2 has to be enabled once in the Cloudflare dashboard (R2 Object Storage in the sidebar) before the bucket can be created; Cloudflare asks for a payment method for that, even though the free allowance covers light use.
 
 ```sh
 cd cloud
@@ -35,21 +35,23 @@ npx wrangler login
    npx wrangler d1 migrations apply DB --remote
    ```
 
-3. **Set the secret token.** Pick a long random string (for example the output of `openssl rand -hex 32`):
-
-   ```sh
-   npx wrangler secret put NBS_TOKEN
-   ```
-
-   Keep it somewhere safe; you will paste it into the app. If the token is not set, the server refuses every upload.
-
-4. **Deploy.**
+3. **Deploy.**
 
    ```sh
    npx wrangler deploy
    ```
 
    Wrangler prints the address of your server, such as `https://not-boring-cloud.<your-subdomain>.workers.dev`.
+
+   Until the token is set in the next step, the server refuses every upload.
+
+4. **Set the secret token.** Pick a long random string (for example the output of `openssl rand -hex 32`):
+
+   ```sh
+   npx wrangler secret put NBS_TOKEN
+   ```
+
+   Keep it somewhere safe; you will paste it into the app. This is done after the first deploy, so the Worker already exists.
 
 5. **Optional: your own domain.** In the Cloudflare dashboard open the Worker, then Settings, Domains & Routes, and add a custom domain (the domain must be on Cloudflare). Then set `PUBLIC_BASE_URL` under `vars` in `wrangler.jsonc` to that address, without a trailing slash, and deploy again. Links will start with it.
 
