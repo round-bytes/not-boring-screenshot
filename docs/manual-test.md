@@ -254,13 +254,14 @@ touch System Settings or other apps.
    those above slide down and nothing else reappears. With Position set to
    Bottom right, the retired thumbnail slides out to the right.
 2. Hover a thumbnail: Copy and Save appear in the centre, close (top left),
-   pin (top right) and annotate (bottom left) in the corners. There is no
-   upload button while cloud upload is off (Google Drive is deferred). Typing in another app while hovering still goes to that app.
+   pin (top right), annotate (bottom left) and upload (bottom right) in the
+   corners; a recording's thumbnail has no upload button. Typing in another
+   app while hovering still goes to that app.
 3. Copy: the thumbnail closes and the image is on the clipboard.
 4. Save: the thumbnail closes and the file is in the save folder.
 5. Click a thumbnail, then press ⌘C, ⌘S and ⌘W on fresh thumbnails: each acts
-   on the clicked thumbnail. The frontmost app stays frontmost. ⌘U does
-   nothing while cloud upload is off.
+   on the clicked thumbnail. The frontmost app stays frontmost. ⌘U uploads
+   the clicked screenshot (section 14).
    Click a thumbnail, then press Esc: the thumbnail closes and typing goes
    to the previously frontmost app again. Restore Recently Closed brings it
    back.
@@ -283,8 +284,10 @@ touch System Settings or other apps.
 12. Thumbnails appear over a full-screen app and on every Space.
 13. **[2 displays]** A capture from the second display shows its thumbnail on
     that display.
-14. Annotate opens the editor (section 8a). No control anywhere offers Upload
-    (thumbnail, its menu, the editor's bottom bar, File menu, menu bar menu).
+14. Annotate opens the editor (section 8a). Upload is offered on a
+    screenshot's thumbnail and in its menu, and in the editor's bottom bar
+    and File menu; section 14 tests what it does. A recording's thumbnail
+    and its menu offer none, and the menu bar menu has no Upload.
 
 ## 8. Pinned captures
 
@@ -418,10 +421,9 @@ and dark appearance.
     Fit, 50%, 100%, 200%, 400%, Zoom In and Zoom Out, with a tick on the
     current size. In the middle "Drag Me": drag it into Finder, Mail or
     Slack and the annotated file drops with a readable name. At the right
-    Share, Pin and Copy, each a 36-point glyph capsule (Upload only when
-    cloud is available, never in this build). Hovering Pin shows "Pin to the
-    Screen", Copy "Copy (⇧⌘C)"; a key given to Pin in Settings › Shortcuts
-    shows too. Share opens the system sharing menu under the button.
+    Share, Pin, Copy and Upload, each a 36-point glyph capsule. Hovering Pin
+    shows "Pin to the Screen", Copy "Copy (⇧⌘C)", Upload "Upload (⌘U)"; a key
+    given to Pin in Settings › Shortcuts shows too. Share opens the system sharing menu under the button.
 11. Undo and redo are in the Edit menu with ⌘Z and ⇧⌘Z; Save (⌘S), Save As
     (⇧⌘S), Print (⌘P) are in the File menu.
 
@@ -759,8 +761,9 @@ behaviour behind it.
    a capture is pinned and no thumbnail appears. Untick Pin, tick Open
    Annotate tool: the thumbnail appears and the editor opens. Tick Save and
    Copy file to clipboard too: the file is in the export location and on
-   the clipboard. There is no Upload row (cloud upload is off). Restore the
-   defaults (only Show Quick Access Overlay).
+   the clipboard. The "Upload to Cloud & copy link" row has a Screenshot box
+   and a Recording box (section 14 tests them). Restore the defaults (only
+   Show Quick Access Overlay).
 
 **Quick Access**
 
@@ -857,7 +860,8 @@ behaviour behind it.
    OCR, Quick Access Overlay, Pin, Annotate and Annotate tools, in that
    order, and scrolls inside the window. Every recorder, global or editor,
    is the same white field of the same width. No row offers an action the
-   app does not have, and nothing mentions the cloud while it is off.
+   app does not have. Screenshots lists Capture Area & Upload to Cloud, and
+   Annotate lists Upload to Cloud with ⌘U.
 2. Give Capture Area & Save a shortcut (for example ⌥⌘1). Press it: the
    selection appears; select an area: the file is saved and no card
    appears. Do the same for Capture Area & Copy to Clipboard (copied, no
@@ -1544,57 +1548,93 @@ Google Drive needs a client ID and secret of your own: see
 against `npx wrangler dev` in `cloud/` (see [cloud/README.md](../cloud/README.md));
 type `http://localhost:8787` as the server address.
 
+How an upload shows, wherever it starts:
+
+- **With its thumbnail on screen**, the thumbnail goes dim over a blurred copy
+  of itself and says "Uploading…" at the press, with a bar and a small ×
+  (Cancel Upload) in its corner; no other button on it takes a click while
+  it uploads. It ends in "Link copied" under a check mark ("Link copied
+  (private)" for a private link), or in a sentence saying what went wrong,
+  and after a few seconds the thumbnail looks as before. VoiceOver says
+  "Uploading…" and then the outcome.
+- **With no thumbnail on screen** (none was shown, it was closed while it
+  uploaded, or Hide Overlays is on), a notice says "Link copied" (with "The
+  link is private." under it for a private link) or "Upload failed" over the
+  sentence.
+
+In both cases the link alone is on the clipboard.
+
 ### 14a. Choosing
 
 1. Settings › Cloud shows "Upload to:" with Google Drive and Not Boring
    Cloud. Choose each in turn: the part below changes at once, the choice is
    kept after the app was quit and opened, and an upload goes to the chosen
-   one. While the tab looks for an earlier sign-in it shows the sentence and
-   a small spinner, never a Connect that turns into Disconnect.
-2. With nothing connected, upload from a card (⌘U): Settings opens on the
-   Cloud tab, and the card says "Connect a cloud in Settings".
+   one. Each time the tab is shown, it looks for an earlier sign-in and shows
+   the sentence and a small spinner meanwhile, never a Connect that turns
+   into Disconnect. Close the window while on Cloud and open it again from
+   the menu bar: it looks again.
+2. With nothing connected, upload from a thumbnail (⌘U): it says
+   "Uploading…", then "Connect a cloud in Settings", and Settings opens on
+   the Cloud tab.
 3. Use the tab with the keyboard alone: Tab goes from top to bottom, Return
    presses Connect (or Save while Advanced is open with a change), Esc
-   cancels a sign-in. VoiceOver reads every control and the status sentence.
+   cancels a sign-in. VoiceOver reads every control and the status
+   sentence, and says the outcome of a sign-in or a connect when it comes.
+4. Type a client secret or a token, then choose another tab, or close the
+   window: back on Cloud, the field is empty.
 
 ### 14b. Google Drive
 
-1. Without a client ID, Connect is dimmed and says to add one under
-   Advanced. Open Advanced, paste the ID and the secret, Save: the secret
-   field empties and says "Saved", and Connect can be pressed.
+1. Without a client ID, Connect is dimmed and the tab says "Add a client ID
+   under Advanced first." Open Advanced and paste only the ID, Save: Connect
+   stays dimmed and the tab says "Add the client secret under Advanced too."
+   Paste the secret, Save: the secret field empties and says "Saved", and
+   Connect can be pressed. (A build with `NBS_GOOGLE_CLIENT_SECRET` set says
+   "Supplied by this build" in the empty field instead.)
 2. Connect: the browser opens Google's sign-in and the tab says "Waiting for
    the browser…" with Cancel. Cancel: it goes back to Connect with no
    message. Connect again and allow access: "Connected as" and your e-mail,
    with "Anyone with the link can view".
-3. Upload a screenshot from a card and one from the editor: each says "Link
-   copied", and the link opens the picture in a private browser window. A
-   "Not Boring Screenshot" folder in your Drive holds them.
-4. Turn "Anyone with the link can view" off and upload: the card says "Link
-   copied (private)", and the link asks a private window to sign in.
-5. Cancel an upload of a large recording from its card while it goes up:
-   nothing is put on the clipboard, and no half file is left in the folder.
-6. Upload a recording and a GIF (the after-recording Upload): both open
-   from their links.
-7. Turn Wi-Fi off and upload: the card says "No connection. Try again." Turn
-   it on and try again: it goes up.
-8. Delete the "Not Boring Screenshot" folder in Drive (and empty the trash),
+3. Upload a screenshot from a thumbnail and one from the editor: each ends in
+   "Link copied", and the link opens the picture in a private browser
+   window. A "Not Boring Screenshot" folder in your Drive holds them.
+4. Turn "Anyone with the link can view" off and upload: "Link copied
+   (private)", and the link asks a private window to sign in.
+5. Start an upload of a large screenshot (a full-screen capture of a big
+   display, on a slow network if need be) and press the × on its thumbnail:
+   it is called off, nothing is put on the clipboard, and no half file is
+   left in the folder. Start another and close its thumbnail while it goes
+   up: a notice tells how it ended.
+6. Tick Upload in the Recording column of Settings › General › After
+   capture, then record a video and a GIF: each goes up when it is made
+   (the GIF once its ring is full) and opens from its link.
+7. Settings › Quick Access › Close after uploading: a thumbnail closes a few
+   seconds after "Link copied". Untick it: it stays, and its auto-close
+   time applies.
+8. Turn Wi-Fi off and upload: "No connection. Try again." Turn it on and
+   try again: it goes up.
+9. Delete the "Not Boring Screenshot" folder in Drive (and empty the trash),
    then upload: a new folder is made and the upload goes into it.
-9. Change the client ID under Advanced while connected and Save: the tab is
-   disconnected first, then shows Connect for the new client.
-10. Disconnect: the tab shows Connect, and the app no longer appears under
+10. Change the client ID under Advanced while connected and Save: the tab is
+    disconnected first, then shows Connect for the new client.
+11. Disconnect: the tab shows Connect, and the app no longer appears under
     your Google account's third-party connections.
 
 ### 14c. Not Boring Cloud
 
 1. Type the address and a wrong token, Connect: a spinner beside Connect,
-   then "The server refused this token." under the fields, and the token
-   stays typed. An address with nothing behind it says "No connection.", one
-   that is not an address "That address is not usable."
+   then "The server refused this token." under the fields, marked as a
+   failure, and the token stays typed. An address with nothing behind it
+   says "No connection.", one that is not an address "That address is not
+   usable." After a refusal, quit and open the app: the address field shows
+   the last address the server took (empty if none ever was), not the
+   refused one.
 2. The right token: "Connected to" and the server's name, with its address
    under it. The token field is not shown again.
-3. Upload a screenshot and a recording: each says "Link copied", and each
+3. Upload a screenshot and a recording: each ends in "Link copied", and each
    link opens a page with the capture and a Download button.
 4. A file the server refuses (one larger than its limit, or a kind it does
-   not take): the card says why, in a sentence of ours.
-5. Disconnect, then connect to another address: the old token is forgotten
-   first, and uploads go to the new server.
+   not take): the thumbnail, or the notice, says why in a sentence of ours.
+5. Disconnect: the address and token fields come back, with the token field
+   empty. Upload: "Connect a cloud in Settings", and Settings opens on
+   Cloud. Connect again with the token: uploads work again.

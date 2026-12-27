@@ -1,9 +1,11 @@
 # Not Boring Screenshot
 
 An open-source screenshot app for macOS: capture or record an area, a window
-or a display, then copy, save, drag out, annotate or pin it. Captures stay on
-your machine. The app is native (AppKit and SwiftUI) on top of a shared Rust core
-that later Windows and Linux apps will use too. There is no server and no
+or a display, then copy, save, drag out, annotate, pin or upload it. A capture
+stays on your machine unless you upload it, and an upload goes only to your
+own Google Drive or to a server you host yourself. The app is native (AppKit
+and SwiftUI) on top of a shared Rust core that later Windows and Linux apps
+will use too. The project runs no server of its own and collects no
 telemetry.
 
 ## Features

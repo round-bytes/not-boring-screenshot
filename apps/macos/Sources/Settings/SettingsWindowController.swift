@@ -35,25 +35,25 @@ enum SettingsTab: String, CaseIterable {
         }
     }
 
-    /// Whether the tab is shown. Every tab is: Cloud is where uploads are set
-    /// up, so it does not wait for the upload switch.
-    func isAvailable(cloud: Bool) -> Bool { true }
-
-    /// With cloud upload off.
-    var isAvailable: Bool { isAvailable(cloud: false) }
-
-    static func available(cloud: Bool) -> [SettingsTab] {
-        allCases.filter { $0.isAvailable(cloud: cloud) }
-    }
-
-    static var available: [SettingsTab] { available(cloud: false) }
 }
 
-/// A standard toolbar-style preferences window with one SwiftUI view per tab.
+/// The tab view controller of the settings window, which says when a tab has
+/// been chosen.
+private final class SettingsTabs: NSTabViewController {
+    var didSelect: ((NSTabViewItem?) -> Void)?
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        didSelect?(tabViewItem)
+    }
+}
+
+/// A standard toolbar-style preferences window with one SwiftUI view per
+/// tab. Every tab is shown: Cloud is where uploads are set up.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private unowned let environment: AppEnvironment
-    private let tabs = NSTabViewController()
+    private let tabs = SettingsTabs()
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -65,7 +65,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
 
-        for tab in SettingsTab.available(cloud: environment.isCloudAvailable) {
+        for tab in SettingsTab.allCases {
             let controller = NSHostingController(rootView: Self.view(for: tab, environment: environment))
             controller.sizingOptions = [.preferredContentSize]
             controller.title = tab.title
@@ -74,6 +74,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             item.image = Icon.image(tab.symbolName, tab.title, for: .tab)
             item.identifier = tab.rawValue
             tabs.addTabViewItem(item)
+        }
+        // Set after the tabs are added, so only a person's choice (or
+        // `select`) counts.
+        tabs.didSelect = { [weak self] item in
+            self?.tabChosen(item?.identifier as? String)
         }
     }
 
@@ -129,14 +134,35 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// Shows the window, optionally on a given tab, and brings it to the front.
     func show(tab: SettingsTab? = nil) {
         guard let window else { return }
+        let before = selectedTabIdentifier
         if let tab { select(tab) }
         if !isOpen {
             isOpen = true
             environment.regularWindowDidOpen()
             window.center()
         }
+        // Choosing another tab has told it already; a tab that stays
+        // selected is told here that it is shown again.
+        if selectedTabIdentifier == before, before == SettingsTab.cloud.rawValue {
+            cloudTabShown()
+        }
         ScreenPresence.show(self)
         ScreenPresence.activateApp()
+    }
+
+    /// The Cloud tab asks again where its accounts stand each time it is
+    /// shown, and forgets what was typed in it once another tab is chosen.
+    private func tabChosen(_ identifier: String?) {
+        if identifier == SettingsTab.cloud.rawValue {
+            cloudTabShown()
+        } else {
+            environment.cloudSettings?.forgetTypedSecrets()
+        }
+    }
+
+    private func cloudTabShown() {
+        guard let model = environment.cloudSettings else { return }
+        Task { await model.refresh() }
     }
 
     /// Between `show` and the window closing (`isVisible` stays false under
@@ -145,6 +171,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         isOpen = false
+        environment.cloudSettings?.forgetTypedSecrets()
         environment.setControlVariantsPaused(false, for: .settingsWindow)
         environment.regularWindowDidClose()
     }

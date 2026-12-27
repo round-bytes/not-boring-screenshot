@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Settings › Cloud: where uploads go, and the account each destination is
 /// connected with. Shows `CloudSettingsModel` and hands it every press; it
-/// decides nothing itself.
+/// decides nothing itself. The settings window, not this view, tells the
+/// model when the tab is shown and left.
 struct CloudPane: View {
     @ObservedObject var model: CloudSettingsModel
     @State private var showsAdvanced: Bool
@@ -29,8 +30,6 @@ struct CloudPane: View {
             case .notBoringCloud: NotBoringCloudRows(model: model)
             }
         }
-        .task { await model.refresh() }
-        .onDisappear { model.forgetTypedSecrets() }
     }
 }
 
@@ -90,8 +89,11 @@ private struct GoogleDriveRows: View {
             Centred(Toggle("Anyone with the link can view", isOn: $model.sharePublicly))
         }
         Centred(controls)
-        if model.driveStatus == .notConfigured {
-            Centred(PaneNote(CloudSettingsModel.addClientIDFirst))
+        if let error = model.driveError {
+            Centred(PaneFailure(error))
+        }
+        if let hint = model.driveHint {
+            Centred(PaneNote(hint))
         }
         // While checking there is nothing to press yet.
         if model.driveStatus != .checking {
@@ -163,7 +165,7 @@ private struct GoogleDriveRows: View {
                         .accessibilityLabel("How to get a client ID and secret")
                 }
                 if let message = model.credentialsMessage {
-                    PaneNote(message)
+                    PaneFailure(message)
                 }
             }
         }
@@ -188,6 +190,9 @@ private struct NotBoringCloudRows: View {
                     .accessibilityLabel("Disconnect Not Boring Cloud")
                 if model.isCloudBusy { Working(label: "Disconnecting") }
             })
+            if let error = model.cloudError {
+                Centred(PaneFailure(error))
+            }
         case .disconnected, .connecting, .error:
             form
         }
@@ -219,7 +224,7 @@ private struct NotBoringCloudRows: View {
                     .accessibilityLabel("How to host your own server")
             }
             if let error = model.cloudError {
-                PaneNote(error)
+                PaneFailure(error)
             }
         }
     }

@@ -17,10 +17,10 @@ final class SettingsSnapshotTests: XCTestCase {
         // The test bundle, so that no client ID a build supplies is drawn.
         let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!, bundle: Bundle(for: Self.self))
         let cloudSettings = CloudSettingsModel(drive: FakeDriveAccount(), cloud: FakeCloudServer(), settings: settings,
-                                               secrets: CountingSecretStore())
+                                               secrets: CountingSecretStore(), bundle: Bundle(for: Self.self))
         let env = AppEnvironment(settings: settings, permission: FakePermission(), cloudSettings: cloudSettings, inputs: .fake())
 
-        for tab in SettingsTab.available(cloud: true) {
+        for tab in SettingsTab.allCases {
             let view = SettingsWindowController.view(for: tab, environment: env)
             try render(view, to: URL(fileURLWithPath: dir).appendingPathComponent("settings-\(tab.rawValue)-light.png"))
             guard [.general, .wallpaper, .screenshots, .advanced].contains(tab) else { continue }
@@ -58,20 +58,28 @@ final class SettingsSnapshotTests: XCTestCase {
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), bundle: Bundle(for: Self.self))
         let clientID = "123456789012-example.apps.googleusercontent.com"
 
+        let folder = try makeTempFolder("SettingsSnapshotTests-cloud")
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        /// A client secret is in the Keychain unless `secrets` says otherwise.
+        func withSecret() -> CountingSecretStore {
+            let secrets = CountingSecretStore()
+            secrets.plant(GoogleCredentials.secretKey, "s0")
+            return secrets
+        }
         func model(_ destination: UploadDestinationKind, clientID: String = clientID, server: String = "https://cloud.example.com",
                    drive: FakeDriveAccount = FakeDriveAccount(), cloud: FakeCloudServer = FakeCloudServer(),
-                   secrets: CountingSecretStore = CountingSecretStore()) -> CloudSettingsModel {
+                   secrets: CountingSecretStore? = nil, bundle: Bundle = Bundle(for: Self.self)) -> CloudSettingsModel {
+            let secrets = secrets ?? withSecret()
             settings.uploadDestination = destination
             settings.googleClientID = clientID
             settings.cloudServerURL = server
-            return CloudSettingsModel(drive: drive, cloud: cloud, settings: settings, secrets: secrets)
+            let model = CloudSettingsModel(drive: drive, cloud: cloud, settings: settings, secrets: secrets, bundle: bundle)
+            model.announce = { _ in }
+            return model
         }
         func draw(_ model: CloudSettingsModel, _ name: String, advanced: Bool = false) throws {
-            // The pane forgets what was typed as it goes away, so put it back
-            // for the second appearance.
-            let typed = (model.clientSecret, model.token)
             for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
-                (model.clientSecret, model.token) = typed
                 try render(AnyView(CloudPane(model: model, showsAdvanced: advanced)), appearance: appearance,
                            to: URL(fileURLWithPath: dir).appendingPathComponent("cloud-\(name)-\(suffix).png"))
             }
@@ -80,6 +88,16 @@ final class SettingsSnapshotTests: XCTestCase {
             let reached = expectation(description: "held")
             hold.onHeld = { reached.fulfill() }
             return reached
+        }
+        /// Runs `work` in a task; the expectation is met when it returns, so
+        /// a wait for it is bounded.
+        func started(_ work: @escaping @MainActor () async -> Void) -> XCTestExpectation {
+            let returned = expectation(description: "returned")
+            Task {
+                await work()
+                returned.fulfill()
+            }
+            return returned
         }
 
         // Google Drive
@@ -91,9 +109,17 @@ final class SettingsSnapshotTests: XCTestCase {
         try draw(pane, "drive-not-configured")
         try draw(pane, "drive-not-configured-advanced", advanced: true)
 
-        let secrets = CountingSecretStore()
-        secrets.plant(GoogleCredentials.secretKey, "s0")
-        pane = model(.googleDrive, secrets: secrets)
+        pane = model(.googleDrive, secrets: CountingSecretStore())
+        await pane.refresh()
+        try draw(pane, "drive-no-secret")
+        try draw(pane, "drive-no-secret-advanced", advanced: true)
+
+        let built = try makeInfoBundle([GoogleCredentials.bundledSecretKey: "built-secret"], in: folder)
+        pane = model(.googleDrive, secrets: CountingSecretStore(), bundle: built)
+        await pane.refresh()
+        try draw(pane, "drive-build-secret-advanced", advanced: true)
+
+        pane = model(.googleDrive)
         await pane.refresh()
         try draw(pane, "drive-disconnected")
         try draw(pane, "drive-disconnected-advanced", advanced: true)
@@ -105,11 +131,11 @@ final class SettingsSnapshotTests: XCTestCase {
         await pane.refresh()
         let waiting = expectation(description: "the sign-in waits")
         drive.onWaiting = { waiting.fulfill() }
-        let connecting = Task { await pane.connectDrive() }
+        let connecting = started { [pane] in await pane.connectDrive() }
         await fulfillment(of: [waiting], timeout: 5)
         try draw(pane, "drive-connecting", advanced: true)
         pane.cancelConnectDrive()
-        await connecting.value
+        await fulfillment(of: [connecting], timeout: 5)
 
         drive = FakeDriveAccount()
         drive.ready = true
@@ -120,11 +146,19 @@ final class SettingsSnapshotTests: XCTestCase {
         let disconnect = FakeCallHold()
         drive.disconnectHold = disconnect
         let disconnectHeld = held(disconnect)
-        let disconnecting = Task { await pane.disconnectDrive() }
+        let disconnecting = started { [pane] in await pane.disconnectDrive() }
         await fulfillment(of: [disconnectHeld], timeout: 5)
         try draw(pane, "drive-disconnecting")
         disconnect.release()
-        await disconnecting.value
+        await fulfillment(of: [disconnecting], timeout: 5)
+
+        drive = FakeDriveAccount()
+        drive.ready = true
+        drive.failDisconnect(.Io("keychain"), forgets: false)
+        pane = model(.googleDrive, drive: drive)
+        await pane.refresh()
+        await pane.disconnectDrive()
+        try draw(pane, "drive-disconnect-failed")
 
         drive = FakeDriveAccount()
         drive.ready = true
@@ -140,7 +174,7 @@ final class SettingsSnapshotTests: XCTestCase {
         await pane.connectDrive()
         try draw(pane, "drive-error")
 
-        let refusing = CountingSecretStore()
+        let refusing = withSecret()
         refusing.refusesWrites = true
         pane = model(.googleDrive, secrets: refusing)
         await pane.refresh()
@@ -164,11 +198,11 @@ final class SettingsSnapshotTests: XCTestCase {
         pane = model(.notBoringCloud, cloud: cloud)
         await pane.refresh()
         pane.token = "a-long-token"
-        let joining = Task { await pane.connectCloud() }
+        let joining = started { [pane] in await pane.connectCloud() }
         await fulfillment(of: [connectHeld], timeout: 5)
         try draw(pane, "server-connecting")
         connect.release()
-        await joining.value
+        await fulfillment(of: [joining], timeout: 5)
 
         cloud = FakeCloudServer()
         cloud.ready = true
@@ -183,6 +217,14 @@ final class SettingsSnapshotTests: XCTestCase {
         cloud.queue(.failure(.AccessDenied))
         await pane.connectCloud()
         try draw(pane, "server-error")
+
+        cloud = FakeCloudServer()
+        cloud.ready = true
+        cloud.failDisconnect(.Io("keychain"), forgets: false)
+        pane = model(.notBoringCloud, cloud: cloud)
+        await pane.refresh()
+        await pane.disconnectCloud()
+        try draw(pane, "server-disconnect-failed")
     }
 
     /// The editor's top bar with the Redaction tool chosen, so its style

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// What Settings › Cloud needs of the Google Drive service.
 protocol DriveConnecting: AnyObject {
@@ -30,7 +30,8 @@ extension CloudService: CloudConnecting {}
 ///
 /// Nothing here waits on the main thread: the services answer off it, and the
 /// Keychain is read and written through `BlockingCall`. The initialiser reads
-/// only `AppSettings`.
+/// only `AppSettings`. The settings window tells the model when the tab is
+/// shown (`refresh()`) and left (`forgetTypedSecrets()`).
 @MainActor
 final class CloudSettingsModel: ObservableObject {
     enum DriveStatus: Equatable {
@@ -42,12 +43,20 @@ final class CloudSettingsModel: ObservableObject {
         case checking, disconnected, connecting, connected(name: String), error(String)
     }
 
+    /// Where Google's client secret comes from, as far as `refresh()` knows.
+    enum SecretSource: Equatable {
+        case none, keychain, build
+    }
+
     // MARK: What the tab says
 
     static let driveIntro = "Uploads go to a “Not Boring Screenshot” folder in your own Google Drive. The app can only see files it put there."
     static let addClientIDFirst = "Add a client ID under Advanced first."
+    static let addSecretToo = "Add the client secret under Advanced too."
     static let waitingForBrowser = "Waiting for the browser…"
     static let secretNotSaved = "The client secret could not be saved."
+    static let couldNotDisconnect = "Could not disconnect."
+    static let signInCancelled = "Sign-in cancelled."
     static let cloudIntro = "A small server you host yourself. Links open a page that shows the capture."
 
     /// The guides, on GitHub, on the default branch.
@@ -71,29 +80,38 @@ final class CloudSettingsModel: ObservableObject {
     @Published var clientSecret = ""
     @Published var serverURL: String
     @Published var token = ""
-    /// Whether the Keychain holds a client secret, learned in `refresh()`.
-    @Published private(set) var hasStoredSecret = false
+    /// Whether a client secret exists, and where; learned in `refresh()`.
+    @Published private(set) var secretSource: SecretSource = .none
     /// Saving Google's credentials or disconnecting Google Drive.
     @Published private(set) var isDriveBusy = false
     /// Disconnecting from the server.
     @Published private(set) var isCloudBusy = false
     /// Why the last Save did not keep everything; nil when it did.
     @Published private(set) var credentialsMessage: String?
+    /// Set when a disconnect failed and the account is still kept.
+    @Published private(set) var driveDisconnectError: String?
+    @Published private(set) var cloudDisconnectError: String?
+    /// Tells VoiceOver what changed. The app's posts an announcement; tests
+    /// put their own.
+    var announce: @MainActor (String) -> Void = CloudSettingsModel.postAnnouncement
 
     private let drive: DriveConnecting
     private let cloud: CloudConnecting
     private let settings: AppSettings
     private let secrets: SecretStore
+    /// Supplies the client secret a build carries.
+    private let bundle: Bundle
     /// Raised by every action that sets a status, so that an answer which
     /// arrives after a newer action is dropped.
     private var driveAttempt = 0
     private var cloudAttempt = 0
 
-    init(drive: DriveConnecting, cloud: CloudConnecting, settings: AppSettings, secrets: SecretStore) {
+    init(drive: DriveConnecting, cloud: CloudConnecting, settings: AppSettings, secrets: SecretStore, bundle: Bundle = .main) {
         self.drive = drive
         self.cloud = cloud
         self.settings = settings
         self.secrets = secrets
+        self.bundle = bundle
         destination = settings.uploadDestination
         sharePublicly = settings.sharePublicly
         clientID = settings.googleClientID
@@ -104,14 +122,27 @@ final class CloudSettingsModel: ObservableObject {
 
     // MARK: Derived
 
-    /// What the Google Drive part says in its state.
+    /// What the Google Drive part says in its state; a refusal is `driveError`.
     var driveSentence: String {
         switch driveStatus {
-        case .checking, .notConfigured, .disconnected: Self.driveIntro
+        case .checking, .notConfigured, .disconnected, .error: Self.driveIntro
         case .connecting: Self.waitingForBrowser
         case .connected(let email): email.flatMap { $0.isEmpty ? nil : "Connected as \($0)" } ?? "Connected"
-        case .error(let message): message
         }
+    }
+
+    /// What Google Drive needs before Connect can work; nil when nothing.
+    var driveHint: String? {
+        guard driveStatus == .notConfigured else { return nil }
+        if !settings.googleClientID.isEmpty && secretSource == .none { return Self.addSecretToo }
+        return Self.addClientIDFirst
+    }
+
+    /// The failure shown in the Google Drive part: a refused sign-in, or a
+    /// disconnect that did not happen.
+    var driveError: String? {
+        if case .error(let message) = driveStatus { return message }
+        return driveDisconnectError
     }
 
     /// What the Not Boring Cloud part says first; a refusal is `cloudError`.
@@ -122,16 +153,25 @@ final class CloudSettingsModel: ObservableObject {
         }
     }
 
-    /// The refusal shown under the server's fields.
+    /// The failure shown in the Not Boring Cloud part: a refusal under the
+    /// server's fields, or a disconnect that did not happen.
     var cloudError: String? {
         if case .error(let message) = cloudStatus { return message }
-        return nil
+        return cloudDisconnectError
     }
 
     /// The server's address as saved, shown while connected.
     var connectedAddress: String { settings.cloudServerURL }
 
-    var secretPlaceholder: String { hasStoredSecret ? "Saved" : "Client secret" }
+    /// The secret field is never filled in; its placeholder says whether a
+    /// secret is already there.
+    var secretPlaceholder: String {
+        switch secretSource {
+        case .keychain: "Saved"
+        case .build: "Supplied by this build"
+        case .none: "Client secret"
+        }
+    }
 
     /// The fields hold credentials other than those saved.
     var credentialsChanged: Bool {
@@ -167,10 +207,12 @@ final class CloudSettingsModel: ObservableObject {
         _ = await (driveDone, cloudDone)
     }
 
-    /// Stores the client ID, and the client secret when one is typed (an empty
-    /// field leaves the stored one as it is), then makes the Drive service use
-    /// them. A sign-in made with the old credentials is ended first, with
-    /// those credentials, so Google forgets it.
+    /// Stores the client secret when one is typed (an empty field leaves the
+    /// stored one as it is), then the client ID, then makes the Drive service
+    /// use them. A secret the Keychain refuses changes nothing: the ID stays
+    /// as it was, so it never runs with another secret. A sign-in made with
+    /// the old credentials is ended first, with that client, so Google
+    /// forgets it.
     func saveCredentials() async {
         guard canSaveCredentials else { return }
         let id = Self.trimmed(clientID)
@@ -179,11 +221,7 @@ final class CloudSettingsModel: ObservableObject {
         isDriveBusy = true
         defer { isDriveBusy = false }
         credentialsMessage = nil
-        if await drive.isReady() {
-            try? await drive.disconnect()
-        }
-        settings.googleClientID = id
-        clientID = settings.googleClientID
+        driveDisconnectError = nil
         if !secret.isEmpty {
             let secrets = self.secrets
             do {
@@ -191,8 +229,15 @@ final class CloudSettingsModel: ObservableObject {
                 clientSecret = ""
             } catch {
                 credentialsMessage = Self.secretNotSaved
+                announce(Self.secretNotSaved)
+                return
             }
         }
+        if await drive.isReady() {
+            try? await drive.disconnect()
+        }
+        settings.googleClientID = id
+        clientID = settings.googleClientID
         drive.reloadConfiguration()
         await refreshDrive()
     }
@@ -204,6 +249,7 @@ final class CloudSettingsModel: ObservableObject {
         driveAttempt += 1
         let attempt = driveAttempt
         driveStatus = .connecting
+        driveDisconnectError = nil
         let outcome: DriveStatus
         do {
             let account = try await drive.connect()
@@ -213,6 +259,11 @@ final class CloudSettingsModel: ObservableObject {
         }
         guard attempt == driveAttempt else { return }
         driveStatus = outcome
+        switch outcome {
+        case .error(let message): announce(message)
+        case .disconnected: announce(Self.signInCancelled)
+        default: announce(driveSentence)
+        }
     }
 
     /// Ends the sign-in that waits; `connectDrive` then returns to disconnected.
@@ -226,26 +277,36 @@ final class CloudSettingsModel: ObservableObject {
         driveAttempt += 1
         isDriveBusy = true
         defer { isDriveBusy = false }
+        driveDisconnectError = nil
         do {
             try await drive.disconnect()
             driveStatus = .disconnected
         } catch {
-            // Whatever happened, show where things stand; Disconnect stays
-            // there to try again if the account is still kept.
+            // The service forgets the sign-in on this Mac before it tells
+            // Google, so it is usually gone all the same: show what is true,
+            // and say so only when the account is still kept.
             await refreshDrive()
+            if case .connected = driveStatus {
+                driveDisconnectError = Self.couldNotDisconnect
+                announce(Self.couldNotDisconnect)
+            }
         }
     }
 
     /// Saves the address, without spaces or a slash at its end, and connects
     /// to it with the typed token, which is forgotten once the server takes
-    /// it. A token kept for the old address is forgotten first.
+    /// it. A token kept for the old address is forgotten first. When the
+    /// server does not take it, the address saved before is put back, so
+    /// text that was never accepted does not stay in the settings.
     func connectCloud() async {
         guard canConnectCloud else { return }
         let address = Self.address(serverURL)
         let typed = Self.trimmed(token)
+        let previous = settings.cloudServerURL
         cloudAttempt += 1
         let attempt = cloudAttempt
         cloudStatus = .connecting
+        cloudDisconnectError = nil
         serverURL = address
         if await cloud.isReady() {
             try? await cloud.disconnect()
@@ -259,9 +320,14 @@ final class CloudSettingsModel: ObservableObject {
             token = ""
         } catch {
             outcome = .error(Self.cloudRefusal(error))
+            if settings.cloudServerURL == address {
+                settings.cloudServerURL = previous
+                cloud.reloadConfiguration()
+            }
         }
         guard attempt == cloudAttempt else { return }
         cloudStatus = outcome
+        if case .error(let message) = outcome { announce(message) } else { announce(cloudSentence) }
     }
 
     func disconnectCloud() async {
@@ -269,19 +335,29 @@ final class CloudSettingsModel: ObservableObject {
         cloudAttempt += 1
         isCloudBusy = true
         defer { isCloudBusy = false }
+        cloudDisconnectError = nil
         do {
             try await cloud.disconnect()
             cloudStatus = .disconnected
         } catch {
+            // As for Google: say so only when the token is still kept.
             await refreshCloud()
+            if case .connected = cloudStatus {
+                cloudDisconnectError = Self.couldNotDisconnect
+                announce(Self.couldNotDisconnect)
+            }
         }
     }
 
-    /// Empties the secret and token fields. The pane calls this when it goes
-    /// away, so nothing typed stays in memory after the tab is left.
+    /// Empties the secret and token fields and drops the messages about
+    /// them. The settings window calls this when the tab is left or the
+    /// window closes, so nothing typed stays in memory after that.
     func forgetTypedSecrets() {
         clientSecret = ""
         token = ""
+        credentialsMessage = nil
+        driveDisconnectError = nil
+        cloudDisconnectError = nil
     }
 
     // MARK: Refreshing
@@ -302,15 +378,19 @@ final class CloudSettingsModel: ObservableObject {
         let configured = await drive.isConfigured()
         var ready = false
         if configured { ready = await drive.isReady() }
-        let storedSecret = await isSecretStored()
+        let source = await findSecret()
         guard attempt == driveAttempt else { return }
-        hasStoredSecret = storedSecret
-        guard configured else {
+        secretSource = source
+        // Without a secret Google refuses the sign-in at its last step, so
+        // Connect waits for one.
+        guard configured, source != .none else {
             driveStatus = .notConfigured
+            driveDisconnectError = nil
             return
         }
         guard ready else {
             driveStatus = .disconnected
+            driveDisconnectError = nil
             return
         }
         // Connected at once, from the Keychain alone; the address follows
@@ -328,6 +408,7 @@ final class CloudSettingsModel: ObservableObject {
         guard attempt == cloudAttempt else { return }
         guard ready else {
             cloudStatus = .disconnected
+            cloudDisconnectError = nil
             return
         }
         // As for Google: connected at once, the name when the server says it.
@@ -338,13 +419,26 @@ final class CloudSettingsModel: ObservableObject {
         cloudStatus = .connected(name: Self.name(of: instance, at: address))
     }
 
-    /// Reads the Keychain off the main thread; only the answer leaves that thread.
-    private func isSecretStored() async -> Bool {
+    /// Where the client secret comes from, as `GoogleCredentials.clientSecret`
+    /// decides (the Keychain's, else the build's), with one Keychain read off
+    /// the main thread. Only the answer leaves that thread.
+    private func findSecret() async -> SecretSource {
         let secrets = self.secrets
-        let stored = try? await BlockingCall.run {
-            !Self.trimmed(secrets.get(key: GoogleCredentials.secretKey) ?? "").isEmpty
+        let bundle = self.bundle
+        let source = try? await BlockingCall.run { () -> SecretSource in
+            if !Self.trimmed(secrets.get(key: GoogleCredentials.secretKey) ?? "").isEmpty { return .keychain }
+            let built = bundle.object(forInfoDictionaryKey: GoogleCredentials.bundledSecretKey) as? String ?? ""
+            return Self.trimmed(built).isEmpty ? .none : .build
         }
-        return stored ?? false
+        return source ?? .none
+    }
+
+    /// Asks VoiceOver to say `text` now.
+    static func postAnnouncement(_ text: String) {
+        let element: Any
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow { element = window } else { element = NSApp as Any }
+        NSAccessibility.post(element: element, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     // MARK: Sentences for refusals

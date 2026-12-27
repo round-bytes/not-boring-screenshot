@@ -9,12 +9,18 @@ let paneControlWidth: CGFloat = 220
 /// up from one tab to the next.
 let paneLabelWidth: CGFloat = 180
 
-/// A sentence centred in a pane wraps at about the controls column's width,
-/// so its lines are no longer than a row's.
-let paneSentenceWidth: CGFloat = 380
+/// The space round a pane's content.
+let panePadding: CGFloat = 20
+
+/// A sentence centred in a pane wraps at the width of the pane less its
+/// label column, so its lines are no longer than a row's.
+let paneSentenceWidth: CGFloat = settingsPaneWidth - 2 * panePadding - paneLabelWidth
+
+/// The colour of the glyph that marks a failure in a pane.
+let paneFailureTint = Color(nsColor: .systemRed)
 
 /// A settings pane in the classic preferences layout: a right-aligned label
-/// column ending in colons, the controls beside it, 20 points of padding,
+/// column ending in colons, the controls beside it, `panePadding` round it,
 /// content from the top.
 struct Pane<Content: View>: View {
     @ViewBuilder let content: Content
@@ -23,7 +29,7 @@ struct Pane<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             content
         }
-        .padding(20)
+        .padding(panePadding)
         .frame(width: settingsPaneWidth, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -65,6 +71,29 @@ struct PaneNote: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Something that failed, under the control that tried: a red warning glyph
+/// before the sentence, in the primary style, so it does not read as a hint
+/// (`PaneNote`). VoiceOver reads the sentence as an error.
+struct PaneFailure: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(nsImage: Icon.image(.failure, "", for: .paneNote) ?? NSImage())
+                .renderingMode(.template)
+                .foregroundStyle(paneFailureTint)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Error: \(text)")
     }
 }
 

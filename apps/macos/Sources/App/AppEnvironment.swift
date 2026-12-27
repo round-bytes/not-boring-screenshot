@@ -13,9 +13,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     let settings: AppSettings
     let permission: ScreenCapturePermission
     /// Whether uploads work. Every upload control (thumbnail button, ⌘U and
-    /// menu item; editor button and menu item; the after-capture rows and the
-    /// Cloud tab) reads this one value and is absent while it is false, so the
-    /// app shows no dead controls. The app's entry point turns it on.
+    /// menu item; editor button and menu item; the after-capture rows) reads
+    /// this one value and is absent while it is false, so the app shows no
+    /// dead controls. The Cloud tab in Settings is always there. The app's
+    /// entry point turns it on.
     let isCloudAvailable: Bool
     /// Where uploads go; none in tests that do not hand some in. Making them
     /// reads nothing from the Keychain and calls nothing in the core.

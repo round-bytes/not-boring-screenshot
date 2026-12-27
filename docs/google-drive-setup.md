@@ -115,8 +115,9 @@ Because the project asks only for `drive.file`, you may never see this page.
 The app keeps your sign-in in the login keychain. macOS lets only the app
 that saved an item read it, and it knows the app by its signature. A build
 without a signing identity is a new app to macOS after every build, so macOS
-asks for your keychain password again the first time each new build uploads;
-**Always Allow** stops it asking for that build. A build signed with your
+asks for your keychain password again the first time each new build needs the
+sign-in: when Settings › Cloud is opened or a capture is uploaded. **Always
+Allow** stops it asking for that build. A build signed with your
 Apple Development identity (see Signing in the README) stays the same app
 from one build to the next.
 
