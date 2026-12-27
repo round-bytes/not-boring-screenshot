@@ -1,0 +1,112 @@
+# Not Boring Cloud
+
+A small server you host yourself. The app uploads a screenshot or a recording to it and gets back a share link. Anybody with the link sees a clean page with the picture or video and a Download button. Nothing is listed or indexed: only people who have the link can find a file.
+
+It is one Cloudflare Worker, one R2 bucket (the files) and one D1 database (a few rows of bookkeeping). There are no accounts: one secret token, which you type into the app, lets it upload.
+
+## What it costs to think about
+
+- **R2 storage** is billed per gigabyte per month, and R2 has **no egress fee**, so people opening your links costs nothing extra. R2 has a free monthly allowance; see Cloudflare's R2 pricing page.
+- Workers and D1 have free allowances that a personal screenshot tool is very unlikely to exceed.
+- Nothing is deleted automatically except uploads that were started and never finished (after 24 hours). Delete old files from the app, or from the R2 dashboard.
+
+## Set it up
+
+You need a Cloudflare account and Node.js 20 or newer.
+
+```sh
+cd cloud
+npm install
+npx wrangler login
+```
+
+1. **Create the bucket and the database.**
+
+   ```sh
+   npx wrangler r2 bucket create not-boring-cloud
+   npx wrangler d1 create not-boring-cloud
+   ```
+
+   The second command prints a `database_id`. Open `wrangler.jsonc` and replace `<your database id>` with it. If you chose another bucket name, change `bucket_name` too.
+
+2. **Create the tables.**
+
+   ```sh
+   npx wrangler d1 migrations apply DB --remote
+   ```
+
+3. **Set the secret token.** Pick a long random string (for example the output of `openssl rand -hex 32`):
+
+   ```sh
+   npx wrangler secret put NBS_TOKEN
+   ```
+
+   Keep it somewhere safe; you will paste it into the app. If the token is not set, the server refuses every upload.
+
+4. **Deploy.**
+
+   ```sh
+   npx wrangler deploy
+   ```
+
+   Wrangler prints the address of your server, such as `https://not-boring-cloud.<your-subdomain>.workers.dev`.
+
+5. **Optional: your own domain.** In the Cloudflare dashboard open the Worker, then Settings, Domains & Routes, and add a custom domain (the domain must be on Cloudflare). Then set `PUBLIC_BASE_URL` under `vars` in `wrangler.jsonc` to that address, without a trailing slash, and deploy again. Links will start with it.
+
+6. **In the app**, open Settings, choose the cloud destination, and enter the address of your server and the token.
+
+### Settings you can change
+
+Set these under `vars` in `wrangler.jsonc`:
+
+| Name | Meaning | Default |
+| --- | --- | --- |
+| `INSTANCE_NAME` | Shown on the home page and in link previews | `Not Boring Cloud` |
+| `PUBLIC_BASE_URL` | The address links start with | the address of the request |
+| `MAX_SIZE` | Largest file in bytes, as a string | `"5368709120"` (5 GiB) |
+
+Only PNG, JPEG, HEIC, GIF, MP4 and QuickTime files are accepted.
+
+## Run it on your own computer
+
+Nothing here touches your Cloudflare account; files and the database live in `.wrangler/`.
+
+```sh
+cd cloud
+npm install
+echo 'NBS_TOKEN=pick-a-token' > .dev.vars     # this file is never committed
+npx wrangler d1 migrations apply DB --local
+npx wrangler dev
+```
+
+Then the server answers on `http://localhost:8787`. Try it:
+
+```sh
+curl -H "Authorization: Bearer pick-a-token" http://localhost:8787/api/v1/me
+```
+
+## Run the tests
+
+```sh
+cd cloud
+npm install
+npm test            # runs inside the Workers runtime with a local bucket and database
+npx tsc --noEmit    # type check
+```
+
+## How it works
+
+The app talks to `/api/v1` with `Authorization: Bearer <token>`:
+
+| Call | Purpose |
+| --- | --- |
+| `GET /api/v1/me` | Name of the instance and its limits |
+| `POST /api/v1/uploads` | Start an upload: `{"name", "mime_type", "size"}` returns `{"id", "link", "part_size"}` |
+| `PUT /api/v1/uploads/{id}/parts/{n}` | Send part `n` (every part is `part_size` bytes except the last) |
+| `GET /api/v1/uploads/{id}` | Which parts have arrived |
+| `POST /api/v1/uploads/{id}/complete` | Finish the upload |
+| `DELETE /api/v1/uploads/{id}` | Remove it |
+
+Public, no token: `GET /{id}` is the page, `GET /{id}/raw` is the file itself (add `?download=1` to download it), `GET /robots.txt` asks search engines to stay away.
+
+A link is ten random letters and digits. It is not guessable, but anyone you give it to can pass it on, so treat it like a private link rather than a password.

@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "not-boring-cloud",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "not-boring-cloud" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "not-boring-cloud",
+      "database_id": "<your database id>",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["0 4 * * *"] },
+  "vars": {
+    "INSTANCE_NAME": "Not Boring Cloud"
+    // Optional. The address your links should start with, for example
+    // "https://shots.example.com". Without it, links use the address of the request.
+    // "PUBLIC_BASE_URL": "",
+    // Optional. The largest file accepted, in bytes. The default is 5 GiB.
+    // "MAX_SIZE": "5368709120"
+  }
+}

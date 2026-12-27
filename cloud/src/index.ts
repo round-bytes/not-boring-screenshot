@@ -1,0 +1,65 @@
+import { handleApi, removeUpload } from "./api";
+import { ID_PATTERN } from "./ids";
+import { serveRaw } from "./raw";
+import { baseUrl, instanceName, type Env, type UploadRow } from "./types";
+import { homePage, notFoundPage, viewPage } from "./view";
+
+const PENDING_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
+async function completeUpload(env: Env, id: string): Promise<UploadRow | null> {
+  const row = await env.DB.prepare("SELECT * FROM uploads WHERE id = ? AND status = 'complete'")
+    .bind(id)
+    .first<UploadRow>();
+  return row ?? null;
+}
+
+async function handlePublic(request: Request, env: Env, pathname: string): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  if (pathname === "/") return homePage(instanceName(env));
+  if (pathname === "/robots.txt") {
+    return new Response("User-agent: *\nDisallow: /\n", {
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+  const match = /^\/([0-9A-Za-z]{10})(\/raw)?$/.exec(pathname);
+  if (!match || !ID_PATTERN.test(match[1])) return notFoundPage();
+  const row = await completeUpload(env, match[1]);
+  if (!row) return notFoundPage();
+  if (match[2]) {
+    const download = new URL(request.url).searchParams.get("download") === "1";
+    return serveRaw(request, env, row, download);
+  }
+  return viewPage(row, instanceName(env), baseUrl(env, request));
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    try {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/v1" || pathname.startsWith("/api/v1/")) {
+        return await handleApi(request, env, pathname);
+      }
+      return await handlePublic(request, env, pathname);
+    } catch (error) {
+      console.error("request failed", error instanceof Error ? error.message : "unknown error");
+      return Response.json({ error: "server_error" }, { status: 500 });
+    }
+  },
+
+  /** Daily: remove uploads that were started but never finished. */
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      (async () => {
+        const cutoff = Date.now() - PENDING_LIFETIME_MS;
+        const { results } = await env.DB.prepare(
+          "SELECT * FROM uploads WHERE status = 'pending' AND created_at < ?",
+        )
+          .bind(cutoff)
+          .all<UploadRow>();
+        for (const row of results) await removeUpload(env, row);
+      })(),
+    );
+  },
+} satisfies ExportedHandler<Env>;

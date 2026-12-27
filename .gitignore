@@ -63,3 +63,8 @@ docs/superpowers/
 # Golden test failure output
 core/crates/nbs-core/tests/golden/*.actual.png
 core/crates/nbs-core/tests/golden/*.diff.png
+
+# Cloud server
+node_modules/
+.wrangler/
+.dev.vars

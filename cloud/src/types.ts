@@ -1,0 +1,48 @@
+export interface Env {
+  BUCKET: R2Bucket;
+  DB: D1Database;
+  /** Secret. The token the app sends. When it is unset or empty, the API refuses everything. */
+  NBS_TOKEN?: string;
+  INSTANCE_NAME?: string;
+  /** Optional. The address links start with. Without it, the request's own origin is used. */
+  PUBLIC_BASE_URL?: string;
+  /** Optional. The largest file accepted, in bytes. */
+  MAX_SIZE?: string;
+}
+
+export interface UploadRow {
+  id: string;
+  name: string;
+  mime_type: string;
+  size: number;
+  status: "pending" | "complete";
+  r2_upload_id: string | null;
+  created_at: number;
+  completed_at: number | null;
+}
+
+export const PART_SIZE = 8 * 1024 * 1024;
+export const DEFAULT_MAX_SIZE = 5 * 1024 * 1024 * 1024;
+export const DEFAULT_NAME = "Not Boring Cloud";
+export const ACCEPTED_TYPES: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/heic",
+  "image/gif",
+  "video/mp4",
+  "video/quicktime",
+]);
+
+export function instanceName(env: Env): string {
+  return env.INSTANCE_NAME?.trim() || DEFAULT_NAME;
+}
+
+export function maxSize(env: Env): number {
+  const parsed = Number(env.MAX_SIZE);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_SIZE;
+}
+
+export function baseUrl(env: Env, request: Request): string {
+  const configured = env.PUBLIC_BASE_URL?.trim();
+  return (configured ? configured : new URL(request.url).origin).replace(/\/+$/, "");
+}
