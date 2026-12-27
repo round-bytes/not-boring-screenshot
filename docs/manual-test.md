@@ -952,7 +952,7 @@ behaviour behind it.
 6. Show keystrokes and Microphone with their permission never asked for: each
    question comes when you turn that one on, not before. Do not allow: the
    switch stays off, a line says why, and Open Settings opens the right page.
-   Nothing is asked again, here or beside the selection.
+   Nothing is asked again, here or in the record bar.
 7. Video: 1080p and 24 frames, then record the whole display: the movie is
    1080 pixels high (Finder, Get Info) and looks less smooth than at 60.
 8. Microphone: choose one by name and record: it is that one. Plug a USB
@@ -996,7 +996,9 @@ Capture Window has none of its own until you record one.
 9. The panels, the handles and the dimming are never in the captured image,
    with the selection filling the screen too.
 10. Repeat 2 and 7 in light and in dark. The panels are glass and their text
-    is easy to read over a white and over a black window.
+    is easy to read over a white and over a black window. The width and
+    height sit in wells darker than the panel, with small corners, and the ×
+    between them is small and grey.
 11. With two displays: it opens on the one with the pointer, each display
     has its own last selection, and a new selection can be drawn on the
     other one, with the panels following. Unplugging a display while it is
@@ -1164,7 +1166,8 @@ the camera or the keystrokes are turned on.
    middle, and the record bar is in the middle of the area: two glass panels
    of one width, one above the other, with a small gap between them. The
    upper one is a grid of two rows. Above: Options, the area's width × height
-   with the whole-screen button after them, and the shape. Below: Microphone,
+   in darker wells with the whole-screen button after them, and the shape,
+   whose crop glyph is in the accent colour while a shape is kept. Below: Microphone,
    Computer Audio, Camera, Clicks and Keystrokes, one glyph a cell, grey when
    off and in the accent colour when on; each tooltip says which it is and
    whether it is on. The lower panel has Record GIF and Record Video, each

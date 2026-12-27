@@ -44,7 +44,7 @@ final class SizePanel: CapturePanel {
     init() {
         let controls = SizeControls(style: .row)
         self.controls = controls
-        row = SizeRow(controls: controls)
+        row = SizeRow()
         super.init(content: row)
         for view in [controls.width, controls.times, controls.height, controls.expand, divider, controls.aspect] as [NSView] { row.addSubview(view) }
     }
@@ -53,8 +53,9 @@ final class SizePanel: CapturePanel {
 
     /// The size the panel wants for what it shows.
     override var size: CGSize {
-        CGSize(width: row.arrange([(width, 0), (controls.times, 5), (height, 8), (expand, 8), (divider, 0), (aspect, 0)]),
-               height: ChromeDrawing.capturePanelHeight)
+        let length = row.arrange([(width, 0), (height, ChromeDrawing.sizeTimesGap), (expand, 8), (divider, 0), (aspect, 0)])
+        row.centre(controls.times, between: width, and: height)
+        return CGSize(width: length, height: ChromeDrawing.capturePanelHeight)
     }
 
     /// Shows a selection's size and shape; a field being typed in is left.
@@ -74,32 +75,34 @@ final class SizePanel: CapturePanel {
     }
 }
 
-/// Lays the panel's controls out in a row and draws the wells its fields
-/// sit in.
+/// Lays the panel's controls out in a row.
 @MainActor
 private final class SizeRow: NSView {
-    private let controls: SizeControls
-
-    init(controls: SizeControls) {
-        self.controls = controls
+    init() {
         super.init(frame: .zero)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// Places `views` left to right, each after its gap; returns the width.
+    /// Places `views` left to right, each after its gap, in the middle of
+    /// the row's height; returns the width.
     func arrange(_ views: [(NSView, CGFloat)]) -> CGFloat {
         var x = ChromeDrawing.capturePanelInset * 2
-        let y = (ChromeDrawing.capturePanelHeight - ChromeDrawing.pillHeight) / 2
         for (view, gap) in views {
             let width = (view as? Pill)?.naturalWidth ?? BarDivider.width
+            let height = (view as? FieldPill)?.isWell == true ? ChromeDrawing.fieldWellHeight : ChromeDrawing.pillHeight
             x += gap
-            view.frame = CGRect(x: x, y: y, width: width, height: ChromeDrawing.pillHeight)
+            view.frame = CGRect(x: x, y: (ChromeDrawing.capturePanelHeight - height) / 2, width: width, height: height)
             x += width
         }
         return x + ChromeDrawing.capturePanelInset
     }
 
-    override func draw(_ dirtyRect: NSRect) { controls.drawWells() }
+    /// Puts `label` in the middle of the gap between `left` and `right`.
+    func centre(_ label: LabelPill, between left: NSView, and right: NSView) {
+        let width = label.naturalWidth, height = ChromeDrawing.pillHeight
+        label.frame = CGRect(x: ((left.frame.maxX + right.frame.minX - width) / 2).rounded(), y: (ChromeDrawing.capturePanelHeight - height) / 2,
+                             width: width, height: height)
+    }
 }

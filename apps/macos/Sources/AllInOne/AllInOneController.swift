@@ -32,7 +32,8 @@ final class AllInOneController: AllInOneProviding {
     private let overlay: SelectionOverlayController
     private(set) lazy var modePanel = ModePanel()
     private lazy var panels = makePanels()
-    var sizePanel: SizePanel { panels.sizePanel }
+    /// The selection's size, beside the modes.
+    private(set) lazy var sizePanel = SizePanel()
     var isOpen: Bool { panels.isOpen }
     /// Whether the panels are up (they are out of the way while a window is
     /// being picked).
@@ -48,7 +49,7 @@ final class AllInOneController: AllInOneProviding {
     }
 
     private func makePanels() -> SelectionPanels {
-        let panels = SelectionPanels(overlay: overlay, leading: modePanel)
+        let panels = SelectionPanels(overlay: overlay, leading: modePanel, size: sizePanel)
         modePanel.onPick = { [weak self] in self?.perform($0, modifiers: $1) }
         panels.onKey = { [weak self] in self?.handle($0) ?? false }
         panels.onPicking = { [weak self] in self?.highlighted = $0 ? .window : .area }

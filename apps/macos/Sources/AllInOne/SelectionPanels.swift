@@ -11,13 +11,6 @@ typealias ChosenArea = (rect: CGRect, displayID: CGDirectDisplayID, screenFrame:
 final class SelectionPanels {
     let overlay: SelectionOverlayController
     private let arrangement: Arrangement
-    /// Beside the caller's panel only: the stack has fields of its own.
-    private(set) lazy var sizePanel: SizePanel = {
-        guard case .beside = arrangement else { preconditionFailure("the record bar has its own size fields") }
-        let panel = SizePanel()
-        wire(panel.controls)
-        return panel
-    }()
     private(set) var isOpen = false
     /// Whether the panels are up.
     private(set) var isShown = false
@@ -28,16 +21,17 @@ final class SelectionPanels {
     var onKey: ((NSEvent) -> Bool)?
 
     private enum Arrangement {
-        /// The caller's panel, and a size panel beside it (All-In-One,
+        /// The caller's panel, and its size panel beside it (All-In-One,
         /// Scrolling Capture).
-        case beside(CapturePanel)
+        case beside(CapturePanel, SizePanel)
         /// The record bar's two panels, one above the other.
         case stack(RecordBar)
     }
 
-    init(overlay: SelectionOverlayController, leading: CapturePanel) {
+    init(overlay: SelectionOverlayController, leading: CapturePanel, size sizePanel: SizePanel) {
         self.overlay = overlay
-        arrangement = .beside(leading)
+        arrangement = .beside(leading, sizePanel)
+        wire(sizePanel.controls)
     }
 
     init(overlay: SelectionOverlayController, stack: RecordBar) {
@@ -49,7 +43,7 @@ final class SelectionPanels {
     /// Every panel, in the order they come to the front.
     private var panels: [CapturePanel] {
         switch arrangement {
-        case .beside(let leading): [leading, sizePanel]
+        case let .beside(leading, sizePanel): [leading, sizePanel]
         case .stack(let bar): bar.panels
         }
     }
@@ -57,7 +51,7 @@ final class SelectionPanels {
     /// The fields for the selection's size, wherever they are.
     private var size: SizeControls {
         switch arrangement {
-        case .beside: sizePanel.controls
+        case .beside(_, let sizePanel): sizePanel.controls
         case .stack(let bar): bar.optionsPanel.sizeControls
         }
     }
@@ -133,7 +127,7 @@ final class SelectionPanels {
         guard let rect = model.rect else { return }
         size.show(rect.size, aspect: model.aspect)
         switch arrangement {
-        case .beside(let leading):
+        case let .beside(leading, sizePanel):
             let frames = PanelPlacement.frames(selection: rect, screen: model.screenFrame, mode: leading.frame.size, size: sizePanel.size,
                                                gap: ChromeDrawing.capturePanelGap)
             leading.place(frames.mode)

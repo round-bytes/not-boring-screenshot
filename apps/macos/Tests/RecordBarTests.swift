@@ -118,14 +118,40 @@ final class RecordBarTests: XCTestCase {
             XCTAssertEqual(list.record.toolTip, "Record Video (\(shortcuts.shortcut(for: .startVideo)?.displayString ?? ""))")
             XCTAssertEqual(list.record.accessibilityLabel(), "Record Video"); XCTAssertEqual(list.recordGIF.accessibilityLabel(), "Record GIF")
             XCTAssertTrue(list.record.worksWhileInactive); XCTAssertTrue(list.recordGIF.worksWhileInactive)
+            // Spoken too, not only in the tooltip.
+            XCTAssertEqual(list.recordGIF.accessibilityHelp(), shortcuts.shortcut(for: .startGIF)?.displayString)
+            // Drawn with the modifier set apart from its key; a key alone as it is.
+            XCTAssertEqual(list.recordGIF.shownKey, "⌥" + ChromeDrawing.shortcutKeyGap + "↩"); XCTAssertEqual(list.record.shownKey, "↩")
         }
         shortcuts.set(nil, for: .startGIF)
         try await open {
             XCTAssertNil(list.recordGIF.key, "a cleared shortcut shows nothing"); XCTAssertEqual(list.recordGIF.toolTip, "Record GIF")
+            XCTAssertNil(list.recordGIF.accessibilityHelp()); XCTAssertNil(list.recordGIF.shownKey)
         }
         shortcuts.set(LocalShortcut(key: "g", modifiers: .command), for: .startGIF)
         try await open { XCTAssertEqual(list.recordGIF.key, shortcuts.shortcut(for: .startGIF)?.displayString) }
-        XCTAssertEqual(list.recordGIF.key, "⌘G")
+        XCTAssertEqual(list.recordGIF.key, "⌘G"); XCTAssertEqual(list.recordGIF.shownKey, "⌘" + ChromeDrawing.shortcutKeyGap + "G")
+    }
+
+    func testAKeptShapeLightsTheCropGlyph() {
+        let cell = SizeControls(style: .cell), row = SizeControls(style: .row)
+        for lock in AspectLock.allCases {
+            cell.show(CGSize(width: 640, height: 360), aspect: lock); row.show(CGSize(width: 640, height: 360), aspect: lock)
+            XCTAssertEqual(cell.aspect.body.tint, lock == .freeform ? nil : .controlAccentColor, "\(lock): lit as a toggle that is on")
+            XCTAssertEqual(cell.aspect.body.accessibilityValue() as? String, lock.title)
+            XCTAssertNil(row.aspect.body.tint, "\(lock): the size panel shows the shape's name instead")
+        }
+    }
+
+    func testAHoverDoesNotOutliveTheChoice() async throws {
+        let event = try XCTUnwrap(NSApp.currentEvent ?? keyEvent("a"))
+        try await open {
+            bar.listPanel.record.mouseEntered(with: event); grid.microphone.mouseEntered(with: event)
+            XCTAssertTrue(bar.listPanel.record.isHovered); XCTAssertTrue(grid.microphone.isHovered)
+        }
+        // Hidden with the pointer over them: no exit comes.
+        XCTAssertFalse(bar.listPanel.record.isHovered); XCTAssertFalse(grid.microphone.isHovered)
+        try await open { XCTAssertFalse(bar.listPanel.record.isHovered, "not lit when the bar comes back") }
     }
 
     func testTheOptionsMenuHoldsWhatHasNoCell() async throws {

@@ -6,6 +6,9 @@ enum CornerRadius {
     /// A quick-access card and a pinned image.
     static let floating: CGFloat = 18
 
+    /// A field sunk into a floating panel (the selection's width and height).
+    static let well: CGFloat = 5
+
     /// The radius for a floating piece of `size`: `floating`, and less only
     /// on a piece too small to carry it (never more than a quarter of its
     /// shorter side, so a tiny pin does not turn into a lozenge).

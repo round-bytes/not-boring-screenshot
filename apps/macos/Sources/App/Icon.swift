@@ -21,6 +21,12 @@ enum Icon {
         case mode
         /// The small chevron after a pill's content in the editor's bars.
         case chevron
+        /// A cell of the record bar's grid: lighter and smaller than a mode's
+        /// glyph, so a cell is not filled by it.
+        case gridCell
+        /// The start of a row of the record bar's list: a filled glyph, a
+        /// little wider than a cell's glyph is tall.
+        case listRow
 
         /// Zero leaves the size to the system, which is what a menu and the
         /// settings toolbar expect of a symbol.
@@ -34,6 +40,8 @@ enum Icon {
             case .menuBar: 15
             case .menu, .tab: 0
             case .chevron: 9
+            case .gridCell: 15
+            case .listRow: 17
             }
         }
 
@@ -42,6 +50,8 @@ enum Icon {
             case .toolbar, .card, .chevron, .mode: .bold
             // Beside regular-weight text a bold glyph shouts; one step lighter.
             case .menu, .menuBar, .tab: .semibold
+            // Thin strokes, as in the record bar's cells; the list's glyphs are filled.
+            case .gridCell, .listRow: .medium
             }
         }
     }
@@ -95,7 +105,7 @@ extension Icon {
         case captureArea, captureFullscreen, captureWindow, captureScrolling, timer, recognizeText, expand,
              checked, unchecked
         // a recording, and what can be done with one in progress; the record bar's options
-        case play, record, recordVideo, recordGIF, stop, pause, restart, discard, stopRecording, recordingOptions
+        case play, record, recordVideo, recordGIF, gifBadge, stop, pause, restart, discard, stopRecording, recordingOptions
         // where its sound comes from, on and off
         case microphone, microphoneOff, computerAudio, computerAudioOff
         // what is put into its picture, on and off
@@ -156,7 +166,7 @@ extension Icon {
             case .computerAudioOff: "speaker.slash"
             case .camera: "video"
             case .cameraOff: "video.slash"
-            case .clicks: "cursorarrow.click"
+            case .clicks: "cursorarrow.rays"
             case .keystrokes: "keyboard"
             default: nil
             }
@@ -207,6 +217,7 @@ extension Icon {
             case .alignBottomLeft: glyph.alignedCard(column: 0, row: 2)
             case .alignBottom: glyph.alignedCard(column: 1, row: 2)
             case .alignBottomRight: glyph.alignedCard(column: 2, row: 2)
+            case .gifBadge: glyph.gifBadge()
             default: break
             }
         }
@@ -336,6 +347,16 @@ private struct DrawnGlyph {
     func boxedA() {
         fill(CGPath(roundedRect: CGRect(x: 1.5, y: 1.5, width: 15, height: 15), cornerWidth: 4, cornerHeight: 4, transform: nil))
         clear { stroke(letterPath(scale: 0.62), width: 1.8) }
+    }
+
+    /// A solid rounded badge with the letters GIF cut out of it, as wide as
+    /// the square and two thirds as tall.
+    func gifBadge() {
+        fill(CGPath(roundedRect: CGRect(x: 0.5, y: 4, width: 17, height: 10), cornerWidth: 2.5, cornerHeight: 2.5, transform: nil))
+        let font = NSFont.systemFont(ofSize: 7.6, weight: .heavy)
+        let letters = NSAttributedString(string: "GIF", attributes: [.font: font, .foregroundColor: NSColor.black, .kern: 0.3])
+        // The capitals centred in the badge (y down: the line's top, then its baseline).
+        clear { letters.draw(at: CGPoint(x: 9 - letters.size().width / 2, y: 9 - font.ascender + font.capHeight / 2)) }
     }
 
     /// A 3 x 3 checker in a rounded square.

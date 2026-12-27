@@ -2,7 +2,9 @@ import CoreGraphics
 
 /// Where the panels by a selection go: two side by side, or one above the
 /// other on a screen too narrow for that, centred on the selection; or the
-/// record bar's stack, in the selection or beside it.
+/// record bar's stack, in the selection or beside it. On the main actor with
+/// the panels and the sizes it reads.
+@MainActor
 enum PanelPlacement {
     /// Below the selection by `gap`; above it when there is no room below;
     /// inside its bottom edge when there is no room either side. Always
@@ -29,8 +31,10 @@ enum PanelPlacement {
 
     /// Where a stack of `size` goes for `selection`: in its middle when the
     /// selection is at least `margin` larger on every side; else below it by
-    /// `gap`, above it, right of it, left of it, in that order; always whole
-    /// inside `screen` less the usual edge.
+    /// `gap`, above it, right of it, left of it, in that order; over it when
+    /// none has room. Whole inside `screen` less the usual edge; on a screen
+    /// smaller than the stack, from that edge's lower left corner, so the
+    /// list with the ways to record stays on it.
     static func stackFrame(selection: CGRect, screen: CGRect, size: CGSize, gap: CGFloat, margin: CGFloat) -> CGRect {
         let screen = usable(screen)
         let x = (selection.midX - size.width / 2).rounded(), y = (selection.midY - size.height / 2).rounded()

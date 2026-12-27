@@ -21,7 +21,7 @@ final class RecordOptionsPanel: CapturePanel {
     init() {
         let size = SizeControls(style: .cell)
         sizeControls = size
-        let grid = OptionsGrid(size: size)
+        let grid = OptionsGrid()
         grid.frame.size = RecordBar.panelSize
         super.init(content: grid)
         let cell = ChromeDrawing.recordCellWidth, row = ChromeDrawing.recordRowHeight, width = ChromeDrawing.recordBarWidth
@@ -50,13 +50,13 @@ final class RecordOptionsPanel: CapturePanel {
         let field = ChromeDrawing.recordFieldWidth, height = ChromeDrawing.pillHeight, between = ChromeDrawing.recordTimesGap
         let group = 2 * field + between + ChromeDrawing.recordExpandGap + height
         var x = (area.midX - group / 2).rounded()
-        let y = (area.midY - height / 2).rounded()
-        size.width.frame = CGRect(x: x, y: y, width: field, height: height)
+        let y = (area.midY - height / 2).rounded(), wellY = (area.midY - ChromeDrawing.fieldWellHeight / 2).rounded()
+        size.width.frame = CGRect(x: x, y: wellY, width: field, height: ChromeDrawing.fieldWellHeight)
         x += field
         let times = size.times.naturalWidth
         size.times.frame = CGRect(x: (x + (between - times) / 2).rounded(), y: y, width: times, height: height)
         x += between
-        size.height.frame = CGRect(x: x, y: y, width: field, height: height)
+        size.height.frame = CGRect(x: x, y: wellY, width: field, height: ChromeDrawing.fieldWellHeight)
         x += field + ChromeDrawing.recordExpandGap
         size.expand.frame = CGRect(x: x, y: y, width: height, height: height)
     }
@@ -75,20 +75,9 @@ final class RecordOptionsPanel: CapturePanel {
     }
 }
 
-/// Draws the hairlines between the grid's cells and rows, and the wells the
-/// size fields sit in.
+/// Draws the hairlines between the grid's cells and rows.
 @MainActor
 private final class OptionsGrid: NSView {
-    private let size: SizeControls
-
-    init(size: SizeControls) {
-        self.size = size
-        super.init(frame: .zero)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
     override func draw(_ dirtyRect: NSRect) {
         let scale = window?.backingScaleFactor ?? 2
         let cell = ChromeDrawing.recordCellWidth, row = ChromeDrawing.recordRowHeight, width = ChromeDrawing.recordBarWidth
@@ -96,7 +85,6 @@ private final class OptionsGrid: NSView {
         // Above, after the options and before the aspect; below, between the toggles.
         for x in [cell, width - cell] { ChromeDrawing.verticalHairline(x: x, y: row, height: row, scale: scale) }
         for x in stride(from: cell, to: width, by: cell) { ChromeDrawing.verticalHairline(x: x, y: 0, height: row, scale: scale) }
-        size.drawWells()
     }
 }
 

@@ -41,7 +41,11 @@ final class SizeControls {
         expand = PillButton(name: "Whole Screen", parts: [], square: true, glass: false)
         aspect = MenuPill(name: "Aspect Ratio", glass: false)
         if let image = Icon.image(.expand, "Whole Screen") { expand.body.parts = [.image(image)] }
+        // Small and dim between the numbers.
+        times.label.font = Typography.toolbarSecondary
+        times.label.textColor = .secondaryLabelColor
         for field in [width, height] {
+            field.isWell = true
             field.takesFirstClick = true
             field.onReturn = { [weak self] in self?.onDone?() }
             field.onCancel = { [weak self] in self?.onCancel?() }
@@ -66,6 +70,8 @@ final class SizeControls {
         height.show("\(Int(size.height))")
         let crop = Icon.image(.crop, "Aspect Ratio", for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph).map { [PillPart.image($0)] } ?? []
         aspect.shown = crop + (lock == .freeform || style == .cell ? [] : [.text(lock.title)])
+        // A cell has no room for the shape's name: the glyph is lit, as a toggle that is on.
+        aspect.body.tint = style == .cell && lock != .freeform ? .controlAccentColor : nil
         aspect.body.setAccessibilityValue(lock.title)
     }
 
@@ -73,14 +79,6 @@ final class SizeControls {
     func endEditing() {
         guard width.isEditing || height.isEditing else { return }
         (width.window ?? height.window)?.makeFirstResponder(nil)
-    }
-
-    /// Draws the wells the fields sit in, from the view that holds them.
-    func drawWells() {
-        NSColor.labelColor.withAlphaComponent(0.08).setFill()
-        for field in [width, height] {
-            NSBezierPath(roundedRect: field.frame, xRadius: field.frame.height / 2, yRadius: field.frame.height / 2).fill()
-        }
     }
 
     private func commit(_ text: String, isWidth: Bool) {

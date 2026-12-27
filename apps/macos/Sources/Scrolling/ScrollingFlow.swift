@@ -10,6 +10,8 @@ final class ScrollingFlow: ScrollingCapturing {
     /// Beside the area while it is being chosen.
     let start = ScrollingPanel.start()
     private(set) lazy var panels = makePanels()
+    /// The selection's size, beside Start Capture.
+    private(set) lazy var sizePanel = SizePanel()
     let autoScroll: AutoScrollSwitch
     private(set) lazy var scroller = makeScroller()
     private let scrolls: ScrollSending
@@ -149,7 +151,7 @@ final class ScrollingFlow: ScrollingCapturing {
     private func showSwitch() { start.autoScroll?.isOn = autoScroll.isOn }
 
     private func makePanels() -> SelectionPanels {
-        let panels = SelectionPanels(overlay: overlay, leading: start)
+        let panels = SelectionPanels(overlay: overlay, leading: start, size: sizePanel)
         start.action.onPress = { [weak self] in self?.finishChoosing() }
         start.cancel.onPress = { [weak self] in self?.overlay.cancel() }
         start.autoScroll?.onPress = { [weak self] in self?.autoScroll.press() }
@@ -165,7 +167,7 @@ final class ScrollingFlow: ScrollingCapturing {
     }
 
     private func finishChoosing() {
-        panels.sizePanel.endEditing()
+        panels.endEditing()
         overlay.finishAdjusting()
     }
 }

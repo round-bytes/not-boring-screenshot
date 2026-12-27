@@ -40,6 +40,13 @@ class CapturePanel: NSPanel {
         Motion.animate({ animator().alphaValue = 0 }, completion: { self.orderOut(nil) })
     }
 
+    /// Off the screen nothing in it is under the pointer: no exit comes,
+    /// and it may come back somewhere else.
+    override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        if let contentView { ChromeButton.forgetPointer(in: contentView) }
+    }
+
     /// Moves the panel, and redraws its shadow when its size changed.
     func place(_ frame: CGRect) {
         guard frame != self.frame else { return }

@@ -4,6 +4,7 @@ import XCTest
 @testable import NotBoringScreenshot
 
 /// Where the two panels go beside a selection.
+@MainActor
 final class PanelPlacementTests: XCTestCase {
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private let mode = CGSize(width: 300, height: 64), size = CGSize(width: 280, height: 64)
@@ -120,6 +121,23 @@ final class PanelPlacementTests: XCTestCase {
                 XCTAssertEqual(f.size, stack)
                 XCTAssertTrue(usable.contains(f), "\(selection): \(f)")
             }
+        }
+    }
+
+    func testAStackGoesOverTheSelectionWhenNoSideHasRoom() {
+        // Too narrow to hold it, too tall for above or below, too near both edges for beside.
+        let screen = CGRect(x: 0, y: 0, width: 700, height: 600), selection = CGRect(x: 150, y: 0, width: 300, height: 600)
+        let f = stack(selection, on: screen)
+        XCTAssertEqual(f.size, stack)
+        XCTAssertEqual(f.midX, selection.midX); XCTAssertEqual(f.midY, selection.midY, "over its middle")
+    }
+
+    func testAStackOnAScreenSmallerThanItKeepsItsSizeAndItsLowerLeftCorner() {
+        let small = CGRect(x: 100, y: 50, width: 200, height: 150), edge = ChromeDrawing.capturePanelSpacing
+        for selection in [small, CGRect(x: 150, y: 80, width: 40, height: 30)] {
+            let f = stack(selection, on: small)
+            XCTAssertEqual(f.size, stack, "never squeezed")
+            XCTAssertEqual(f.origin, CGPoint(x: small.minX + edge, y: small.minY + edge), "the list, with the ways to record, stays on it")
         }
     }
 }

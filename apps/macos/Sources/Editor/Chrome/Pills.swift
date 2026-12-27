@@ -71,16 +71,30 @@ enum ChromeDrawing {
     static let modeButtonCornerRadius = capturePanelCornerRadius - capturePanelInset
     /// Between a field's ends and its text.
     static let fieldTextInset: CGFloat = 10
+    /// A field sunk into a capture panel: as high as this, a little under a
+    /// pill.
+    static let fieldWellHeight: CGFloat = 24
+    /// Its fill: darker than the panel, in light and in dark.
+    static let fieldWell = NSColor(name: nil) { appearance in
+        NSColor.black.withAlphaComponent(appearance.isDark ? 0.28 : 0.07)
+    }
+    /// Between the size panel's two fields, the × in its middle.
+    static let sizeTimesGap: CGFloat = 22
 
     // The record bar: a grid of options above a list of the ways to record.
-    /// Both panels.
-    static let recordBarWidth: CGFloat = 280
-    /// Every row of both panels.
-    static let recordRowHeight: CGFloat = 44
     /// A cell of the grid: the options and aspect buttons, and each toggle.
     static let recordCellWidth: CGFloat = 56
+    /// Both panels: the five toggles of the grid's lower row.
+    static let recordBarWidth = 5 * recordCellWidth
+    /// Every row of both panels.
+    static let recordRowHeight: CGFloat = 44
     /// The glyph in a cell.
-    static let recordCellGlyph = Icon.Place.mode
+    static let recordCellGlyph = Icon.Place.gridCell
+    /// The glyph at the start of a row of the list.
+    static let recordRowGlyph = Icon.Place.listRow
+    /// Between a shortcut's modifiers and its key where a row shows it
+    /// (a thin space): "⌥ ↩", not "⌥↩".
+    static let shortcutKeyGap = "\u{2009}"
     /// The panels sit in the selection when it is at least this much larger
     /// than them on every side.
     static let recordStackMargin: CGFloat = 24
@@ -351,6 +365,16 @@ class ChromeButton: NSButton {
 
     override func mouseExited(with event: NSEvent) { isHovered = false }
 
+    /// The pointer is no longer over it: its window went off the screen,
+    /// where no exit comes.
+    func forgetPointer() { isHovered = false }
+
+    /// `forgetPointer` for every button in `view`.
+    static func forgetPointer(in view: NSView) {
+        (view as? ChromeButton)?.forgetPointer()
+        view.subviews.forEach(forgetPointer(in:))
+    }
+
     // Hidden or moved while under the pointer: no exit comes.
     override func viewDidHide() {
         super.viewDidHide()
@@ -374,6 +398,9 @@ class PillBody: ChromeButton {
     /// The shape of the fill under the pointer, for `bounds`; nil for the
     /// pill's own. A cell of a panel has its cell's.
     var fillShape: (@MainActor (NSRect) -> NSBezierPath)? { didSet { needsDisplay = true } }
+    /// The colour of what it shows, for a cell that is on; nil for the
+    /// label colour.
+    var tint: NSColor? { didSet { lookChanged(tint != oldValue) } }
     var padding: CGFloat = 12
     var onPress: (() -> Void)?
 
@@ -405,7 +432,7 @@ class PillBody: ChromeButton {
         super.draw(dirtyRect)
         let radius = min(cornerRadius, bounds.height / 2)
         let shape = fillShape?(bounds) ?? NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
-        var ink = NSColor.labelColor
+        var ink = tint ?? NSColor.labelColor
         if isAccent {
             NSColor.controlAccentColor.setFill()
             shape.fill()
@@ -634,6 +661,13 @@ final class FieldPill: Pill, NSTextFieldDelegate {
         set { body.textInset = newValue }
     }
 
+    /// Sunk into a capture panel: a darker well with small corners, not a
+    /// capsule (the editor's glass fields).
+    var isWell: Bool {
+        get { body.isWell }
+        set { body.isWell = newValue }
+    }
+
     /// Shows `text`. A field being typed in keeps its text unless `force`.
     func show(_ text: String, force: Bool = false) {
         guard force || !isEditing else { return }
@@ -691,6 +725,7 @@ private final class FieldBody: NSView {
     let field: NSTextField
     var isEditing = false { didSet { needsDisplay = true } }
     var textInset = ChromeDrawing.fieldTextInset { didSet { needsLayout = true } }
+    var isWell = false { didSet { needsDisplay = true } }
 
     init(field: NSTextField) {
         self.field = field
@@ -708,8 +743,13 @@ private final class FieldBody: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        let radius = isWell ? CornerRadius.well : bounds.height / 2
+        if isWell {
+            ChromeDrawing.fieldWell.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        }
         guard isEditing else { return }
-        let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: bounds.height / 2 - 1, yRadius: bounds.height / 2 - 1)
+        let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: radius - 1, yRadius: radius - 1)
         ring.lineWidth = 2
         NSColor.keyboardFocusIndicatorColor.setStroke()
         ring.stroke()
