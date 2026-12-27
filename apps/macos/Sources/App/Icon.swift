@@ -27,6 +27,9 @@ enum Icon {
         /// The start of a row of the record bar's list: a filled glyph, a
         /// little wider than a cell's glyph is tall.
         case listRow
+        /// Over a card's status words ("Link copied"): larger than the card's
+        /// buttons' glyphs, at the words' weight.
+        case cardStatus
 
         /// Zero leaves the size to the system, which is what a menu and the
         /// settings toolbar expect of a symbol.
@@ -42,6 +45,7 @@ enum Icon {
             case .chevron: 9
             case .gridCell: 15
             case .listRow: 17
+            case .cardStatus: 14
             }
         }
 
@@ -52,6 +56,7 @@ enum Icon {
             case .menu, .menuBar, .tab: .semibold
             // Thin strokes, as in the record bar's cells; the list's glyphs are filled.
             case .gridCell, .listRow: .medium
+            case .cardStatus: .semibold
             }
         }
     }
@@ -96,6 +101,8 @@ extension Icon {
              formRoundedRect, formRect, formEllipse, filledEllipse, swap, rotate, flip
         // actions
         case share, pin, copy, upload, undo, redo, close, save, grip
+        // an upload that went through: its link is copied
+        case done
         // a pinned image's controls: the open padlock locks, the closed one unlocks
         case padlockOpen, padlockClosed, file
         // the Background panel: add, and the card's nine places in the frame
@@ -133,6 +140,7 @@ extension Icon {
             case .pin: "pin"
             case .copy: "doc.on.doc"
             case .upload: "icloud.and.arrow.up"
+            case .done: "checkmark"
             case .undo: "arrow.uturn.backward"
             case .redo: "arrow.uturn.forward"
             case .close: "xmark"

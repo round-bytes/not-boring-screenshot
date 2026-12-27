@@ -41,14 +41,15 @@ enum AfterCaptureAction: String, CaseIterable {
         case .showOverlay: return \.showOverlayAfterRecording
         case .copy: return \.copyAfterRecording
         case .save: return \.saveAfterRecording
+        case .upload: return \.uploadAfterRecording
         case .openVideoEditor: return \.openVideoEditorAfterRecording
-        case .upload, .annotate, .pin: return nil
+        case .annotate, .pin: return nil
         }
     }
 
-    /// The rows checked for recordings.
-    static func checkedForRecordings(in settings: AppSettings) -> Set<AfterCaptureAction> {
-        Set(allCases.filter { $0.recordingSetting.map { settings[keyPath: $0] } ?? false })
+    /// The rows checked for recordings. A stored Upload is ignored while uploads do not work.
+    static func checkedForRecordings(in settings: AppSettings, isCloudAvailable: Bool) -> Set<AfterCaptureAction> {
+        Set(rows(isCloudAvailable: isCloudAvailable).filter { $0.recordingSetting.map { settings[keyPath: $0] } ?? false })
     }
 
     /// The rows checked for screenshots. A stored Upload is ignored while uploads do not work.

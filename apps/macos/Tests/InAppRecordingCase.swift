@@ -19,6 +19,8 @@ class InAppRecordingCase: XCTestCase {
     var scheduler: FakeScheduler!
     var errors: FakeErrors!
     let target = RecordingTarget.area(rect: CGRect(x: 10, y: 20, width: 160, height: 90), displayID: 7)
+    /// Where uploads go: a case that hands some in has uploads on.
+    var uploadDestinations: UploadDestinations? { nil }
 
     override func setUp() async throws {
         tmp = try makeTempFolder("InAppRecording")
@@ -28,7 +30,8 @@ class InAppRecordingCase: XCTestCase {
         settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         settings.saveFolder = folder
         pasteboard = makeTestPasteboard()
-        env = AppEnvironment(settings: settings, permission: FakePermission(), inputs: .fake(), historyRoot: tmp.appendingPathComponent("History"),
+        env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: uploadDestinations != nil,
+                             uploadDestinations: uploadDestinations, inputs: .fake(), historyRoot: tmp.appendingPathComponent("History"),
                              captureRoot: tmp.appendingPathComponent("Captures"))
         env.pasteboard = pasteboard
         errors = FakeErrors()

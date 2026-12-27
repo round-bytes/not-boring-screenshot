@@ -76,4 +76,38 @@ final class CardSnapshotTests: XCTestCase {
             }
         }
     }
+
+    /// A card in each status of an upload, in light and dark appearance.
+    func testRenderTheUploadCards() throws {
+        guard let dir = ProcessInfo.processInfo.environment["NBS_SNAPSHOT_DIR"] else {
+            throw XCTSkip("set NBS_SNAPSHOT_DIR to write the card renders")
+        }
+        let statuses: [(String, CardStatus, MediaType)] = [
+            ("idle", .idle, .image),
+            ("uploading", .uploading(0.4), .image),
+            ("uploading-start", .uploading(0.02), .image),
+            ("uploading-recording", .uploading(0.4), .video),
+            ("done", .done(link: "https://example.com/s/one", isPublic: true), .image),
+            ("done-private", .done(link: "https://example.com/s/one", isPublic: false), .image),
+            ("failed", .failed("No connection. Try again."), .image),
+            ("failed-long", .failed("This server does not take this kind of file."), .image),
+        ]
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let look = appearance == .aqua ? "light" : "dark"
+            for (name, status, media) in statuses {
+                let view = card(CGSize(width: 1440, height: 900), media: media, duration: media == .video ? 65 : nil)
+                let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: view.frame.size),
+                                      styleMask: .borderless, backing: .buffered, defer: false)
+                window.appearance = NSAppearance(named: appearance)
+                window.contentView = view
+                view.setStatus(status)
+                view.layoutSubtreeIfNeeded()
+                view.displayIfNeeded()
+                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: rep)
+                let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("upload-\(name)-\(look).png"))
+            }
+        }
+    }
 }

@@ -43,6 +43,8 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// Called when the user calls off the GIF being made for a card, before
     /// the card goes.
     var onCancelled: ((UUID) -> Void)?
+    /// Called when the user calls off a card's upload.
+    var onCancelUpload: ((UUID) -> Void)?
 
     /// Temporary copies for drag-out. `AppEnvironment` points this at its
     /// own `CaptureStore`.
@@ -77,7 +79,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     var pointerDisplay: () -> CGDirectDisplayID? = { NSScreen.underPointer?.displayID }
 
     /// How long "Link copied" shows before Close after uploading closes the card.
-    static let closeAfterUploadDelay: TimeInterval = 3
+    static let closeAfterUploadDelay = OverlayLayout.statusShowTime
     private var observers: [AnyCancellable] = []
     private var screenObserver: NSObjectProtocol?
 
@@ -231,19 +233,23 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// A capture without a card has the status when it gets one.
     func setStatus(_ status: CardStatus, for id: UUID) {
         let wasMaking = isMaking(id)
+        var wasUploading = false
+        if case .uploading = statuses[id] { wasUploading = true }
         statuses[id] = status == .idle ? nil : status
         panels[id]?.thumbnail.setStatus(status)
         switch status {
         case .done where settings.closeAfterUploading && isUploadAvailable: scheduleCloseAfterUpload(id)
         case .done, .failed: scheduleAutoClose(id)
-        case .idle: if wasMaking && stack.item(id: id) != nil { scheduleAutoClose(id) }
-        case .making, .uploading: break
+        case .idle where wasMaking: if stack.item(id: id) != nil { scheduleAutoClose(id) }
+        // A cancelled upload: a time that ran out meanwhile begins again.
+        case .idle where wasUploading: resumeAutoClose(id)
+        case .idle, .making, .uploading: break
         }
     }
 
     /// Whether the capture's GIF is still being made. Until then its file is
     /// the movie, which nobody asked for.
-    private func isMaking(_ id: UUID) -> Bool {
+    func isMaking(_ id: UUID) -> Bool {
         if case .making = statuses[id] { return true }
         return false
     }
@@ -487,8 +493,12 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     }
 
     func thumbnailUpload(_ id: UUID) {
-        guard isUploadAvailable, let capture = stack.item(id: id) else { return }
+        guard isUploadAvailable, let capture = usable(id) else { return }
         hooks?.upload(capture)
+    }
+
+    func thumbnailCancelUpload(_ id: UUID) {
+        onCancelUpload?(id)
     }
 
     func thumbnailCancel(_ id: UUID) {

@@ -66,6 +66,22 @@ final class GeneralSettingsTests: XCTestCase {
         env.settingsWindow.close()
     }
 
+    /// After capture's upload row, and its Recording column, are there only
+    /// while uploads work.
+    func testTheUploadRowHasARecordingColumnOnlyWithACloud() throws {
+        XCTAssertFalse(AfterCaptureAction.rows(isCloudAvailable: false).contains(.upload))
+        let row = try XCTUnwrap(AfterCaptureAction.rows(isCloudAvailable: true).first { $0 == .upload })
+        XCTAssertEqual(row.title, "Upload to Cloud & copy link")
+        XCTAssertEqual(row.setting, \AppSettings.uploadAfterCapture)
+        XCTAssertEqual(row.recordingSetting, \AppSettings.uploadAfterRecording)
+        // The table's two boxes write the two settings.
+        settings[keyPath: try XCTUnwrap(row.recordingSetting)] = true
+        XCTAssertTrue(settings.uploadAfterRecording)
+        XCTAssertFalse(settings.uploadAfterCapture, "the Screenshot column is a setting of its own")
+        let again = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
+        XCTAssertTrue(again.uploadAfterRecording, "kept")
+    }
+
     func testShutterSoundsAreTheSystemOnes() {
         XCTAssertTrue(FileManager.default.fileExists(atPath: SoundPlayer.screenCaptureSound.path),
                       "macOS's own screen-capture sound, referenced, not copied")

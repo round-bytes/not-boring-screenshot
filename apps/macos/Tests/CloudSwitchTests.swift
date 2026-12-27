@@ -124,6 +124,175 @@ final class CloudSwitchTests: XCTestCase {
         let menu = StatusMenuLayout.buildMenu(actions: FakeActions(isCloudAvailable: false))
         XCTAssertFalse(menu.items.contains { $0.title.localizedCaseInsensitiveContains("upload") })
     }
+
+    // MARK: Uploads
+
+    /// The app with uploads to fakes: nothing here reaches the Keychain or
+    /// the network.
+    private func environment(_ drive: FakeDestination, cloud: FakeDestination? = nil, available: Bool = true) -> AppEnvironment {
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: available,
+                                 uploadDestinations: UploadDestinations(googleDrive: drive, notBoringCloud: cloud ?? FakeDestination(.notBoringCloud)),
+                                 historyRoot: tmp.appendingPathComponent("History"), captureRoot: tmp.appendingPathComponent("Captures"))
+        env.pasteboard = pasteboard
+        return env
+    }
+
+    private func untilHeld(_ destination: FakeDestination) async {
+        let held = expectation(description: "the upload is held")
+        destination.onUploadHeld = { held.fulfill() }
+        await fulfillment(of: [held], timeout: 5)
+        destination.onUploadHeld = nil
+    }
+
+    func testTheSwitchWithoutDestinationsUploadsNothing() throws {
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: true,
+                                 historyRoot: tmp.appendingPathComponent("History"), captureRoot: tmp.appendingPathComponent("Captures"))
+        XCTAssertNil(env.uploads)
+        env.upload(try capture())
+        env.cancelUpload(UUID())
+    }
+
+    func testDestinationsWithTheSwitchOffUploadNothing() async throws {
+        let drive = FakeDestination()
+        let env = environment(drive, available: false)
+        env.upload(try capture())
+        await env.uploads?.settled()
+        XCTAssertEqual([drive.readinessCount, drive.uploadCount], [0, 0])
+    }
+
+    func testAnUploadFromTheCardShowsOnTheCardAndCopiesTheLink() async throws {
+        let drive = FakeDestination()
+        drive.finish.close()
+        drive.progressSteps = [0.5]
+        let env = environment(drive)
+        defer { env.quickAccess.closeAll() }
+        let c = try capture()
+        env.quickAccess.present(c)
+        let card = try XCTUnwrap(env.quickAccess.panels[c.id]?.thumbnail)
+        env.quickAccess.thumbnailUpload(c.id)
+        await untilHeld(drive)
+        XCTAssertEqual(card.statusText, "Uploading…")
+        XCTAssertEqual(card.uploadProgress ?? 0, 0.5, accuracy: 0.0001)
+        drive.finish.open()
+        await env.uploads?.settled()
+        XCTAssertEqual(card.statusText, "Link copied")
+        XCTAssertEqual(pasteboard.string(forType: .string), "https://example.com/s/one")
+        XCTAssertEqual(drive.lastFile?.url, c.fileURL)
+    }
+
+    func testTheChosenDestinationGetsTheUpload() async throws {
+        let drive = FakeDestination(), cloud = FakeDestination(.notBoringCloud)
+        let env = environment(drive, cloud: cloud)
+        settings.uploadDestination = .notBoringCloud
+        env.upload(try capture())
+        await env.uploads?.settled()
+        XCTAssertEqual([drive.uploadCount, cloud.uploadCount], [0, 1])
+    }
+
+    func testTheEditorUploadsThroughTheSameCoordinator() async throws {
+        let drive = FakeDestination()
+        let env = environment(drive)
+        env.editorUpload(try capture())
+        await env.uploads?.settled()
+        XCTAssertEqual(drive.uploadCount, 1)
+        XCTAssertEqual(pasteboard.string(forType: .string), "https://example.com/s/one")
+    }
+
+    func testNotReadyOpensSettingsOnTheCloudTab() async throws {
+        let drive = FakeDestination()
+        drive.ready = false
+        let env = environment(drive)
+        defer {
+            env.quickAccess.closeAll()
+            env.settingsWindow.close()
+        }
+        let c = try capture()
+        env.quickAccess.present(c)
+        env.quickAccess.thumbnailUpload(c.id)
+        await env.uploads?.settled()
+        XCTAssertEqual(env.quickAccess.panels[c.id]?.thumbnail.statusText, "Connect a cloud in Settings")
+        XCTAssertTrue(env.settingsWindow.isOpen)
+        XCTAssertEqual(env.settingsWindow.selectedTabIdentifier, SettingsTab.cloud.rawValue)
+    }
+
+    func testShowCloudSettingsOpensTheCloudTab() {
+        let env = environment(FakeDestination())
+        defer { env.settingsWindow.close() }
+        env.showCloudSettings()
+        XCTAssertTrue(env.settingsWindow.isOpen)
+        XCTAssertEqual(env.settingsWindow.selectedTabIdentifier, "cloud")
+    }
+
+    func testTheCardsCancelStopsTheUploadAndTheCardMayCloseAgain() async throws {
+        let drive = FakeDestination()
+        drive.finish.close()
+        settings.autoCloseEnabled = true
+        settings.autoCloseAction = .close
+        let env = environment(drive)
+        defer { env.quickAccess.closeAll() }
+        let scheduler = FakeScheduler()
+        env.quickAccess.schedule = { scheduler.schedule($0, $1) }
+        let c = try capture()
+        env.quickAccess.present(c)
+        let card = try XCTUnwrap(env.quickAccess.panels[c.id]?.thumbnail)
+        env.quickAccess.thumbnailUpload(c.id)
+        await untilHeld(drive)
+        scheduler.fireAll()
+        XCTAssertTrue(env.quickAccess.isShowing(id: c.id), "a card stays while it uploads")
+        XCTAssertEqual(scheduler.live, [])
+
+        let cancel = try XCTUnwrap(card.allButtons.first { $0.toolTip == "Cancel Upload" })
+        cancel.performClick(nil)
+        XCTAssertNil(card.statusText, "idle at once")
+        XCTAssertTrue(drive.sawCancel.isSet)
+        XCTAssertFalse(try XCTUnwrap(env.uploads).isUploading(c.id))
+        XCTAssertEqual(scheduler.live.count, 1, "its time begins again")
+        drive.finish.open()
+        await env.uploads?.settled()
+        XCTAssertNil(card.statusText, "what the cancelled call returned is ignored")
+        scheduler.fireAll()
+        XCTAssertFalse(env.quickAccess.isShowing(id: c.id))
+    }
+
+    func testDeletingACardStopsItsUpload() async throws {
+        let drive = FakeDestination()
+        drive.finish.close()
+        let env = environment(drive)
+        defer { env.quickAccess.closeAll() }
+        let c = try capture()
+        env.quickAccess.present(c)
+        env.quickAccess.thumbnailUpload(c.id)
+        await untilHeld(drive)
+        let delete = try XCTUnwrap(env.quickAccess.thumbnailMenu(c.id).items.first { $0.title == "Delete" })
+        _ = (delete.target as AnyObject?)?.perform(delete.action, with: delete)
+        XCTAssertFalse(env.quickAccess.contains(id: c.id))
+        XCTAssertFalse(try XCTUnwrap(env.uploads).isUploading(c.id))
+        XCTAssertTrue(drive.sawCancel.isSet)
+        drive.finish.open()
+        await env.uploads?.settled()
+        XCTAssertNil(pasteboard.string(forType: .string), "no link for a capture that is gone")
+    }
+
+    func testAGifBeingMadeIsNotUploadedFromItsCard() throws {
+        let hooks = FakeHooks(isCloudAvailable: true)
+        let controller = quickAccess(hooks)
+        defer { controller.closeAll() }
+        let c = try capture()
+        controller.present(c)
+        controller.setStatus(.making(0.2), for: c.id)
+        controller.thumbnailUpload(c.id)
+        XCTAssertEqual(hooks.uploads, 0)
+        XCTAssertTrue(controller.isMaking(c.id))
+    }
+
+    func testTheCardsCancelIsHandedOn() throws {
+        let controller = quickAccess(FakeHooks(isCloudAvailable: true))
+        var cancelled: [UUID] = []
+        controller.onCancelUpload = { cancelled.append($0) }
+        let id = UUID()
+        controller.thumbnailCancelUpload(id)
+        XCTAssertEqual(cancelled, [id])
+    }
 }
 
 @MainActor

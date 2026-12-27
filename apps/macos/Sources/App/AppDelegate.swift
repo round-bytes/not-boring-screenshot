@@ -11,7 +11,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The test bundle is hosted by the app; it must not start any UI.
         guard !Self.isRunningTests else { return }
 
-        let environment = AppEnvironment()
+        let settings = AppSettings()
+        // The one place the real Keychain store and the upload services are
+        // made; tests hand the environment their own. Making them reads no
+        // Keychain item and builds no client: that waits for a first use.
+        let secrets = KeychainSecretStore.forApp()
+        let destinations = UploadDestinations(googleDrive: DriveService(settings: settings, secrets: secrets),
+                                              notBoringCloud: CloudService(settings: settings, secrets: secrets))
+        let environment = AppEnvironment(settings: settings, isCloudAvailable: true, uploadDestinations: destinations)
         self.environment = environment
         statusMenu = StatusMenuController(actions: environment, settings: environment.settings, recorder: environment.recorder)
         NSApp.mainMenu = MainMenu.build(actions: environment, shortcuts: environment.editorShortcuts)

@@ -12,11 +12,24 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
 
     let settings: AppSettings
     let permission: ScreenCapturePermission
-    /// Whether an upload backend exists. Every upload control (thumbnail
-    /// button, ⌘U and menu item; editor button and menu item) reads this one
-    /// value and is absent while it is false, so the app shows no dead
-    /// controls. Google Drive is deferred; turning it on is this default.
+    /// Whether uploads work. Every upload control (thumbnail button, ⌘U and
+    /// menu item; editor button and menu item; the after-capture rows and the
+    /// Cloud tab) reads this one value and is absent while it is false, so the
+    /// app shows no dead controls. The app's entry point turns it on.
     let isCloudAvailable: Bool
+    /// Where uploads go; none in tests that do not hand some in. Making them
+    /// reads nothing from the Keychain and calls nothing in the core.
+    let uploadDestinations: UploadDestinations?
+    /// Runs the uploads: nil without destinations.
+    private(set) lazy var uploads: UploadCoordinator? = uploadDestinations.map { destinations in
+        UploadCoordinator(
+            destination: { [settings] in destinations[settings.uploadDestination] },
+            settings: settings, pasteboard: pasteboard,
+            setStatus: { [weak self] status, id in self?.quickAccess.setStatus(status, for: id) },
+            showCloudSettings: { [weak self] in self?.showCloudSettings() },
+            actions: actions,
+            isBeingMade: { [weak self] id in self?.quickAccess.isMaking(id) ?? false })
+    }
     let store: CaptureStore
     /// Past captures, for the Capture History window.
     let history: HistoryStore
@@ -62,11 +75,14 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         controller.dragCopies = dragCopies
         controller.onForgotten = { [weak self] id in self?.discardSessionIfUnused(id) }
         controller.onDeleted = { [weak self] id in
+            // Its session file goes with it.
+            self?.cancelUpload(id)
             self?.history.remove(id)
             self?.openingTrims.remove(id)
             self?.openTrim(for: id)?.discard()
         }
         controller.onCancelled = { [weak self] id in self?.gifs.cancel(id) }
+        controller.onCancelUpload = { [weak self] id in self?.cancelUpload(id) }
         return controller
     }()
     private(set) lazy var pins: PinController = {
@@ -167,13 +183,14 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private var openingTrims: Set<UUID> = []
 
     init(settings: AppSettings = AppSettings(), permission: ScreenCapturePermission = SystemScreenCapturePermission(),
-         isCloudAvailable: Bool = false, sound: SoundPlaying? = nil, inputs: RecordingInputs = .system,
-         historyRoot: URL? = nil, captureRoot: URL = CaptureStore.defaultRoot) {
+         isCloudAvailable: Bool = false, uploadDestinations: UploadDestinations? = nil, sound: SoundPlaying? = nil,
+         inputs: RecordingInputs = .system, historyRoot: URL? = nil, captureRoot: URL = CaptureStore.defaultRoot) {
         self.inputs = inputs
         recordingAccess = RecordingAccess(inputs)
         self.settings = settings
         self.permission = permission
         self.isCloudAvailable = isCloudAvailable
+        self.uploadDestinations = uploadDestinations
         self.sound = sound ?? SoundPlayer()
         editorShortcuts = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
         recordingShortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
@@ -338,9 +355,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private func afterRecording(_ capture: Capture, isGIF: Bool = false) {
         // There will be no thumbnail to save it from, and no clipboard file.
         guard !isQuitting else { return saveBeforeQuitting(capture) }
-        let wanted = AfterCaptureAction.checkedForRecordings(in: settings)
+        let wanted = AfterCaptureAction.checkedForRecordings(in: settings, isCloudAvailable: isCloudAvailable)
         let capture = wanted.contains(.save) ? coordinator.save(capture) : capture
         if wanted.contains(.copy) { actions.copy(capture) }
+        if wanted.contains(.upload) { upload(capture) }
         // It cannot be made again: with nothing else to keep it, it gets its
         // thumbnail all the same. The clipboard keeps nothing for long.
         let isKept = capture.savedURL != nil || history.contains(capture.id) || quickAccess.contains(id: capture.id)
@@ -617,10 +635,18 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         editors[id]
     }
 
-    /// Google Drive upload is deferred; no control calls this while
-    /// `isCloudAvailable` is false.
+    /// Uploads the capture to the destination chosen in Settings and copies
+    /// its link; its card, if it has one, shows how it goes. Every way an
+    /// upload starts comes here: the card's button, ⌘U and menu item, the
+    /// editor, and the after-capture settings.
     func upload(_ capture: Capture) {
         guard isCloudAvailable else { return }
+        uploads?.upload(capture)
+    }
+
+    /// Calls off the capture's upload, if one is under way.
+    func cancelUpload(_ id: UUID) {
+        uploads?.cancel(id: id)
     }
 
     /// Pins the capture. Its thumbnail, if it has one, stays where it is:
@@ -732,6 +758,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
 
     func showAbout() {
         settingsWindow.show(tab: .about)
+    }
+
+    /// Settings on the Cloud tab, where a destination is connected.
+    func showCloudSettings() {
+        settingsWindow.show(tab: .cloud)
     }
 
     /// A capture needs the permission, or Settings › About asked for it: the

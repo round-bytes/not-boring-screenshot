@@ -90,6 +90,7 @@ final class RecordingThumbnailDelegate: ThumbnailViewDelegate {
     func thumbnailOpen(_ id: UUID) { calls.append("open") }
     func thumbnailUpload(_ id: UUID) { calls.append("upload") }
     func thumbnailCancel(_ id: UUID) { calls.append("cancel") }
+    func thumbnailCancelUpload(_ id: UUID) { calls.append("cancelUpload") }
     func thumbnailMenu(_ id: UUID) -> NSMenu { NSMenu() }
     func thumbnailHoverChanged(_ id: UUID, isInside: Bool) {}
     func thumbnailDragFileURL(_ id: UUID) -> URL? { nil }

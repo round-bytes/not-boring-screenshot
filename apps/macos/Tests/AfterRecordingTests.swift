@@ -6,9 +6,25 @@ import XCTest
 @MainActor
 final class AfterRecordingTests: InAppRecordingCase {
     private var copied: String? { pasteboard.string(forType: .fileURL).flatMap(URL.init(string:))?.pathExtension }
+    /// Uploads are on here, to a destination that never leaves the test.
+    private var drive: FakeDestination!
+    override var uploadDestinations: UploadDestinations? { UploadDestinations(googleDrive: drive, notBoringCloud: drive) }
+
+    override func setUp() async throws {
+        drive = FakeDestination()
+        try await super.setUp()
+    }
+
+    override func tearDown() async throws {
+        drive.readiness.open()
+        drive.finish.open()
+        await env.uploads?.settled()
+        try await super.tearDown()
+    }
 
     func testTheTableHasAColumnForEach() {
-        XCTAssertEqual(AfterCaptureAction.allCases.filter { $0.recordingSetting != nil }, [.showOverlay, .copy, .save, .openVideoEditor])
+        XCTAssertEqual(AfterCaptureAction.allCases.filter { $0.recordingSetting != nil }, [.showOverlay, .copy, .save, .upload, .openVideoEditor])
+        XCTAssertFalse(settings.uploadAfterRecording, "off until asked for")
         XCTAssertTrue(settings.showOverlayAfterRecording); XCTAssertFalse(settings.copyAfterRecording); XCTAssertFalse(settings.saveAfterRecording)
         settings.showOverlayAfterRecording = false; settings.copyAfterRecording = true; settings.saveAfterRecording = true
         let again = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
@@ -92,6 +108,39 @@ final class AfterRecordingTests: InAppRecordingCase {
         env.quickAccess.thumbnailCancel(id)
         await made(id)
         XCTAssertEqual(saved, []); XCTAssertNil(copied)
+    }
+
+    func testAFinishedRecordingIsUploadedWhenAsked() async throws {
+        _ = try await record(.video)
+        await env.uploads?.settled()
+        XCTAssertEqual(drive.uploadCount, 0, "not unless asked for")
+
+        settings.uploadAfterRecording = true; settings.saveAfterRecording = true
+        let movie = try await record(.video)
+        await env.uploads?.settled()
+        XCTAssertEqual(drive.uploadCount, 1)
+        XCTAssertEqual(drive.lastFile?.mimeType, "video/mp4")
+        let savedMovie = try XCTUnwrap(env.quickAccess.capture(id: movie)?.savedURL)
+        XCTAssertEqual(drive.lastFile?.url, savedMovie, "saved first, then the saved file goes up under its name")
+        XCTAssertEqual(drive.lastFile?.name, savedMovie.lastPathComponent)
+        XCTAssertEqual(try card(movie).statusText, "Link copied")
+        XCTAssertEqual(pasteboard.string(forType: .string), "https://example.com/s/one")
+
+        // A GIF goes up once it is made, as the GIF.
+        let gif = try await record()
+        await env.uploads?.settled()
+        XCTAssertEqual(drive.uploadCount, 1, "not while it is being made")
+        await made(gif)
+        await env.uploads?.settled()
+        XCTAssertEqual(drive.uploadCount, 2)
+        XCTAssertEqual(drive.lastFile?.mimeType, "image/gif")
+        XCTAssertEqual(env.quickAccess.capture(id: gif)?.media, .gif)
+    }
+
+    func testAStoredUploadIsIgnoredWithoutACloud() {
+        settings.uploadAfterRecording = true
+        XCTAssertTrue(AfterCaptureAction.checkedForRecordings(in: settings, isCloudAvailable: true).contains(.upload))
+        XCTAssertFalse(AfterCaptureAction.checkedForRecordings(in: settings, isCloudAvailable: false).contains(.upload))
     }
 
     /// Quitting saves by itself.

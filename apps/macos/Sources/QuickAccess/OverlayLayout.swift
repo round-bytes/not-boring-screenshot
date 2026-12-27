@@ -1,6 +1,7 @@
-import CoreGraphics
+import AppKit
 
-/// Sizes and positions of the quick-access cards.
+/// Sizes and positions of the quick-access cards, and the look of what a
+/// card shows over its capture (a GIF being made, an upload).
 enum OverlayLayout {
     /// Every card is this size, whatever the capture's size or shape.
     static let cardSize = CGSize(width: 240, height: 150)
@@ -84,6 +85,29 @@ enum OverlayLayout {
                       y: max(min(origin.y, visibleFrame.maxY - margin - size.height), visibleFrame.minY + margin),
                       width: size.width, height: size.height)
     }
+
+    // MARK: Status
+
+    /// The line of the ring (a GIF being made) and of the bar (an upload).
+    static let progressLineWidth: CGFloat = 4
+    /// The ring in the middle of a card whose GIF is being made.
+    static let progressRingRadius: CGFloat = 17
+    /// Under the coloured part of the ring and of the bar.
+    static let progressTrack = NSColor.white.withAlphaComponent(0.3)
+    /// The words and the check mark over the card's dim.
+    static let statusInk = NSColor.white
+    /// From the card's leading edge to the upload bar.
+    static let uploadBarInset: CGFloat = 14
+    /// From the upload bar's end to the cancel button at its right end.
+    static let uploadBarGap: CGFloat = 8
+    /// Between the check mark and "Link copied" under it.
+    static let statusGlyphGap: CGFloat = 8
+    /// From the card's sides to a status's words.
+    static let statusTextInset: CGFloat = 16
+    /// A failure message wraps to this many lines at most.
+    static let statusMaxLines = 2
+    /// How long "Link copied" or a failure shows before it fades.
+    static let statusShowTime: TimeInterval = 3
 
     /// Where a retired thumbnail slides to: off its frame toward the side
     /// the stack sits on.
