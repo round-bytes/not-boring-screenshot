@@ -93,6 +93,10 @@ pub(crate) fn open_slice(
 ) -> Result<SliceReader, CloudError> {
     let (start, end) = range;
     let mut file = File::open(path).map_err(file_error)?;
+    // A file that shrank since the upload began cannot be sent whole; trying again won't help.
+    if file.metadata().map_err(file_error)?.len() < end {
+        return Err(CloudError::Io("the file became shorter".into()));
+    }
     file.seek(SeekFrom::Start(start)).map_err(file_error)?;
     Ok(SliceReader {
         file: file.take(end - start),

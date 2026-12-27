@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::transfer::{
-    CHUNK_TIMEOUT, Reporter, file_length, is_transient, open_slice, same_origin, wait_before_retry,
+    CHUNK_TIMEOUT, Reporter, file_length, is_transient, open_slice, wait_before_retry,
 };
 use crate::{
     CancelToken, CloudError, MAX_ATTEMPTS, SecretStore, UploadProgress, UploadRequest,
@@ -21,6 +21,8 @@ use crate::{
 
 /// Where the token of the server is kept in the `SecretStore`.
 pub const KEY_CLOUD_TOKEN: &str = "cloud.token";
+/// Where the address the token belongs to is kept; a token is only ever sent to that address.
+pub const KEY_CLOUD_ORIGIN: &str = "cloud.origin";
 
 const DEFAULT_BACKOFF: Duration = Duration::from_millis(500);
 /// Removing an abandoned upload must not keep a cancel or a failure waiting.
@@ -29,6 +31,10 @@ const DISCARD_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_BODY: u64 = 64 * 1024;
 const MAX_CODE_LEN: usize = 64;
 const MAX_ID_LEN: usize = 64;
+/// The part sizes a server may ask for, and how many parts a file may need at most.
+const MIN_PART_SIZE: u64 = 64 * 1024;
+const MAX_PART_SIZE: u64 = 64 * 1024 * 1024;
+const MAX_PARTS: u64 = 10_000;
 
 /// Which server to talk to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,11 +71,6 @@ struct CreatedBody {
     part_size: Option<u64>,
 }
 
-#[derive(Deserialize)]
-struct CompleteBody {
-    link: Option<String>,
-}
-
 /// An upload the server has started.
 struct Created {
     id: String,
@@ -104,9 +105,9 @@ impl CloudClient {
         self
     }
 
-    /// True when a token is stored.
+    /// True when a token is stored for this client's address.
     pub fn is_connected(&self) -> bool {
-        self.store.get(KEY_CLOUD_TOKEN.to_string()).is_some()
+        self.token().is_ok()
     }
 
     /// Asks the server about itself with this token and keeps the token only if it works.
@@ -119,6 +120,13 @@ impl CloudClient {
         self.store
             .set(KEY_CLOUD_TOKEN.to_string(), token)
             .map_err(CloudError::Store)?;
+        if let Err(error) = self
+            .store
+            .set(KEY_CLOUD_ORIGIN.to_string(), self.base.clone())
+        {
+            let _ = self.store.delete(KEY_CLOUD_TOKEN.to_string());
+            return Err(CloudError::Store(error));
+        }
         Ok(instance)
     }
 
@@ -128,11 +136,11 @@ impl CloudClient {
         self.attempt(&CancelToken::new(), || self.fetch_instance(&token))
     }
 
-    /// Forgets the token.
+    /// Forgets the token and the address it belongs to.
     pub fn disconnect(&self) -> Result<(), CloudError> {
-        self.store
-            .delete(KEY_CLOUD_TOKEN.to_string())
-            .map_err(CloudError::Store)
+        let token = self.store.delete(KEY_CLOUD_TOKEN.to_string());
+        let origin = self.store.delete(KEY_CLOUD_ORIGIN.to_string());
+        token.and(origin).map_err(CloudError::Store)
     }
 
     /// Uploads a file and returns its share link. Blocks until done, failed or cancelled; a
@@ -152,8 +160,8 @@ impl CloudClient {
         let created = self.attempt(&cancel, || self.create(&token, &request, total))?;
         let reporter = Arc::new(Reporter::new(progress, total));
         let sent = self.send_parts(&token, &created, (&request.path, total), &reporter, &cancel);
-        let link = match sent {
-            Ok(link) => link,
+        match sent {
+            Ok(()) => {}
             // A dead token could not delete anything either.
             Err(CloudError::ReconnectRequired) => return Err(CloudError::ReconnectRequired),
             Err(error) => {
@@ -167,8 +175,8 @@ impl CloudClient {
         }
         reporter.finish();
         Ok(UploadResult {
+            link: format!("{}/{}", self.base, created.id),
             remote_id: created.id,
-            link,
             is_public: true,
         })
     }
@@ -200,10 +208,18 @@ impl CloudClient {
         })
     }
 
+    /// The stored token, but only when it was issued for this client's address.
     fn token(&self) -> Result<String, CloudError> {
-        self.store
-            .get(KEY_CLOUD_TOKEN.to_string())
-            .ok_or(CloudError::NotConnected)
+        let origin = self.store.get(KEY_CLOUD_ORIGIN.to_string());
+        match self.store.get(KEY_CLOUD_TOKEN.to_string()) {
+            Some(token) if origin.as_deref() == Some(self.base.as_str()) => Ok(token),
+            _ => Err(CloudError::NotConnected),
+        }
+    }
+
+    fn forget_token(&self) {
+        let _ = self.store.delete(KEY_CLOUD_TOKEN.to_string());
+        let _ = self.store.delete(KEY_CLOUD_ORIGIN.to_string());
     }
 
     fn upload_url(&self, id: &str, tail: &str) -> String {
@@ -269,7 +285,7 @@ impl CloudClient {
         }
     }
 
-    /// Sends the file part by part, then completes the upload and returns its link.
+    /// Sends the file part by part, then completes the upload.
     fn send_parts(
         &self,
         token: &str,
@@ -277,10 +293,11 @@ impl CloudClient {
         (path, total): (&str, u64),
         reporter: &Arc<Reporter>,
         cancel: &Arc<CancelToken>,
-    ) -> Result<String, CloudError> {
+    ) -> Result<(), CloudError> {
         let part_size = created
             .part_size
-            .filter(|&size| size > 0)
+            .filter(|size| (MIN_PART_SIZE..=MAX_PART_SIZE).contains(size))
+            .filter(|&size| total.div_ceil(size) <= MAX_PARTS)
             .ok_or_else(|| bad_answer(201, "unexpected part size"))?;
         for n in 1..=total.div_ceil(part_size) {
             let start = (n - 1) * part_size;
@@ -308,9 +325,9 @@ impl CloudClient {
         self.attempt(cancel, || self.complete(token, &created.id))
     }
 
-    /// Finishes the upload. Only a link to the configured server is passed on, since the app
-    /// puts it on the clipboard.
-    fn complete(&self, token: &str, id: &str) -> Result<String, CloudError> {
+    /// Finishes the upload. The link is not taken from the answer: the app puts it on the
+    /// clipboard, so it is built from the address that was configured.
+    fn complete(&self, token: &str, id: &str) -> Result<(), CloudError> {
         let response = self
             .http
             .post(self.upload_url(id, "/complete"))
@@ -318,20 +335,11 @@ impl CloudClient {
             .bearer_auth(token)
             .send()
             .map_err(|e| http::network_error(&e))?;
-        let status = response.status();
-        if !status.is_success() {
-            return Err(refusal(response));
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(refusal(response))
         }
-        match read_json::<CompleteBody>(response) {
-            Some(CompleteBody { link: Some(link) }) if self.owns(&link) => Ok(link),
-            _ => Err(bad_answer(status.as_u16(), "unexpected link")),
-        }
-    }
-
-    /// True when the link is on the scheme, host and port of the configured address.
-    fn owns(&self, link: &str) -> bool {
-        same_origin(link, &self.base)
-            && Url::parse(link).is_ok_and(|u| u.username().is_empty() && u.password().is_none())
     }
 
     /// Asks the server to forget an upload. Nothing depends on the answer.
@@ -358,11 +366,16 @@ impl CloudClient {
             }
             match once() {
                 Ok(value) => return Ok(value),
-                Err(_) if cancel.is_cancelled() => return Err(CloudError::Cancelled),
+                // A refused token is forgotten even when a cancel arrived at the same time.
                 Err(CloudError::AccessDenied) => {
-                    let _ = self.store.delete(KEY_CLOUD_TOKEN.to_string());
-                    return Err(CloudError::ReconnectRequired);
+                    self.forget_token();
+                    return Err(if cancel.is_cancelled() {
+                        CloudError::Cancelled
+                    } else {
+                        CloudError::ReconnectRequired
+                    });
                 }
+                Err(_) if cancel.is_cancelled() => return Err(CloudError::Cancelled),
                 Err(error) if is_transient(&error) => {
                     failures += 1;
                     if failures >= MAX_ATTEMPTS {
@@ -391,6 +404,8 @@ fn normalize(text: &str) -> Option<String> {
         && url.fragment().is_none()
         && url.username().is_empty()
         && url.password().is_none()
+        // A guard for any `@` left in the authority, e.g. `http://127.0.0.1@evil.example`,
+        // where the real host is not the loopback address it starts with.
         && !url.authority().contains('@');
     (allowed && bare).then(|| url.origin().ascii_serialization())
 }

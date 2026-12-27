@@ -1003,3 +1003,27 @@ fn a_server_that_goes_back_and_forth_still_runs_out_of_attempts() {
         "{result:?}"
     );
 }
+
+#[test]
+fn a_file_that_shrinks_during_the_upload_is_an_io_error_and_the_session_is_deleted() {
+    let s = Setup::new();
+    let request = s.request(&pattern(600 * KIB), "image/png", false);
+    let path = request.path.clone();
+    s.server.route(SESSION, move |request| {
+        if request.method == "DELETE" {
+            return Reply::json(499, "");
+        }
+        std::fs::write(&path, pattern(300 * KIB)).unwrap();
+        resume_at(262143)
+    });
+    let result = s.drive.upload(request, Progress::new(), CancelToken::new());
+    assert!(matches!(result, Err(CloudError::Io(_))), "{result:?}");
+    assert_eq!(s.puts().len(), 1);
+    let deletes = s
+        .server
+        .requests(SESSION)
+        .into_iter()
+        .filter(|r| r.method == "DELETE")
+        .count();
+    assert_eq!(deletes, 1);
+}

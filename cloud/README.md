@@ -53,7 +53,7 @@ npx wrangler login
 
    Keep it somewhere safe; you will paste it into the app. This is done after the first deploy, so the Worker already exists.
 
-5. **Optional: your own domain.** In the Cloudflare dashboard open the Worker, then Settings, Domains & Routes, and add a custom domain (the domain must be on Cloudflare). Then set `PUBLIC_BASE_URL` under `vars` in `wrangler.jsonc` to that address, without a trailing slash, and deploy again. Links will start with it.
+5. **Optional: your own domain.** In the Cloudflare dashboard open the Worker, then Settings, Domains & Routes, and add a custom domain (the domain must be on Cloudflare). Then set `PUBLIC_BASE_URL` under `vars` in `wrangler.jsonc` to that address, without a trailing slash, and deploy again. The server then uses it in its API answers and in the link previews of its pages. The app builds the links it copies from the address you enter in Settings, so enter the custom domain there too.
 
 6. **In the app**, open Settings, choose the cloud destination, and enter the address of your server and the token.
 
@@ -64,7 +64,7 @@ Set these under `vars` in `wrangler.jsonc`:
 | Name | Meaning | Default |
 | --- | --- | --- |
 | `INSTANCE_NAME` | Shown on the home page and in link previews | `Not Boring Cloud` |
-| `PUBLIC_BASE_URL` | The address links start with | the address of the request |
+| `PUBLIC_BASE_URL` | The address the server uses in its API answers and link previews (the app builds its links from the address entered in Settings, so enter your custom domain there) | the address of the request |
 | `MAX_SIZE` | Largest file in bytes, as a string | `"5368709120"` (5 GiB) |
 
 Only PNG, JPEG, HEIC, GIF, MP4 and QuickTime files are accepted.

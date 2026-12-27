@@ -121,9 +121,9 @@ impl DriveClient {
         let reporter = Arc::new(Reporter::new(progress, total));
         let id = match self.send_chunks(&session, &request.path, total, &reporter, &cancel) {
             Ok(id) => id,
-            Err(CloudError::Cancelled) => {
+            Err(error @ (CloudError::Cancelled | CloudError::Io(_))) => {
                 self.delete_session(&session);
-                return Err(CloudError::Cancelled);
+                return Err(error);
             }
             Err(other) => return Err(other),
         };

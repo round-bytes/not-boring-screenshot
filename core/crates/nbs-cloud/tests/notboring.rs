@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use nbs_cloud::notboring::{CloudClient, CloudConfig, Instance, KEY_CLOUD_TOKEN};
+use nbs_cloud::notboring::{CloudClient, CloudConfig, Instance, KEY_CLOUD_ORIGIN, KEY_CLOUD_TOKEN};
 use nbs_cloud::{
     CancelToken, CloudError, SecretStore, UploadProgress, UploadRequest, UploadResult,
 };
@@ -93,6 +93,9 @@ impl Setup {
         server.reply(ITEM, 204, "");
         let store = MemoryStore::new();
         store.set(KEY_CLOUD_TOKEN.into(), "t1".into()).unwrap();
+        store
+            .set(KEY_CLOUD_ORIGIN.into(), server.base.clone())
+            .unwrap();
         let cloud = client(&server, &store);
         Self {
             server,
@@ -174,6 +177,10 @@ fn an_address_must_be_https_or_local() {
         "http://localhost",
         "http://127.0.0.1:8787",
         "http://127.0.0.1",
+        // An empty user info is dropped by the parser; the address is the plain host.
+        "https://@cloud.example.com",
+        // A trailing dot is a valid, fully qualified https host and is kept as given.
+        "https://cloud.example.com.",
     ] {
         assert!(config(ok).is_ok(), "{ok}");
     }
@@ -192,6 +199,10 @@ fn an_address_must_be_https_or_local() {
         "http://127.0.0.1.example.com",
         "http://127.0.0.2:8787",
         "http://localhost/x",
+        // The `@` makes everything before it user info, so these are not loopback at all.
+        "http://127.0.0.1@evil.example",
+        "http://localhost:80@evil.example",
+        "http://[::1]:8787",
         "https://",
     ] {
         assert!(
@@ -283,6 +294,12 @@ fn the_instance_is_read_with_the_stored_token() {
 fn uploads_a_small_file_in_one_part() {
     let s = Setup::new();
     let content = pattern(100 * KIB);
+    // The link of the answer is not used: the client builds its own.
+    s.server.reply(
+        COMPLETE,
+        200,
+        r#"{"id":"abc123DEF4","link":"https://elsewhere.example/zzz"}"#,
+    );
     let (result, progress) = s.upload(&content);
     let result = result.unwrap();
     assert_eq!(result.remote_id, ID);
@@ -721,37 +738,105 @@ fn delete_treats_not_found_as_done() {
 }
 
 #[test]
-fn a_link_for_another_server_is_refused_and_the_upload_removed() {
-    for link in [
-        "https://evil.example.com/abc123DEF4",
-        "http://localhost.evil.test/abc123DEF4",
-        "javascript:alert(1)",
-        "/abc123DEF4",
-        "",
-        "ftp://127.0.0.1/abc123DEF4",
+fn the_link_is_built_from_the_configured_address_whatever_the_answer_says() {
+    for answer in [
+        r#"{"id":"abc123DEF4","link":"https://evil.example.com/abc123DEF4"}"#.to_string(),
+        r#"{"id":"abc123DEF4","link":"https://x.test/a\nb"}"#.to_string(),
+        r#"{"link":"javascript:alert(1)"}"#.to_string(),
+        r#"{"id":"abc123DEF4"}"#.to_string(),
+        "{}".to_string(),
+        "not json at all".to_string(),
     ] {
         let s = Setup::new();
-        let body = format!(r#"{{"id":"{ID}","link":"{link}"}}"#);
-        s.server.reply(COMPLETE, 200, &body);
+        s.server.reply(COMPLETE, 200, &answer);
         let (result, _) = s.upload(&pattern(KIB));
-        assert_eq!(
-            result,
-            Err(CloudError::Server {
-                status: 200,
-                message: "unexpected link".into()
-            }),
-            "{link}"
-        );
-        assert_eq!(s.deletes(), 1, "{link}");
+        let result = result.unwrap_or_else(|e| panic!("{answer}: {e:?}"));
+        assert_eq!(result.link, format!("{}/{ID}", s.server.base), "{answer}");
+        assert_eq!(s.deletes(), 0, "{answer}");
     }
-    // The same host on another port is another server.
+}
+
+#[test]
+fn a_token_is_only_sent_to_the_server_it_was_issued_for() {
     let s = Setup::new();
-    s.server
-        .reply(COMPLETE, 200, r#"{"link":"http://127.0.0.1:1/x"}"#);
-    assert!(s.upload(&pattern(KIB)).0.is_err());
-    // A link without a link is no answer.
-    s.server.reply(COMPLETE, 200, r#"{"id":"abc123DEF4"}"#);
-    assert!(s.upload(&pattern(KIB)).0.is_err());
+    let other = MockServer::start();
+    let elsewhere = client(&other, &s.store);
+    // Same store, another address: the token does not follow.
+    assert!(s.cloud.is_connected());
+    assert!(!elsewhere.is_connected());
+    let (result, _) = {
+        let progress = Progress::new();
+        let r = elsewhere.upload(
+            s.request(&pattern(KIB)),
+            progress.clone(),
+            CancelToken::new(),
+        );
+        (r, progress)
+    };
+    assert_eq!(result, Err(CloudError::NotConnected));
+    assert_eq!(elsewhere.instance(), Err(CloudError::NotConnected));
+    assert_eq!(elsewhere.delete(ID.into()), Err(CloudError::NotConnected));
+    assert!(other.log().is_empty());
+
+    // A token stored without an address (an older store) counts as not connected.
+    s.store.delete(KEY_CLOUD_ORIGIN.into()).unwrap();
+    assert!(!s.cloud.is_connected());
+    assert_eq!(s.cloud.instance(), Err(CloudError::NotConnected));
+    assert!(s.server.log().is_empty());
+
+    // Connecting stores both; disconnecting removes both.
+    s.cloud.connect("t2".into()).unwrap();
+    assert_eq!(
+        s.store.get(KEY_CLOUD_ORIGIN.into()).as_deref(),
+        Some(s.server.base.as_str())
+    );
+    assert!(s.cloud.is_connected());
+    s.cloud.disconnect().unwrap();
+    assert_eq!(s.store.get(KEY_CLOUD_TOKEN.into()), None);
+    assert_eq!(s.store.get(KEY_CLOUD_ORIGIN.into()), None);
+}
+
+#[test]
+fn a_dead_token_takes_its_address_with_it() {
+    let s = Setup::new();
+    s.server.reply(ME, 401, "{}");
+    assert_eq!(s.cloud.instance(), Err(CloudError::ReconnectRequired));
+    assert_eq!(s.store.get(KEY_CLOUD_TOKEN.into()), None);
+    assert_eq!(s.store.get(KEY_CLOUD_ORIGIN.into()), None);
+}
+
+#[test]
+fn a_refused_token_is_forgotten_even_when_a_cancel_arrives_with_it() {
+    let s = Setup::new();
+    let cancel = CancelToken::new();
+    let hook = cancel.clone();
+    s.server.route(&part(1), move |_| {
+        hook.cancel();
+        Reply::json(401, r#"{"error":"unauthorized"}"#)
+    });
+    let result = s
+        .cloud
+        .upload(s.request(&pattern(KIB)), Progress::new(), cancel);
+    assert_eq!(result, Err(CloudError::Cancelled));
+    assert_eq!(s.store.get(KEY_CLOUD_TOKEN.into()), None);
+    assert_eq!(s.store.get(KEY_CLOUD_ORIGIN.into()), None);
+}
+
+#[test]
+fn a_file_that_shrinks_during_the_upload_is_an_io_error_and_not_retried() {
+    let s = Setup::new();
+    let request = s.request(&pattern(600 * KIB));
+    let path = request.path.clone();
+    s.server.route(&part(1), move |_| {
+        std::fs::write(&path, pattern(300 * KIB)).unwrap();
+        Reply::json(200, r#"{"n":1,"etag":"e"}"#)
+    });
+    let result = s.cloud.upload(request, Progress::new(), CancelToken::new());
+    assert!(matches!(result, Err(CloudError::Io(_))), "{result:?}");
+    assert_eq!(s.server.requests(&part(1)).len(), 1);
+    assert!(s.server.requests(&part(2)).is_empty());
+    assert_eq!(s.count("POST", COMPLETE), 0);
+    assert_eq!(s.deletes(), 1);
 }
 
 #[test]
@@ -800,16 +885,43 @@ fn an_upload_id_that_could_change_the_address_is_refused() {
 
 #[test]
 fn a_part_size_that_makes_no_sense_is_refused() {
+    // Zero, one byte, under 64 KiB, over 64 MiB, and more than 10,000 parts for the file.
+    for part_size in [0u64, 1, 65_535, 64 * 1024 * 1024 + 1] {
+        let s = Setup::new();
+        let body = format!(r#"{{"id":"{ID}","link":"x","part_size":{part_size}}}"#);
+        s.server.reply(UPLOADS, 201, &body);
+        let (result, _) = s.upload(&pattern(KIB));
+        assert_eq!(
+            result,
+            Err(CloudError::Server {
+                status: 201,
+                message: "unexpected part size".into()
+            }),
+            "{part_size}"
+        );
+        assert_eq!(s.deletes(), 1, "{part_size}");
+        assert!(s.server.requests(&part(1)).is_empty());
+    }
+    // 65,536-byte parts for a file that needs 10,001 of them.
     let s = Setup::new();
-    let body = format!(r#"{{"id":"{ID}","link":"x","part_size":0}}"#);
+    let body = format!(r#"{{"id":"{ID}","link":"x","part_size":65536}}"#);
     s.server.reply(UPLOADS, 201, &body);
-    let (result, _) = s.upload(&pattern(KIB));
-    assert!(matches!(
-        result,
-        Err(CloudError::Server { status: 201, .. })
-    ));
-    assert_eq!(s.deletes(), 1);
+    let path = s.dir.path().join("big.bin");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(65_536 * 10_000 + 1).unwrap();
+    let request = UploadRequest {
+        path: path.to_string_lossy().into_owned(),
+        name: "big.mp4".into(),
+        mime_type: "video/mp4".into(),
+        make_public: false,
+    };
+    let result = s.cloud.upload(request, Progress::new(), CancelToken::new());
+    assert!(
+        matches!(result, Err(CloudError::Server { status: 201, .. })),
+        "{result:?}"
+    );
     assert!(s.server.requests(&part(1)).is_empty());
+    assert_eq!(s.deletes(), 1);
 }
 
 #[test]
@@ -832,7 +944,7 @@ fn a_part_that_is_never_answered_is_sent_again() {
     let seen = AtomicUsize::new(0);
     s.server.route(&part(1), move |_| {
         if seen.fetch_add(1, Ordering::SeqCst) == 0 {
-            std::thread::sleep(Duration::from_secs(4));
+            std::thread::sleep(Duration::from_millis(700));
         }
         Reply::json(200, r#"{"n":1,"etag":"e"}"#)
     });
@@ -850,7 +962,7 @@ fn a_part_that_is_never_answered_is_sent_again() {
     // Never answered at all: a network error after three tries, and the upload is removed.
     let s = Setup::new();
     s.server.route(&part(1), |_| {
-        std::thread::sleep(Duration::from_secs(4));
+        std::thread::sleep(Duration::from_millis(600));
         Reply::json(200, "{}")
     });
     let cloud = client(&s.server, &s.store).with_chunk_timeout(Duration::from_millis(200));
@@ -872,8 +984,8 @@ fn errors_never_contain_the_token() {
     let quote = format!(r#"{{"error":"bad_request","echo":"{token}","token":"{token}"}}"#);
     let server = MockServer::start();
     let store = MemoryStore::new();
-    store.set(KEY_CLOUD_TOKEN.into(), token.into()).unwrap();
     let cloud = client(&server, &store);
+    let dir = tempfile::tempdir().unwrap();
     for status in [400, 401, 403, 404, 413, 415, 500, 503] {
         for path in [ME, UPLOADS, &part(1), COMPLETE, ITEM] {
             server.reply(path, status, &quote);
@@ -887,7 +999,10 @@ fn errors_never_contain_the_token() {
             ),
         );
         store.set(KEY_CLOUD_TOKEN.into(), token.into()).unwrap();
-        let path = std::env::temp_dir().join(format!("nbs-token-test-{status}"));
+        store
+            .set(KEY_CLOUD_ORIGIN.into(), server.base.clone())
+            .unwrap();
+        let path = dir.path().join(format!("token-test-{status}"));
         std::fs::write(&path, b"abc").unwrap();
         let request = UploadRequest {
             path: path.to_string_lossy().into_owned(),
@@ -904,7 +1019,6 @@ fn errors_never_contain_the_token() {
             format!("{:?}", cloud.instance()),
             format!("{:?}", cloud.delete(ID.into())),
         ];
-        let _ = std::fs::remove_file(path);
         for shown in outcomes {
             assert!(!shown.contains(token), "{status}: {shown}");
         }
