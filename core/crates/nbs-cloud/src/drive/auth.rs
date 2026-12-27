@@ -59,6 +59,9 @@ pub struct DriveClient {
     token: Mutex<TokenState>,
     /// Lets one refresh run at a time without holding `token` during the request.
     refresh_gate: Mutex<()>,
+    /// Lets one upload at a time find or create the app's folder. Only that step takes it, and
+    /// before any other lock; sign-in, sign-out and `account` never wait for it.
+    pub(super) folder_gate: Mutex<()>,
     pending: Mutex<Option<Arc<PendingSignIn>>>,
     pub(super) request_timeout: Duration,
     pub(super) upload_settings: super::upload::Settings,
@@ -124,6 +127,7 @@ impl DriveClient {
             http: http::client(bypass_proxy)?,
             token: Mutex::new(TokenState::default()),
             refresh_gate: Mutex::new(()),
+            folder_gate: Mutex::new(()),
             pending: Mutex::new(None),
             request_timeout: http::SHORT_REQUEST_TIMEOUT,
             upload_settings: super::upload::Settings::default(),
@@ -495,7 +499,7 @@ pub(super) fn unexpected_response() -> CloudError {
 }
 
 /// Locks a mutex, carrying on after a panic elsewhere since the data stays valid.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

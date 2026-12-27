@@ -10,11 +10,16 @@ use crate::CloudError;
 /// How long one short request (token, revoke, account) may take in total.
 pub(crate) const SHORT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Sent with every request: the app's name and this crate's version, nothing about the user or
+/// the machine. Some proxies in front of a server refuse a request that names no user agent.
+const USER_AGENT: &str = concat!("NotBoringScreenshot/", env!("CARGO_PKG_VERSION"));
+
 /// A blocking client: 30 s to connect, no overall timeout because uploads are long, and no
 /// redirects (the API never redirects, and a 308 answer is meaningful to an upload).
 /// Short requests set their own timeout. The system proxy is used unless `bypass_proxy`.
 pub(crate) fn client(bypass_proxy: bool) -> Result<Client, CloudError> {
     let mut builder = Client::builder()
+        .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::none())
         .timeout(None::<Duration>);

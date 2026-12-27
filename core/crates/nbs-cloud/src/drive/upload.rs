@@ -8,7 +8,7 @@ use reqwest::blocking::{Body, RequestBuilder, Response};
 use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, LOCATION, RANGE};
 use serde::Deserialize;
 
-use super::auth::{encode_form, percent_encode, unexpected_response};
+use super::auth::{encode_form, lock, percent_encode, unexpected_response};
 use super::{DriveClient, KEY_FOLDER_ID};
 use crate::transfer::{
     Reporter, file_length, is_transient, open_slice, same_origin, wait_before_retry,
@@ -157,8 +157,14 @@ impl DriveClient {
     }
 
     /// The id of the app's folder: the stored one if it still exists, else one of ours that
-    /// Drive still has, else a new one. Whichever it is, it is stored.
+    /// Drive still has, else a new one. Whichever it is, it is stored. One upload at a time runs
+    /// this, so two started together make one folder: the second finds the one the first stored.
     fn ensure_folder(&self, cancel: &CancelToken) -> Result<String, CloudError> {
+        let _gate = lock(&self.folder_gate);
+        // An upload cancelled while it waited for the gate stops before any request.
+        if cancel.is_cancelled() {
+            return Err(CloudError::Cancelled);
+        }
         let api = &self.config.endpoints.api;
         if let Some(id) = self.store.get(KEY_FOLDER_ID.to_string()) {
             let url = format!("{api}/files/{}?fields=id,trashed", percent_encode(&id));

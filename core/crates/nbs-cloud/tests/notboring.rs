@@ -361,6 +361,27 @@ fn uploads_a_small_file_in_one_part() {
 }
 
 #[test]
+fn every_request_names_the_app_and_its_version_only() {
+    let s = Setup::new();
+    s.cloud.instance().unwrap();
+    let (result, _) = s.upload(&pattern(1000));
+    assert!(result.is_ok(), "{result:?}");
+    s.cloud.delete(ID.into()).unwrap();
+    let log = s.server.log();
+    assert_eq!(log.len(), 5, "{:?}", s.calls());
+    let expected = concat!("NotBoringScreenshot/", env!("CARGO_PKG_VERSION"));
+    for request in &log {
+        assert_eq!(
+            request.header("user-agent").as_deref(),
+            Some(expected),
+            "{} {}",
+            request.method,
+            request.path
+        );
+    }
+}
+
+#[test]
 fn make_public_is_ignored_and_every_link_is_public() {
     let s = Setup::new();
     let mut request = s.request(&pattern(10 * KIB));

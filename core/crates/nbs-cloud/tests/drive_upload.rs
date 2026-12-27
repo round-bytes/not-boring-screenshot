@@ -238,6 +238,109 @@ fn uploads_small_file_into_new_folder_and_shares_it() {
 }
 
 #[test]
+fn every_request_names_the_app_and_its_version_only() {
+    let s = Setup::new();
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", true));
+    assert!(result.is_ok(), "{result:?}");
+    let log = s.server.log();
+    // The token refresh, the lookup, the create, the session, the chunk and the permission.
+    assert_eq!(log.len(), 6, "{:?}", s.calls());
+    let expected = concat!("NotBoringScreenshot/", env!("CARGO_PKG_VERSION"));
+    for request in &log {
+        assert_eq!(
+            request.header("user-agent").as_deref(),
+            Some(expected),
+            "{} {}",
+            request.method,
+            request.path
+        );
+    }
+}
+
+/// Two uploads started together, right after a sign-in, look for the folder at the same time.
+#[test]
+fn two_uploads_at_once_make_one_folder() {
+    let s = Setup::new();
+    let lookups = Arc::new(AtomicUsize::new(0));
+    let seen = lookups.clone();
+    s.server.route(FILES, move |r| {
+        if r.method != "GET" {
+            return Reply::json(200, r#"{"id":"D1"}"#);
+        }
+        // Hold the answer until a second lookup arrives, or long enough for one to.
+        seen.fetch_add(1, Ordering::SeqCst);
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while seen.load(Ordering::SeqCst) < 2 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Reply::json(200, r#"{"files":[]}"#)
+    });
+    s.server
+        .reply("/drive/v3/files/D1", 200, r#"{"id":"D1","trashed":false}"#);
+    let first = s.request(&pattern(1000), "image/png", false);
+    let second = first.clone();
+    let results = std::thread::scope(|scope| {
+        let a = scope.spawn(|| s.drive.upload(first, Progress::new(), CancelToken::new()));
+        let b = scope.spawn(|| s.drive.upload(second, Progress::new(), CancelToken::new()));
+        [a.join().unwrap(), b.join().unwrap()]
+    });
+    for result in &results {
+        assert!(result.is_ok(), "{result:?}");
+    }
+    assert_eq!(s.creates().len(), 1, "{:?}", s.calls());
+    // The second upload waited for the first and took the folder it stored.
+    assert_eq!(lookups.load(Ordering::SeqCst), 1, "{:?}", s.calls());
+    assert_eq!(s.server.requests("/drive/v3/files/D1").len(), 1);
+    let starts = s.server.requests(START);
+    assert_eq!(starts.len(), 2);
+    for start in starts {
+        let metadata: serde_json::Value = serde_json::from_str(&start.body).unwrap();
+        assert_eq!(metadata["parents"], serde_json::json!(["D1"]));
+    }
+}
+
+#[test]
+fn an_upload_cancelled_while_another_finds_the_folder_ends_cancelled_without_a_request() {
+    let s = Setup::new();
+    let lookups = Arc::new(AtomicUsize::new(0));
+    let cancel = CancelToken::new();
+    let (seen, waiting) = (lookups.clone(), cancel.clone());
+    s.server.route(FILES, move |r| {
+        if r.method != "GET" {
+            return Reply::json(200, r#"{"id":"D1"}"#);
+        }
+        // Hold the first upload's lookup until the second upload has been cancelled.
+        seen.fetch_add(1, Ordering::SeqCst);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !waiting.is_cancelled() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Reply::json(200, r#"{"files":[]}"#)
+    });
+    s.server
+        .reply("/drive/v3/files/D1", 200, r#"{"id":"D1","trashed":false}"#);
+    let first = s.request(&pattern(1000), "image/png", false);
+    let second = first.clone();
+    let (a, b) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| s.drive.upload(first, Progress::new(), CancelToken::new()));
+        while lookups.load(Ordering::SeqCst) == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let raise = cancel.clone();
+        let b = scope.spawn(|| s.drive.upload(second, Progress::new(), raise));
+        std::thread::sleep(Duration::from_millis(100));
+        cancel.cancel();
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    assert!(a.is_ok(), "{a:?}");
+    assert_eq!(b, Err(CloudError::Cancelled));
+    assert_eq!(lookups.load(Ordering::SeqCst), 1, "{:?}", s.calls());
+    assert!(s.server.requests("/drive/v3/files/D1").is_empty());
+    assert_eq!(s.creates().len(), 1);
+    assert_eq!(s.server.requests(START).len(), 1);
+}
+
+#[test]
 fn the_mime_type_of_a_recording_is_passed_through() {
     let s = Setup::new();
     let (result, _) = s.upload(s.request(&pattern(1000), "video/mp4", true));
