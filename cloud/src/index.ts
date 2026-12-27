@@ -1,4 +1,4 @@
-import { handleApi, removeUpload } from "./api";
+import { forgetUpload, handleApi, removeUpload } from "./api";
 import { ID_PATTERN } from "./ids";
 import { serveRaw } from "./raw";
 import { baseUrl, instanceName, type Env, type UploadRow } from "./types";
@@ -14,6 +14,15 @@ async function completeUpload(env: Env, id: string): Promise<UploadRow | null> {
     .bind(id)
     .first<UploadRow>();
   return row ?? null;
+}
+
+/**
+ * A finished upload whose stored file is gone (removed in the R2 dashboard, say) answers like an
+ * unknown id, and its records go, so neither later requests nor the clean-up find it again.
+ */
+async function gone(env: Env, id: string): Promise<Response> {
+  await forgetUpload(env, id);
+  return notFoundPage();
 }
 
 async function handlePublic(request: Request, env: Env, pathname: string): Promise<Response> {
@@ -32,8 +41,10 @@ async function handlePublic(request: Request, env: Env, pathname: string): Promi
   if (!row) return notFoundPage();
   if (match[2]) {
     const download = new URL(request.url).searchParams.get("download") === "1";
-    return serveRaw(request, env, row, download);
+    return (await serveRaw(request, env, row, download)) ?? gone(env, row.id);
   }
+  // The page holds none of the file's bytes, so asking storage whether it is there is enough.
+  if (!(await env.BUCKET.head(row.id))) return gone(env, row.id);
   return viewPage(row, instanceName(env), baseUrl(env, request));
 }
 

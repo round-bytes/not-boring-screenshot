@@ -8,7 +8,8 @@ It is one Cloudflare Worker, one R2 bucket (the files) and one D1 database (a fe
 
 - **R2 storage** is billed per gigabyte per month, and R2 has **no egress fee**, so people opening your links costs nothing extra. R2 has a free monthly allowance; see Cloudflare's R2 pricing page.
 - Workers and D1 have free allowances that a personal screenshot tool is very unlikely to exceed.
-- Nothing is deleted automatically except uploads that were started and never finished (after 24 hours) and deletions that failed and are retried daily. Delete old files from the app, or from the R2 dashboard.
+- Opening a link needs no token and is not rate limited: each time someone opens a link's page or its file, it costs one D1 read and one R2 read, so a link that is passed around widely uses up those allowances, bounded only by your plan's request limits.
+- Nothing is deleted automatically except uploads that were started and never finished (after 24 hours) and deletions that failed and are retried daily. To delete a file, send the `DELETE` call from the table under "How it works", with your server's address, your token and the id at the end of the link: `curl -X DELETE -H "Authorization: Bearer <token>" <address>/api/v1/uploads/<id>`. If you remove a file in the R2 dashboard instead, its link answers "not found" from then on.
 
 ## Set it up
 
@@ -65,7 +66,7 @@ Set these under `vars` in `wrangler.jsonc`:
 | --- | --- | --- |
 | `INSTANCE_NAME` | Shown on the home page and in link previews | `Not Boring Cloud` |
 | `PUBLIC_BASE_URL` | The address the server uses in its API answers and link previews (the app builds its links from the address entered in Settings, so enter your custom domain there) | the address of the request |
-| `MAX_SIZE` | Largest file in bytes, as a string | `"5368709120"` (5 GiB) |
+| `MAX_SIZE` | Largest file in bytes, as a string. At most `"83886080000"` (80,000 MiB, what R2's limit of 10,000 parts holds in the server's 8 MiB parts); a larger value counts as that | `"5368709120"` (5 GiB) |
 
 Only PNG, JPEG, HEIC, GIF, MP4 and QuickTime files are accepted.
 

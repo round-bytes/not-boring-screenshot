@@ -73,6 +73,9 @@ async function createUpload(request: Request, env: Env): Promise<Response> {
   if (typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0) return badRequest();
   if (!ACCEPTED_TYPES.has(mimeType)) return json({ error: "unsupported_type" }, 415);
   if (size > maxSize(env)) return json({ error: "too_large" }, 413);
+  // A lone surrogate becomes U+FFFD (the length stays the same), so every stored name can be
+  // encoded into a header or a page later.
+  const storedName = name.toWellFormed();
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const id = newId();
@@ -81,8 +84,13 @@ async function createUpload(request: Request, env: Env): Promise<Response> {
       `INSERT INTO uploads (id, name, mime_type, size, status, r2_upload_id, created_at)
        VALUES (?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT(id) DO NOTHING`,
     )
-      .bind(id, name, mimeType, size, multipart.uploadId, Date.now())
-      .run();
+      .bind(id, storedName, mimeType, size, multipart.uploadId, Date.now())
+      .run()
+      .catch(async (error: unknown) => {
+        // Without a record, nothing would ever finish or remove the storage upload.
+        await multipart.abort().catch(() => {});
+        throw error;
+      });
     if (inserted.meta.changes === 1) {
       return json(
         { id, link: `${baseUrl(env, request)}/${id}`, part_size: PART_SIZE },
@@ -200,11 +208,16 @@ export async function removeUpload(env: Env, row: UploadRow): Promise<boolean> {
     await env.DB.prepare("UPDATE uploads SET status = 'deleting' WHERE id = ?").bind(row.id).run();
     return false;
   }
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM parts WHERE upload_id = ?").bind(row.id),
-    env.DB.prepare("DELETE FROM uploads WHERE id = ?").bind(row.id),
-  ]);
+  await forgetUpload(env, row.id);
   return true;
+}
+
+/** Removes an upload's records, and only those: its stored data is not touched. */
+export async function forgetUpload(env: Env, id: string): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM parts WHERE upload_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM uploads WHERE id = ?").bind(id),
+  ]);
 }
 
 async function remove(env: Env, id: string): Promise<Response> {

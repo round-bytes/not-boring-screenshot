@@ -8,6 +8,7 @@ import {
   bytes,
   call,
   createUpload,
+  databaseFailing,
   postJson,
   putPart,
 } from "./helpers";
@@ -68,6 +69,27 @@ describe("me", () => {
     });
     const custom = await api("/api/v1/me", {}, { INSTANCE_NAME: "Studio", MAX_SIZE: "1000" });
     expect(await custom.json()).toEqual({ name: "Studio", max_size: 1000, part_size: PART_SIZE });
+  });
+
+  it("never offers more than 10,000 parts hold, whatever the limit is set to", async () => {
+    const most = PART_SIZE * 10_000;
+    const settings = { MAX_SIZE: String(most * 2) };
+    const res = await api("/api/v1/me", {}, settings);
+    expect(await res.json()).toMatchObject({ max_size: most, part_size: PART_SIZE });
+
+    const over = await postJson(
+      "/api/v1/uploads",
+      { name: "huge.mp4", mime_type: "video/mp4", size: most + 1 },
+      settings,
+    );
+    expect(over.status).toBe(413);
+    expect(await over.json()).toEqual({ error: "too_large" });
+    const at = await postJson(
+      "/api/v1/uploads",
+      { name: "huge.mp4", mime_type: "video/mp4", size: most },
+      settings,
+    );
+    expect(at.status).toBe(201);
   });
 });
 
@@ -179,6 +201,37 @@ describe("creating uploads", () => {
       size: 5,
     });
     expect(longest.status).toBe(201);
+  });
+
+  it("stores a name with a lone surrogate as well-formed text", async () => {
+    const { id } = await createUpload("shot\ud800\udc00\udfff.png", "image/png", 10);
+    const row = await env.DB.prepare("SELECT name FROM uploads WHERE id = ?")
+      .bind(id)
+      .first<{ name: string }>();
+    expect(row?.name).toBe("shot\ud800\udc00\ufffd.png");
+  });
+
+  it("gives up the storage upload when its record cannot be written, and still fails", async () => {
+    const started: { key: string; uploadId: string }[] = [];
+    const recording = bucketWith({
+      createMultipartUpload: async (key: string, options?: R2MultipartOptions) => {
+        const upload = await env.BUCKET.createMultipartUpload(key, options);
+        started.push({ key, uploadId: upload.uploadId });
+        return upload;
+      },
+    });
+    const res = await postJson(
+      "/api/v1/uploads",
+      { name: "a.png", mime_type: "image/png", size: 10 },
+      { BUCKET: recording, DB: databaseFailing(/INSERT INTO uploads/) },
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "server_error" });
+    expect(started).toHaveLength(1);
+    const { key, uploadId } = started[0];
+    await expect(
+      env.BUCKET.resumeMultipartUpload(key, uploadId).uploadPart(1, bytes(10)),
+    ).rejects.toThrow();
   });
 });
 

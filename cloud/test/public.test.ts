@@ -1,6 +1,20 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { ORIGIN, api, bytes, call, createUpload, uploadFile } from "./helpers";
+import { ORIGIN, api, bucketWith, bytes, call, createUpload, rowsOf, uploadFile } from "./helpers";
+
+/** A bucket that notes each `head` and `get` it is asked for. */
+function countingBucket(seen: string[]): R2Bucket {
+  return bucketWith({
+    head: (key: string) => {
+      seen.push("head");
+      return env.BUCKET.head(key);
+    },
+    get: (key: string, options?: R2GetOptions) => {
+      seen.push("get");
+      return env.BUCKET.get(key, options);
+    },
+  });
+}
 
 describe("the public pages", () => {
   it("shows a picture on its page and escapes its name", async () => {
@@ -157,5 +171,58 @@ describe("the public pages", () => {
   it("keeps the stored object out of reach until complete", async () => {
     const { id } = await createUpload("a.png", "image/png", 10);
     expect(await env.BUCKET.head(id)).toBeNull();
+  });
+
+  it("asks storage once for a page, with head, and once for the file, with get", async () => {
+    const id = await uploadFile("a.png", "image/png", bytes(10));
+    const seen: string[] = [];
+    const page = await call(`/${id}`, {}, { BUCKET: countingBucket(seen) });
+    expect(page.status).toBe(200);
+    expect(seen).toEqual(["head"]);
+
+    seen.length = 0;
+    const raw = await call(`/${id}/raw`, {}, { BUCKET: countingBucket(seen) });
+    expect(raw.status).toBe(200);
+    await raw.arrayBuffer();
+    expect(seen).toEqual(["get"]);
+  });
+
+  it("answers a page whose file left storage like an unknown id, and forgets it", async () => {
+    const id = await uploadFile("a.png", "image/png", bytes(10));
+    await env.BUCKET.delete(id);
+    const unknown = await call("/zzzzzzzzzz");
+    const res = await call(`/${id}`);
+    expect(res.status).toBe(404);
+    expect([...res.headers]).toEqual([...unknown.headers]);
+    expect(await res.text()).toBe(await unknown.text());
+    expect(await rowsOf(id)).toBe(0);
+    expect((await call(`/${id}`)).status).toBe(404);
+  });
+
+  it("answers a file that left storage like an unknown id, nosniff included", async () => {
+    const id = await uploadFile("a.png", "image/png", bytes(10));
+    await env.BUCKET.delete(id);
+    const unknown = await call("/zzzzzzzzzz/raw");
+    expect(unknown.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const res = await call(`/${id}/raw`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect([...res.headers]).toEqual([...unknown.headers]);
+    expect(await res.text()).toBe(await unknown.text());
+    expect(await rowsOf(id)).toBe(0);
+    expect((await call(`/${id}/raw`)).status).toBe(404);
+  });
+
+  it("serves a file whose name came with a lone surrogate, and its page", async () => {
+    const id = await uploadFile("shot\ud800.png", "image/png", bytes(10));
+    const raw = await call(`/${id}/raw`);
+    expect(raw.status).toBe(200);
+    expect(raw.headers.get("Content-Disposition")).toBe(
+      `inline; filename="shot_.png"; filename*=UTF-8''shot%EF%BF%BD.png`,
+    );
+    expect(new Uint8Array(await raw.arrayBuffer())).toEqual(bytes(10));
+    const page = await call(`/${id}`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("<h1>shot\ufffd.png</h1>");
   });
 });

@@ -39,12 +39,13 @@ export function parseRange(header: string | null, size: number): ByteRange {
   return { start, end };
 }
 
+/** The stored file, or a part of it. `null` when storage no longer has it. */
 export async function serveRaw(
   request: Request,
   env: Env,
   row: UploadRow,
   forceDownload: boolean,
-): Promise<Response> {
+): Promise<Response | null> {
   const range = parseRange(request.headers.get("Range"), row.size);
   if (range === "unsatisfiable") {
     return new Response(null, {
@@ -56,7 +57,7 @@ export async function serveRaw(
     row.id,
     range ? { range: { offset: range.start, length: range.end - range.start + 1 } } : undefined,
   );
-  if (!object) return new Response("Not found", { status: 404 });
+  if (!object) return null;
 
   if (matchesEtag(request.headers.get("If-None-Match"), object.httpEtag)) {
     await object.body.cancel();

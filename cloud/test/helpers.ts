@@ -78,3 +78,30 @@ export function bucketWith(overrides: Record<string, unknown>): R2Bucket {
     },
   });
 }
+
+/** The real database, except that a statement whose text matches `failing` throws when run. */
+export function databaseFailing(failing: RegExp): D1Database {
+  return new Proxy(env.DB, {
+    get(target, property) {
+      if (property === "prepare") {
+        return (query: string) => {
+          if (!failing.test(query)) return target.prepare(query);
+          const fail = async () => {
+            throw new Error("the database is having a bad moment");
+          };
+          const statement = { bind: () => statement, run: fail, first: fail, all: fail, raw: fail };
+          return statement;
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+/** How many rows, in both tables, still belong to the upload `id`. */
+export async function rowsOf(id: string): Promise<number> {
+  const uploads = await env.DB.prepare("SELECT id FROM uploads WHERE id = ?").bind(id).all();
+  const parts = await env.DB.prepare("SELECT n FROM parts WHERE upload_id = ?").bind(id).all();
+  return uploads.results.length + parts.results.length;
+}
