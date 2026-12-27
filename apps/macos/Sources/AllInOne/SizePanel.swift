@@ -4,88 +4,64 @@ import AppKit
 /// to type, a button for the whole screen, and the shape to keep.
 @MainActor
 final class SizePanel: CapturePanel {
-    let width: FieldPill, height: FieldPill
-    let expand: PillButton
-    let aspect: MenuPill
+    /// What the panel shows and does; the panel puts it in a row.
+    let controls: SizeControls
+    var width: FieldPill { controls.width }
+    var height: FieldPill { controls.height }
+    var expand: PillButton { controls.expand }
+    var aspect: MenuPill { controls.aspect }
     /// A side was typed.
-    var onSize: ((_ width: Int?, _ height: Int?) -> Void)?
-    var onExpand: (() -> Void)?
-    var onAspect: ((AspectLock) -> Void)?
+    var onSize: ((_ width: Int?, _ height: Int?) -> Void)? {
+        get { controls.onSize }
+        set { controls.onSize = newValue }
+    }
+    var onExpand: (() -> Void)? {
+        get { controls.onExpand }
+        set { controls.onExpand = newValue }
+    }
+    var onAspect: ((AspectLock) -> Void)? {
+        get { controls.onAspect }
+        set { controls.onAspect = newValue }
+    }
     /// Typing is over: the keyboard goes back to the overlay.
-    var onDone: (() -> Void)?
-    var onCancel: (() -> Void)?
+    var onDone: (() -> Void)? {
+        get { controls.onDone }
+        set { controls.onDone = newValue }
+    }
+    var onCancel: (() -> Void)? {
+        get { controls.onCancel }
+        set { controls.onCancel = newValue }
+    }
     /// A key no field took.
-    var onKey: ((NSEvent) -> Bool)?
+    var onKey: ((NSEvent) -> Bool)? {
+        get { controls.onKey }
+        set { controls.onKey = newValue }
+    }
 
-    private let times = LabelPill(text: "×")
     private let divider = BarDivider()
-    private let row = SizeRow()
-    private var shownSize = CGSize.zero
-    private var lock = AspectLock.freeform
+    private let row: SizeRow
 
     init() {
-        width = FieldPill(name: "Width", glass: false)
-        height = FieldPill(name: "Height", glass: false)
-        expand = PillButton(name: "Whole Screen", parts: [], square: true, glass: false)
-        aspect = MenuPill(name: "Aspect Ratio", glass: false)
+        let controls = SizeControls(style: .row)
+        self.controls = controls
+        row = SizeRow(controls: controls)
         super.init(content: row)
-        if let image = Icon.image(.expand, "Whole Screen") { expand.body.parts = [.image(image)] }
-        for view in [width, times, height, expand, divider, aspect] as [NSView] { row.addSubview(view) }
-        row.fields = [width, height]
-        for field in [width, height] {
-            field.takesFirstClick = true
-            field.onReturn = { [weak self] in self?.onDone?() }
-            field.onCancel = { [weak self] in self?.onCancel?() }
-        }
-        expand.body.worksWhileInactive = true
-        aspect.body.worksWhileInactive = true
-        width.onCommit = { [weak self] in self?.commit($0, isWidth: true) }
-        height.onCommit = { [weak self] in self?.commit($0, isWidth: false) }
-        width.field.nextKeyView = height.field
-        height.field.nextKeyView = width.field
-        expand.onPress = { [weak self] in self?.onExpand?() }
-        aspect.makeMenu = { [weak self] in self?.aspectMenu() ?? NSMenu() }
-        show(.zero, aspect: .freeform)
+        for view in [controls.width, controls.times, controls.height, controls.expand, divider, controls.aspect] as [NSView] { row.addSubview(view) }
     }
 
     override var canBecomeKey: Bool { true }
 
     /// The size the panel wants for what it shows.
-    override var size: CGSize { CGSize(width: row.arrange([(width, 0), (times, 5), (height, 8), (expand, 8), (divider, 0), (aspect, 0)]),
-                              height: ChromeDrawing.capturePanelHeight) }
+    override var size: CGSize {
+        CGSize(width: row.arrange([(width, 0), (controls.times, 5), (height, 8), (expand, 8), (divider, 0), (aspect, 0)]),
+               height: ChromeDrawing.capturePanelHeight)
+    }
 
     /// Shows a selection's size and shape; a field being typed in is left.
-    func show(_ size: CGSize, aspect lock: AspectLock) {
-        shownSize = size
-        self.lock = lock
-        width.show("\(Int(size.width))")
-        height.show("\(Int(size.height))")
-        let crop = Icon.image(.crop, "Aspect Ratio").map { [PillPart.image($0)] } ?? []
-        aspect.shown = crop + (lock == .freeform ? [] : [.text(lock.title)])
-        aspect.body.setAccessibilityValue(lock.title)
-    }
+    func show(_ size: CGSize, aspect lock: AspectLock) { controls.show(size, aspect: lock) }
 
     /// Takes what is being typed as if it had been entered.
-    func endEditing() {
-        guard width.isEditing || height.isEditing else { return }
-        makeFirstResponder(nil)
-    }
-
-    private func commit(_ text: String, isWidth: Bool) {
-        let shown = Int(isWidth ? shownSize.width : shownSize.height)
-        let typed = Int(text.trimmingCharacters(in: .whitespaces))
-        if let typed, typed > 0, typed != shown { onSize?(isWidth ? typed : nil, isWidth ? nil : typed) }
-        // What the selection became, or what it was: never what was refused.
-        (isWidth ? width : height).show("\(Int(isWidth ? shownSize.width : shownSize.height))", force: true)
-    }
-
-    private func aspectMenu() -> NSMenu {
-        let menu = NSMenu()
-        for option in AspectLock.allCases {
-            menu.addItem(ActionMenuItem(title: option.title, checked: option == lock) { [weak self] in self?.onAspect?(option) })
-        }
-        return menu
-    }
+    func endEditing() { controls.endEditing() }
 
     /// Clicking back into the overlay ends the typing, before the click acts.
     override func resignKey() {
@@ -102,7 +78,15 @@ final class SizePanel: CapturePanel {
 /// sit in.
 @MainActor
 private final class SizeRow: NSView {
-    var fields: [NSView] = []
+    private let controls: SizeControls
+
+    init(controls: SizeControls) {
+        self.controls = controls
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// Places `views` left to right, each after its gap; returns the width.
     func arrange(_ views: [(NSView, CGFloat)]) -> CGFloat {
@@ -117,10 +101,5 @@ private final class SizeRow: NSView {
         return x + ChromeDrawing.capturePanelInset
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.labelColor.withAlphaComponent(0.08).setFill()
-        for field in fields {
-            NSBezierPath(roundedRect: field.frame, xRadius: field.frame.height / 2, yRadius: field.frame.height / 2).fill()
-        }
-    }
+    override func draw(_ dirtyRect: NSRect) { controls.drawWells() }
 }

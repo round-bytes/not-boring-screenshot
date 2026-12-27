@@ -957,8 +957,8 @@ behaviour behind it.
    1080 pixels high (Finder, Get Info) and looks less smooth than at 60.
 8. Microphone: choose one by name and record: it is that one. Plug a USB
    microphone in with the list closed: it is in the list. Unplug it while it
-   is chosen: the list says System Default. None: the switch beside the
-   selection is off too.
+   is chosen: the list says System Default. None: the Microphone cell of the
+   record bar is off too.
 9. GIF: drag FPS and the number beside it follows; type 99 and press Return:
    30. Make GIFs of the same thing at Low and High, and at 480 and Original:
    they differ in size and looks as they say. Optimize GIFs off: a larger file
@@ -1161,10 +1161,27 @@ the camera or the keystrokes are turned on.
 ### 12a. An area, a window, a display
 
 1. Menu bar menu › Record Screen: the screen dims except an area in its
-   middle, with Record Video, Record GIF, Window, Microphone, Computer Audio,
-   Camera, Cursor, Clicks and Keystrokes beside the size panel; on a narrow
-   display the size panel is in a second row. Move and resize it, type a size,
-   lock a shape: all as in All-In-One (11a). Esc leaves.
+   middle, and the record bar is in the middle of the area: two glass panels
+   of one width, one above the other, with a small gap between them. The
+   upper one is a grid of two rows. Above: Options, the area's width × height
+   with the whole-screen button after them, and the shape. Below: Microphone,
+   Computer Audio, Camera, Clicks and Keystrokes, one glyph a cell, grey when
+   off and in the accent colour when on; each tooltip says which it is and
+   whether it is on. The lower panel has Record GIF and Record Video, each
+   row a button with its key at the right (⌥↩ and ↩). Thin lines part the
+   cells and rows, and the pointer fills a cell with the panel's own round
+   corners where it has them. Move and resize the area, type a size, lock a
+   shape: all as in All-In-One (11a). Esc leaves.
+   Make the area smaller than the bar with some room round it: the bar goes
+   below it, above it when there is no room below, then right of it, then
+   left. Drag the area into each corner of the screen and to each edge: the
+   bar is always whole on the screen and moves with the area.
+   Options opens a menu: Record a Window with its key (Space), Show Cursor,
+   Dim Screen While Recording and Show Countdown with a check on those that
+   are on (the same switches as in Settings › Recording), Microphone and
+   Camera with their devices, and Recording Settings…, which leaves the
+   selection and opens Settings on Recording. The menu is over the panels and
+   Esc closes the menu alone.
 2. Put the area over a playing video and press Return. The rest of the
    screen stays a little dimmed and can still be clicked and typed in. Below
    the area is a small glass panel: Stop, Pause, Restart, Discard and the
@@ -1184,7 +1201,7 @@ the camera or the keystrokes are turned on.
    chat app: the movie file. Save: "Recording" and the date in the save
    folder. Drag it into Finder: the same name. In Capture History it has its
    length on it; Restore, Copy, Save and Delete work.
-7. Record Screen, then Space or Window, and click a window: it is recorded at
+7. Record Screen, then Space or Options › Record a Window, and click a window: it is recorded at
    once, without what lies over it. Move it, make it larger, drag it to
    another display: the movie stays on the window, and the clear part of the
    dimming and the controls are round it again a moment after it stops.
@@ -1197,8 +1214,10 @@ the camera or the keystrokes are turned on.
 10. Settings › Shortcuts › Screen Recording: record keys for Record Screen,
     Pause/Resume and Restart. Each works while another app is in front, and
     Record Screen stops too. Give Start Video Recording another key: it
-    starts the recording, Return no longer does, and the tooltip of Record
-    Video names it. Restore the defaults.
+    starts the recording, Return no longer does, and the Record Video row
+    shows it at its right and in its tooltip. Give Select Window another key:
+    Options › Record a Window shows it. Remove Start GIF Recording's key: the
+    Record GIF row shows none. Restore the defaults.
 11. While recording, take a screenshot of the same area: it is taken as
     usual, and its thumbnail is not in the movie.
 12. While recording, click the stop symbol with Control held or with the
@@ -1229,7 +1248,7 @@ the camera or the keystrokes are turned on.
 Play the movies in QuickTime Player, which plays both tracks at once. Many
 browsers and chat apps play only the first: the microphone, if there is one.
 
-1. Both off, the symbols struck through: the movie is silent. Quit and open
+1. Both off, their glyphs grey: the movie is silent. Quit and open
    the app again: each is as it was left.
 2. Computer Audio on, its symbol in the accent colour; no permission is asked
    for. Record a video that plays with sound: the sound is clear and in step
@@ -1252,8 +1271,10 @@ browsers and chat apps play only the first: the microphone, if there is one.
    macOS does not allow it. Turn it on: the same notice, and it stays off.
    Return still records. Open Settings leaves the selection and opens the
    Microphone list.
-8. The arrow beside Microphone lists System Default and each microphone, with
-   a check on the one in use. The menu is over the panels, and Esc closes the
+8. Click Microphone with the right button, or with Control held, or choose
+   Options › Microphone: the menu lists System Default and each microphone,
+   with a check on the one in use. The right click does not turn it on or
+   off. The menu is over the panels, and Esc closes the
    menu alone. Choosing one turns the microphone on and that one is recorded:
    tap on each to hear which it is.
 9. Record with a USB microphone and unplug it: a notice says so, the recording
@@ -1268,7 +1289,7 @@ browsers and chat apps play only the first: the microphone, if there is one.
 Each is as it was left when the app is opened again. All of them go into the
 movie, unlike the controls and the dimming.
 
-1. Cursor off: the pointer is not in the movie. On: it is.
+1. Options › Show Cursor off: the pointer is not in the movie. On: it is.
 2. Clicks on; no permission is asked for. Record an area: each click in it,
    with any button, has a yellow ring that widens and fades, on the screen and
    in the movie, in the right place also at the area's edges. The click does
@@ -1294,8 +1315,9 @@ movie, unlike the controls and the dimming.
    the area. With Show countdown on it is there during the countdown.
 9. Settings › Shortcuts › Toggle Camera Fullscreen: record a key. While
    recording it fills the area with the camera, and puts it back where it was.
-10. The arrow beside Camera: System Default, each camera, and the three sizes,
-    with a check on those in use. Choosing a camera turns it on.
+10. Camera with the right button or with Control held, or Options › Camera:
+    System Default, each camera, and the three sizes, with a check on those
+    in use. Choosing a camera turns it on.
 11. Restart: the rings, the keys and the camera are still there, the camera
     where it was dragged to. Stop: they go, and the camera's light goes off.
     The same after Esc in the countdown and after Discard.
@@ -1338,8 +1360,9 @@ movie, unlike the controls and the dimming.
    closes after the usual time from then on.
 8. Record two GIFs right after each other: the second one's ring stays empty
    until the first is finished, and both are made.
-9. Record Screen, Window, then click a window with Option held: a GIF of that
-   window. Without Option: a video.
+9. Record Screen, Space, then click a window with Option held: a GIF of that
+   window. Without Option: a video. The tooltip of Options › Record a Window
+   says so.
 10. Record a GIF of two minutes: a notice says that a video is smaller, and
     the GIF is made all the same. In Activity Monitor the app's memory stays
     under a few hundred megabytes, and the Mac can be used as usual.
@@ -1347,7 +1370,8 @@ movie, unlike the controls and the dimming.
     is in the save folder. With a very long one it quits after 20 seconds, and
     the video is in the save folder instead.
 12. Settings › Shortcuts › Start GIF Recording: record another key. It starts
-    the GIF, ⌥Return no longer does, and the tooltip of Record GIF names it.
+    the GIF, ⌥Return no longer does, and the Record GIF row shows it at its
+    right and in its tooltip.
 13. The ring, the dimming and Cancel in light and in dark, over a white and
     over a black picture, and on a very wide or very tall one.
 

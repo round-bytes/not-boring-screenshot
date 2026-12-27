@@ -8,8 +8,8 @@ struct RecordingChoice {
     let media: MediaType
 }
 
-/// Asks what to record: the adjustable selection with the record bar and the
-/// size panel, or a window.
+/// Asks what to record: the adjustable selection with the record bar, or a
+/// window.
 @MainActor
 final class RecordChooser {
     private let overlay: SelectionOverlayController
@@ -21,6 +21,11 @@ final class RecordChooser {
     private var media: MediaType = .video
     /// A part of the recording stays off.
     var onRefused: ((RecordingPermission, PermissionRefusal) -> Void)?
+    /// Recording Settings… was chosen: the choice is over, and Settings is
+    /// to open on the Recording tab.
+    var onOpenSettings: (() -> Void)?
+    /// Opens a menu at a view. No menu opens under tests.
+    var popUp: @MainActor (NSMenu, NSView) -> Void = { ScreenPresence.popUp($0, below: $1) }
     private(set) lazy var bar = RecordBar()
     private(set) lazy var panels = makePanels()
     /// The display a window is on.
@@ -40,10 +45,9 @@ final class RecordChooser {
     /// nil when the user left. The overlay stays up; the caller takes it down.
     func choose(from area: ChosenArea) async -> RecordingChoice? {
         media = .video
-        for (button, command) in [(bar.record, RecordingCommand.startVideo), (bar.recordGIF, .startGIF), (bar.window, .selectWindow)] {
-            button.showKey(shortcuts.shortcut(for: command)?.displayString)
+        for (row, command) in [(bar.listPanel.record, RecordingCommand.startVideo), (bar.listPanel.recordGIF, .startGIF)] {
+            row.showKey(shortcuts.shortcut(for: command)?.displayString)
         }
-        bar.window.toolTip = "\(bar.window.toolTip ?? "")\nHold ⌥ and click a window to record a GIF of it."
         for (setting, toggle) in toggles { toggle.isOn = settings[keyPath: setting] }
         // Not allowed any more. The question comes only from turning it on.
         for part in RecordingPermission.allCases where settings[keyPath: part.setting] {
@@ -64,14 +68,22 @@ final class RecordChooser {
     }
 
     private func makePanels() -> SelectionPanels {
-        let panels = SelectionPanels(overlay: overlay, leading: bar)
-        bar.record.onPress = { [weak self] in self?.start(.video) }
-        bar.recordGIF.onPress = { [weak self] in self?.start(.gif) }
-        bar.window.onPress = { [weak self] in self?.switchToWindows() }
+        let panels = SelectionPanels(overlay: overlay, stack: bar)
+        let grid = bar.optionsPanel
+        bar.listPanel.record.onPress = { [weak self] in self?.start(.video) }
+        bar.listPanel.recordGIF.onPress = { [weak self] in self?.start(.gif) }
         for (setting, toggle) in toggles { toggle.onPress = { [weak self] in self?.pressed(setting) } }
-        bar.devices.makeMenu = { [weak self] in self?.microphoneMenu() ?? NSMenu() }
-        bar.cameras.makeMenu = { [weak self] in self?.cameraMenu() ?? NSMenu() }
-        for menu in [bar.devices, bar.cameras] { menu.aroundMenu = { [weak panels] in panels?.openMenu($0) } }
+        grid.options.makeMenu = { [weak self] in self?.optionsMenu() ?? NSMenu() }
+        grid.options.aroundMenu = { [weak panels] in panels?.openMenu($0) }
+        // A device's menu at once, from its cell.
+        grid.microphone.onSecondaryPress = { [weak self] in
+            guard let self else { return }
+            open(microphoneMenu(), at: bar.optionsPanel.microphone)
+        }
+        grid.camera.onSecondaryPress = { [weak self] in
+            guard let self else { return }
+            open(cameraMenu(), at: bar.optionsPanel.camera)
+        }
         panels.onKey = { [weak self] in self?.handle($0) ?? false }
         return panels
     }
@@ -80,13 +92,13 @@ final class RecordChooser {
     private func start(_ media: MediaType) {
         guard overlay.mode == .area else { return }
         self.media = media
-        panels.sizePanel.endEditing()
+        panels.endEditing()
         overlay.finishAdjusting()
     }
 
     /// To picking a window, and back.
     private func switchToWindows() {
-        panels.sizePanel.endEditing()
+        panels.endEditing()
         overlay.toggleMode()
     }
 
@@ -105,9 +117,10 @@ final class RecordChooser {
 
     private typealias Setting = ReferenceWritableKeyPath<AppSettings, Bool>
 
-    private var toggles: [(Setting, SymbolToggle)] {
-        [(\.recordMicrophone, bar.microphone), (\.recordComputerAudio, bar.computerAudio), (\.showCamera, bar.camera),
-         (\.showCursorInRecordings, bar.cursor), (\.highlightClicks, bar.clicks), (\.showKeystrokes, bar.keystrokes)]
+    private var toggles: [(Setting, GridToggle)] {
+        let grid = bar.optionsPanel
+        return [(\.recordMicrophone, grid.microphone), (\.recordComputerAudio, grid.computerAudio), (\.showCamera, grid.camera),
+                (\.highlightClicks, grid.clicks), (\.showKeystrokes, grid.keystrokes)]
     }
 
     private func set(_ setting: Setting, _ isOn: Bool) {
@@ -138,6 +151,44 @@ final class RecordChooser {
     }
 
     // MARK: Menus
+
+    /// Opens `menu` at `view`, over the panels.
+    private func open(_ menu: NSMenu, at view: NSView) {
+        panels.openMenu { popUp(menu, view) }
+    }
+
+    /// What has no cell of its own.
+    private func optionsMenu() -> NSMenu {
+        let menu = NSMenu()
+        let window = ActionMenuItem(title: "Record a Window") { [weak self] in self?.switchToWindows() }
+        if let key = shortcuts.shortcut(for: .selectWindow) {
+            window.keyEquivalent = key.key
+            window.keyEquivalentModifierMask = key.modifiers
+        }
+        window.toolTip = "Hold ⌥ and click a window to record a GIF of it."
+        menu.addItem(window)
+        menu.addItem(.separator())
+        let switches: [(String, Setting)] = [("Show Cursor", \.showCursorInRecordings), ("Dim Screen While Recording", \.dimScreenWhileRecording),
+                                             ("Show Countdown", \.showRecordingCountdown)]
+        for (title, setting) in switches {
+            menu.addItem(ActionMenuItem(title: title, checked: settings[keyPath: setting]) { [weak self] in self?.settings[keyPath: setting].toggle() })
+        }
+        menu.addItem(.separator())
+        for (title, devices) in [("Microphone", microphoneMenu()), ("Camera", cameraMenu())] {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.submenu = devices
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem(title: "Recording Settings…") { [weak self] in self?.openSettings() })
+        return menu
+    }
+
+    private func openSettings() {
+        // The overlay would cover them.
+        overlay.cancel()
+        onOpenSettings?()
+    }
 
     private func microphoneMenu() -> NSMenu {
         // Choosing one is also asking for it.

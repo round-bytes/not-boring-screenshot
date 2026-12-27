@@ -59,6 +59,69 @@ final class PanelPlacementTests: XCTestCase {
             }
         }
     }
+
+    // MARK: The record bar's stack
+
+    private let stack = CGSize(width: 280, height: 188)
+
+    private func stack(_ selection: CGRect, on screen: CGRect? = nil) -> CGRect {
+        PanelPlacement.stackFrame(selection: selection, screen: screen ?? self.screen, size: stack, gap: 12, margin: 24)
+    }
+
+    func testAStackGoesInTheMiddleOfALargeSelection() {
+        let selection = CGRect(x: 200, y: 200, width: 800, height: 600)
+        let f = stack(selection)
+        XCTAssertEqual(f.size, stack)
+        XCTAssertEqual(f.midX, selection.midX); XCTAssertEqual(f.midY, selection.midY)
+        // At least 24 points larger on every side, and no less.
+        let least = CGRect(x: 400, y: 400, width: 280 + 48, height: 188 + 48)
+        XCTAssertEqual(stack(least).midY, least.midY, "just large enough")
+        for smaller in [CGRect(x: 400, y: 400, width: 280 + 47, height: 188 + 48), CGRect(x: 400, y: 400, width: 280 + 48, height: 188 + 47)] {
+            XCTAssertEqual(stack(smaller).maxY, smaller.minY - 12, "\(smaller.size): below instead")
+        }
+    }
+
+    func testAStackGoesBelowASmallSelection() {
+        let selection = CGRect(x: 400, y: 400, width: 300, height: 200)
+        let f = stack(selection)
+        XCTAssertEqual(f.size, stack)
+        XCTAssertEqual(f.maxY, selection.minY - 12); XCTAssertEqual(f.midX, selection.midX)
+    }
+
+    func testAStackGoesAboveWhenThereIsNoRoomBelow() {
+        let selection = CGRect(x: 400, y: 20, width: 300, height: 200)
+        let f = stack(selection)
+        XCTAssertEqual(f.minY, selection.maxY + 12); XCTAssertEqual(f.midX, selection.midX)
+    }
+
+    func testAStackGoesBesideWhenThereIsNoRoomAboveOrBelow() {
+        let left = CGRect(x: 400, y: 0, width: 200, height: 900)
+        var f = stack(left)
+        XCTAssertEqual(f.minX, left.maxX + 12, "right of it"); XCTAssertEqual(f.midY, left.midY)
+        let atTheRight = CGRect(x: 1240, y: 0, width: 200, height: 900)
+        f = stack(atTheRight)
+        XCTAssertEqual(f.maxX, atTheRight.minX - 12, "left of it"); XCTAssertEqual(f.midY, atTheRight.midY)
+    }
+
+    func testAStackIsAlwaysWholeOnTheScreen() {
+        let second = CGRect(x: -1920, y: 200, width: 1920, height: 1080)
+        for screen in [screen, second] {
+            let edge = ChromeDrawing.capturePanelSpacing
+            let usable = screen.insetBy(dx: edge, dy: edge)
+            var selections = [screen, screen.insetBy(dx: 100, dy: 0), screen.insetBy(dx: 0, dy: 100)]
+            for x in [screen.minX, screen.maxX - 20] {
+                for y in [screen.minY, screen.maxY - 20] {
+                    selections.append(CGRect(x: x, y: y, width: 20, height: 20))
+                    selections.append(CGRect(x: min(x, screen.maxX - 300), y: min(y, screen.maxY - 200), width: 300, height: 200))
+                }
+            }
+            for selection in selections {
+                let f = stack(selection, on: screen)
+                XCTAssertEqual(f.size, stack)
+                XCTAssertTrue(usable.contains(f), "\(selection): \(f)")
+            }
+        }
+    }
 }
 
 /// All-In-One from the shortcut to the capture, with the real overlay and

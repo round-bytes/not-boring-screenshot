@@ -1,32 +1,62 @@
 import AppKit
 
-/// The panel beside the area to record: what to do with it, then what to
-/// record with the picture.
+/// The record bar beside the area to record: a grid of what goes into the
+/// recording above a list of the ways to record it. Both panels are placed
+/// and shown together.
 @MainActor
-final class RecordBar: CapturePanel {
-    let record = SymbolButton(title: "Record Video", role: .record, key: nil)
-    let recordGIF = SymbolButton(title: "Record GIF", role: .recordGIF, key: nil)
-    let window = SymbolButton(title: "Window", role: .captureWindow, key: nil)
-    let microphone = SymbolToggle(title: "Microphone", on: .microphone, off: .microphoneOff)
-    /// Which microphone.
-    let devices = MenuPill(name: "Choose a Microphone", glass: false)
-    let computerAudio = SymbolToggle(title: "Computer Audio", on: .computerAudio, off: .computerAudioOff)
-    let camera = SymbolToggle(title: "Camera", on: .camera, off: .cameraOff)
-    /// Which camera, and how large its picture is.
-    let cameras = MenuPill(name: "Choose a Camera", glass: false)
-    let cursor = SymbolToggle(title: "Cursor", on: .cursor, off: .cursorOff)
-    let clicks = SymbolToggle(title: "Clicks", on: .clicks, off: .clicksOff)
-    let keystrokes = SymbolToggle(title: "Keystrokes", on: .keystrokes, off: .keystrokesOff)
+final class RecordBar {
+    let optionsPanel = RecordOptionsPanel()
+    let listPanel = RecordListPanel()
 
-    init() {
-        for menu in [devices, cameras] {
-            menu.shown = []
-            menu.body.padding = ChromeDrawing.gap
-            menu.body.worksWhileInactive = true
-            menu.setFrameSize(CGSize(width: menu.naturalWidth, height: ChromeDrawing.pillHeight))
-        }
-        super.init(content: SymbolRow([[record, recordGIF, window], [microphone, devices, computerAudio], [camera, cameras, cursor, clicks, keystrokes]]))
-        // What Return does.
-        record.isLit = true
+    /// The upper one first.
+    var panels: [CapturePanel] { [optionsPanel, listPanel] }
+
+    /// One of the two panels: two rows.
+    static var panelSize: CGSize { CGSize(width: ChromeDrawing.recordBarWidth, height: 2 * ChromeDrawing.recordRowHeight) }
+
+    /// Both panels, one above the other.
+    static var size: CGSize { CGSize(width: panelSize.width, height: 2 * panelSize.height + ChromeDrawing.capturePanelGap) }
+
+    /// Puts the panels in `frame`, a frame of `size`: the grid at its top,
+    /// the list at its bottom.
+    func place(_ frame: CGRect) {
+        optionsPanel.place(CGRect(origin: CGPoint(x: frame.minX, y: frame.maxY - Self.panelSize.height), size: Self.panelSize))
+        listPanel.place(CGRect(origin: frame.origin, size: Self.panelSize))
+    }
+}
+
+/// A button that is a whole cell or row of one of the record bar's panels.
+/// The fill under the pointer is its shape, rounded where it has the panel's
+/// corners.
+@MainActor
+class RecordCell: ChromeButton {
+    var onPress: (() -> Void)?
+    /// Which of the panel's corners are its own too.
+    var corners: PanelCorners = [] { didSet { needsDisplay = true } }
+
+    init(name: String) {
+        super.init(frame: .zero)
+        worksWhileInactive = true
+        title = name
+        isBordered = false
+        setButtonType(.momentaryPushIn)
+        target = self
+        action = #selector(pressed)
+        toolTip = name
+        setAccessibilityLabel(name)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func pressed() { onPress?() }
+
+    override var isFlipped: Bool { false }
+
+    var scale: CGFloat { window?.backingScaleFactor ?? 2 }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        drawPointerFill(ChromeDrawing.cellShape(bounds, corners: corners))
     }
 }

@@ -115,8 +115,12 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     let recordingAccess: RecordingAccess
     private var madeRecorder: RecordingSession?
     /// Chooses what to record and shows the recording going on.
-    private(set) lazy var recordingFlow = RecordingFlow(session: recorder, overlay: selection, settings: settings, shortcuts: recordingShortcuts,
-                                                        inputs: inputs, access: recordingAccess, notices: notices)
+    private(set) lazy var recordingFlow: RecordingFlow = {
+        let flow = RecordingFlow(session: recorder, overlay: selection, settings: settings, shortcuts: recordingShortcuts,
+                                 inputs: inputs, access: recordingAccess, notices: notices)
+        flow.chooser.onOpenSettings = { [weak self] in self?.settingsWindow.show(tab: .recording) }
+        return flow
+    }()
     /// Stitches a scrolling capture. Replaceable before the first one, for
     /// tests, and so are the keys it holds in every app meanwhile.
     lazy var scrollingSession = ScrollingSession(

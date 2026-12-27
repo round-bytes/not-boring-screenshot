@@ -182,8 +182,8 @@ final class RecordingFlowTests: XCTestCase {
         try await open {
             XCTAssertEqual(overlay.adjusted?.rect, half, "60% of the screen, centred")
             XCTAssertTrue(flow.chooser.panels.isShown)
-            XCTAssertTrue(flow.chooser.bar.record.isLit, "what Return does")
-            XCTAssertEqual(flow.chooser.bar.record.toolTip, "Record Video (↩)")
+            XCTAssertEqual(bar.listPanel.record.key, "↩", "what Return does")
+            XCTAssertEqual(bar.listPanel.record.toolTip, "Record Video (↩)")
             press("\r", .shift, keyCode: 36)
             XCTAssertTrue(overlay.isSelecting, "⇧Return is not Return")
             pressReturn()
@@ -196,13 +196,13 @@ final class RecordingFlowTests: XCTestCase {
         try await open { press("\u{3}", keyCode: 76) }           // Enter
         XCTAssertEqual(session.state, .recording)
         await session.discard()
-        try await open { flow.chooser.bar.record.performClick(nil) }
+        try await open { bar.listPanel.record.performClick(nil) }
         XCTAssertEqual(session.state, .recording)
         await session.discard()
 
         shortcuts.set(LocalShortcut(key: "g"), for: .startVideo)
         try await open {
-            XCTAssertEqual(flow.chooser.bar.record.toolTip, "Record Video (G)")
+            XCTAssertEqual(bar.listPanel.record.toolTip, "Record Video (G)"); XCTAssertEqual(bar.listPanel.record.key, "G")
             pressReturn()
             XCTAssertTrue(overlay.isSelecting, "Return has nothing to do any more")
             press("g")
@@ -220,13 +220,13 @@ final class RecordingFlowTests: XCTestCase {
 
     func testOptionReturnStartsAGIF() async throws {
         try await open {
-            XCTAssertFalse(bar.recordGIF.isLit); XCTAssertEqual(bar.recordGIF.toolTip, "Record GIF (⌥↩)")
+            XCTAssertEqual(bar.listPanel.recordGIF.key, "⌥↩"); XCTAssertEqual(bar.listPanel.recordGIF.toolTip, "Record GIF (⌥↩)")
             press("\r", .option, keyCode: 36)
         }
         XCTAssertEqual(maker.requests.map(\.0), [.area(rect: half, displayID: 1)])
         var purpose = try await purpose()
         XCTAssertEqual(purpose, .gif)
-        try await open { bar.recordGIF.performClick(nil) }
+        try await open { bar.listPanel.recordGIF.performClick(nil) }
         purpose = try await self.purpose()
         XCTAssertEqual(purpose, .gif)
         try await record()
@@ -235,7 +235,7 @@ final class RecordingFlowTests: XCTestCase {
 
         shortcuts.set(LocalShortcut(key: "g"), for: .startGIF)
         try await open {
-            XCTAssertEqual(bar.recordGIF.toolTip, "Record GIF (G)")
+            XCTAssertEqual(bar.listPanel.recordGIF.toolTip, "Record GIF (G)")
             press("\r", .option, keyCode: 36)
             XCTAssertTrue(overlay.isSelecting)
             press("g")
@@ -247,7 +247,8 @@ final class RecordingFlowTests: XCTestCase {
     func testOptionClickRecordsAGIFOfAWindow() async throws {
         for (modifiers, expected) in [(NSEvent.ModifierFlags.option, MediaType.gif), ([], .video)] {
             try await open {
-                XCTAssertEqual(bar.window.toolTip, "Window (Space)\nHold ⌥ and click a window to record a GIF of it.")
+                let window = try XCTUnwrap(optionsMenu().item(withTitle: "Record a Window"))
+                XCTAssertEqual(window.toolTip, "Hold ⌥ and click a window to record a GIF of it."); XCTAssertEqual(window.keyEquivalent, " ")
                 overlay.setWindows([w1])
                 press(" ", keyCode: 49)
                 press("\r", .option, keyCode: 36)
@@ -265,7 +266,7 @@ final class RecordingFlowTests: XCTestCase {
         settings.recordComputerAudio = true; settings.recordMicrophone = true; settings.recordAudioInMono = true
         settings.showCursorInRecordings = false; settings.gifFPS = 12
         try await open {
-            XCTAssertTrue(bar.microphone.isOn)
+            XCTAssertTrue(grid.microphone.isOn)
             press("\r", .option, keyCode: 36)
         }
         XCTAssertEqual(asked, RecordingOptions(fps: 12, showsCursor: false))
@@ -302,8 +303,8 @@ final class RecordingFlowTests: XCTestCase {
             XCTAssertEqual(overlay.mode, .window); XCTAssertFalse(flow.chooser.panels.isShown, "out of the way while picking")
             press(" ", keyCode: 49)
             XCTAssertEqual(overlay.mode, .area); XCTAssertTrue(flow.chooser.panels.isShown)
-            flow.chooser.bar.window.performClick(nil)
-            XCTAssertEqual(overlay.mode, .window)
+            try XCTUnwrap(optionsMenu().item(withTitle: "Record a Window") as? ActionMenuItem).fire()
+            XCTAssertEqual(overlay.mode, .window, "the options menu does it too")
             overlay.mouseDown(at: CGPoint(x: 150, y: 250), screenFrame: screen, displayID: 1)
         }
         XCTAssertEqual(session.state, .recording)
@@ -329,15 +330,46 @@ final class RecordingFlowTests: XCTestCase {
         _ = await task.value
     }
 
-    func testTheSizePanelSetsTheArea() async throws {
+    func testTheSizeFieldsSetTheArea() async throws {
         try await open {
-            let panel = flow.chooser.panels.sizePanel
+            let panel = bar.optionsPanel.sizeControls
             panel.width.field.stringValue = "200"; panel.width.commit()
             panel.height.field.stringValue = "100"; panel.height.commit()
             pressReturn()
         }
         guard case .area(let rect, 1)? = maker.requests.first?.0 else { return XCTFail("\(maker.requests)") }
         XCTAssertEqual(rect.size, CGSize(width: 200, height: 100))
+    }
+
+    func testATypedSizeIsAppliedBeforeTheRecordingStarts() async throws {
+        try await open {
+            XCTAssertTrue(grid.canBecomeKey, "the fields are typed in")
+            XCTAssertTrue(grid.makeFirstResponder(grid.sizeControls.width.field))
+            XCTAssertTrue(grid.sizeControls.width.isEditing)
+            let editor = try XCTUnwrap(grid.firstResponder as? NSTextView)
+            editor.string = "640"
+            bar.listPanel.record.performClick(nil)
+        }
+        guard case .area(let rect, 1)? = maker.requests.first?.0 else { return XCTFail("\(maker.requests)") }
+        XCTAssertEqual(rect.width, 640); XCTAssertEqual(rect.height, half.height)
+        XCTAssertEqual(purposes, [], "still recording"); XCTAssertEqual(session.state, .recording)
+    }
+
+    func testSpaceStillPicksAWindowAndComesBack() async throws {
+        try await open {
+            overlay.setWindows([w1])
+            let frames = bar.panels.map(\.frame)
+            XCTAssertEqual(overlay.panelFrames(), frames)
+            press(" ", keyCode: 49)
+            XCTAssertEqual(overlay.mode, .window)
+            XCTAssertFalse(flow.chooser.panels.isShown, "both out of the way while picking"); XCTAssertEqual(overlay.panelFrames(), [])
+            press(" ", keyCode: 49)
+            XCTAssertEqual(overlay.mode, .area)
+            XCTAssertTrue(flow.chooser.panels.isShown); XCTAssertEqual(overlay.panelFrames(), frames, "back where they were")
+            press(" ", keyCode: 49)
+            overlay.mouseDown(at: CGPoint(x: 150, y: 250), screenFrame: screen, displayID: 1)
+        }
+        XCTAssertEqual(maker.requests.map(\.0), [.window(w1)])
     }
 
     func testRecordingSelectionIsRememberedSeparately() async throws {
@@ -371,6 +403,10 @@ final class RecordingFlowTests: XCTestCase {
     // MARK: Sound
 
     private var bar: RecordBar { flow.chooser.bar }
+    private var grid: RecordOptionsPanel { bar.optionsPanel }
+    private func optionsMenu() -> NSMenu { grid.options.menu() }
+    /// The options menu's submenu `title`: Microphone or Camera.
+    private func devices(_ title: String) -> NSMenu { optionsMenu().item(withTitle: title)?.submenu ?? NSMenu() }
     /// What the last recording was started with.
     private var asked: RecordingOptions? { maker.requests.last?.1 }
 
@@ -378,11 +414,11 @@ final class RecordingFlowTests: XCTestCase {
 
     func testTheSoundsAreChosenInTheRecordBar() async throws {
         try await open {
-            XCTAssertFalse(bar.computerAudio.isOn); XCTAssertFalse(bar.microphone.isOn)
-            bar.computerAudio.performClick(nil)
-            bar.microphone.performClick(nil)
+            XCTAssertFalse(grid.computerAudio.isOn); XCTAssertFalse(grid.microphone.isOn)
+            grid.computerAudio.performClick(nil)
+            grid.microphone.performClick(nil)
             await settle()
-            XCTAssertTrue(bar.computerAudio.isOn); XCTAssertTrue(bar.microphone.isOn)
+            XCTAssertTrue(grid.computerAudio.isOn); XCTAssertTrue(grid.microphone.isOn)
             pressReturn()
         }
         XCTAssertEqual(asked, RecordingOptions(recordsComputerAudio: true, recordsMicrophone: true))
@@ -394,17 +430,17 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertTrue(again.recordComputerAudio); XCTAssertTrue(again.recordMicrophone)
         settings.recordAudioInMono = true
         try await open {
-            XCTAssertTrue(bar.computerAudio.isOn); XCTAssertTrue(bar.microphone.isOn)
-            bar.computerAudio.performClick(nil)
-            XCTAssertFalse(bar.computerAudio.isOn)
+            XCTAssertTrue(grid.computerAudio.isOn); XCTAssertTrue(grid.microphone.isOn)
+            grid.computerAudio.performClick(nil)
+            XCTAssertFalse(grid.computerAudio.isOn)
             pressReturn()
         }
         XCTAssertEqual(asked, RecordingOptions(recordsMicrophone: true, isMono: true))
         await session.discard()
         try await open {
-            bar.microphone.performClick(nil)
+            grid.microphone.performClick(nil)
             await settle()
-            XCTAssertFalse(bar.microphone.isOn)
+            XCTAssertFalse(grid.microphone.isOn)
             pressReturn()
         }
         XCTAssertEqual(asked, RecordingOptions(isMono: true))
@@ -426,10 +462,10 @@ final class RecordingFlowTests: XCTestCase {
         try await open {
             XCTAssertEqual(microphones.requests, 0, "not before")
             let area = overlay.adjusted?.rect
-            bar.microphone.performClick(nil)
-            for _ in 0..<1000 where !bar.microphone.isOn { await Task.yield() }
+            grid.microphone.performClick(nil)
+            for _ in 0..<1000 where !grid.microphone.isOn { await Task.yield() }
             XCTAssertEqual(asking, 1)
-            XCTAssertTrue(bar.microphone.isOn); XCTAssertTrue(settings.recordMicrophone)
+            XCTAssertTrue(grid.microphone.isOn); XCTAssertTrue(settings.recordMicrophone)
             XCTAssertTrue(flow.chooser.panels.isShown); XCTAssertFalse(overlay.isAside); XCTAssertTrue(key.isEnabled)
             XCTAssertEqual(overlay.adjusted?.rect, area, "as it was")
             press(" ", keyCode: 49)
@@ -442,9 +478,9 @@ final class RecordingFlowTests: XCTestCase {
     func testMicrophoneRefusedTurnsTheToggleOffAndStillRecords() async throws {
         microphones.status = .notDetermined; microphones.answer = false
         try await open {
-            bar.microphone.performClick(nil)
+            grid.microphone.performClick(nil)
             for _ in 0..<1000 where notices.shown.isEmpty { await Task.yield() }
-            XCTAssertFalse(bar.microphone.isOn); XCTAssertFalse(settings.recordMicrophone)
+            XCTAssertFalse(grid.microphone.isOn); XCTAssertFalse(settings.recordMicrophone)
             XCTAssertTrue(flow.chooser.panels.isShown, "the choice goes on")
             pressReturn()
         }
@@ -465,9 +501,9 @@ final class RecordingFlowTests: XCTestCase {
         for time in 1...2 {
             try await open {
                 for click in 1...2 {
-                    bar.microphone.performClick(nil)
+                    grid.microphone.performClick(nil)
                     for _ in 0..<1000 where notices.shown.count < (time - 1) * 2 + click { await Task.yield() }
-                    XCTAssertFalse(bar.microphone.isOn)
+                    XCTAssertFalse(grid.microphone.isOn)
                 }
                 overlay.cancel()
             }
@@ -476,9 +512,9 @@ final class RecordingFlowTests: XCTestCase {
         // Allowed in System Settings: a click is enough.
         microphones.status = .authorized
         try await open {
-            bar.microphone.performClick(nil)
+            grid.microphone.performClick(nil)
             await settle()
-            XCTAssertTrue(bar.microphone.isOn)
+            XCTAssertTrue(grid.microphone.isOn)
             overlay.cancel()
         }
         XCTAssertEqual(microphones.requests, 1); XCTAssertEqual(notices.shown.count, 4)
@@ -487,7 +523,7 @@ final class RecordingFlowTests: XCTestCase {
     func testTheSettingsAreNotCoveredByTheOverlay() async throws {
         microphones.status = .denied
         try await open {
-            bar.microphone.performClick(nil)
+            grid.microphone.performClick(nil)
             for _ in 0..<1000 where notices.shown.isEmpty { await Task.yield() }
             notices.shown.first?.action?.run()
             XCTAssertFalse(overlay.isSelecting)
@@ -501,7 +537,7 @@ final class RecordingFlowTests: XCTestCase {
             microphones.status = status
             let before = notices.shown.count
             try await open {
-                XCTAssertFalse(bar.microphone.isOn)
+                XCTAssertFalse(grid.microphone.isOn)
                 XCTAssertEqual(notices.shown.count, before + 1, "or a voice would be missing without a word")
                 XCTAssertEqual(notices.shown.last?.action?.title, status == .denied ? "Open Settings" : nil, "the app is listed there once it has asked")
                 pressReturn()
@@ -514,14 +550,14 @@ final class RecordingFlowTests: XCTestCase {
 
     func testTheMicrophoneMenu() async throws {
         try await open {
-            var menu = bar.devices.menu()
+            var menu = devices("Microphone")
             XCTAssertEqual(menu.items.map(\.title), ["System Default", "", "Built-in Microphone", "USB Microphone"])
             XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["System Default"])
             (menu.items.last as? ActionMenuItem)?.fire()
             await settle()
             XCTAssertEqual(settings.microphoneDeviceID, "usb")
-            XCTAssertTrue(bar.microphone.isOn, "choosing one turns it on")
-            menu = bar.devices.menu()
+            XCTAssertTrue(grid.microphone.isOn, "choosing one turns it on")
+            menu = devices("Microphone")
             XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["USB Microphone"])
             pressReturn()
         }
@@ -529,10 +565,10 @@ final class RecordingFlowTests: XCTestCase {
         await session.discard()
         // Unplugged: the system's choice is what will be used.
         microphones.connected.removeLast()
-        XCTAssertEqual(bar.devices.menu().items.filter { $0.state == .on }.map(\.title), ["System Default"])
+        XCTAssertEqual(devices("Microphone").items.filter { $0.state == .on }.map(\.title), ["System Default"])
         microphones.connected = []
-        XCTAssertEqual(bar.devices.menu().items.map(\.title), ["No Microphone Connected"])
-        XCTAssertEqual(bar.devices.menu().items.map(\.isEnabled), [false])
+        XCTAssertEqual(devices("Microphone").items.map(\.title), ["No Microphone Connected"])
+        XCTAssertEqual(devices("Microphone").items.map(\.isEnabled), [false])
     }
 
     // MARK: Countdown
@@ -684,9 +720,9 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertEqual(asked?.showsCursor, true)
         await session.discard()
         try await open {
-            XCTAssertTrue(bar.cursor.isOn)
-            bar.cursor.performClick(nil)
-            XCTAssertFalse(bar.cursor.isOn); XCTAssertFalse(settings.showCursorInRecordings)
+            XCTAssertEqual(optionsMenu().item(withTitle: "Show Cursor")?.state, .on)
+            try XCTUnwrap(optionsMenu().item(withTitle: "Show Cursor") as? ActionMenuItem).fire()
+            XCTAssertEqual(optionsMenu().item(withTitle: "Show Cursor")?.state, .off); XCTAssertFalse(settings.showCursorInRecordings)
             pressReturn()
         }
         XCTAssertEqual(asked, RecordingOptions(showsCursor: false))
@@ -694,7 +730,7 @@ final class RecordingFlowTests: XCTestCase {
 
     func testClicksKeysAndTheCameraAreInThePicture() async throws {
         try await open {
-            for toggle in [bar.clicks, bar.keystrokes, bar.camera] {
+            for toggle in [grid.clicks, grid.keystrokes, grid.camera] {
                 XCTAssertFalse(toggle.isOn)
                 toggle.performClick(nil)
                 await settle()
@@ -726,7 +762,7 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertEqual(cameras.opened.map(\.isRunning), [false]); XCTAssertEqual(notices.shown.count, 0)
         // As they were left.
         try await open {
-            XCTAssertTrue(bar.clicks.isOn); XCTAssertTrue(bar.keystrokes.isOn); XCTAssertTrue(bar.camera.isOn)
+            XCTAssertTrue(grid.clicks.isOn); XCTAssertTrue(grid.keystrokes.isOn); XCTAssertTrue(grid.camera.isOn)
             overlay.cancel()
         }
         XCTAssertTrue(inPicture.panels.isEmpty); XCTAssertEqual(cameras.opened.count, 1)
@@ -768,11 +804,11 @@ final class RecordingFlowTests: XCTestCase {
     func testCameraRefusedTurnsItOff() async throws {
         cameras.status = .notDetermined; cameras.answer = false
         try await open {
-            bar.camera.performClick(nil)
+            grid.camera.performClick(nil)
             for _ in 0..<1000 where notices.shown.isEmpty { await Task.yield() }
-            XCTAssertFalse(bar.camera.isOn); XCTAssertFalse(settings.showCamera)
+            XCTAssertFalse(grid.camera.isOn); XCTAssertFalse(settings.showCamera)
             XCTAssertTrue(flow.chooser.panels.isShown, "the choice goes on")
-            bar.camera.performClick(nil)
+            grid.camera.performClick(nil)
             for _ in 0..<1000 where notices.shown.count < 2 { await Task.yield() }
             pressReturn()
         }
@@ -787,7 +823,7 @@ final class RecordingFlowTests: XCTestCase {
         // Taken away later: off, with a word.
         settings.showCamera = true
         try await open {
-            XCTAssertFalse(bar.camera.isOn); XCTAssertEqual(notices.shown.count, 3)
+            XCTAssertFalse(grid.camera.isOn); XCTAssertEqual(notices.shown.count, 3)
             pressReturn()
         }
         XCTAssertEqual(session.state, .recording); XCTAssertEqual(cameras.opened.count, 0)
@@ -796,9 +832,9 @@ final class RecordingFlowTests: XCTestCase {
     func testKeystrokesNeedInputMonitoring() async throws {
         keys.isGranted = false
         try await open {
-            bar.keystrokes.performClick(nil)
+            grid.keystrokes.performClick(nil)
             await settle()
-            XCTAssertFalse(bar.keystrokes.isOn); XCTAssertFalse(settings.showKeystrokes)
+            XCTAssertFalse(grid.keystrokes.isOn); XCTAssertFalse(settings.showKeystrokes)
             XCTAssertEqual(keys.requests, 0, "answered before: the system would show nothing")
             XCTAssertTrue(flow.chooser.panels.isShown, "the choice goes on")
             pressReturn()
@@ -813,7 +849,7 @@ final class RecordingFlowTests: XCTestCase {
         // Taken away later: off, with a word.
         settings.showKeystrokes = true
         try await open {
-            XCTAssertFalse(bar.keystrokes.isOn); XCTAssertEqual(notices.shown.count, 2)
+            XCTAssertFalse(grid.keystrokes.isOn); XCTAssertEqual(notices.shown.count, 2)
             pressReturn()
         }
         XCTAssertEqual(session.state, .recording); XCTAssertNil(keys.onKey); XCTAssertEqual(keys.requests, 0)
@@ -827,7 +863,7 @@ final class RecordingFlowTests: XCTestCase {
         // The request comes back before the user has answered, so the choice
         // ends: the question is still on the screen.
         try await open {
-            bar.keystrokes.performClick(nil)
+            grid.keystrokes.performClick(nil)
             for _ in 0..<1000 where overlay.isSelecting { await Task.yield() }
             XCTAssertFalse(overlay.isSelecting)
         }
@@ -835,18 +871,18 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertEqual(notices.shown.count, 1); XCTAssertNil(notices.shown.first?.action, "the question has a button for it")
         // Never twice, whatever the system says about it.
         try await open {
-            bar.keystrokes.performClick(nil)
+            grid.keystrokes.performClick(nil)
             await settle()
-            XCTAssertTrue(flow.chooser.panels.isShown); XCTAssertFalse(bar.keystrokes.isOn)
+            XCTAssertTrue(flow.chooser.panels.isShown); XCTAssertFalse(grid.keystrokes.isOn)
             overlay.cancel()
         }
         XCTAssertEqual(keys.requests, 1); XCTAssertEqual(notices.shown.count, 2)
         // Allowed meanwhile: a click is enough.
         (keys.isGranted, keys.isUndecided) = (true, false)
         try await open {
-            bar.keystrokes.performClick(nil)
+            grid.keystrokes.performClick(nil)
             await settle()
-            XCTAssertTrue(bar.keystrokes.isOn)
+            XCTAssertTrue(grid.keystrokes.isOn)
             pressReturn()
         }
         XCTAssertNotNil(keys.onKey); XCTAssertEqual(notices.shown.count, 2)
@@ -911,21 +947,21 @@ final class RecordingFlowTests: XCTestCase {
 
     func testTheCameraMenu() async throws {
         try await open {
-            var menu = bar.cameras.menu()
+            var menu = devices("Camera")
             XCTAssertEqual(menu.items.map(\.title), ["System Default", "", "Built-in Camera", "USB Camera", "", "Size", "Small", "Medium", "Large"])
             XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["System Default", "Medium"])
             (menu.items.last as? ActionMenuItem)?.fire()
-            XCTAssertEqual(settings.cameraSize, .large); XCTAssertFalse(bar.camera.isOn)
+            XCTAssertEqual(settings.cameraSize, .large); XCTAssertFalse(grid.camera.isOn)
             (menu.items[3] as? ActionMenuItem)?.fire()
             await settle()
-            XCTAssertEqual(settings.cameraDeviceID, "usb"); XCTAssertTrue(bar.camera.isOn, "choosing one turns it on")
-            menu = bar.cameras.menu()
+            XCTAssertEqual(settings.cameraDeviceID, "usb"); XCTAssertTrue(grid.camera.isOn, "choosing one turns it on")
+            menu = devices("Camera")
             XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["USB Camera", "Large"])
             pressReturn()
         }
         XCTAssertEqual(cameras.opened.last?.deviceID, "usb"); XCTAssertEqual(inPicture.camera?.frame.width, CameraSize.large.side)
         cameras.connected = []
-        XCTAssertEqual(bar.cameras.menu().items.first?.title, "No Camera Connected"); XCTAssertEqual(bar.cameras.menu().items.first?.isEnabled, false)
+        XCTAssertEqual(devices("Camera").items.first?.title, "No Camera Connected"); XCTAssertEqual(devices("Camera").items.first?.isEnabled, false)
     }
 
     func testTheCameraFillsThePictureAndGoesBack() async throws {
@@ -954,12 +990,13 @@ final class RecordingFlowTests: XCTestCase {
         let notice = NoticeController(screen: { [screen] in screen }, after: { _, _ in })
         notice.show(Notice(title: "a", detail: "b", role: .record))
         try await record()
-        let ours: [NSWindow] = stage.panels + [flow.chooser.bar, flow.chooser.panels.sizePanel, countdown.countdown, countdown.outline]
+        let ours: [NSWindow] = stage.panels + flow.chooser.bar.panels + [countdown.countdown, countdown.outline]
             + [try XCTUnwrap(notice.panel)]
         XCTAssertEqual(stage.panels.count, 3, "two dimmed displays and the controls")
         for window in ours {
             XCTAssertFalse(CaptureVisibility.appearsInCaptures(window), "\(type(of: window))")
-            XCTAssertTrue(window.styleMask.contains(.nonactivatingPanel)); XCTAssertFalse(window.canBecomeKey && !(window is SizePanel))
+            // Only what has the size fields takes the keyboard, for typing.
+            XCTAssertTrue(window.styleMask.contains(.nonactivatingPanel)); XCTAssertFalse(window.canBecomeKey && !(window is RecordOptionsPanel))
         }
         let listed = ours.indices.map { ListedWindow(id: CGWindowID($0 + 1), owner: "me", layer: 1000) }
         let kept = Set(zip(ours, listed).filter { CaptureVisibility.appearsInCaptures($0.0) }.map(\.1.id))

@@ -94,12 +94,12 @@ extension Icon {
         // capture modes and their panels
         case captureArea, captureFullscreen, captureWindow, captureScrolling, timer, recognizeText, expand,
              checked, unchecked
-        // a recording, and what can be done with one in progress
-        case play, record, recordGIF, stop, pause, restart, discard, stopRecording
+        // a recording, and what can be done with one in progress; the record bar's options
+        case play, record, recordVideo, recordGIF, stop, pause, restart, discard, stopRecording, recordingOptions
         // where its sound comes from, on and off
         case microphone, microphoneOff, computerAudio, computerAudioOff
         // what is put into its picture, on and off
-        case camera, cameraOff, cursor, cursorOff, clicks, clicksOff, keystrokes, keystrokesOff
+        case camera, cameraOff, clicks, keystrokes, keystrokesOff
 
         /// The SF Symbol for the role, where one fits; nil where the glyph
         /// is drawn here.
@@ -142,20 +142,20 @@ extension Icon {
             case .expand: "arrow.up.left.and.arrow.down.right"
             case .play: "play.fill"
             case .record: "record.circle"
+            case .recordVideo: "video.fill"
             case .recordGIF: "photo.stack"
             case .stop: "stop.fill"
             case .pause: "pause.fill"
             case .restart: "arrow.counterclockwise"
             case .discard: "trash"
             case .stopRecording: "stop.circle.fill"
+            case .recordingOptions: "slider.vertical.3"
             case .microphone: "mic"
             case .microphoneOff: "mic.slash"
             case .computerAudio: "speaker.wave.2"
             case .computerAudioOff: "speaker.slash"
             case .camera: "video"
             case .cameraOff: "video.slash"
-            case .cursor: "cursorarrow"
-            case .cursorOff: "cursorarrow.slash"
             case .clicks: "cursorarrow.click"
             case .keystrokes: "keyboard"
             default: nil
@@ -166,7 +166,6 @@ extension Icon {
         /// no symbol of its own for that.
         var struckSymbol: String? {
             switch self {
-            case .clicksOff: Role.clicks.symbol
             case .keystrokesOff: Role.keystrokes.symbol
             default: nil
             }

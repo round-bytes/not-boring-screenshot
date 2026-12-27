@@ -3,7 +3,8 @@ import XCTest
 @testable import NotBoringScreenshot
 
 /// Renders the capture overlays and panels to PNGs, to be looked at without
-/// launching the app. Skipped unless `NBS_SNAPSHOT_DIR` is set.
+/// launching the app. Skipped unless `NBS_SNAPSHOT_DIR` is set (pass it to
+/// the test script as `TEST_RUNNER_NBS_SNAPSHOT_DIR`).
 @MainActor
 final class CaptureModeSnapshotTests: XCTestCase {
     private func directory() throws -> URL {
@@ -15,7 +16,10 @@ final class CaptureModeSnapshotTests: XCTestCase {
 
     /// `views`, back to front, each its own window as on screen, over a
     /// stand-in desktop, as a PNG. A view's frame is its place on the screen.
-    private func render(_ views: [NSView], size: NSSize, appearance: NSAppearance.Name, to url: URL) throws {
+    /// `inWindow` runs once a view is in its window, for a look that moving
+    /// into one resets (the pointer over a button).
+    private func render(_ views: [NSView], size: NSSize, appearance: NSAppearance.Name, to url: URL,
+                        inWindow: (() -> Void)? = nil) throws {
         let desktop = Desktop(frame: NSRect(origin: .zero, size: size))
         desktop.isDark = appearance == .darkAqua
         var layers: [(NSBitmapImageRep, NSRect)] = []
@@ -28,6 +32,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
             window.backgroundColor = .clear
             window.appearance = NSAppearance(named: appearance)
             window.contentView = view
+            inWindow?()
             view.layoutSubtreeIfNeeded()
             view.displayIfNeeded()
             let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
@@ -141,29 +146,45 @@ final class CaptureModeSnapshotTests: XCTestCase {
         return content
     }
 
+    /// The grid of options above the list of ways to record, over a
+    /// selection, with drawn plates and with the system's materials (which
+    /// come out without their glass: live materials cannot be drawn into a
+    /// bitmap).
     func testRenderTheRecordBar() async throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
         defer { Glass.usesSystemMaterials = true }
         let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: suite) }
-        for (suffix, appearance) in Self.appearances {
-            for (name, width) in [("normal", 1280.0), ("full", 1280), ("narrow", 900)] {
-                let screen = CGRect(x: 0, y: 0, width: width, height: 560)
-                let rect = name == "full" ? screen : CGRect(x: 200, y: 220, width: 500, height: 280)
-                let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
-                let defaults = UserDefaults(suiteName: suite)!, settings = AppSettings(defaults: defaults)
-                (settings.recordMicrophone, settings.recordComputerAudio) = (name == "full", name == "full")
-                (settings.showCamera, settings.highlightClicks, settings.showKeystrokes) = (name == "full", name == "full", name == "full")
-                let chooser = RecordChooser(overlay: overlay, settings: settings, shortcuts: RecordingShortcutStore(defaults: defaults, isCloudAvailable: false),
-                                            inputs: .fake())
-                let task = Task { await chooser.choose(from: (rect, 1, screen)) }
-                for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
-                let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
-                try render([view, content(of: chooser.bar), content(of: chooser.panels.sizePanel)], size: screen.size, appearance: appearance,
-                           to: dir.appendingPathComponent("record-bar-\(name)-\(suffix).png"))
-                overlay.cancel()
-                _ = await task.value
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        let looks: [(String, CGRect, Bool)] = [("middle", CGRect(x: 200, y: 120, width: 600, height: 380), false),
+                                               ("on", CGRect(x: 200, y: 120, width: 600, height: 380), true),
+                                               ("below", CGRect(x: 340, y: 380, width: 320, height: 180), false),
+                                               ("beside", CGRect(x: 150, y: 0, width: 240, height: 600), false),
+                                               ("full", screen, false), ("hover", CGRect(x: 200, y: 120, width: 600, height: 380), false)]
+        for materials in [false, true] {
+            Glass.usesSystemMaterials = materials
+            for (suffix, appearance) in Self.appearances {
+                for (name, rect, isOn) in looks {
+                    let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
+                    let defaults = UserDefaults(suiteName: suite)!, settings = AppSettings(defaults: defaults)
+                    (settings.recordMicrophone, settings.recordComputerAudio) = (isOn, isOn)
+                    (settings.showCamera, settings.highlightClicks, settings.showKeystrokes) = (isOn, isOn, isOn)
+                    let chooser = RecordChooser(overlay: overlay, settings: settings,
+                                                shortcuts: RecordingShortcutStore(defaults: defaults, isCloudAvailable: false), inputs: .fake())
+                    let task = Task { await chooser.choose(from: (rect, 1, screen)) }
+                    for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+                    let event = try XCTUnwrap(NSApp.currentEvent ?? keyEvent("a"))
+                    // A corner cell, a cell of the size row, and a row of the list.
+                    let hovered: [ChromeButton] = name == "hover" ? [chooser.bar.optionsPanel.microphone, chooser.bar.optionsPanel.sizeControls.aspect.body,
+                                                                     chooser.bar.listPanel.record] : []
+                    let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
+                    try render([view] + chooser.bar.panels.map(content(of:)), size: screen.size, appearance: appearance,
+                               to: dir.appendingPathComponent("record-bar-\(name)-\(materials ? "system" : "drawn")-\(suffix).png")) {
+                        for button in hovered { button.mouseEntered(with: event) }
+                    }
+                    overlay.cancel()
+                    _ = await task.value
+                }
             }
         }
     }
@@ -171,7 +192,6 @@ final class CaptureModeSnapshotTests: XCTestCase {
     /// The microphone was turned on where macOS does not allow it.
     func testRenderTheMicrophoneRefused() async throws {
         let dir = try directory(), tmp = try makeTempFolder("CaptureModeSnapshotTests")
-        Glass.usesSystemMaterials = false
         let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
         defer {
             Glass.usesSystemMaterials = true
@@ -180,22 +200,25 @@ final class CaptureModeSnapshotTests: XCTestCase {
         }
         let screen = CGRect(x: 0, y: 0, width: 900, height: 560), microphones = FakeMicrophones()
         microphones.status = .denied
-        for (suffix, appearance) in Self.appearances {
-            let settings = AppSettings(defaults: UserDefaults(suiteName: suite)!), notices = NoticeController(screen: { screen }, after: { _, _ in })
-            let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
-            let session = RecordingSession(store: CaptureStore(root: tmp), sources: FakeSourceMaker(), microphones: microphones,
-                                           watch: FakeRecordingWatch(), ticker: FakeTicker())
-            let flow = RecordingFlow(session: session, overlay: overlay, settings: settings,
-                                     shortcuts: RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false),
-                                     inputs: .fake(microphones: microphones), notices: notices, openSettings: { _ in })
-            let task = Task { await flow.open(from: (CGRect(x: 200, y: 160, width: 500, height: 280), 1, screen), on: (1, screen)) }
-            for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
-            flow.chooser.bar.microphone.performClick(nil)
-            let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
-            try render([view, content(of: flow.chooser.bar), content(of: flow.chooser.panels.sizePanel), content(of: XCTUnwrap(notices.panel))],
-                       size: screen.size, appearance: appearance, to: dir.appendingPathComponent("record-bar-refused-\(suffix).png"))
-            overlay.cancel()
-            await task.value
+        for materials in [false, true] {
+            Glass.usesSystemMaterials = materials
+            for (suffix, appearance) in Self.appearances {
+                let settings = AppSettings(defaults: UserDefaults(suiteName: suite)!), notices = NoticeController(screen: { screen }, after: { _, _ in })
+                let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
+                let session = RecordingSession(store: CaptureStore(root: tmp), sources: FakeSourceMaker(), microphones: microphones,
+                                               watch: FakeRecordingWatch(), ticker: FakeTicker())
+                let flow = RecordingFlow(session: session, overlay: overlay, settings: settings,
+                                         shortcuts: RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false),
+                                         inputs: .fake(microphones: microphones), notices: notices, openSettings: { _ in })
+                let task = Task { await flow.open(from: (CGRect(x: 200, y: 160, width: 500, height: 280), 1, screen), on: (1, screen)) }
+                for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
+                flow.chooser.bar.optionsPanel.microphone.performClick(nil)
+                let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
+                try render([view] + flow.chooser.bar.panels.map(content(of:)) + [content(of: XCTUnwrap(notices.panel))], size: screen.size,
+                           appearance: appearance, to: dir.appendingPathComponent("record-bar-refused-\(materials ? "system" : "drawn")-\(suffix).png"))
+                overlay.cancel()
+                await task.value
+            }
         }
     }
 

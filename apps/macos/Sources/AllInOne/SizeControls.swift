@@ -1,0 +1,101 @@
+import AppKit
+
+/// The fields for the selection's size, the whole-screen button and the
+/// aspect menu. Used by SizePanel and RecordOptionsPanel, which each put them
+/// in their own place.
+@MainActor
+final class SizeControls {
+    /// Where the controls are, which decides how the aspect button looks.
+    enum Style {
+        /// A row of their own (All-In-One's size panel): the crop glyph, the
+        /// shape kept, and a chevron.
+        case row
+        /// A cell of the record bar's grid: the crop glyph alone, as large as
+        /// the glyphs of the cells beside it.
+        case cell
+    }
+
+    let width: FieldPill, height: FieldPill
+    /// Between the two fields.
+    let times = LabelPill(text: "×")
+    let expand: PillButton
+    let aspect: MenuPill
+    /// A side was typed.
+    var onSize: ((_ width: Int?, _ height: Int?) -> Void)?
+    var onExpand: (() -> Void)?
+    var onAspect: ((AspectLock) -> Void)?
+    /// Typing is over: the keyboard goes back to the overlay.
+    var onDone: (() -> Void)?
+    var onCancel: (() -> Void)?
+    /// A key no field took.
+    var onKey: ((NSEvent) -> Bool)?
+
+    private let style: Style
+    private var shownSize = CGSize.zero
+    private var lock = AspectLock.freeform
+
+    init(style: Style) {
+        self.style = style
+        width = FieldPill(name: "Width", glass: false)
+        height = FieldPill(name: "Height", glass: false)
+        expand = PillButton(name: "Whole Screen", parts: [], square: true, glass: false)
+        aspect = MenuPill(name: "Aspect Ratio", glass: false)
+        if let image = Icon.image(.expand, "Whole Screen") { expand.body.parts = [.image(image)] }
+        for field in [width, height] {
+            field.takesFirstClick = true
+            field.onReturn = { [weak self] in self?.onDone?() }
+            field.onCancel = { [weak self] in self?.onCancel?() }
+        }
+        expand.body.worksWhileInactive = true
+        aspect.body.worksWhileInactive = true
+        aspect.showsChevron = style == .row
+        width.onCommit = { [weak self] in self?.commit($0, isWidth: true) }
+        height.onCommit = { [weak self] in self?.commit($0, isWidth: false) }
+        width.field.nextKeyView = height.field
+        height.field.nextKeyView = width.field
+        expand.onPress = { [weak self] in self?.onExpand?() }
+        aspect.makeMenu = { [weak self] in self?.aspectMenu() ?? NSMenu() }
+        show(.zero, aspect: .freeform)
+    }
+
+    /// Shows a selection's size and shape; a field being typed in is left.
+    func show(_ size: CGSize, aspect lock: AspectLock) {
+        shownSize = size
+        self.lock = lock
+        width.show("\(Int(size.width))")
+        height.show("\(Int(size.height))")
+        let crop = Icon.image(.crop, "Aspect Ratio", for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph).map { [PillPart.image($0)] } ?? []
+        aspect.shown = crop + (lock == .freeform || style == .cell ? [] : [.text(lock.title)])
+        aspect.body.setAccessibilityValue(lock.title)
+    }
+
+    /// Takes what is being typed as if it had been entered.
+    func endEditing() {
+        guard width.isEditing || height.isEditing else { return }
+        (width.window ?? height.window)?.makeFirstResponder(nil)
+    }
+
+    /// Draws the wells the fields sit in, from the view that holds them.
+    func drawWells() {
+        NSColor.labelColor.withAlphaComponent(0.08).setFill()
+        for field in [width, height] {
+            NSBezierPath(roundedRect: field.frame, xRadius: field.frame.height / 2, yRadius: field.frame.height / 2).fill()
+        }
+    }
+
+    private func commit(_ text: String, isWidth: Bool) {
+        let shown = Int(isWidth ? shownSize.width : shownSize.height)
+        let typed = Int(text.trimmingCharacters(in: .whitespaces))
+        if let typed, typed > 0, typed != shown { onSize?(isWidth ? typed : nil, isWidth ? nil : typed) }
+        // What the selection became, or what it was: never what was refused.
+        (isWidth ? width : height).show("\(Int(isWidth ? shownSize.width : shownSize.height))", force: true)
+    }
+
+    private func aspectMenu() -> NSMenu {
+        let menu = NSMenu()
+        for option in AspectLock.allCases {
+            menu.addItem(ActionMenuItem(title: option.title, checked: option == lock) { [weak self] in self?.onAspect?(option) })
+        }
+        return menu
+    }
+}

@@ -12,6 +12,17 @@ enum PillPart: Equatable {
     case chevron
 }
 
+/// The corners of a capture panel that a cell of it has too.
+struct PanelCorners: OptionSet {
+    let rawValue: Int
+    static let topLeft = PanelCorners(rawValue: 1 << 0)
+    static let topRight = PanelCorners(rawValue: 1 << 1)
+    static let bottomLeft = PanelCorners(rawValue: 1 << 2)
+    static let bottomRight = PanelCorners(rawValue: 1 << 3)
+    static let top: PanelCorners = [.topLeft, .topRight]
+    static let bottom: PanelCorners = [.bottomLeft, .bottomRight]
+}
+
 /// The drawing shared by the bars' controls.
 @MainActor
 enum ChromeDrawing {
@@ -58,6 +69,35 @@ enum ChromeDrawing {
     static let modeNameInset: CGFloat = 9
     /// Follows the panel's own corner, an inset further in.
     static let modeButtonCornerRadius = capturePanelCornerRadius - capturePanelInset
+    /// Between a field's ends and its text.
+    static let fieldTextInset: CGFloat = 10
+
+    // The record bar: a grid of options above a list of the ways to record.
+    /// Both panels.
+    static let recordBarWidth: CGFloat = 280
+    /// Every row of both panels.
+    static let recordRowHeight: CGFloat = 44
+    /// A cell of the grid: the options and aspect buttons, and each toggle.
+    static let recordCellWidth: CGFloat = 56
+    /// The glyph in a cell.
+    static let recordCellGlyph = Icon.Place.mode
+    /// The panels sit in the selection when it is at least this much larger
+    /// than them on every side.
+    static let recordStackMargin: CGFloat = 24
+    /// A size field in the grid: narrower than the size panel's, its text
+    /// nearer its ends, so "8888" fits.
+    static let recordFieldWidth: CGFloat = 50
+    static let recordFieldTextInset: CGFloat = 4
+    /// Between the two size fields; the × is in its middle.
+    static let recordTimesGap: CGFloat = 18
+    /// Between the height field and the whole-screen button, a square as
+    /// tall as a pill.
+    static let recordExpandGap: CGFloat = 2
+    /// A row of the list: the middle of its glyph and the start of its title
+    /// from the left edge, the end of its shortcut from the right edge.
+    static let recordRowGlyphCenter: CGFloat = 26
+    static let recordRowTitleX: CGFloat = 48
+    static let recordRowKeyInset: CGFloat = 16
 
     /// Over the parts of the screen that are not in the selection, or not
     /// being recorded.
@@ -154,16 +194,59 @@ enum ChromeDrawing {
         }
     }
 
+    /// Draws `text` in `font` from `x`, its capitals centred on the middle
+    /// of `bounds`, so the words of every control in a row sit on one line.
+    static func draw(_ text: NSAttributedString, font: NSFont, x: CGFloat, centredIn bounds: NSRect, scale: CGFloat) {
+        let baseline = ((bounds.midY - font.capHeight / 2) * scale).rounded() / scale
+        text.draw(at: NSPoint(x: x, y: baseline + font.descender))
+    }
+
+    /// Where something of `size` goes to be centred on `point`, on whole pixels.
+    static func frame(of size: NSSize, centredOn point: CGPoint, scale: CGFloat) -> NSRect {
+        NSRect(x: ((point.x - size.width / 2) * scale).rounded() / scale, y: ((point.y - size.height / 2) * scale).rounded() / scale,
+               width: size.width, height: size.height)
+    }
+
+    /// An upright hairline between controls, centred on `x`, on whole pixels.
+    static func verticalHairline(x: CGFloat, y: CGFloat, height: CGFloat, scale: CGFloat) {
+        NSColor.separatorColor.setFill()
+        NSRect(x: ((x - 0.5 / scale) * scale).rounded() / scale, y: y, width: 1 / scale, height: height).fill()
+    }
+
+    /// A level hairline between rows, centred on `y`, on whole pixels.
+    static func horizontalHairline(y: CGFloat, x: CGFloat, width: CGFloat, scale: CGFloat) {
+        NSColor.separatorColor.setFill()
+        NSRect(x: x, y: ((y - 0.5 / scale) * scale).rounded() / scale, width: width, height: 1 / scale).fill()
+    }
+
+    /// A cell of a capture panel: its rectangle, rounded like the panel at
+    /// the panel's corners that are its own too.
+    static func cellShape(_ rect: NSRect, corners: PanelCorners) -> NSBezierPath {
+        let largest = min(capturePanelCornerRadius, rect.width / 2, rect.height / 2)
+        let radius = { (corner: PanelCorners) in corners.contains(corner) ? largest : 0 }
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: rect.minX + radius(.bottomLeft), y: rect.minY))
+        for (corner, point, next) in [(PanelCorners.bottomRight, NSPoint(x: rect.maxX, y: rect.minY), NSPoint(x: rect.maxX, y: rect.maxY)),
+                                      (.topRight, NSPoint(x: rect.maxX, y: rect.maxY), NSPoint(x: rect.minX, y: rect.maxY)),
+                                      (.topLeft, NSPoint(x: rect.minX, y: rect.maxY), NSPoint(x: rect.minX, y: rect.minY)),
+                                      (.bottomLeft, NSPoint(x: rect.minX, y: rect.minY), NSPoint(x: rect.maxX, y: rect.minY))] {
+            if radius(corner) > 0 {
+                path.appendArc(from: point, to: next, radius: radius(corner))
+            } else {
+                path.line(to: point)
+            }
+        }
+        path.close()
+        return path
+    }
+
     /// Draws `parts` in `bounds` in `ink`.
     static func draw(_ parts: [PillPart], in bounds: NSRect, ink: NSColor, scale: CGFloat) {
         for (part, frame) in zip(parts, frames(of: parts, in: bounds, scale: scale)) {
             switch part {
             case .image(let image): draw(image, in: frame, tint: ink)
             case .text(let text):
-                // Capitals centred, so the text of every pill sits on one line.
-                let font = Typography.toolbar
-                let baseline = ((bounds.midY - font.capHeight / 2) * scale).rounded() / scale
-                attributed(text, color: ink).draw(at: NSPoint(x: frame.minX, y: baseline + font.descender))
+                draw(attributed(text, color: ink), font: Typography.toolbar, x: frame.minX, centredIn: bounds, scale: scale)
             case .dot(let color):
                 let path = NSBezierPath(ovalIn: frame)
                 color.setFill()
@@ -288,6 +371,9 @@ class PillBody: ChromeButton {
     /// An opaque accent fill with white content (Done, a lit panel button).
     var isAccent = false { didSet { lookChanged(isAccent != oldValue) } }
     var cornerRadius: CGFloat = ChromeDrawing.pillHeight / 2 { didSet { needsDisplay = true } }
+    /// The shape of the fill under the pointer, for `bounds`; nil for the
+    /// pill's own. A cell of a panel has its cell's.
+    var fillShape: (@MainActor (NSRect) -> NSBezierPath)? { didSet { needsDisplay = true } }
     var padding: CGFloat = 12
     var onPress: (() -> Void)?
 
@@ -318,7 +404,7 @@ class PillBody: ChromeButton {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let radius = min(cornerRadius, bounds.height / 2)
-        let shape = NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
+        let shape = fillShape?(bounds) ?? NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
         var ink = NSColor.labelColor
         if isAccent {
             NSColor.controlAccentColor.setFill()
@@ -478,8 +564,15 @@ final class MenuPill: Pill {
 
     /// What the pill shows before its chevron.
     var shown: [PillPart] = [] {
-        didSet { body.parts = shown + [.chevron] }
+        didSet { showParts() }
     }
+
+    /// False for a pill that is a cell of a panel: what it shows, alone.
+    var showsChevron = true {
+        didSet { showParts() }
+    }
+
+    private func showParts() { body.parts = shown + (showsChevron ? [.chevron] : []) }
 
     override var naturalWidth: CGFloat { body.naturalWidth }
 
@@ -534,6 +627,12 @@ final class FieldPill: Pill, NSTextFieldDelegate {
 
     /// True while the field has the keyboard.
     var isEditing: Bool { field.currentEditor() != nil }
+
+    /// Between the capsule's ends and the text: less in a narrow field.
+    var textInset: CGFloat {
+        get { body.textInset }
+        set { body.textInset = newValue }
+    }
 
     /// Shows `text`. A field being typed in keeps its text unless `force`.
     func show(_ text: String, force: Bool = false) {
@@ -591,6 +690,7 @@ private final class FirstClickField: NSTextField {
 private final class FieldBody: NSView {
     let field: NSTextField
     var isEditing = false { didSet { needsDisplay = true } }
+    var textInset = ChromeDrawing.fieldTextInset { didSet { needsLayout = true } }
 
     init(field: NSTextField) {
         self.field = field
@@ -604,7 +704,7 @@ private final class FieldBody: NSView {
     override func layout() {
         super.layout()
         let height = field.intrinsicContentSize.height
-        field.frame = NSRect(x: 10, y: ((bounds.height - height) / 2).rounded(), width: bounds.width - 20, height: height)
+        field.frame = NSRect(x: textInset, y: ((bounds.height - height) / 2).rounded(), width: bounds.width - 2 * textInset, height: height)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -793,10 +893,8 @@ final class BarDivider: NSView {
     static let lineHeight: CGFloat = ChromeDrawing.pillHeight - 12
 
     override func draw(_ dirtyRect: NSRect) {
-        let scale = window?.backingScaleFactor ?? 2
-        let x = ((bounds.midX - 0.5 / scale) * scale).rounded() / scale
-        NSColor.separatorColor.setFill()
-        NSRect(x: x, y: ((bounds.height - Self.lineHeight) / 2).rounded(), width: 1 / scale, height: Self.lineHeight).fill()
+        ChromeDrawing.verticalHairline(x: bounds.midX, y: ((bounds.height - Self.lineHeight) / 2).rounded(), height: Self.lineHeight,
+                                       scale: window?.backingScaleFactor ?? 2)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
