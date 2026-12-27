@@ -268,10 +268,12 @@ touch System Settings or other apps.
 6. Drag a thumbnail into Finder, Mail or Slack: the file arrives with its
    readable name and the thumbnail closes. Start a drag and drop it back
    where it started (no drop target): the thumbnail stays.
-7. Right-click: the menu shows Copy, Save, Save As…, Annotate, Pin,
-   Delete, Close, Close All (and Show in Finder for a saved capture). Save As…
-   shows a Save panel. Delete removes the thumbnail, and Restore Recently
-   Closed does not bring it back.
+7. Right-click a screenshot's thumbnail: the menu shows Copy, Save, Save
+   As…, Annotate, Pin, Upload, then Show in Finder for a saved capture, then
+   Delete, Close, Close All. A video's menu has Trim… in place of Annotate,
+   Pin and Upload; a finished GIF's has none of the four (12e.4 gives the
+   menu while a GIF is being made). Save As… shows a Save panel. Delete
+   removes the thumbnail, and Restore Recently Closed does not bring it back.
 8. Close three thumbnails, then use Restore Recently Closed three times: they
    come back, most recently closed first.
 9. Close All Overlays (menu bar) closes every thumbnail.
@@ -865,7 +867,9 @@ behaviour behind it.
 2. Give Capture Area & Save a shortcut (for example ⌥⌘1). Press it: the
    selection appears; select an area: the file is saved and no card
    appears. Do the same for Capture Area & Copy to Clipboard (copied, no
-   card), & Annotate (the editor opens), & Pin to the Screen (pinned).
+   card), & Annotate (the editor opens), & Pin to the Screen (pinned), &
+   Upload to Cloud (with a cloud connected: no card, and a notice says "Link
+   copied").
    Holding Control at the end of any of these copies only.
 3. Give Pin Last Screenshot, Annotate Last Screenshot, Open From
    Clipboard, Hide/Show Overlays and Save All Overlays a shortcut each.
@@ -1569,10 +1573,15 @@ In both cases the link alone is on the clipboard.
 1. Settings › Cloud shows "Upload to:" with Google Drive and Not Boring
    Cloud. Choose each in turn: the part below changes at once, the choice is
    kept after the app was quit and opened, and an upload goes to the chosen
-   one. Each time the tab is shown, it looks for an earlier sign-in and shows
-   the sentence and a small spinner meanwhile, never a Connect that turns
-   into Disconnect. Close the window while on Cloud and open it again from
-   the menu bar: it looks again.
+   one. The first time the tab is shown after the app starts, it looks for
+   an earlier sign-in: the part shows its sentence and a small spinner
+   meanwhile (often too briefly to see; Google Drive without a client ID
+   shows a dimmed Connect at once), never a Connect that turns into
+   Disconnect. After that, each time the tab is shown it asks again without
+   a spinner, and what it shows changes only when the answer differs.
+   Connect, close the window and open Settings again from the menu bar: it
+   is still connected, with no spinner and no Connect first. 14c.6 shows it
+   asking again.
 2. With nothing connected, upload from a thumbnail (⌘U): it says
    "Uploading…", then "Connect a cloud in Settings", and Settings opens on
    the Cloud tab.
@@ -1605,9 +1614,9 @@ In both cases the link alone is on the clipboard.
    it is called off, nothing is put on the clipboard, and no half file is
    left in the folder. Start another and close its thumbnail while it goes
    up: a notice tells how it ended.
-6. Tick Upload in the Recording column of Settings › General › After
-   capture, then record a video and a GIF: each goes up when it is made
-   (the GIF once its ring is full) and opens from its link.
+6. Tick "Upload to Cloud & copy link" in the Recording column of Settings ›
+   General › After capture, then record a video and a GIF: each goes up when
+   it is made (the GIF once its ring is full) and opens from its link.
 7. Settings › Quick Access › Close after uploading: a thumbnail closes a few
    seconds after "Link copied". Untick it: it stays, and its auto-close
    time applies.
@@ -1631,10 +1640,18 @@ In both cases the link alone is on the clipboard.
    refused one.
 2. The right token: "Connected to" and the server's name, with its address
    under it. The token field is not shown again.
-3. Upload a screenshot and a recording: each ends in "Link copied", and each
-   link opens a page with the capture and a Download button.
+3. Upload a screenshot from its thumbnail, and a recording through "Upload
+   to Cloud & copy link" in the Recording column of Settings › General ›
+   After capture, as in 14b.6 (a recording's thumbnail and its menu have no
+   Upload): each ends in "Link copied", and each link opens a page with the
+   capture and a Download button.
 4. A file the server refuses (one larger than its limit, or a kind it does
    not take): the thumbnail, or the notice, says why in a sentence of ours.
 5. Disconnect: the address and token fields come back, with the token field
    empty. Upload: "Connect a cloud in Settings", and Settings opens on
    Cloud. Connect again with the token: uploads work again.
+6. While connected, change `NBS_TOKEN` in `cloud/.dev.vars`, start
+   `npx wrangler dev` again, and upload a screenshot from its thumbnail: it says
+   "Not Boring Cloud needs to be reconnected", and Settings opens on Cloud.
+   The tab asks again, without a spinner, and shows the address and an
+   empty token field. Connect with the new token: uploads work again.
