@@ -18,9 +18,21 @@ pub struct Recorded {
     pub path: String,
     pub query: String,
     pub body: String,
+    /// The body exactly as it arrived.
+    pub body_bytes: Vec<u8>,
+    /// Header names in lower case, in the order they arrived.
+    pub headers: Vec<(String, String)>,
 }
 
 impl Recorded {
+    /// The value of a header, looked up by lower-case name.
+    pub fn header(&self, name: &str) -> Option<String> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
+    }
+
     /// The value of a form or query field, decoded.
     pub fn field(&self, name: &str) -> Option<String> {
         let source = if self.body.is_empty() {
@@ -39,6 +51,9 @@ impl Recorded {
 pub struct Reply {
     pub status: u16,
     pub body: String,
+    pub headers: Vec<(String, String)>,
+    /// Close the connection without answering.
+    pub drop_connection: bool,
 }
 
 impl Reply {
@@ -46,13 +61,29 @@ impl Reply {
         Self {
             status,
             body: body.to_string(),
+            headers: Vec::new(),
+            drop_connection: false,
+        }
+    }
+
+    pub fn with_header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.to_string(), value.to_string()));
+        self
+    }
+
+    /// Reads the request, then closes the connection without a response.
+    pub fn dropped() -> Self {
+        Self {
+            drop_connection: true,
+            ..Self::json(0, "")
         }
     }
 }
 
-type Handler = Box<dyn Fn(&Recorded) -> Reply + Send + Sync>;
+type Handler = Arc<dyn Fn(&Recorded) -> Reply + Send + Sync>;
 
 /// Answers requests by path; anything unrouted gets a 404. Records every request.
+/// Each connection is served on its own thread, so one slow answer blocks nobody else.
 pub struct MockServer {
     pub base: String,
     routes: Arc<Mutex<HashMap<String, Handler>>>,
@@ -73,7 +104,10 @@ impl MockServer {
         let thread = std::thread::spawn(move || {
             while !s.load(Ordering::SeqCst) {
                 match listener.accept() {
-                    Ok((stream, _)) => serve(stream, &r, &l),
+                    Ok((stream, _)) => {
+                        let (r, l) = (r.clone(), l.clone());
+                        std::thread::spawn(move || serve(stream, &r, &l));
+                    }
                     Err(_) => std::thread::sleep(Duration::from_millis(5)),
                 }
             }
@@ -91,7 +125,21 @@ impl MockServer {
         self.routes
             .lock()
             .unwrap()
-            .insert(path.to_string(), Box::new(handler));
+            .insert(path.to_string(), Arc::new(handler));
+    }
+
+    /// Answers the n-th request to `path` with the n-th reply; the last one repeats.
+    pub fn route_sequence(&self, path: &str, replies: Vec<Reply>) {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        self.route(path, move |_| {
+            let i = next.fetch_add(1, Ordering::SeqCst).min(replies.len() - 1);
+            replies[i].clone()
+        });
+    }
+
+    /// Every request received so far, in order.
+    pub fn log(&self) -> Vec<Recorded> {
+        self.log.lock().unwrap().clone()
     }
 
     pub fn reply(&self, path: &str, status: u16, body: &str) {
@@ -140,10 +188,10 @@ fn serve(
 ) {
     stream.set_nonblocking(false).unwrap();
     stream
-        .set_read_timeout(Some(Duration::from_secs(2)))
+        .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
     let mut data = Vec::new();
-    let mut chunk = [0u8; 4096];
+    let mut chunk = [0u8; 16 * 1024];
     let (head_end, length) = loop {
         let n = match stream.read(&mut chunk) {
             Ok(0) | Err(_) => return,
@@ -162,28 +210,45 @@ fn serve(
     };
     while data.len() < head_end + length {
         match stream.read(&mut chunk) {
-            Ok(0) | Err(_) => break,
+            Ok(0) | Err(_) => return, // the client gave up half way: nothing to answer
             Ok(n) => data.extend_from_slice(&chunk[..n]),
         }
     }
-    let text = String::from_utf8_lossy(&data).into_owned();
-    let mut first = text.lines().next().unwrap_or("").split(' ');
+    let head = String::from_utf8_lossy(&data[..head_end]).into_owned();
+    let mut lines = head.lines();
+    let mut first = lines.next().unwrap_or("").split(' ');
     let method = first.next().unwrap_or("").to_string();
     let target = first.next().unwrap_or("/").to_string();
+    let headers = lines
+        .filter_map(|line| line.split_once(':'))
+        .map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string()))
+        .collect();
     let (path, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
+    let body_bytes = data[head_end..head_end + length].to_vec();
     let request = Recorded {
         method,
         path: path.to_string(),
         query: query.to_string(),
-        body: String::from_utf8_lossy(&data[head_end..]).into_owned(),
+        body: String::from_utf8_lossy(&body_bytes).into_owned(),
+        body_bytes,
+        headers,
     };
     log.lock().unwrap().push(request.clone());
-    let reply = match routes.lock().unwrap().get(path) {
+    let handler = routes.lock().unwrap().get(path).cloned();
+    let reply = match handler {
         Some(handler) => handler(&request),
         None => Reply::json(404, "{}"),
     };
+    if reply.drop_connection {
+        return;
+    }
+    let extra: String = reply
+        .headers
+        .iter()
+        .map(|(k, v)| format!("{k}: {v}\r\n"))
+        .collect();
     let message = format!(
-        "HTTP/1.1 {} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 {} X\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
         reply.status,
         reply.body.len(),
         reply.body

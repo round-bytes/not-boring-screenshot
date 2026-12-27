@@ -1,0 +1,782 @@
+mod support;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use nbs_cloud::drive::{DriveClient, KEY_FOLDER_ID, KEY_REFRESH_TOKEN};
+use nbs_cloud::{
+    CancelToken, CloudError, SecretStore, UploadProgress, UploadRequest, UploadResult,
+};
+use support::*;
+
+const KIB: usize = 1024;
+const CHUNK: u64 = 256 * 1024;
+const SESSION: &str = "/session/s1";
+const FILES: &str = "/drive/v3/files";
+const START: &str = "/upload/drive/v3/files";
+const PERMISSIONS: &str = "/drive/v3/files/F1/permissions";
+
+type Hook = Box<dyn Fn(u64, u64) + Send + Sync>;
+
+/// Collects every progress report; an optional hook runs on each one.
+#[derive(Default)]
+struct Progress {
+    seen: Mutex<Vec<(u64, u64)>>,
+    hook: Mutex<Option<Hook>>,
+}
+
+impl Progress {
+    fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    fn with_hook(hook: impl Fn(u64, u64) + Send + Sync + 'static) -> Arc<Self> {
+        let progress = Self::default();
+        *progress.hook.lock().unwrap() = Some(Box::new(hook));
+        Arc::new(progress)
+    }
+
+    fn seen(&self) -> Vec<(u64, u64)> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+impl UploadProgress for Progress {
+    fn on_progress(&self, sent: u64, total: u64) {
+        self.seen.lock().unwrap().push((sent, total));
+        if let Some(hook) = self.hook.lock().unwrap().as_ref() {
+            hook(sent, total);
+        }
+    }
+}
+
+/// Bytes that differ from place to place, so a misplaced chunk is noticed.
+fn pattern(len: usize) -> Vec<u8> {
+    (0..len).map(|i| (i % 251) as u8).collect()
+}
+
+struct Setup {
+    server: MockServer,
+    store: Arc<MemoryStore>,
+    drive: DriveClient,
+    dir: tempfile::TempDir,
+}
+
+impl Setup {
+    /// A connected client whose server answers a whole successful upload.
+    fn new() -> Self {
+        let server = MockServer::start();
+        server.reply("/token", 200, &token_ok(None, 3600));
+        server.reply(FILES, 200, r#"{"id":"D1"}"#);
+        let location = format!("{}{SESSION}?upload_id=U1", server.base);
+        server.route(START, move |_| {
+            Reply::json(200, "{}").with_header("Location", &location)
+        });
+        server.reply(SESSION, 200, r#"{"id":"F1"}"#);
+        server.reply(PERMISSIONS, 200, "{}");
+        let store = MemoryStore::new();
+        store.set(KEY_REFRESH_TOKEN.into(), "r1".into()).unwrap();
+        let drive = DriveClient::new(server.config(), store.clone())
+            .unwrap()
+            .with_chunk_size(CHUNK)
+            .with_backoff(Duration::ZERO);
+        Self {
+            server,
+            store,
+            drive,
+            dir: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    fn request(&self, content: &[u8], mime: &str, make_public: bool) -> UploadRequest {
+        let path = self.dir.path().join("capture.bin");
+        std::fs::write(&path, content).unwrap();
+        UploadRequest {
+            path: path.to_string_lossy().into_owned(),
+            name: "shot.png".into(),
+            mime_type: mime.into(),
+            make_public,
+        }
+    }
+
+    fn upload(&self, request: UploadRequest) -> (Result<UploadResult, CloudError>, Arc<Progress>) {
+        let progress = Progress::new();
+        let result = self
+            .drive
+            .upload(request, progress.clone(), CancelToken::new());
+        (result, progress)
+    }
+
+    /// Method and path of every request except token refreshes, in order.
+    fn calls(&self) -> Vec<String> {
+        self.server
+            .log()
+            .iter()
+            .filter(|r| r.path != "/token")
+            .map(|r| format!("{} {}", r.method, r.path))
+            .collect()
+    }
+
+    fn puts(&self) -> Vec<Recorded> {
+        self.server
+            .requests(SESSION)
+            .into_iter()
+            .filter(|r| r.method == "PUT")
+            .collect()
+    }
+}
+
+fn resume_at(last: u64) -> Reply {
+    Reply::json(308, "").with_header("Range", &format!("bytes=0-{last}"))
+}
+
+fn is_status_query(request: &Recorded) -> bool {
+    request
+        .header("content-range")
+        .is_some_and(|v| v.starts_with("bytes */"))
+}
+
+#[test]
+fn uploads_small_file_into_new_folder_and_shares_it() {
+    let s = Setup::new();
+    let content = pattern(100 * KIB);
+    let (result, progress) = s.upload(s.request(&content, "image/png", true));
+    assert_eq!(
+        result,
+        Ok(UploadResult {
+            remote_id: "F1".into(),
+            link: "https://drive.google.com/file/d/F1/view".into(),
+            is_public: true,
+        })
+    );
+    assert_eq!(
+        s.calls(),
+        [
+            format!("POST {FILES}"),
+            format!("POST {START}"),
+            format!("PUT {SESSION}"),
+            format!("POST {PERMISSIONS}"),
+        ]
+    );
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
+
+    let folder: serde_json::Value =
+        serde_json::from_str(&s.server.requests(FILES)[0].body).unwrap();
+    assert_eq!(folder["name"], "Not Boring Screenshot");
+    assert_eq!(folder["mimeType"], "application/vnd.google-apps.folder");
+
+    let start = &s.server.requests(START)[0];
+    assert_eq!(start.query, "uploadType=resumable");
+    let metadata: serde_json::Value = serde_json::from_str(&start.body).unwrap();
+    assert_eq!(metadata["name"], "shot.png");
+    assert_eq!(metadata["parents"], serde_json::json!(["D1"]));
+    assert_eq!(start.header("x-upload-content-type").unwrap(), "image/png");
+    assert_eq!(
+        start.header("x-upload-content-length").unwrap(),
+        content.len().to_string()
+    );
+    assert_eq!(start.header("authorization").unwrap(), "Bearer a1");
+
+    let put = &s.puts()[0];
+    assert_eq!(
+        put.header("content-range").unwrap(),
+        format!("bytes 0-{}/{}", content.len() - 1, content.len())
+    );
+    assert_eq!(put.body_bytes, content);
+
+    let permission: serde_json::Value =
+        serde_json::from_str(&s.server.requests(PERMISSIONS)[0].body).unwrap();
+    assert_eq!(
+        permission,
+        serde_json::json!({"role":"reader","type":"anyone"})
+    );
+    assert_eq!(
+        progress.seen().last(),
+        Some(&(100 * KIB as u64, 100 * KIB as u64))
+    );
+}
+
+#[test]
+fn the_mime_type_of_a_recording_is_passed_through() {
+    let s = Setup::new();
+    let (result, _) = s.upload(s.request(&pattern(1000), "video/mp4", true));
+    assert!(result.is_ok());
+    let start = &s.server.requests(START)[0];
+    assert_eq!(start.header("x-upload-content-type").unwrap(), "video/mp4");
+}
+
+#[test]
+fn reuses_stored_folder() {
+    let s = Setup::new();
+    s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+    s.server
+        .reply("/drive/v3/files/D9", 200, r#"{"id":"D9","trashed":false}"#);
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(result.is_ok());
+    assert!(s.server.requests(FILES).is_empty());
+    let check = &s.server.requests("/drive/v3/files/D9")[0];
+    assert_eq!(check.method, "GET");
+    assert_eq!(check.query, "fields=id,trashed");
+    let metadata: serde_json::Value =
+        serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
+    assert_eq!(metadata["parents"], serde_json::json!(["D9"]));
+}
+
+#[test]
+fn recreates_trashed_or_missing_folder() {
+    for (status, body) in [(404, "{}"), (200, r#"{"id":"D9","trashed":true}"#)] {
+        let s = Setup::new();
+        s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+        s.server.reply("/drive/v3/files/D9", status, body);
+        let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+        assert!(result.is_ok(), "{status}: {result:?}");
+        assert_eq!(s.server.requests(FILES).len(), 1);
+        assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
+        let metadata: serde_json::Value =
+            serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
+        assert_eq!(metadata["parents"], serde_json::json!(["D1"]));
+    }
+}
+
+#[test]
+fn sends_large_file_in_chunks_with_correct_ranges_and_reports_progress() {
+    let s = Setup::new();
+    s.server.route_sequence(
+        SESSION,
+        vec![
+            resume_at(262143),
+            resume_at(524287),
+            Reply::json(200, r#"{"id":"F1"}"#),
+        ],
+    );
+    let content = pattern(600 * KIB);
+    let (result, progress) = s.upload(s.request(&content, "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    let puts = s.puts();
+    let ranges: Vec<String> = puts
+        .iter()
+        .map(|p| p.header("content-range").unwrap())
+        .collect();
+    assert_eq!(
+        ranges,
+        [
+            "bytes 0-262143/614400",
+            "bytes 262144-524287/614400",
+            "bytes 524288-614399/614400"
+        ]
+    );
+    let sent: Vec<u8> = puts.iter().flat_map(|p| p.body_bytes.clone()).collect();
+    assert_eq!(sent, content);
+
+    let seen = progress.seen();
+    assert_eq!(seen.last(), Some(&(614400, 614400)));
+    assert!(seen.iter().all(|&(_, total)| total == 614400));
+    assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{seen:?}");
+    assert_eq!(seen.iter().filter(|&&(sent, _)| sent == 614400).count(), 1);
+    assert!(
+        seen.iter()
+            .any(|&(sent, _)| (262144..614400).contains(&sent))
+    );
+}
+
+#[test]
+fn resumes_from_server_offset_after_a_failed_chunk() {
+    let s = Setup::new();
+    let puts = AtomicUsize::new(0);
+    s.server.route(SESSION, move |request| {
+        if is_status_query(request) {
+            return resume_at(399999);
+        }
+        match puts.fetch_add(1, Ordering::SeqCst) {
+            0 => resume_at(262143),
+            1 => Reply::json(503, "{}"),
+            _ => Reply::json(200, r#"{"id":"F1"}"#),
+        }
+    });
+    let content = pattern(600 * KIB);
+    let (result, progress) = s.upload(s.request(&content, "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    let ranges: Vec<String> = s
+        .server
+        .requests(SESSION)
+        .iter()
+        .map(|r| r.header("content-range").unwrap())
+        .collect();
+    assert_eq!(
+        ranges,
+        [
+            "bytes 0-262143/614400",
+            "bytes 262144-524287/614400",
+            "bytes */614400",
+            "bytes 400000-614399/614400"
+        ]
+    );
+    let last = s.puts().pop().unwrap();
+    assert_eq!(last.body_bytes, content[400000..]);
+    assert_eq!(s.server.requests(START).len(), 1);
+    let seen = progress.seen();
+    assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{seen:?}");
+    assert_eq!(seen.last(), Some(&(614400, 614400)));
+}
+
+#[test]
+fn a_status_query_without_a_range_resumes_from_zero() {
+    let s = Setup::new();
+    let puts = AtomicUsize::new(0);
+    s.server.route(SESSION, move |request| {
+        if is_status_query(request) {
+            return Reply::json(308, "");
+        }
+        match puts.fetch_add(1, Ordering::SeqCst) {
+            0 => Reply::json(503, "{}"),
+            _ => Reply::json(200, r#"{"id":"F1"}"#),
+        }
+    });
+    let content = pattern(100 * KIB);
+    let (result, _) = s.upload(s.request(&content, "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    let puts = s.puts();
+    // Chunk, status query and the chunk again: the query is a PUT as well.
+    assert_eq!(puts.len(), 3);
+    let starts: Vec<String> = puts
+        .iter()
+        .map(|p| p.header("content-range").unwrap())
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            "bytes 0-102399/102400",
+            "bytes */102400",
+            "bytes 0-102399/102400"
+        ]
+    );
+}
+
+#[test]
+fn a_status_query_that_finds_the_file_complete_does_not_send_again() {
+    let s = Setup::new();
+    let puts = AtomicUsize::new(0);
+    s.server.route(SESSION, move |request| {
+        if is_status_query(request) {
+            return Reply::json(200, r#"{"id":"F1"}"#);
+        }
+        puts.fetch_add(1, Ordering::SeqCst);
+        Reply::json(503, "{}")
+    });
+    let (result, progress) = s.upload(s.request(&pattern(100 * KIB), "image/png", false));
+    assert_eq!(result.unwrap().remote_id, "F1");
+    let ranges: Vec<String> = s
+        .server
+        .requests(SESSION)
+        .iter()
+        .map(|r| r.header("content-range").unwrap())
+        .collect();
+    assert_eq!(ranges, ["bytes 0-102399/102400", "bytes */102400"]);
+    assert_eq!(progress.seen().last(), Some(&(102400, 102400)));
+}
+
+#[test]
+fn a_vanished_session_is_not_restarted() {
+    let s = Setup::new();
+    s.server.route(SESSION, |request| {
+        if is_status_query(request) {
+            Reply::json(404, "{}")
+        } else {
+            Reply::json(503, "{}")
+        }
+    });
+    let (result, _) = s.upload(s.request(&pattern(100 * KIB), "image/png", false));
+    assert!(
+        matches!(result, Err(CloudError::Server { status: 404, .. })),
+        "{result:?}"
+    );
+    assert_eq!(s.server.requests(START).len(), 1);
+}
+
+#[test]
+fn gives_up_after_three_failed_attempts() {
+    let s = Setup::new();
+    s.server.route(SESSION, |request| {
+        if is_status_query(request) {
+            return resume_at(262143);
+        }
+        if request
+            .header("content-range")
+            .unwrap()
+            .starts_with("bytes 0-")
+        {
+            resume_at(262143)
+        } else {
+            Reply::json(503, "{}")
+        }
+    });
+    let (result, _) = s.upload(s.request(&pattern(300_000), "image/png", false));
+    assert!(
+        matches!(result, Err(CloudError::Server { status: 503, .. })),
+        "{result:?}"
+    );
+    let second_chunk = s
+        .puts()
+        .iter()
+        .filter(|p| {
+            p.header("content-range")
+                .unwrap()
+                .starts_with("bytes 262144-")
+        })
+        .count();
+    assert_eq!(second_chunk, 3);
+}
+
+#[test]
+fn a_dropped_connection_is_resumed() {
+    let s = Setup::new();
+    let puts = AtomicUsize::new(0);
+    s.server.route(SESSION, move |request| {
+        if is_status_query(request) {
+            return Reply::json(308, "");
+        }
+        match puts.fetch_add(1, Ordering::SeqCst) {
+            0 => Reply::dropped(),
+            _ => Reply::json(200, r#"{"id":"F1"}"#),
+        }
+    });
+    let (result, _) = s.upload(s.request(&pattern(50 * KIB), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(s.server.requests(START).len(), 1);
+}
+
+#[test]
+fn too_many_requests_is_retried() {
+    let s = Setup::new();
+    s.server.route_sequence(
+        SESSION,
+        vec![
+            Reply::json(429, "{}"),
+            Reply::json(308, ""),
+            Reply::json(200, r#"{"id":"F1"}"#),
+        ],
+    );
+    let (result, _) = s.upload(s.request(&pattern(50 * KIB), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+}
+
+#[test]
+fn sharing_forbidden_still_succeeds_privately() {
+    let s = Setup::new();
+    s.server
+        .reply(PERMISSIONS, 403, r#"{"error":{"message":"no"}}"#);
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", true));
+    assert_eq!(
+        result,
+        Ok(UploadResult {
+            remote_id: "F1".into(),
+            link: "https://drive.google.com/file/d/F1/view".into(),
+            is_public: false,
+        })
+    );
+}
+
+#[test]
+fn make_public_false_sends_no_permission_request() {
+    let s = Setup::new();
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(!result.unwrap().is_public);
+    assert!(s.server.requests(PERMISSIONS).is_empty());
+}
+
+#[test]
+fn quota_exceeded_is_reported() {
+    let quota = r#"{"error":{"code":403,"errors":[{"reason":"storageQuotaExceeded"}]}}"#;
+    let s = Setup::new();
+    s.server.reply(START, 403, quota);
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert_eq!(result, Err(CloudError::QuotaExceeded));
+
+    let s = Setup::new();
+    s.server.reply(SESSION, 403, quota);
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert_eq!(result, Err(CloudError::QuotaExceeded));
+    assert_eq!(s.puts().len(), 1);
+}
+
+#[test]
+fn cancel_before_second_chunk_stops_and_deletes_session() {
+    let s = Setup::new();
+    let cancel = CancelToken::new();
+    let hook = cancel.clone();
+    let puts = AtomicUsize::new(0);
+    s.server.route(SESSION, move |request| {
+        if request.method == "DELETE" {
+            return Reply::json(499, "");
+        }
+        puts.fetch_add(1, Ordering::SeqCst);
+        hook.cancel();
+        resume_at(262143)
+    });
+    let request = s.request(&pattern(600 * KIB), "image/png", true);
+    let result = s.drive.upload(request, Progress::new(), cancel);
+    assert_eq!(result, Err(CloudError::Cancelled));
+    assert_eq!(s.puts().len(), 1);
+    let deletes: Vec<_> = s
+        .server
+        .requests(SESSION)
+        .into_iter()
+        .filter(|r| r.method == "DELETE")
+        .collect();
+    assert_eq!(deletes.len(), 1);
+    assert!(s.server.requests(PERMISSIONS).is_empty());
+}
+
+#[test]
+fn cancel_during_a_chunk_stops_the_upload() {
+    let s = Setup::new();
+    let cancel = CancelToken::new();
+    let hook = cancel.clone();
+    let progress = Progress::with_hook(move |sent, _| {
+        if sent > 0 {
+            hook.cancel();
+        }
+    });
+    s.server.route(SESSION, |request| {
+        if request.method == "DELETE" {
+            Reply::json(499, "")
+        } else {
+            Reply::json(200, r#"{"id":"F1"}"#)
+        }
+    });
+    let request = s.request(&pattern(200 * KIB), "image/png", true);
+    let result = s.drive.upload(request, progress.clone(), cancel);
+    assert_eq!(result, Err(CloudError::Cancelled));
+    // The chunk never arrived whole, so the server created nothing.
+    assert!(s.puts().is_empty());
+    let deletes = s
+        .server
+        .requests(SESSION)
+        .into_iter()
+        .filter(|r| r.method == "DELETE")
+        .count();
+    assert_eq!(deletes, 1);
+    assert!(s.server.requests(PERMISSIONS).is_empty());
+    assert!(progress.seen().iter().all(|&(sent, total)| sent < total));
+}
+
+#[test]
+fn progress_moves_within_a_single_chunk() {
+    let s = Setup::new();
+    let total = 200 * KIB as u64;
+    let (result, progress) = s.upload(s.request(&pattern(200 * KIB), "image/png", false));
+    assert!(result.is_ok());
+    let seen = progress.seen();
+    assert!(seen.len() > 2, "{seen:?}");
+    assert_eq!(seen.last(), Some(&(total, total)));
+    let before_final = &seen[..seen.len() - 1];
+    assert!(
+        before_final.iter().all(|&(sent, _)| sent < total),
+        "{seen:?}"
+    );
+    assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{seen:?}");
+    assert!(before_final.iter().any(|&(sent, _)| sent > 0));
+}
+
+#[test]
+fn expired_access_token_is_refreshed_once_and_the_call_retried() {
+    let s = Setup::new();
+    s.server.route_sequence(
+        "/token",
+        vec![
+            Reply::json(200, r#"{"access_token":"old","expires_in":3600}"#),
+            Reply::json(200, r#"{"access_token":"new","expires_in":3600}"#),
+        ],
+    );
+    s.server.route_sequence(
+        FILES,
+        vec![Reply::json(401, "{}"), Reply::json(200, r#"{"id":"D1"}"#)],
+    );
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(s.server.requests("/token").len(), 2);
+    let creates = s.server.requests(FILES);
+    assert_eq!(creates.len(), 2);
+    assert_eq!(creates[0].header("authorization").unwrap(), "Bearer old");
+    assert_eq!(creates[1].header("authorization").unwrap(), "Bearer new");
+    assert_eq!(
+        s.server.requests(START)[0].header("authorization").unwrap(),
+        "Bearer new"
+    );
+}
+
+#[test]
+fn a_second_401_is_an_error_not_a_loop() {
+    let s = Setup::new();
+    s.server.reply(FILES, 401, "{}");
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(
+        matches!(result, Err(CloudError::Server { status: 401, .. })),
+        "{result:?}"
+    );
+    assert_eq!(s.server.requests(FILES).len(), 2);
+}
+
+#[test]
+fn not_connected_fails_without_any_request() {
+    let s = Setup::new();
+    s.store.delete(KEY_REFRESH_TOKEN.into()).unwrap();
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", true));
+    assert_eq!(result, Err(CloudError::NotConnected));
+    assert!(s.server.log().is_empty());
+}
+
+#[test]
+fn empty_file_is_an_io_error() {
+    let s = Setup::new();
+    let (result, _) = s.upload(s.request(&[], "image/png", true));
+    assert!(matches!(result, Err(CloudError::Io(_))), "{result:?}");
+    assert!(s.server.log().is_empty());
+}
+
+#[test]
+fn missing_file_is_an_io_error() {
+    let s = Setup::new();
+    let mut request = s.request(&pattern(10), "image/png", true);
+    request.path = s.dir.path().join("gone.png").to_string_lossy().into_owned();
+    let (result, _) = s.upload(request);
+    assert!(matches!(result, Err(CloudError::Io(_))), "{result:?}");
+    assert!(s.server.log().is_empty());
+}
+
+#[test]
+fn a_chunk_that_is_never_answered_does_not_hang() {
+    // Never answered: every attempt times out and the upload fails.
+    let s = Setup::new();
+    s.server.route(SESSION, |request| {
+        if !is_status_query(request) {
+            std::thread::sleep(Duration::from_secs(4));
+        }
+        Reply::json(308, "")
+    });
+    let drive = DriveClient::new(s.server.config(), s.store.clone())
+        .unwrap()
+        .with_backoff(Duration::ZERO)
+        .with_chunk_timeout(Duration::from_millis(300));
+    let started = Instant::now();
+    let request = s.request(&pattern(50 * KIB), "image/png", false);
+    let result = drive.upload(request, Progress::new(), CancelToken::new());
+    assert!(matches!(result, Err(CloudError::Network(_))), "{result:?}");
+    assert!(started.elapsed() < Duration::from_secs(3));
+    assert_eq!(s.puts().len(), 3 + 2 /* two status queries */);
+
+    // Answered on the second try: the upload resumes and finishes.
+    let s = Setup::new();
+    let puts = AtomicUsize::new(0);
+    s.server.route(SESSION, move |request| {
+        if is_status_query(request) {
+            return Reply::json(308, "");
+        }
+        if puts.fetch_add(1, Ordering::SeqCst) == 0 {
+            std::thread::sleep(Duration::from_secs(4));
+        }
+        Reply::json(200, r#"{"id":"F1"}"#)
+    });
+    let drive = DriveClient::new(s.server.config(), s.store.clone())
+        .unwrap()
+        .with_backoff(Duration::ZERO)
+        .with_chunk_timeout(Duration::from_millis(300));
+    let started = Instant::now();
+    let request = s.request(&pattern(50 * KIB), "image/png", false);
+    let result = drive.upload(request, Progress::new(), CancelToken::new());
+    assert_eq!(result.unwrap().remote_id, "F1");
+    assert!(started.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
+fn a_session_address_on_another_host_is_refused() {
+    let s = Setup::new();
+    s.server.route(START, |_| {
+        Reply::json(200, "{}").with_header(
+            "Location",
+            "http://elsewhere.invalid/session/s1?upload_id=SECRET-ID",
+        )
+    });
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    let Err(CloudError::Server { message, .. }) = &result else {
+        panic!("{result:?}");
+    };
+    assert!(!message.contains("elsewhere") && !message.contains("SECRET-ID"));
+    assert!(s.puts().is_empty());
+
+    // A missing Location is refused the same way.
+    let s = Setup::new();
+    s.server.reply(START, 200, "{}");
+    let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
+    assert!(
+        matches!(result, Err(CloudError::Server { .. })),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn the_name_goes_into_the_metadata_only() {
+    let s = Setup::new();
+    let mut request = s.request(&pattern(1000), "image/png", false);
+    request.name = "a \"quoted\" \\ name/with é.png".into();
+    let (result, _) = s.upload(request);
+    assert!(result.is_ok());
+    let metadata: serde_json::Value =
+        serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
+    assert_eq!(metadata["name"], "a \"quoted\" \\ name/with é.png");
+    assert_eq!(s.calls()[1], format!("POST {START}"));
+}
+
+#[test]
+fn upload_errors_never_contain_secrets() {
+    let secrets = ["tok-secret-123", "UPLOAD-SECRET", "FILE-CONTENT-MARKER"];
+    let body = format!(
+        r#"{{"access_token":"{}","session":"{}","echo":"{}"}}"#,
+        secrets[0], secrets[1], secrets[2]
+    );
+
+    // The server answers with an error that quotes everything.
+    let s = Setup::new();
+    s.server.reply(
+        "/token",
+        200,
+        r#"{"access_token":"tok-secret-123","expires_in":3600}"#,
+    );
+    let location = format!("{}{SESSION}?upload_id=UPLOAD-SECRET", s.server.base);
+    s.server.route(START, move |_| {
+        Reply::json(200, "{}").with_header("Location", &location)
+    });
+    s.server.reply(SESSION, 500, &body);
+    let (result, _) = s.upload(s.request(b"FILE-CONTENT-MARKER and more", "image/png", false));
+    let shown = format!("{:?}", result.unwrap_err());
+    assert!(shown.contains("500"), "{shown}");
+    for secret in secrets {
+        assert!(!shown.contains(secret), "{shown}");
+    }
+
+    // The session address points at a port nothing listens on.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = closed.local_addr().unwrap();
+    drop(closed);
+    let s = Setup::new();
+    s.server.reply(
+        "/token",
+        200,
+        r#"{"access_token":"tok-secret-123","expires_in":3600}"#,
+    );
+    let mut config = s.server.config();
+    config.endpoints.upload = format!("http://{addr}/upload/drive/v3");
+    // The start request goes to the closed port as well, so it is the one that fails.
+    let drive = DriveClient::new(config, s.store.clone())
+        .unwrap()
+        .with_backoff(Duration::ZERO);
+    let request = s.request(b"FILE-CONTENT-MARKER and more", "image/png", false);
+    let result = drive.upload(request, Progress::new(), CancelToken::new());
+    let shown = format!("{:?}", result.unwrap_err());
+    assert!(shown.contains("Network"), "{shown}");
+    for secret in secrets {
+        assert!(!shown.contains(secret), "{shown}");
+    }
+    assert!(!shown.contains("/session"), "{shown}");
+}

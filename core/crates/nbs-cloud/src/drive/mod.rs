@@ -2,9 +2,11 @@
 
 mod auth;
 mod endpoints;
+mod upload;
 
 pub use auth::{Account, DriveClient};
 pub use endpoints::Endpoints;
+pub use upload::{CHUNK_SIZE, CHUNK_TIMEOUT, FOLDER_NAME};
 
 /// Where the long-lived refresh token is kept in the `SecretStore`.
 pub const KEY_REFRESH_TOKEN: &str = "google.refresh_token";

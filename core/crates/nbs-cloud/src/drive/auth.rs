@@ -53,14 +53,15 @@ struct TokenState {
 }
 
 pub struct DriveClient {
-    config: DriveConfig,
-    store: Arc<dyn SecretStore>,
-    http: Client,
+    pub(super) config: DriveConfig,
+    pub(super) store: Arc<dyn SecretStore>,
+    pub(super) http: Client,
     token: Mutex<TokenState>,
     /// Lets one refresh run at a time without holding `token` during the request.
     refresh_gate: Mutex<()>,
     pending: Mutex<Option<Arc<PendingSignIn>>>,
-    request_timeout: Duration,
+    pub(super) request_timeout: Duration,
+    pub(super) upload_settings: super::upload::Settings,
 }
 
 #[derive(Deserialize)]
@@ -116,6 +117,7 @@ impl DriveClient {
             refresh_gate: Mutex::new(()),
             pending: Mutex::new(None),
             request_timeout: http::SHORT_REQUEST_TIMEOUT,
+            upload_settings: super::upload::Settings::default(),
         })
     }
 
@@ -212,7 +214,7 @@ impl DriveClient {
                 StatusCode::FORBIDDEN => return Ok(Account::default()),
                 StatusCode::UNAUTHORIZED if attempt == 0 => {
                     // The cached token was rejected: drop it and try once with a fresh one.
-                    lock(&self.token).cached = None;
+                    self.forget_access_token();
                 }
                 status if status.is_success() => {
                     let about: AboutResponse =
@@ -227,6 +229,11 @@ impl DriveClient {
             }
         }
         Err(http::status_error(StatusCode::UNAUTHORIZED))
+    }
+
+    /// Drops the cached access token, so the next call gets a fresh one.
+    pub(super) fn forget_access_token(&self) {
+        lock(&self.token).cached = None;
     }
 
     /// Forgets the account at once, then revokes the token (best effort).
@@ -447,7 +454,7 @@ fn failure_page(error: &CloudError) -> String {
     )
 }
 
-fn unexpected_response() -> CloudError {
+pub(super) fn unexpected_response() -> CloudError {
     CloudError::Server {
         status: 200,
         message: "unexpected response".into(),
@@ -553,7 +560,7 @@ fn encode_form(pairs: &[(&str, &str)]) -> String {
         .join("&")
 }
 
-fn percent_encode(text: &str) -> String {
+pub(super) fn percent_encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
         match byte {
