@@ -79,8 +79,9 @@ final class SettingsSnapshotTests: XCTestCase {
             return model
         }
         func draw(_ model: CloudSettingsModel, _ name: String, advanced: Bool = false) throws {
+            model.showsAdvanced = advanced
             for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
-                try render(AnyView(CloudPane(model: model, showsAdvanced: advanced)), appearance: appearance,
+                try render(AnyView(CloudPane(model: model)), appearance: appearance,
                            to: URL(fileURLWithPath: dir).appendingPathComponent("cloud-\(name)-\(suffix).png"))
             }
         }

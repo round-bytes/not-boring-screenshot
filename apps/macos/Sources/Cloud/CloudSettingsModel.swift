@@ -88,6 +88,10 @@ final class CloudSettingsModel: ObservableObject {
     @Published private(set) var isCloudBusy = false
     /// Why the last Save did not keep everything; nil when it did.
     @Published private(set) var credentialsMessage: String?
+    /// The Google Drive part's Advanced rows (client ID and secret) are open.
+    /// The person opens and closes them; the model opens them where they are
+    /// the way forward.
+    @Published var showsAdvanced = false
     /// Set when a disconnect failed and the account is still kept.
     @Published private(set) var driveDisconnectError: String?
     @Published private(set) var cloudDisconnectError: String?
@@ -259,6 +263,8 @@ final class CloudSettingsModel: ObservableObject {
         }
         guard attempt == driveAttempt else { return }
         driveStatus = outcome
+        // The client ID and secret are what to look at.
+        if outcome == .error(Self.clientRejected) { showsAdvanced = true }
         switch outcome {
         case .error(let message): announce(message)
         case .disconnected: announce(Self.signInCancelled)
@@ -443,25 +449,36 @@ final class CloudSettingsModel: ObservableObject {
 
     // MARK: Sentences for refusals
 
+    static let clientRejected = "Google did not accept the client ID or secret. Check them under Advanced."
+    /// What the core asks of a server's address.
+    static let unusableAddress = "The address must start with https:// and have no path."
+
     /// Ours, chosen by case; nothing from the error's payload. nil for a
-    /// sign-in that was cancelled, which needs no message.
+    /// sign-in that was cancelled, which needs no message. Every case is
+    /// listed, so a new one has to be given its sentence.
     static func driveRefusal(_ error: Error) -> String? {
         switch error as? CloudError {
         case .Cancelled: nil
         case .TimedOut: "The sign-in took too long. Try again."
         case .AccessDenied: "Google did not give access."
         case .Network: "No connection."
-        default: "Could not connect."
+        case .ClientRejected: clientRejected
+        case .NotConfigured, .NotConnected, .ReconnectRequired, .StateMismatch, .QuotaExceeded, .TooLarge, .UnsupportedType,
+             .Server, .Io, .Store, nil:
+            "Could not connect."
         }
     }
 
-    /// Ours, chosen by case; nothing from the error's payload.
+    /// Ours, chosen by case; nothing from the error's payload. Every case is
+    /// listed, as for Google.
     static func cloudRefusal(_ error: Error) -> String {
         switch error as? CloudError {
-        case .NotConfigured: "That address is not usable."
+        case .NotConfigured: unusableAddress
         case .AccessDenied: "The server refused this token."
         case .Network: "No connection."
-        default: "Could not connect."
+        case .NotConnected, .ReconnectRequired, .ClientRejected, .Cancelled, .TimedOut, .StateMismatch, .QuotaExceeded, .TooLarge,
+             .UnsupportedType, .Server, .Io, .Store, nil:
+            "Could not connect."
         }
     }
 

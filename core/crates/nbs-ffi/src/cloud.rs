@@ -24,6 +24,8 @@ pub enum CloudError {
     NotConfigured,
     NotConnected,
     ReconnectRequired,
+    /// Google refused the client ID or secret. The stored sign-in is kept.
+    ClientRejected,
     Cancelled,
     TimedOut,
     StateMismatch,
@@ -43,6 +45,7 @@ impl std::fmt::Display for CloudError {
             CloudError::NotConfigured => f.write_str("the destination is not set up"),
             CloudError::NotConnected => f.write_str("the account is not connected"),
             CloudError::ReconnectRequired => f.write_str("the account must be connected again"),
+            CloudError::ClientRejected => f.write_str("the client ID or secret was not accepted"),
             CloudError::Cancelled => f.write_str("cancelled"),
             CloudError::TimedOut => f.write_str("timed out"),
             CloudError::StateMismatch => {
@@ -68,6 +71,7 @@ impl From<core::CloudError> for CloudError {
             core::CloudError::NotConfigured => CloudError::NotConfigured,
             core::CloudError::NotConnected => CloudError::NotConnected,
             core::CloudError::ReconnectRequired => CloudError::ReconnectRequired,
+            core::CloudError::ClientRejected => CloudError::ClientRejected,
             core::CloudError::Cancelled => CloudError::Cancelled,
             core::CloudError::TimedOut => CloudError::TimedOut,
             core::CloudError::StateMismatch => CloudError::StateMismatch,
@@ -510,6 +514,7 @@ mod tests {
             core::CloudError::NotConfigured,
             core::CloudError::NotConnected,
             core::CloudError::ReconnectRequired,
+            core::CloudError::ClientRejected,
             core::CloudError::Cancelled,
             core::CloudError::TimedOut,
             core::CloudError::StateMismatch,
@@ -531,6 +536,7 @@ mod tests {
                 core::CloudError::NotConfigured => CloudError::NotConfigured,
                 core::CloudError::NotConnected => CloudError::NotConnected,
                 core::CloudError::ReconnectRequired => CloudError::ReconnectRequired,
+                core::CloudError::ClientRejected => CloudError::ClientRejected,
                 core::CloudError::Cancelled => CloudError::Cancelled,
                 core::CloudError::TimedOut => CloudError::TimedOut,
                 core::CloudError::StateMismatch => CloudError::StateMismatch,
@@ -548,6 +554,15 @@ mod tests {
             };
             assert_eq!(CloudError::from(error), expected);
         }
+    }
+
+    #[test]
+    fn a_rejected_client_crosses_the_bridge_without_any_secret() {
+        let bridged = CloudError::from(core::CloudError::ClientRejected);
+        assert_eq!(bridged, CloudError::ClientRejected);
+        // A case without a payload: what it says is fixed text of ours.
+        assert_eq!(bridged.to_string(), "the client ID or secret was not accepted");
+        assert_eq!(format!("{bridged:?}"), "ClientRejected");
     }
 
     #[test]

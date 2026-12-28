@@ -365,10 +365,11 @@ impl DriveClient {
                 .json::<TokenErrorBody>()
                 .ok()
                 .and_then(|body| body.error);
-            return Err(if code.as_deref() == Some("invalid_grant") {
-                CloudError::ReconnectRequired
-            } else {
-                http::status_error(status)
+            return Err(match code.as_deref() {
+                Some("invalid_grant") => CloudError::ReconnectRequired,
+                // The client ID or secret is wrong, whatever grant was sent.
+                Some("invalid_client") => CloudError::ClientRejected,
+                _ => http::status_error(status),
             });
         }
         if !status.is_success() {

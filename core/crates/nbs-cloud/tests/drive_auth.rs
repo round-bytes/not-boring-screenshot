@@ -238,6 +238,49 @@ fn invalid_grant_on_refresh_requires_reconnect_and_deletes_the_token() {
     assert_eq!(server.requests("/token").len(), 1);
 }
 
+/// What Google's token endpoint answers when the client ID or secret is wrong.
+const INVALID_CLIENT: &str = r#"{"error":"invalid_client","error_description":"Unauthorized"}"#;
+
+#[test]
+fn invalid_client_on_the_exchange_is_client_rejected() {
+    for status in [401, 400] {
+        let server = MockServer::start();
+        server.reply("/token", status, INVALID_CLIENT);
+        let store = MemoryStore::new();
+        let drive = client(&server, &store);
+        let url = drive.begin_sign_in().unwrap();
+        let handle = waiting(&drive, 10);
+        let (_, page) = redirect_with(&url, "code=abc&state={state}");
+        assert!(page.contains("failed"));
+        let error = handle.join().unwrap().unwrap_err();
+        assert_eq!(error, CloudError::ClientRejected, "status {status}");
+        assert!(!drive.is_connected());
+        assert_eq!(raw(&store, KEY_REFRESH_TOKEN), None);
+        let shown = format!("{error:?}");
+        for secret in ["client-secret-value", "abc", "Unauthorized"] {
+            assert!(!shown.contains(secret), "{shown}");
+        }
+    }
+}
+
+#[test]
+fn invalid_client_on_refresh_is_client_rejected_and_keeps_the_sign_in() {
+    let server = MockServer::start();
+    server.reply("/token", 401, INVALID_CLIENT);
+    let (drive, store) = connected(&server, "r1");
+    let error = drive.account().unwrap_err();
+    assert_eq!(error, CloudError::ClientRejected);
+    assert!(!format!("{error:?}").contains("client-secret-value"));
+    // The grant is not at fault: it stays, and the next call asks again.
+    assert_eq!(
+        stored_google_sign_in(&store),
+        Some(("client-id".into(), "r1".into()))
+    );
+    assert!(drive.is_connected());
+    assert_eq!(drive.account(), Err(CloudError::ClientRejected));
+    assert_eq!(server.requests("/token").len(), 2);
+}
+
 #[test]
 fn sign_out_revokes_and_clears_both_keys_even_if_revoke_fails() {
     let server = MockServer::start();

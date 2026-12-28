@@ -7,12 +7,6 @@ import SwiftUI
 /// model when the tab is shown and left.
 struct CloudPane: View {
     @ObservedObject var model: CloudSettingsModel
-    @State private var showsAdvanced: Bool
-
-    init(model: CloudSettingsModel, showsAdvanced: Bool = false) {
-        self.model = model
-        _showsAdvanced = State(initialValue: showsAdvanced)
-    }
 
     var body: some View {
         Pane {
@@ -26,7 +20,7 @@ struct CloudPane: View {
             }
             PaneGap()
             switch model.destination {
-            case .googleDrive: GoogleDriveRows(model: model, showsAdvanced: $showsAdvanced)
+            case .googleDrive: GoogleDriveRows(model: model)
             case .notBoringCloud: NotBoringCloudRows(model: model)
             }
         }
@@ -77,11 +71,10 @@ private struct Working: View {
 /// The Google Drive part: the account, centred, then Advanced.
 private struct GoogleDriveRows: View {
     @ObservedObject var model: CloudSettingsModel
-    @Binding var showsAdvanced: Bool
 
     /// Return saves while Advanced is open with something to save, and
     /// otherwise presses the account's own button.
-    private var savesOnReturn: Bool { showsAdvanced && model.canSaveCredentials }
+    private var savesOnReturn: Bool { model.showsAdvanced && model.canSaveCredentials }
 
     var body: some View {
         Heading(glyph: .googleDrive, sentence: model.driveSentence)
@@ -140,12 +133,12 @@ private struct GoogleDriveRows: View {
         PaneRow("") {
             // Only the triangle: the rows it opens are the pane's own, so
             // their labels stay in the label column.
-            DisclosureGroup("Advanced", isExpanded: Binding(get: { showsAdvanced }, set: { open in
+            DisclosureGroup("Advanced", isExpanded: Binding(get: { model.showsAdvanced }, set: { open in
                 // At once, as every other change in the settings window.
-                withTransaction(Transaction(animation: nil)) { showsAdvanced = open }
+                withTransaction(Transaction(animation: nil)) { model.showsAdvanced = open }
             })) { EmptyView() }
         }
-        if showsAdvanced {
+        if model.showsAdvanced {
             PaneRow("Client ID:") {
                 TextField("Client ID", text: $model.clientID)
                     .autocorrectionDisabled()

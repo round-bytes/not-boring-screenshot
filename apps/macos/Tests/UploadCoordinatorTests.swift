@@ -270,6 +270,15 @@ final class UploadCoordinatorTests: XCTestCase {
         XCTAssertEqual(settingsOpened, 2)
     }
 
+    func testARejectedClientFailsAsAReconnectDoes() async throws {
+        fake.result = .failure(CloudError.ClientRejected)
+        await uploadToTheEnd(try screenshot())
+        XCTAssertEqual(statuses.last, .failed("Google Drive needs to be reconnected"))
+        XCTAssertEqual(settingsOpened, 1, "Settings opens, where the client ID and secret are")
+        XCTAssertEqual(UploadCoordinator.failure(for: CloudError.ClientRejected, from: .googleDrive).message,
+                       UploadCoordinator.failure(for: CloudError.ReconnectRequired, from: .googleDrive).message)
+    }
+
     func testEachRefusalHasItsOwnMessage() async throws {
         let cases: [(Error, String)] = [
             (CloudError.QuotaExceeded, "Google Drive is full."),

@@ -188,18 +188,19 @@ final class UploadCoordinator {
     }
 
     /// What the person is told, by the kind of error only: never anything an
-    /// error carries.
+    /// error carries. Every case is listed, so a new one has to be decided.
     static func failure(for error: Error, from kind: UploadDestinationKind) -> (message: String, opensSettings: Bool) {
         guard let error = error as? CloudError else { return (failedMessage, false) }
         switch error {
-        case .ReconnectRequired: return (reconnectMessage(for: kind), true)
+        // A wrong client ID or secret is mended where a reconnect is.
+        case .ReconnectRequired, .ClientRejected: return (reconnectMessage(for: kind), true)
         // Signed out meanwhile, or stopped by the core when nobody cancelled.
         case .NotConnected, .NotConfigured, .Cancelled: return (notReadyMessage, true)
         case .Network: return (noConnectionMessage, false)
         case .QuotaExceeded: return (driveFullMessage, false)
         case .TooLarge: return (tooLargeMessage, false)
         case .UnsupportedType: return (unsupportedTypeMessage, false)
-        default: return (failedMessage, false)
+        case .TimedOut, .StateMismatch, .AccessDenied, .Server, .Io, .Store: return (failedMessage, false)
         }
     }
 

@@ -63,6 +63,9 @@ pub enum CloudError {
     NotConfigured,
     NotConnected,
     ReconnectRequired,
+    /// Google refused the client ID or secret (`invalid_client`). The stored sign-in is kept:
+    /// the client is wrong, not the grant.
+    ClientRejected,
     Cancelled,
     TimedOut,
     StateMismatch,

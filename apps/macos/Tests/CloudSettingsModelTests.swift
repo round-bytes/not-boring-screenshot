@@ -651,6 +651,7 @@ final class CloudSettingsModelTests: XCTestCase {
             (.StateMismatch, .error("Could not connect.")),
             (.Server(status: 500, message: "boom"), .error("Could not connect.")),
             (.Io("the browser could not be opened"), .error("Could not connect.")),
+            (.ClientRejected, .error("Google did not accept the client ID or secret. Check them under Advanced.")),
             (.Cancelled, .disconnected),
         ]
         for (error, expected) in cases {
@@ -658,6 +659,19 @@ final class CloudSettingsModelTests: XCTestCase {
             await model.connectDrive()
             XCTAssertEqual(model.driveStatus, expected, "\(error)")
         }
+    }
+
+    func testARejectedClientOpensAdvanced() async {
+        await startDisconnected()
+        XCTAssertFalse(model.showsAdvanced, "closed while Google Drive is set up")
+        drive.queue(.failure(.TimedOut))
+        await model.connectDrive()
+        XCTAssertFalse(model.showsAdvanced, "a refusal that is not about the client leaves it")
+        drive.queue(.failure(.ClientRejected))
+        await model.connectDrive()
+        XCTAssertEqual(model.driveError, "Google did not accept the client ID or secret. Check them under Advanced.")
+        XCTAssertTrue(model.showsAdvanced, "where the client ID and secret are")
+        XCTAssertTrue(model.canConnectDrive, "Try Again")
     }
 
     func testCancelConnectDriveReturnsToDisconnected() async {
@@ -859,7 +873,7 @@ final class CloudSettingsModelTests: XCTestCase {
         await model.refresh()
         model.serverURL = "https://c.example.com"
         let cases: [(CloudError, String)] = [
-            (.NotConfigured, "That address is not usable."),
+            (.NotConfigured, "The address must start with https:// and have no path."),
             (.AccessDenied, "The server refused this token."),
             (.Network("connection refused by c.example.com"), "No connection."),
             (.Server(status: 500, message: "boom"), "Could not connect."),
@@ -921,7 +935,7 @@ final class CloudSettingsModelTests: XCTestCase {
         model.token = "t1"
         cloud.queue(.failure(.NotConfigured))
         await model.connectCloud()
-        XCTAssertEqual(model.cloudStatus, .error("That address is not usable."))
+        XCTAssertEqual(model.cloudStatus, .error(CloudSettingsModel.unusableAddress))
         XCTAssertEqual(settings.cloudServerURL, "https://a.example.com", "only an address the server took is kept")
         XCTAssertEqual(cloud.calls, ["reload", "connect", "reload"], "the service goes back to the kept address")
         XCTAssertEqual(model.serverURL, "a-token-pasted-in-the-wrong-field", "the field keeps what was typed, to correct it")
