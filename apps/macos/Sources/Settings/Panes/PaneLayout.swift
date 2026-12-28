@@ -16,6 +16,9 @@ let panePadding: CGFloat = 20
 /// label column, so its lines are no longer than a row's.
 let paneSentenceWidth: CGFloat = settingsPaneWidth - 2 * panePadding - paneLabelWidth
 
+/// Between a line's small glyph and its words, as a failure's warning sign.
+let paneGlyphGap: CGFloat = 4
+
 /// The colour of the glyph that marks a failure in a pane.
 let paneFailureTint = Color(nsColor: .systemRed)
 
@@ -83,7 +86,7 @@ struct PaneFailure: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        HStack(alignment: .firstTextBaseline, spacing: paneGlyphGap) {
             Image(nsImage: Icon.image(.failure, "", for: .paneNote) ?? NSImage())
                 .renderingMode(.template)
                 .foregroundStyle(paneFailureTint)

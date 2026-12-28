@@ -213,7 +213,8 @@ final class CloudSettingsModel: ObservableObject {
 
     /// Asks both services where things stand and sets both statuses. A sign-in
     /// that waits for the browser, and a status an action is about to set, are
-    /// left alone. The pane calls this whenever it appears.
+    /// left alone. The settings window calls this each time the Cloud tab is
+    /// shown.
     func refresh() async {
         async let driveDone: Void = refreshDriveUnlessBusy()
         async let cloudDone: Void = refreshCloudUnlessBusy()

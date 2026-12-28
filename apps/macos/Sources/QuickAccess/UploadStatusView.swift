@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-/// The small round cancel at the end of an upload's bar: a disc lighter and
+/// The small round cancel at the end of an upload's bar: a disc dimmer and
 /// smaller than a card's corner buttons, in the middle of a corner button's
 /// area, all of which takes the click. Only the first click of a multiple
 /// click presses it. Its colours are fixed, as the card's buttons' are.
@@ -15,7 +15,7 @@ final class UploadCancelButton: FirstMouseButton {
         image = Icon.image(.close, "Cancel Upload", for: .uploadCancel)
         imagePosition = .imageOnly
         imageScaling = .scaleNone
-        contentTintColor = OverlayLayout.uploadCancelInk
+        contentTintColor = CardButton.ink
         toolTip = "Cancel Upload"
         setAccessibilityLabel("Cancel Upload")
         appearance = NSAppearance(named: .aqua)
@@ -87,7 +87,7 @@ final class UploadStatusView: NSView {
         track.lineWidth = OverlayLayout.uploadBarTrackEdgeWidth
         fill.fillColor = nil
         fill.strokeColor = Brand.accent.cgColor
-        fill.lineWidth = OverlayLayout.progressLineWidth
+        fill.lineWidth = OverlayLayout.uploadBarLineWidth
         fill.lineCap = .round
         fill.strokeEnd = 0
         bar.layer?.addSublayer(track)
@@ -130,7 +130,11 @@ final class UploadStatusView: NSView {
     /// Shows `look` with `text`, and the check mark over the words when
     /// `showsGlyph`. A bar starts empty.
     func show(_ look: Look, text: String, showsGlyph: Bool) {
-        if look == .uploading && self.look != .uploading { setProgress(0, animated: false) }
+        if look == .uploading && self.look != .uploading {
+            // From nothing, at once: a move of the last bar does not carry on.
+            fill.removeAnimation(forKey: "strokeEnd")
+            setProgress(0, animated: false)
+        }
         self.look = look
         words.stringValue = text
         glyph.isHidden = !showsGlyph
@@ -148,6 +152,8 @@ final class UploadStatusView: NSView {
     var font: NSFont? { words.font }
     var showsGlyph: Bool { !glyph.isHidden }
     var progress: Double { Double(fill.strokeEnd) }
+    /// The bar's coloured part moving on, while it moves.
+    var barMove: CAAnimation? { fill.animation(forKey: "strokeEnd") }
     var textFrame: CGRect { words.convert(words.bounds, to: self) }
     /// The check mark as it is laid out: without the room its symbol keeps
     /// under its baseline.
@@ -178,7 +184,7 @@ final class UploadStatusView: NSView {
     /// From the card's leading inset to just short of the cancel's disc,
     /// level with its middle.
     private func layOutBar() {
-        let line = OverlayLayout.progressLineWidth
+        let line = OverlayLayout.uploadBarLineWidth
         let midY = ThumbnailView.cornerInset + ThumbnailView.cornerButtonSize / 2
         let discMinX = bounds.width - ThumbnailView.cornerInset - (ThumbnailView.cornerButtonSize + OverlayLayout.uploadCancelSize) / 2
         let start = OverlayLayout.uploadBarInset, end = discMinX - OverlayLayout.uploadBarGap

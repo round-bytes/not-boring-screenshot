@@ -27,11 +27,15 @@ case "${1:-}" in
     LOG="$(mktemp)"
     trap 'rm -f "$LOG"' EXIT
     status=0
+    # A test that waits for ever fails after its allowance instead of
+    # holding up the whole run.
     xcodebuild test \
       -project apps/macos/NotBoringScreenshot.xcodeproj \
       -scheme NotBoringScreenshot \
       -destination 'platform=macOS' \
       -derivedDataPath apps/macos/.derived \
+      -test-timeouts-enabled YES \
+      -default-test-execution-time-allowance 120 \
       ${only[@]+"${only[@]}"} >"$LOG" 2>&1 || status=$?
     grep -E "error:|Test Case .*(passed|failed)|Executed [0-9]+ test|\*\* TEST" "$LOG" || true
     if [[ $status -ne 0 ]]; then

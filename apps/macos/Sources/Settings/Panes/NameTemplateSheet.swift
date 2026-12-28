@@ -60,7 +60,7 @@ struct NameTemplateSheet: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
+        .padding(panePadding)
         .frame(width: 460)
     }
 }

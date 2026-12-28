@@ -529,9 +529,10 @@ final class ThumbnailView: NSView, NSDraggingSource {
             hoverLayer.takesClicks = true
             setAccessibilityValue(nil)
             announced = nil
-            let number = statusNumber
+            // Hidden once faded, unless a look came back meanwhile: a status
+            // without one (idle, a GIF being made) leaves it to go.
             fade(uploadStatus, to: 0) { [weak self] in
-                guard let self, self.statusNumber == number else { return }
+                guard let self, self.uploadLook == nil else { return }
                 self.uploadStatus.isHidden = true
             }
         }

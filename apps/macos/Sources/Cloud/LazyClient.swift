@@ -63,7 +63,8 @@ final class LazyClient<Configuration, Client: AnyObject>: @unchecked Sendable {
         queue.async(execute: work)
     }
 
-    /// Returns once the work already on the queue has run.
+    /// Returns once the work already on the queue has run. For tests, which
+    /// wait on it.
     func settled() async {
         await withCheckedContinuation { continuation in
             queue.async { continuation.resume() }

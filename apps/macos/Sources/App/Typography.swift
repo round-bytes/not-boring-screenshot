@@ -30,8 +30,11 @@ enum Typography {
     static let keystrokes = NSFont.systemFont(ofSize: 28, weight: .semibold)
     /// A recording's badge on its card and in the history.
     static let cardStatus = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
-    /// The words of an upload's status on a card ("Uploading…", "Link copied").
-    static let uploadStatus = NSFont.systemFont(ofSize: 12, weight: .medium)
+    /// The words of an upload's status on a card ("Uploading…", "Link copied"):
+    /// the buttons' size, a step lighter, as they are read rather than pressed.
+    static let uploadStatus = NSFont.systemFont(ofSize: cardSize, weight: .regular)
+    /// The letters cut out of the GIF badge glyph, on its 18-unit square.
+    static let gifBadge = NSFont.systemFont(ofSize: 7.6, weight: .heavy)
     /// The size readout on a pinned image.
     static let pinReadout = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize + 1, weight: .semibold)
 }

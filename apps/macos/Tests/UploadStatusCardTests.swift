@@ -90,7 +90,8 @@ final class UploadStatusCardTests: XCTestCase {
         XCTAssertEqual(view.accessibilityValue() as? String, "Uploading…", "VoiceOver reads the status")
 
         XCTAssertEqual(view.statusFont, Typography.uploadStatus, "the words' own size, not the badge's")
-        XCTAssertEqual(Icon.Place.cardStatus.weight, .medium, "the check mark at the words' weight")
+        XCTAssertEqual(Typography.uploadStatus, NSFont.systemFont(ofSize: Typography.cardSize, weight: .regular), "regular words")
+        XCTAssertEqual(Icon.Place.cardStatus.weight, .regular, "the check mark at the words' weight")
 
         let cancel = try XCTUnwrap(view.allButtons.first { $0.toolTip == "Cancel Upload" })
         XCTAssertEqual(view.allButtons, [cancel], "the hover buttons are hidden meanwhile")
@@ -98,7 +99,7 @@ final class UploadStatusCardTests: XCTestCase {
         // A small disc, in the middle of a corner button's area, all of which takes the click.
         let disc = try XCTUnwrap(cancel as? UploadCancelButton).discFrame
         XCTAssertEqual(disc.size, CGSize(width: OverlayLayout.uploadCancelSize, height: OverlayLayout.uploadCancelSize))
-        XCTAssertLessThan(OverlayLayout.uploadCancelSize, ThumbnailView.cornerButtonSize, "lighter than the corner buttons")
+        XCTAssertLessThanOrEqual(OverlayLayout.uploadCancelSize, 14, "lighter than the corner buttons")
         let cancelFrame = frame(of: cancel, in: view)
         XCTAssertEqual(cancelFrame.size, CGSize(width: ThumbnailView.cornerButtonSize, height: ThumbnailView.cornerButtonSize))
         XCTAssertEqual(view.bounds.maxX - cancelFrame.maxX, ThumbnailView.cornerInset, accuracy: 0.5)
@@ -111,7 +112,8 @@ final class UploadStatusCardTests: XCTestCase {
 
         // A thin bar along the bottom, inside the card's inset, that ends short of the cancel's disc.
         let bar = view.uploadBarFrame
-        XCTAssertEqual(bar.height, OverlayLayout.progressLineWidth)
+        XCTAssertEqual(bar.height, OverlayLayout.uploadBarLineWidth)
+        XCTAssertLessThan(OverlayLayout.uploadBarLineWidth, OverlayLayout.progressLineWidth, "thinner than a GIF's ring")
         XCTAssertEqual(bar.midY, cancelFrame.midY, accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(bar.minX, ThumbnailView.cornerInset)
         XCTAssertEqual(cancelFrame.midX - OverlayLayout.uploadCancelSize / 2 - bar.maxX, OverlayLayout.uploadBarGap, accuracy: 0.5)
@@ -256,6 +258,54 @@ final class UploadStatusCardTests: XCTestCase {
         }
     }
 
+    /// The cancel's disc is clearly dimmer than the words, over a white
+    /// capture and a black one, and its cross still reads on it.
+    func testTheCancelIsDimmerThanTheWords() throws {
+        for fill in [NSColor.white, .black] {
+            let (disc, cross) = try Self.cancelColours(over: fill)
+            let words = Self.luminance(try XCTUnwrap(OverlayLayout.cardInk.usingColorSpace(.sRGB)))
+            XCTAssertLessThan(Self.luminance(disc), words * 0.6, "\(fill): the disc \(disc)")
+            let (a, b) = (Self.luminance(disc), Self.luminance(cross))
+            XCTAssertGreaterThanOrEqual((max(a, b) + 0.05) / (min(a, b) + 0.05), 3, "\(fill): the cross on the disc")
+        }
+    }
+
+    /// The colours of the cancel's disc and of its cross as drawn, on a card
+    /// over a capture filled with `fill`.
+    private static func cancelColours(over fill: NSColor) throws -> (disc: NSColor, cross: NSColor) {
+        let (view, rep) = try drawn(over: fill, .uploading(0.4))
+        let cancel = try XCTUnwrap(view.allButtons.first as? UploadCancelButton)
+        let disc = cancel.convert(cancel.discFrame, to: view)
+        let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+        func colour(_ point: CGPoint) throws -> NSColor {
+            try XCTUnwrap(rep.colorAt(x: Int(point.x * scale), y: Int((view.bounds.height - point.y) * scale))?.usingColorSpace(.sRGB))
+        }
+        // Beside the cross, inside the disc; and the cross's middle.
+        return (try colour(CGPoint(x: disc.midX + disc.width * 0.32, y: disc.midY)), try colour(CGPoint(x: disc.midX, y: disc.midY)))
+    }
+
+    /// A card over a capture filled with `fill`, showing `status`, and its
+    /// cached copy.
+    private static func drawn(over fill: NSColor, _ status: CardStatus) throws -> (ThumbnailView, NSBitmapImageRep) {
+        let image = NSImage(size: CGSize(width: 1440, height: 900), flipped: false) { rect in
+            fill.setFill()
+            rect.fill()
+            return true
+        }
+        let view = ThumbnailView(captureID: UUID(), image: image, size: OverlayLayout.cardSize, showsUpload: true)
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: view.frame.size),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = view
+        view.setStatus(status)
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return (view, rep)
+    }
+
     /// The contrast of the words' ink with the status's backdrop beside them,
     /// on a card over a capture filled with `fill`.
     static func contrast(over fill: NSColor, _ status: CardStatus) throws -> Double {
@@ -390,6 +440,39 @@ final class UploadStatusCardTests: XCTestCase {
         } else {
             XCTAssertNil(fade(of: view.statusCover))
         }
+    }
+
+    /// A new upload's bar starts empty at once: a move of the last upload's
+    /// bar still under way does not carry on into it.
+    func testANewUploadsBarDoesNotRunBack() throws {
+        let view = makeView()
+        _ = onScreen(view)
+        let status = try XCTUnwrap(view.statusCover as? UploadStatusView)
+        view.setStatus(.uploading(0.2))
+        view.setStatus(.uploading(0.7))
+        if Motion.currentDuration > 0 {
+            XCTAssertNotNil(status.barMove, "the bar moves on to 0.7")
+        }
+        view.setStatus(.failed("Upload failed."))
+        view.setStatus(.uploading(0))
+        XCTAssertNil(status.barMove, "nothing moves the new bar")
+        XCTAssertEqual(try XCTUnwrap(view.uploadProgress), 0)
+    }
+
+    /// Once a status has gone, its cover is hidden, even when another status
+    /// without a look comes before the fade ends: nothing of it, its cancel
+    /// included, stays for VoiceOver.
+    func testTheCoverIsHiddenOnceItHasFaded() throws {
+        let view = makeView()
+        _ = onScreen(view)
+        view.setStatus(.uploading(0.5))
+        view.setStatus(.idle)
+        view.setStatus(.idle)
+        let faded = expectation(description: "past the fade")
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.currentDuration + 0.3) { faded.fulfill() }
+        wait(for: [faded], timeout: Motion.currentDuration + 5)
+        XCTAssertTrue(view.statusCover.isHidden)
+        XCTAssertEqual(view.allButtons.filter { $0.toolTip == "Cancel Upload" }, [])
     }
 
     func testTheRingStaysForAGifBeingMade() {

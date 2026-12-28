@@ -73,7 +73,7 @@ private struct OptionsSheet<Content: View>: View {
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
+        .padding(panePadding)
         .frame(width: 340)
     }
 }

@@ -131,7 +131,7 @@ final class UploadCoordinator {
     }
 
     /// Returns once every upload started so far has returned, those that were
-    /// cancelled included.
+    /// cancelled included. For tests, which wait on it.
     func settled() async {
         while let task = tasks.values.first {
             await task.value

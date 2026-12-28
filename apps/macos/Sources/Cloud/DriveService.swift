@@ -68,11 +68,6 @@ final class DriveService: UploadDestination {
         }
     }
 
-    deinit {
-        // A sign-in that still waits for the browser ends with the service.
-        client.ifBuilt { $0.cancelSignIn() }
-    }
-
     /// A client ID is set.
     func isConfigured() async -> Bool {
         await client.get() != nil
@@ -157,7 +152,8 @@ final class DriveService: UploadDestination {
         return UploadedFile(result)
     }
 
-    /// Returns once the work already on the service's queue has run.
+    /// Returns once the work already on the service's queue has run. For
+    /// tests, which wait on it.
     func settled() async {
         await client.settled()
     }

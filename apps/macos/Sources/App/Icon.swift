@@ -68,7 +68,7 @@ enum Icon {
             case .gridCell, .listRow: .medium
             case .paneHero, .paneNote: .semibold
             // As `Typography.uploadStatus`.
-            case .cardStatus: .medium
+            case .cardStatus: .regular
             case .uploadCancel: .bold
             }
         }
@@ -453,7 +453,7 @@ private struct DrawnGlyph {
     /// the square and two thirds as tall.
     func gifBadge() {
         fill(CGPath(roundedRect: CGRect(x: 0.5, y: 4, width: 17, height: 10), cornerWidth: 2.5, cornerHeight: 2.5, transform: nil))
-        let font = NSFont.systemFont(ofSize: 7.6, weight: .heavy)
+        let font = Typography.gifBadge
         let letters = NSAttributedString(string: "GIF", attributes: [.font: font, .foregroundColor: NSColor.black, .kern: 0.3])
         // The capitals centred in the badge (y down: the line's top, then its baseline).
         clear { letters.draw(at: CGPoint(x: 9 - letters.size().width / 2, y: 9 - font.ascender + font.capHeight / 2)) }

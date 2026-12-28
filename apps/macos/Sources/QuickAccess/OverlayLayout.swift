@@ -88,8 +88,11 @@ enum OverlayLayout {
 
     // MARK: Status
 
-    /// The line of the ring (a GIF being made) and of the bar (an upload).
+    /// The line of the ring in the middle of a card whose GIF is being made.
     static let progressLineWidth: CGFloat = 4
+    /// The line of an upload's bar: thinner than the ring, as it runs along
+    /// the card's edge rather than in its middle.
+    static let uploadBarLineWidth: CGFloat = 3
     /// The ring in the middle of a card whose GIF is being made.
     static let progressRingRadius: CGFloat = 17
     /// Under the coloured part of the ring.
@@ -112,12 +115,13 @@ enum OverlayLayout {
     static let uploadBarInset: CGFloat = 14
     /// From the upload bar's end to the cancel button's disc.
     static let uploadBarGap: CGFloat = 8
-    /// The upload's cancel: a small disc, lighter than the corner buttons. It
-    /// takes clicks over a corner button's area, centred on the disc.
-    static let uploadCancelSize: CGFloat = 16
-    static let uploadCancelFill = NSColor.white.withAlphaComponent(0.78)
-    static let uploadCancelPressedFill = NSColor.white.withAlphaComponent(0.6)
-    static let uploadCancelInk = NSColor(white: 0.12, alpha: 1)
+    /// The upload's cancel: a small disc, smaller than the corner buttons and
+    /// dimmer than the status's words, with the buttons' dark cross
+    /// (`CardButton.ink`). It takes clicks over a corner button's area,
+    /// centred on the disc.
+    static let uploadCancelSize: CGFloat = 14
+    static let uploadCancelFill = NSColor.white.withAlphaComponent(0.5)
+    static let uploadCancelPressedFill = NSColor.white.withAlphaComponent(0.35)
     /// Between the check mark and "Link copied" under it.
     static let statusGlyphGap: CGFloat = 8
     /// From the card's sides to a status's words.
