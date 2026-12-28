@@ -1211,8 +1211,8 @@ the camera or the keystrokes are turned on.
 5. Restart: the time begins at 0:00 again and the movie has only what came
    after. Discard: no thumbnail, and nothing in Capture History. Restart and
    Stop right after each other, a few times: nothing goes on recording.
-6. The thumbnail has Trim (12f) but no Annotate and no Pin. Copy, then ⌘V in Finder and in a
-   chat app: the movie file. Save: "Recording" and the date in the save
+6. The thumbnail has Trim (12f) and Upload (section 14) but no Annotate and
+   no Pin. Copy, then ⌘V in Finder and in a chat app: the movie file. Save: "Recording" and the date in the save
    folder. Drag it into Finder: the same name. In Capture History it has its
    length on it; Restore, Copy, Save and Delete work.
 7. Record Screen, then Space or Options › Record a Window, and click a window: it is recorded at
@@ -1363,8 +1363,8 @@ movie, unlike the controls and the dimming.
    both are still on for the next video. Cursor, Clicks, Keystrokes and Camera
    are in the GIF as in a video.
 4. While the ring fills, point at the thumbnail: only the X and Cancel are
-   there. A double-click, a drag, ⌘C and ⌘S do nothing. The menu has Cancel
-   GIF, Close and Close All. Meanwhile take a screenshot and annotate it:
+   there. A double-click, a drag, ⌘C, ⌘S and ⌘U do nothing. The menu has
+   Cancel GIF, Close and Close All. Meanwhile take a screenshot and annotate it:
    nothing waits for the GIF.
 5. Cancel: the thumbnail goes, and Capture History has neither a GIF nor a
    video of it.
