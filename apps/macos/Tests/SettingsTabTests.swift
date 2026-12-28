@@ -74,9 +74,11 @@ final class SettingsTabTests: XCTestCase {
         return (SettingsWindowController(environment: env), model)
     }
 
-    /// A Google sign-in that ends in the browser (connected, refused or timed
-    /// out) brings the app forward with Settings in front, while Settings is
-    /// open; one cancelled in the tab, or ending with Settings closed, does not.
+    /// A Google sign-in that ends in the browser, connected or refused,
+    /// brings the app forward with Settings in front, while Settings is open.
+    /// One that timed out does not: minutes after Connect, the person may be
+    /// at work elsewhere. Nor does one cancelled in the tab, or one ending with
+    /// Settings closed.
     func testTheEndOfASignInBringsSettingsForward() async {
         let (controller, model) = cloudWindow()
         defer { controller.close() }
@@ -90,10 +92,14 @@ final class SettingsTabTests: XCTestCase {
 
         drive.queue(.failure(.TimedOut))
         await model.connectDrive()
-        XCTAssertEqual(broughtForward, 1, "timed out")
+        XCTAssertEqual(model.driveStatus, .error(CloudSettingsModel.signInTimedOut))
+        XCTAssertEqual(broughtForward, 0, "timed out")
         drive.queue(.failure(.AccessDenied))
         await model.connectDrive()
-        XCTAssertEqual(broughtForward, 2, "refused")
+        XCTAssertEqual(broughtForward, 1, "refused")
+        drive.queue(.failure(.ClientRejected))
+        await model.connectDrive()
+        XCTAssertEqual(broughtForward, 2, "the client refused")
 
         // Cancelled in the tab: the person is there already.
         let waiting = expectation(description: "the sign-in waits")
@@ -112,9 +118,41 @@ final class SettingsTabTests: XCTestCase {
         // Settings closed meanwhile: nothing comes forward.
         await model.disconnectDrive()
         controller.close()
-        drive.queue(.failure(.TimedOut))
+        drive.queue(.failure(.AccessDenied))
         await model.connectDrive()
         XCTAssertEqual(broughtForward, 3, "Settings is closed")
+    }
+
+    /// Leaving the Cloud tab does not end a sign-in that waits. When it ends,
+    /// Settings comes forward on the Cloud tab, which shows the outcome as the
+    /// sign-in left it, not as a fresh look at the account would.
+    func testASignInEndsOnTheCloudTab() async throws {
+        let (controller, model) = cloudWindow()
+        defer { controller.close() }
+        controller.bringForward = {}
+        settings.googleClientID = "abc.apps.googleusercontent.com"
+        secrets.plant(GoogleCredentials.secretKey, "s0")
+        controller.show(tab: .cloud)
+        await model.refresh()
+
+        controller.select(.general)
+        drive.queue(.failure(.ClientRejected))
+        await model.connectDrive()
+        XCTAssertEqual(controller.selectedTabIdentifier, SettingsTab.cloud.rawValue)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(model.driveStatus, .error(CloudSettingsModel.clientRejected), "the outcome stays in sight")
+
+        controller.select(.general)
+        drive.queue(.success(Account(email: "a@example.com", displayName: "A")))
+        await model.connectDrive()
+        XCTAssertEqual(controller.selectedTabIdentifier, SettingsTab.cloud.rawValue)
+
+        // A time-out leaves Settings where it is.
+        await model.disconnectDrive()
+        controller.select(.general)
+        drive.queue(.failure(.TimedOut))
+        await model.connectDrive()
+        XCTAssertEqual(controller.selectedTabIdentifier, SettingsTab.general.rawValue)
     }
 
     func testClosingTheWindowForgetsWhatWasTyped() async {

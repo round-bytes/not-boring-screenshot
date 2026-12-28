@@ -81,9 +81,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             self?.tabChosen(item?.identifier as? String)
         }
         // The browser has the screen during a sign-in; once it ends, Settings
-        // comes back to say how it went.
+        // comes back on the Cloud tab to say how it went. Leaving that tab
+        // does not end a sign-in that waits.
         environment.cloudSettings?.onSignInEnded = { [weak self] in
             guard let self, self.isOpen else { return }
+            self.selectKeepingCloudStatus()
             self.bringForward()
         }
     }
@@ -160,10 +162,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// shown, and forgets what was typed in it once another tab is chosen.
     private func tabChosen(_ identifier: String?) {
         if identifier == SettingsTab.cloud.rawValue {
-            cloudTabShown()
+            if !keepsCloudStatus { cloudTabShown() }
         } else {
             environment.cloudSettings?.forgetTypedSecrets()
         }
+    }
+
+    /// While set, choosing the Cloud tab does not ask the services again.
+    private var keepsCloudStatus = false
+
+    /// The Cloud tab, with the status a sign-in has just set: asking the
+    /// services again would put "not connected" in place of a refusal.
+    private func selectKeepingCloudStatus() {
+        keepsCloudStatus = true
+        defer { keepsCloudStatus = false }
+        select(.cloud)
     }
 
     private func cloudTabShown() {

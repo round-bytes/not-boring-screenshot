@@ -57,6 +57,7 @@ final class CloudSettingsModel: ObservableObject {
     static let secretNotSaved = "The client secret could not be saved."
     static let couldNotDisconnect = "Could not disconnect."
     static let signInCancelled = "Sign-in cancelled."
+    static let signInTimedOut = "The sign-in took too long. Try again."
     static let cloudIntro = "A small server you host yourself. Links open a page that shows the capture."
 
     /// The guides, on GitHub, on the default branch.
@@ -102,9 +103,11 @@ final class CloudSettingsModel: ObservableObject {
     /// Tells VoiceOver what changed. The app's posts an announcement; tests
     /// put their own.
     var announce: @MainActor (String) -> Void = CloudSettingsModel.postAnnouncement
-    /// Told when a Google sign-in ends in the browser: connected, refused or
-    /// timed out, but not cancelled in the tab, where the person is already.
-    /// The settings window brings itself forward; the model knows no windows.
+    /// Told when a Google sign-in ends in the browser, connected or refused.
+    /// Not when it timed out, minutes after Connect, when the person may be
+    /// at work elsewhere; nor when cancelled in the tab, where the person is
+    /// already. The settings window brings itself forward; the model knows
+    /// no windows.
     var onSignInEnded: (@MainActor () -> Void)?
 
     private let drive: DriveConnecting
@@ -280,7 +283,7 @@ final class CloudSettingsModel: ObservableObject {
         case .disconnected: announce(Self.signInCancelled)
         default: announce(driveSentence)
         }
-        if outcome != .disconnected { onSignInEnded?() }
+        if outcome != .disconnected, outcome != .error(Self.signInTimedOut) { onSignInEnded?() }
     }
 
     /// Ends the sign-in that waits; `connectDrive` then returns to disconnected.
@@ -470,7 +473,7 @@ final class CloudSettingsModel: ObservableObject {
     static func driveRefusal(_ error: Error) -> String? {
         switch error as? CloudError {
         case .Cancelled: nil
-        case .TimedOut: "The sign-in took too long. Try again."
+        case .TimedOut: signInTimedOut
         case .AccessDenied: "Google did not give access."
         case .Network: "No connection."
         case .ClientRejected: clientRejected
