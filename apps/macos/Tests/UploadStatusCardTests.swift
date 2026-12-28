@@ -99,7 +99,7 @@ final class UploadStatusCardTests: XCTestCase {
         // A small disc, in the middle of a corner button's area, all of which takes the click.
         let disc = try XCTUnwrap(cancel as? UploadCancelButton).discFrame
         XCTAssertEqual(disc.size, CGSize(width: OverlayLayout.uploadCancelSize, height: OverlayLayout.uploadCancelSize))
-        XCTAssertLessThanOrEqual(OverlayLayout.uploadCancelSize, 14, "lighter than the corner buttons")
+        XCTAssertLessThanOrEqual(OverlayLayout.uploadCancelSize, 14, "smaller than the corner buttons")
         let cancelFrame = frame(of: cancel, in: view)
         XCTAssertEqual(cancelFrame.size, CGSize(width: ThumbnailView.cornerButtonSize, height: ThumbnailView.cornerButtonSize))
         XCTAssertEqual(view.bounds.maxX - cancelFrame.maxX, ThumbnailView.cornerInset, accuracy: 0.5)
