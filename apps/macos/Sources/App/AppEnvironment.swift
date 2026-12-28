@@ -408,10 +408,32 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
     }
 
-    /// Whether the app may quit now. While something is being recorded, made
-    /// into a GIF or trimmed, it may not: `reply` is called when that is
-    /// complete, or when it takes too long to keep a logout waiting.
+    /// Asks whether to quit while `count` captures upload: true quits.
+    /// Replaceable for tests, which show no alert.
+    var confirmQuitWhileUploading: (_ count: Int) -> Bool = { count in
+        ScreenPresence.runModal(AppEnvironment.quitWhileUploadingAlert(count: count)) == .alertFirstButtonReturn
+    }
+
+    /// The question asked before quitting while `count` captures upload.
+    static func quitWhileUploadingAlert(count: Int) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = count == 1 ? "An upload is still running" : "\(count) uploads are still running"
+        alert.informativeText = count == 1 ? "Quitting stops it, and no link is copied." : "Quitting stops them, and no links are copied."
+        alert.addButton(withTitle: "Quit").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        return alert
+    }
+
+    /// Whether the app may quit now. While a capture uploads, the person is
+    /// asked first: Cancel keeps the app, Quit stops the uploads. While
+    /// something is being recorded, made into a GIF or trimmed, it may not
+    /// quit yet: `reply` is called when that is complete, or when it takes
+    /// too long to keep a logout waiting.
     func shouldTerminate(reply: @escaping () -> Void) -> NSApplication.TerminateReply {
+        if let uploads, uploads.isUploadingAny {
+            guard confirmQuitWhileUploading(uploads.uploadCount) else { return .terminateCancel }
+            uploads.cancelAll()
+        }
         let isRecording = madeRecorder.map { $0.state != .idle } ?? false
         guard isRecording || gifs.isBusy || trims.contains(where: \.isExporting) else { return .terminateNow }
         isQuitting = true

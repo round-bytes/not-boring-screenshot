@@ -119,6 +119,17 @@ final class UploadCoordinator {
 
     func isUploading(_ id: UUID) -> Bool { running[id] != nil }
 
+    /// How many captures are uploading now.
+    var uploadCount: Int { running.count }
+
+    /// Whether any capture is uploading now.
+    var isUploadingAny: Bool { !running.isEmpty }
+
+    /// Stops every upload, as `cancel(id:)` stops one.
+    func cancelAll() {
+        for id in Array(running.keys) { cancel(id: id) }
+    }
+
     /// Returns once every upload started so far has returned, those that were
     /// cancelled included.
     func settled() async {

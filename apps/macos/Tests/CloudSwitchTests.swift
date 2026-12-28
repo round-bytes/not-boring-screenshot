@@ -387,6 +387,54 @@ final class CloudSwitchTests: XCTestCase {
         XCTAssertTrue(titles().contains("Upload"), "once it is over, another can start")
     }
 
+    // MARK: Quitting
+
+    /// Quitting while an upload runs asks first. Cancel keeps the app and
+    /// the upload; Quit stops the upload and quits.
+    func testQuittingWhileUploadingAsksFirst() async throws {
+        let drive = FakeDestination()
+        drive.finish.close()
+        let env = environment(drive)
+        var asked: [Int] = []
+        var answer = false
+        env.confirmQuitWhileUploading = { count in
+            asked.append(count)
+            return answer
+        }
+        XCTAssertEqual(env.shouldTerminate(reply: { XCTFail("nothing to wait for") }), .terminateNow)
+        XCTAssertEqual(asked, [], "nothing uploading, nothing asked")
+
+        let c = try capture()
+        env.upload(c)
+        await untilHeld(drive)
+        let uploads = try XCTUnwrap(env.uploads)
+        XCTAssertTrue(uploads.isUploadingAny)
+        XCTAssertEqual(env.shouldTerminate(reply: { XCTFail("not quitting") }), .terminateCancel)
+        XCTAssertEqual(asked, [1])
+        XCTAssertTrue(uploads.isUploading(c.id), "Cancel keeps the upload")
+        XCTAssertFalse(drive.sawCancel.isSet)
+
+        answer = true
+        XCTAssertEqual(env.shouldTerminate(reply: { XCTFail("nothing to wait for") }), .terminateNow)
+        XCTAssertEqual(asked, [1, 1])
+        XCTAssertFalse(uploads.isUploadingAny, "Quit stops the upload")
+        XCTAssertTrue(drive.sawCancel.isSet)
+        drive.finish.open()
+        await uploads.settled()
+        XCTAssertNil(pasteboard.string(forType: .string), "no link from an upload stopped at quit")
+    }
+
+    /// The question says what is running, and offers Quit and Cancel.
+    func testTheQuitQuestionSaysWhatIsRunning() {
+        let one = AppEnvironment.quitWhileUploadingAlert(count: 1)
+        XCTAssertEqual(one.messageText, "An upload is still running")
+        XCTAssertEqual(one.informativeText, "Quitting stops it, and no link is copied.")
+        XCTAssertEqual(one.buttons.map(\.title), ["Quit", "Cancel"])
+        let three = AppEnvironment.quitWhileUploadingAlert(count: 3)
+        XCTAssertEqual(three.messageText, "3 uploads are still running")
+        XCTAssertEqual(three.informativeText, "Quitting stops them, and no links are copied.")
+    }
+
     func testTheCardsCancelIsHandedOn() throws {
         let controller = quickAccess(FakeHooks(isCloudAvailable: true))
         var cancelled: [UUID] = []
