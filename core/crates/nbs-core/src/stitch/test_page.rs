@@ -100,7 +100,11 @@ pub(crate) fn page(w: u32, h: u32, seed: u64) -> Page {
 
 /// A paragraph of 2 to 8 text-like lines; returns the line below it.
 fn text(p: &mut Page, rng: &mut Rng, y0: u32) -> u32 {
-    let ink = [rng.range(20, 90) as u8, rng.range(20, 90) as u8, rng.range(20, 110) as u8];
+    let ink = [
+        rng.range(20, 90) as u8,
+        rng.range(20, 90) as u8,
+        rng.range(20, 110) as u8,
+    ];
     let mut y = y0;
     for _ in 0..rng.range(2, 9) {
         let glyph_height = rng.range(12, 21);
@@ -130,7 +134,11 @@ fn block(p: &mut Page, rng: &mut Rng, y0: u32) -> u32 {
     let height = rng.range(24, 121);
     let x0 = rng.range(0, 3) * 24;
     let x1 = p.w.saturating_sub(rng.range(0, 3) * 24);
-    let rgb = [rng.range(40, 230) as u8, rng.range(40, 230) as u8, rng.range(40, 230) as u8];
+    let rgb = [
+        rng.range(40, 230) as u8,
+        rng.range(40, 230) as u8,
+        rng.range(40, 230) as u8,
+    ];
     p.fill(x0, y0, x1, y0 + height, rgb);
     y0 + height
 }
@@ -165,7 +173,9 @@ pub(crate) fn expected(page: &Page, x: u32, y: u32, w: u32, h: u32) -> Vec<u8> {
 }
 
 pub(crate) fn to_rgba(bgra: &[u8]) -> Vec<u8> {
-    bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]).collect()
+    bgra.chunks_exact(4)
+        .flat_map(|p| [p[2], p[1], p[0], 255])
+        .collect()
 }
 
 /// Overwrites rows of a `w`-wide BGRA frame, from `y0` on, with `rows` (BGRA).
@@ -175,7 +185,15 @@ pub(crate) fn paste_rows(frame: &mut [u8], w: u32, y0: u32, rows: &[u8]) {
 }
 
 /// Fills a rectangle of a `w`-wide BGRA frame.
-pub(crate) fn fill_rect(frame: &mut [u8], w: u32, x0: u32, y0: u32, x1: u32, y1: u32, rgb: [u8; 3]) {
+pub(crate) fn fill_rect(
+    frame: &mut [u8],
+    w: u32,
+    x0: u32,
+    y0: u32,
+    x1: u32,
+    y1: u32,
+    rgb: [u8; 3],
+) {
     for y in y0..y1 {
         for x in x0..x1 {
             let i = (y as usize * w as usize + x as usize) * 4;
@@ -186,7 +204,12 @@ pub(crate) fn fill_rect(frame: &mut [u8], w: u32, x0: u32, y0: u32, x1: u32, y1:
 
 /// Fills `x0..x1` × `y0..y1` of a `w`-wide BGRA frame with new random
 /// pixels, clipped to the frame: a video, an animation.
-pub(crate) fn noise(frame: &mut [u8], w: u32, (x0, y0, x1, y1): (u32, u32, u32, u32), rng: &mut Rng) {
+pub(crate) fn noise(
+    frame: &mut [u8],
+    w: u32,
+    (x0, y0, x1, y1): (u32, u32, u32, u32),
+    rng: &mut Rng,
+) {
     let h = (frame.len() / (w as usize * 4)) as u32;
     for y in y0..y1.min(h) {
         for x in x0..x1.min(w) {
@@ -198,7 +221,11 @@ pub(crate) fn noise(frame: &mut [u8], w: u32, (x0, y0, x1, y1): (u32, u32, u32, 
 
 /// The part of the page area `x0..x1` × `y0..y1` that a frame at `y` of
 /// height `h` shows, in frame coordinates (empty when it shows none).
-pub(crate) fn on_frame((x0, y0, x1, y1): (u32, u32, u32, u32), y: u32, h: u32) -> (u32, u32, u32, u32) {
+pub(crate) fn on_frame(
+    (x0, y0, x1, y1): (u32, u32, u32, u32),
+    y: u32,
+    h: u32,
+) -> (u32, u32, u32, u32) {
     let top = y0.max(y).min(y + h) - y;
     let bottom = y1.min(y + h).max(y) - y;
     (x0, top, x1, bottom.max(top))
@@ -218,9 +245,21 @@ impl Items {
     /// Cards, list rows or table rows, as `kind` is 0, 1 or 2.
     pub fn of_kind(kind: u32, rng: &mut Rng) -> Items {
         match kind % 3 {
-            0 => Items { item: rng.range(120, 201), gap: rng.range(12, 41), ruled: false },
-            1 => Items { item: rng.range(30, 71), gap: rng.range(6, 17), ruled: false },
-            _ => Items { item: rng.range(22, 41), gap: 1, ruled: true },
+            0 => Items {
+                item: rng.range(120, 201),
+                gap: rng.range(12, 41),
+                ruled: false,
+            },
+            1 => Items {
+                item: rng.range(30, 71),
+                gap: rng.range(6, 17),
+                ruled: false,
+            },
+            _ => Items {
+                item: rng.range(22, 41),
+                gap: 1,
+                ruled: true,
+            },
         }
     }
 }
@@ -229,7 +268,14 @@ impl Items {
 /// `repeat` and each with its own otherwise. When `offset`, every second
 /// item's content starts a line further down, its last line cut: rows at
 /// fractional heights.
-pub(crate) fn items_page(w: u32, h: u32, items: Items, seed: u64, repeat: bool, offset: bool) -> Page {
+pub(crate) fn items_page(
+    w: u32,
+    h: u32,
+    items: Items,
+    seed: u64,
+    repeat: bool,
+    offset: bool,
+) -> Page {
     let mut p = Page::filled(w, h, BACKGROUND);
     let line = w as usize * 4;
     let shared = repeat.then(|| page(w, items.item, seed));
@@ -301,7 +347,11 @@ impl Perturb {
                     Perturb::Noise => {
                         let r = rng.byte();
                         let v = &mut px[usize::from(r % 3)];
-                        *v = if r & 0x80 == 0 { v.saturating_add(2) } else { v.saturating_sub(2) };
+                        *v = if r & 0x80 == 0 {
+                            v.saturating_add(2)
+                        } else {
+                            v.saturating_sub(2)
+                        };
                     }
                     Perturb::None | Perturb::Offset => return,
                 }
@@ -320,7 +370,14 @@ pub(crate) fn items_case(seed: u64, repeat: bool, playing: bool, perturb: Pertur
     let mut rng = Rng::new(seed);
     let (w, h) = [(800, 600), (1440, 900), (600, 1000)][rng.range(0, 3) as usize];
     let items = Items::of_kind(rng.range(0, 3), &mut rng);
-    let p = items_page(w, case_length(h), items, seed, repeat, perturb == Perturb::Offset);
+    let p = items_page(
+        w,
+        case_length(h),
+        items,
+        seed,
+        repeat,
+        perturb == Perturb::Offset,
+    );
     case_of(&p, h, seed, &mut rng, playing, perturb)
 }
 
@@ -330,17 +387,34 @@ fn case_length(h: u32) -> u32 {
 }
 
 /// The rest of a random case: two frames `h` lines high of the page `p`.
-fn case_of(p: &Page, h: u32, seed: u64, rng: &mut Rng, playing: bool, perturb: Perturb) -> ItemsCase {
+fn case_of(
+    p: &Page,
+    h: u32,
+    seed: u64,
+    rng: &mut Rng,
+    playing: bool,
+    perturb: Perturb,
+) -> ItemsCase {
     let w = p.w;
     let last = (p.h - h) as i32;
     let y0 = rng.range(0, last as u32 + 1) as i32;
     let step = rng.range(1, h) as i32;
-    let d = if (0..=last).contains(&(y0 + step)) && (rng.range(0, 2) == 0 || !(0..=last).contains(&(y0 - step))) { step } else { -step };
+    let d = if (0..=last).contains(&(y0 + step))
+        && (rng.range(0, 2) == 0 || !(0..=last).contains(&(y0 - step)))
+    {
+        step
+    } else {
+        -step
+    };
     let y1 = y0 + d;
     let (y0, y1) = (y0 as u32, y1 as u32);
     let (mut a, mut b) = (crop(p, 0, y0, w, h), crop(p, 0, y1, w, h));
     if playing {
-        let (vw, vh) = if rng.range(0, 2) == 0 { (rng.range(w / 10, w / 2), rng.range(h / 10, h / 2)) } else { (w, rng.range(h / 10, h / 2)) };
+        let (vw, vh) = if rng.range(0, 2) == 0 {
+            (rng.range(w / 10, w / 2), rng.range(h / 10, h / 2))
+        } else {
+            (w, rng.range(h / 10, h / 2))
+        };
         let x = rng.range(0, w - vw + 1);
         let py = y0.min(y1) + rng.range(0, h);
         for (f, y) in [(&mut a, y0), (&mut b, y1)] {
@@ -349,9 +423,23 @@ fn case_of(p: &Page, h: u32, seed: u64, rng: &mut Rng, playing: bool, perturb: P
     }
     perturb.apply([&mut a, &mut b], seed);
     if rng.range(0, 2) == 0 {
-        ItemsCase { a, b, w, h, axis: super::lines::Axis::Vertical, d }
+        ItemsCase {
+            a,
+            b,
+            w,
+            h,
+            axis: super::lines::Axis::Vertical,
+            d,
+        }
     } else {
-        ItemsCase { a: transpose(&a, w, h), b: transpose(&b, w, h), w: h, h: w, axis: super::lines::Axis::Horizontal, d }
+        ItemsCase {
+            a: transpose(&a, w, h),
+            b: transpose(&b, w, h),
+            w: h,
+            h: w,
+            axis: super::lines::Axis::Horizontal,
+            d,
+        }
     }
 }
 
@@ -373,7 +461,11 @@ pub(crate) fn table_page(w: u32, h: u32, row: u32, seed: u64, cycle: Option<u64>
             p.bgra[to..to + line].copy_from_slice(&content.bgra[from..from + line]);
         }
         p.fill(0, y + 1, x(260), y + row, BACKGROUND);
-        let icon = [(40 + k * 37 % 180) as u8, (60 + k * 53 % 160) as u8, (80 + k * 71 % 150) as u8];
+        let icon = [
+            (40 + k * 37 % 180) as u8,
+            (60 + k * 53 % 160) as u8,
+            (80 + k * 71 % 150) as u8,
+        ];
         p.fill(x(100), y + 10, x(160), y + row - 10, icon);
     }
     for column in [700, 1300, 1900, 2500] {

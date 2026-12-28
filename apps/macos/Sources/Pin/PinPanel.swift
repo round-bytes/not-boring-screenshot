@@ -349,12 +349,12 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
     @MainActor
     func contextMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Copy", action: #selector(menuCopy), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Save", action: #selector(menuSave), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Annotate", action: #selector(menuAnnotate), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Lock", action: #selector(menuLock), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: .commonCopy), action: #selector(menuCopy), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: .commonSaveShort), action: #selector(menuSave), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: .cardAnnotate), action: #selector(menuAnnotate), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: .pinLock), action: #selector(menuLock), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Close", action: #selector(menuClose), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: .commonClose), action: #selector(menuClose), keyEquivalent: "").target = self
         return menu
     }
 

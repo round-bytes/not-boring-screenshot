@@ -140,12 +140,17 @@ enum ChromeDrawing {
     /// Wide enough for the standard name.
     static let namePromptFieldWidth: CGFloat = 260
 
-    // The Capture History window.
-    static let historyWindowSize = CGSize(width: 760, height: 520)
-    static let historyWindowMinSize = CGSize(width: 480, height: 320)
-    /// A capture with its time under it.
-    static let historyTileSize = CGSize(width: 220, height: 164)
-    static let historyCaptionHeight: CGFloat = 24
+    // The Capture History strip, across the top of the screen.
+    static let historyStripHeight: CGFloat = 300
+    /// From the screen's edges to the strip.
+    static let historyStripInset: CGFloat = 8
+    /// The filter chips' row.
+    static let historyHeaderHeight: CGFloat = 52
+    /// A capture with its age under it.
+    static let historyTileSize = CGSize(width: 220, height: 196)
+    static let historyCaptionHeight: CGFloat = 36
+    /// The source app's icon, over the picture's lower right corner.
+    static let historyAppIconSide: CGFloat = 28
     static let historySpacing: CGFloat = 12
     static let historyInset: CGFloat = 16
 
@@ -775,7 +780,7 @@ final class ColorPill: Pill {
         set { body.onPress = newValue }
     }
 
-    init(name: String = "Colour") {
+    init(name: String = String(localized: .commonColour)) {
         body = PillBody(name: name)
         body.setAccessibilityRole(.popUpButton)
         super.init(content: body)

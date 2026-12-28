@@ -74,7 +74,10 @@ pub enum CloudError {
     QuotaExceeded,
     TooLarge,
     UnsupportedType,
-    Server { status: u16, message: String },
+    Server {
+        status: u16,
+        message: String,
+    },
     Io(String),
     Store(String),
 }

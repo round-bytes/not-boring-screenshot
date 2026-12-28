@@ -108,7 +108,7 @@ final class SwatchGrid: NSView {
                 dashed.setLineDash([4, 3], count: 2, phase: 0)
                 NSColor.secondaryLabelColor.setStroke()
                 dashed.stroke()
-                if let plus = Icon.image(.plus, "Add") {
+                if let plus = Icon.image(.plus, String(localized: .commonAdd)) {
                     let size = plus.size
                     let rect = NSRect(x: (frame.midX - size.width / 2).rounded(), y: (frame.midY - size.height / 2).rounded(),
                                       width: size.width, height: size.height)
@@ -167,7 +167,7 @@ final class SwatchGrid: NSView {
     func removeMenu(for index: Int) -> NSMenu? {
         guard index < items.count, case .image(_, _, true) = items[index] else { return nil }
         let menu = NSMenu()
-        menu.addItem(ActionMenuItem(title: "Remove") { [weak self] in self?.onRemove?(index) })
+        menu.addItem(ActionMenuItem(title: String(localized: .commonRemove)) { [weak self] in self?.onRemove?(index) })
         return menu
     }
 
@@ -218,8 +218,8 @@ final class ColorDots: NSView {
         var name: String {
             switch self {
             case .color(_, let name): name
-            case .transparent: "Transparent"
-            case .picker: "Other Color…"
+            case .transparent: String(localized: .settingsOptionTransparent)
+            case .picker: String(localized: .colorOtherEllipsis)
             }
         }
     }
@@ -236,7 +236,7 @@ final class ColorDots: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Plain color")
+        setAccessibilityLabel(String(localized: .backgroundPlainColor))
     }
 
     @available(*, unavailable)
@@ -347,7 +347,7 @@ final class AlignmentGrid: NSView {
     static let places: [StagePlace] = [.start, .center, .end]
     static let roles: [Icon.Role] = [.alignTopLeft, .alignTop, .alignTopRight, .alignLeft, .alignCenter, .alignRight,
                                      .alignBottomLeft, .alignBottom, .alignBottomRight]
-    static let names = ["Top Left", "Top", "Top Right", "Left", "Centre", "Right", "Bottom Left", "Bottom", "Bottom Right"]
+    static let names = [String(localized: .alignmentTopLeft), String(localized: .alignmentTop), String(localized: .alignmentTopRight), String(localized: .alignmentLeft), String(localized: .alignmentCentre), String(localized: .alignmentRight), String(localized: .alignmentBottomLeft), String(localized: .alignmentBottom), String(localized: .alignmentBottomRight)]
     static let gap: CGFloat = 4
     static var side: CGFloat { 3 * ChromeDrawing.alignmentButtonSide + 2 * gap }
 
@@ -364,7 +364,7 @@ final class AlignmentGrid: NSView {
         super.init(frame: frame)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Alignment")
+        setAccessibilityLabel(String(localized: .backgroundAlignment))
     }
 
     @available(*, unavailable)

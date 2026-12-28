@@ -29,29 +29,31 @@ enum EditorExport {
     }
 }
 
-/// The nine preset annotation colours.
+/// The ten preset annotation colours.
 enum EditorPalette {
     struct Preset: Equatable {
         let name: String
         let hex: UInt32
+        var alpha: UInt8 = 255
 
         var ffi: FfiColor {
-            FfiColor(r: UInt8((hex >> 16) & 0xFF), g: UInt8((hex >> 8) & 0xFF), b: UInt8(hex & 0xFF), a: 255)
+            FfiColor(r: UInt8((hex >> 16) & 0xFF), g: UInt8((hex >> 8) & 0xFF), b: UInt8(hex & 0xFF), a: alpha)
         }
 
         var color: NSColor { EditorPalette.color(ffi) }
     }
 
     static let presets: [Preset] = [
-        Preset(name: "Red", hex: 0xF23D3D),
-        Preset(name: "Orange", hex: 0xFF8A1F),
-        Preset(name: "Yellow", hex: 0xFFD21F),
-        Preset(name: "Green", hex: 0x2FBF71),
-        Preset(name: "Blue", hex: 0x1E88FF),
-        Preset(name: "Purple", hex: 0x8E5CF7),
-        Preset(name: "Pink", hex: 0xFF4FA3),
-        Preset(name: "Black", hex: 0x1A1A1A),
-        Preset(name: "White", hex: 0xFFFFFF),
+        Preset(name: String(localized: .colorRed), hex: 0xF23D3D),
+        Preset(name: String(localized: .colorOrange), hex: 0xFF8A1F),
+        Preset(name: String(localized: .colorYellow), hex: 0xFFD21F),
+        Preset(name: String(localized: .colorGreen), hex: 0x2FBF71),
+        Preset(name: String(localized: .colorTeal), hex: 0x17B5C4),
+        Preset(name: String(localized: .colorBlue), hex: 0x1E88FF),
+        Preset(name: String(localized: .colorPurple), hex: 0x8E5CF7),
+        Preset(name: String(localized: .colorPink), hex: 0xFF4FA3),
+        Preset(name: String(localized: .colorBlack), hex: 0x1A1A1A),
+        Preset(name: String(localized: .colorWhite), hex: 0xFFFFFF),
     ]
 
     /// The preset's name, or the colour's hex code ("#12AB34").

@@ -78,7 +78,7 @@ export async function serveRaw(
     "Content-Type": row.mime_type,
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'",
-    "Cache-Control": "no-cache",
+    "Cache-Control": row.password_hash === null ? "no-cache" : "private, no-store",
     "Accept-Ranges": "bytes",
     ETag: object.httpEtag,
     "Content-Disposition": contentDisposition(row.name, forceDownload),

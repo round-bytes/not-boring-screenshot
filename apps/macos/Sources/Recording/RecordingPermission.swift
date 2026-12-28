@@ -7,9 +7,9 @@ enum RecordingPermission: CaseIterable {
     /// The part's own switch.
     var toggle: String {
         switch self {
-        case .microphone: "Microphone"
-        case .camera: "Camera"
-        case .inputMonitoring: "Keystrokes"
+        case .microphone: String(localized: .settingsRecordingMicrophone)
+        case .camera: String(localized: .permissionCamera)
+        case .inputMonitoring: String(localized: .permissionKeystrokes)
         }
     }
 
@@ -24,15 +24,15 @@ enum RecordingPermission: CaseIterable {
 
     /// Why the part stays off, for the user.
     func explanation(_ refusal: PermissionRefusal) -> String {
-        refusal == .asking ? "Allow this app under \(settingsName) in System Settings, then turn \(toggle) on again." : missing
+        refusal == .asking ? String(localized: .permissionAllowThenRetry(pane: settingsName, part: toggle)) : missing
     }
 
     /// What is missing without it, in one sentence.
     private var missing: String {
         switch self {
-        case .microphone: "macOS does not allow this app to use the microphone, so it is not recorded."
-        case .camera: "macOS does not allow this app to use the camera, so it is not in the recording."
-        case .inputMonitoring: "macOS does not allow this app to see the keys you press, so they are not in the recording."
+        case .microphone: String(localized: .permissionMicrophoneMissing)
+        case .camera: String(localized: .permissionCameraMissing)
+        case .inputMonitoring: String(localized: .permissionKeysMissing)
         }
     }
 
@@ -47,9 +47,9 @@ enum RecordingPermission: CaseIterable {
     /// Its name in System Settings.
     var settingsName: String {
         switch self {
-        case .microphone: "Microphone"
-        case .camera: "Camera"
-        case .inputMonitoring: "Input Monitoring"
+        case .microphone: String(localized: .settingsRecordingMicrophone)
+        case .camera: String(localized: .permissionCamera)
+        case .inputMonitoring: String(localized: .permissionInputMonitoring)
         }
     }
 

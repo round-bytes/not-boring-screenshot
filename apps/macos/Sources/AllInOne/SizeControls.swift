@@ -36,12 +36,12 @@ final class SizeControls {
 
     init(style: Style) {
         self.style = style
-        width = FieldPill(name: "Width", glass: false)
-        height = FieldPill(name: "Height", glass: false)
-        expand = PillButton(name: "Whole Screen", parts: [], square: true, glass: false)
-        aspect = MenuPill(name: "Aspect Ratio", glass: false)
+        width = FieldPill(name: String(localized: .editorWidth), glass: false)
+        height = FieldPill(name: String(localized: .editorHeight), glass: false)
+        expand = PillButton(name: String(localized: .allInOneWholeScreen), parts: [], square: true, glass: false)
+        aspect = MenuPill(name: String(localized: .editorAspectRatio), glass: false)
         // In a cell, as large as the glyphs of the cells beside it, as the crop glyph is.
-        if let image = Icon.image(.expand, "Whole Screen", for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph) {
+        if let image = Icon.image(.expand, String(localized: .allInOneWholeScreen), for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph) {
             expand.body.parts = [.image(image)]
         }
         // Small and dim between the numbers.
@@ -71,7 +71,7 @@ final class SizeControls {
         self.lock = lock
         width.show("\(Int(size.width))")
         height.show("\(Int(size.height))")
-        let crop = Icon.image(.crop, "Aspect Ratio", for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph).map { [PillPart.image($0)] } ?? []
+        let crop = Icon.image(.crop, String(localized: .editorAspectRatio), for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph).map { [PillPart.image($0)] } ?? []
         aspect.shown = crop + (lock == .freeform || style == .cell ? [] : [.text(lock.title)])
         // A cell has no room for the shape's name: the glyph is lit, as a toggle that is on.
         aspect.body.tint = style == .cell && lock != .freeform ? .controlAccentColor : nil

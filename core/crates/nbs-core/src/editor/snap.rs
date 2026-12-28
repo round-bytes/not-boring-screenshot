@@ -15,7 +15,11 @@ impl Guides {
     pub(crate) fn new(image: Rect, bounds: impl IntoIterator<Item = Rect>) -> Guides {
         let mut xs = vec![image.x, image.center().x, image.right()];
         let mut ys = vec![image.y, image.center().y, image.bottom()];
-        for r in bounds.into_iter().filter(|r| r.is_finite()).map(Rect::normalised) {
+        for r in bounds
+            .into_iter()
+            .filter(|r| r.is_finite())
+            .map(Rect::normalised)
+        {
             xs.extend([r.x, r.right()]);
             ys.extend([r.y, r.bottom()]);
         }

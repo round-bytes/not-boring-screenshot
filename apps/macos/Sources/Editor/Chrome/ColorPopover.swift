@@ -1,11 +1,11 @@
 import AppKit
 
-/// The palette the colour pill opens: the preset colours as a grid of
-/// dots, the current one ringed, names as tooltips or as labels under the
-/// dots, and "Other…" for the system colour panel.
+/// The palette the colour pill opens: the preset colours as a strip of
+/// dots, the current one ringed, names as tooltips or as labels beside the
+/// dots, and a wheel that opens the full picker.
 @MainActor
 final class ColorPaletteView: NSView {
-    static let columns = 3
+    static let columns = 1
     static let dotSide: CGFloat = 22
 
     let dots: [ColorDot]
@@ -18,7 +18,7 @@ final class ColorPaletteView: NSView {
     init(current: FfiColor, showsNames: Bool) {
         self.showsNames = showsNames
         dots = EditorPalette.presets.map { ColorDot(preset: $0) }
-        otherButton = NSButton(title: "Other…", target: nil, action: nil)
+        otherButton = NSButton(image: ColorWheel.image, target: nil, action: nil)
         super.init(frame: .zero)
         for dot in dots {
             dot.isCurrent = dot.preset.ffi == current
@@ -28,16 +28,16 @@ final class ColorPaletteView: NSView {
                 let label = NSTextField(labelWithString: dot.preset.name)
                 label.font = Typography.toolbarSecondary
                 label.textColor = .secondaryLabelColor
-                label.alignment = .center
                 labels.append(label)
                 addSubview(label)
             }
         }
-        otherButton.bezelStyle = .push
-        otherButton.font = Typography.toolbar
+        otherButton.isBordered = false
+        otherButton.imagePosition = .imageOnly
+        otherButton.setAccessibilityLabel(String(localized: .colorChooseAny))
         otherButton.target = self
         otherButton.action = #selector(other)
-        otherButton.toolTip = "Choose any colour"
+        otherButton.toolTip = String(localized: .colorChooseAny)
         addSubview(otherButton)
         frame.size = fittingSize
         layoutGrid()
@@ -46,33 +46,29 @@ final class ColorPaletteView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    private let padding: CGFloat = 12
-    private var cell: NSSize { showsNames ? NSSize(width: 64, height: 50) : NSSize(width: 34, height: 34) }
+    private let padding: CGFloat = 10
+    private var cell: NSSize { showsNames ? NSSize(width: 106, height: 30) : NSSize(width: 30, height: 30) }
     private var rows: Int { (dots.count + Self.columns - 1) / Self.columns }
 
     override var fittingSize: NSSize {
-        let button = otherButton.fittingSize
-        let width = max(CGFloat(Self.columns) * cell.width, button.width) + padding * 2
-        return NSSize(width: width, height: padding * 2 + CGFloat(rows) * cell.height + 8 + button.height)
+        NSSize(width: CGFloat(Self.columns) * cell.width + padding * 2,
+               height: padding * 2 + CGFloat(rows) * cell.height + 6 + Self.wheelSide)
     }
+
+    private static let wheelSide: CGFloat = 24
 
     override var isFlipped: Bool { true }
 
     private func layoutGrid() {
-        let size = fittingSize
-        let gridWidth = CGFloat(Self.columns) * cell.width
-        let left = ((size.width - gridWidth) / 2).rounded()
         for (i, dot) in dots.enumerated() {
-            let column = CGFloat(i % Self.columns), row = CGFloat(i / Self.columns)
-            let x = left + column * cell.width, y = padding + row * cell.height
-            dot.frame = NSRect(x: x + ((cell.width - 30) / 2).rounded(), y: y + 2, width: 30, height: 30)
+            let y = padding + CGFloat(i) * cell.height
+            dot.frame = NSRect(x: padding, y: y, width: 30, height: 30)
             if showsNames, labels.indices.contains(i) {
-                labels[i].frame = NSRect(x: x, y: y + 32, width: cell.width, height: 16)
+                labels[i].frame = NSRect(x: padding + 34, y: y + 7, width: cell.width - 34, height: 16)
             }
         }
-        let button = otherButton.fittingSize
-        otherButton.frame = NSRect(x: ((size.width - button.width) / 2).rounded(),
-                                   y: padding + CGFloat(rows) * cell.height + 8, width: button.width, height: button.height)
+        let side = Self.wheelSide
+        otherButton.frame = NSRect(x: padding + 3, y: padding + CGFloat(rows) * cell.height + 6, width: side, height: side)
     }
 
     override func layout() {
@@ -142,16 +138,68 @@ final class ColorDot: NSButton {
     }
 }
 
-/// The popover around the palette.
+/// The rainbow disc that opens the picker.
+enum ColorWheel {
+    static var image: NSImage {
+        NSImage(size: NSSize(width: 22, height: 22), flipped: false) { rect in
+            let centre = NSPoint(x: rect.midX, y: rect.midY)
+            for step in 0..<36 {
+                let wedge = NSBezierPath()
+                wedge.move(to: centre)
+                wedge.appendArc(withCenter: centre, radius: rect.width / 2, startAngle: CGFloat(step) * 10,
+                                endAngle: CGFloat(step + 1) * 10 + 0.5)
+                wedge.close()
+                NSColor(colorSpace: .sRGB, hue: CGFloat(step) / 36, saturation: 0.85, brightness: 1, alpha: 1).setFill()
+                wedge.fill()
+            }
+            return true
+        }
+    }
+}
+
+/// The popover around the palette, which grows into the picker and back.
 @MainActor
-enum ColorPopover {
-    static func make(_ palette: ColorPaletteView) -> NSPopover {
-        let controller = NSViewController()
-        controller.view = palette
+final class ColorPopover: NSViewController {
+    private let palette: ColorPaletteView
+    private let makePicker: () -> ColorPickerView
+    private weak var popover: NSPopover?
+
+    private init(palette: ColorPaletteView, picker: @escaping () -> ColorPickerView) {
+        self.palette = palette
+        makePicker = picker
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func loadView() {
+        view = palette
+    }
+
+    static func make(_ palette: ColorPaletteView, picker: @escaping () -> ColorPickerView) -> NSPopover {
+        let controller = ColorPopover(palette: palette, picker: picker)
         let popover = NSPopover()
-        popover.behavior = .transient
+        // Stays up while the eyedropper is out on the screen.
+        popover.behavior = .semitransient
         popover.contentViewController = controller
         popover.contentSize = palette.fittingSize
+        controller.popover = popover
+        palette.onOther = { [weak controller] in controller?.expand() }
         return popover
+    }
+
+    private func expand() {
+        let picker = makePicker()
+        picker.onCollapse = { [weak self] in
+            guard let self else { return }
+            self.swap(to: self.palette)
+        }
+        swap(to: picker)
+    }
+
+    private func swap(to content: NSView) {
+        view = content
+        popover?.contentSize = content.fittingSize
     }
 }

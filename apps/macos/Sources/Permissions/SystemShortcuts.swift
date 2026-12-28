@@ -104,15 +104,3 @@ enum ShortcutChoice: String {
     /// Keep macOS's keys; use the app's own (⌥⇧3, ⌥⇧4, ⌥⇧5).
     case alongside
 }
-
-/// Where one system key stands, for the guide's live status.
-enum SystemKeyStatus: Equatable {
-    /// macOS still uses it.
-    case heldBySystem
-    /// Free, and now the app's.
-    case yours
-    /// Free, but the app action keeps a shortcut the user recorded.
-    case keptCustom(String)
-    /// Free and not yet taken (the app takes it on the next check).
-    case free
-}

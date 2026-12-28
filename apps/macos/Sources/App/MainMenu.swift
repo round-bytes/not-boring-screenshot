@@ -17,11 +17,11 @@ enum MainMenu {
         let app = submenu(appName, appMenu(actions))
         app.representedObject = binder                     // keeps the binder alive with the menu
         main.addItem(app)
-        main.addItem(submenu("File", fileMenu(actions, binder)))
-        main.addItem(submenu("Edit", editMenu(binder)))
-        main.addItem(submenu("View", viewMenu()))
+        main.addItem(submenu(String(localized: .mainMenuFile), fileMenu(actions, binder)))
+        main.addItem(submenu(String(localized: .mainMenuEdit), editMenu(binder)))
+        main.addItem(submenu(String(localized: .mainMenuView), viewMenu()))
         let window = windowMenu()
-        main.addItem(submenu("Window", window))
+        main.addItem(submenu(String(localized: .mainMenuWindow), window))
         NSApp.windowsMenu = window
         return main
     }
@@ -51,71 +51,71 @@ enum MainMenu {
 
     private static func appMenu(_ actions: AppActions) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(run("About \(appName)") { [weak actions] in actions?.showAbout() })
+        menu.addItem(run(String(localized: .mainMenuAbout(name: appName))) { [weak actions] in actions?.showAbout() })
         menu.addItem(.separator())
-        menu.addItem(run("Settings…", ",") { [weak actions] in actions?.showSettings() })
+        menu.addItem(run(String(localized: .menuSettings), ",") { [weak actions] in actions?.showSettings() })
         menu.addItem(.separator())
-        menu.addItem(item("Hide \(appName)", #selector(NSApplication.hide(_:)), "h"))
-        menu.addItem(item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
-        menu.addItem(item("Show All", #selector(NSApplication.unhideAllApplications(_:))))
+        menu.addItem(item(String(localized: .mainMenuHide(name: appName)), #selector(NSApplication.hide(_:)), "h"))
+        menu.addItem(item(String(localized: .mainMenuHideOthers), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
+        menu.addItem(item(String(localized: .mainMenuShowAll), #selector(NSApplication.unhideAllApplications(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Quit \(appName)", #selector(NSApplication.terminate(_:)), "q"))
+        menu.addItem(item(String(localized: .mainMenuQuit), #selector(NSApplication.terminate(_:)), "q"))
         return menu
     }
 
     private static func fileMenu(_ actions: AppActions, _ binder: EditorMenuShortcuts) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(run("Open…", "o") { [weak actions] in actions?.openImage() })
+        menu.addItem(run(String(localized: .menuOpen), "o") { [weak actions] in actions?.openImage() })
         menu.addItem(.separator())
-        menu.addItem(item("Close", #selector(NSWindow.performClose(_:)), "w"))
-        menu.addItem(binder.bind(item("Save", #selector(EditorMenuActions.saveCapture(_:))), to: .save))
-        menu.addItem(binder.bind(item("Save As…", #selector(EditorMenuActions.saveCaptureAs(_:))), to: .saveAs))
+        menu.addItem(item(String(localized: .commonClose), #selector(NSWindow.performClose(_:)), "w"))
+        menu.addItem(binder.bind(item(String(localized: .commonSave), #selector(EditorMenuActions.saveCapture(_:))), to: .save))
+        menu.addItem(binder.bind(item(String(localized: .commonSaveAs), #selector(EditorMenuActions.saveCaptureAs(_:))), to: .saveAs))
         menu.addItem(.separator())
         if actions.isCloudAvailable {
-            menu.addItem(binder.bind(item("Upload", #selector(EditorMenuActions.uploadCapture(_:))), to: .upload))
+            menu.addItem(binder.bind(item(String(localized: .commonUpload), #selector(EditorMenuActions.uploadCapture(_:))), to: .upload))
         }
-        menu.addItem(binder.bind(item("Pin to the Screen", #selector(EditorMenuActions.pinCapture(_:))), to: .pin))
+        menu.addItem(binder.bind(item(String(localized: .commonPinToScreen), #selector(EditorMenuActions.pinCapture(_:))), to: .pin))
         menu.addItem(.separator())
-        menu.addItem(binder.bind(item("Print…", #selector(EditorMenuActions.printCapture(_:))), to: .print))
+        menu.addItem(binder.bind(item(String(localized: .commonPrint), #selector(EditorMenuActions.printCapture(_:))), to: .print))
         return menu
     }
 
     private static func editMenu(_ binder: EditorMenuShortcuts) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(item("Undo", #selector(EditorMenuActions.undo(_:)), "z"))
-        menu.addItem(item("Redo", #selector(EditorMenuActions.redo(_:)), "z", [.command, .shift]))
+        menu.addItem(item(String(localized: .mainMenuUndo), #selector(EditorMenuActions.undo(_:)), "z"))
+        menu.addItem(item(String(localized: .mainMenuRedo), #selector(EditorMenuActions.redo(_:)), "z", [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
-        menu.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
-        menu.addItem(binder.bind(item("Copy Screenshot", #selector(EditorMenuActions.copyCapture(_:))), to: .copyScreenshot))
-        menu.addItem(item("Paste", #selector(NSText.paste(_:)), "v"))
-        menu.addItem(item("Delete", #selector(EditorMenuActions.delete(_:))))
-        menu.addItem(item("Select All", #selector(NSText.selectAll(_:)), "a"))
+        menu.addItem(item(String(localized: .mainMenuCut), #selector(NSText.cut(_:)), "x"))
+        menu.addItem(item(String(localized: .commonCopy), #selector(NSText.copy(_:)), "c"))
+        menu.addItem(binder.bind(item(String(localized: .mainMenuCopyScreenshot), #selector(EditorMenuActions.copyCapture(_:))), to: .copyScreenshot))
+        menu.addItem(item(String(localized: .mainMenuPaste), #selector(NSText.paste(_:)), "v"))
+        menu.addItem(item(String(localized: .commonDelete), #selector(EditorMenuActions.delete(_:))))
+        menu.addItem(item(String(localized: .mainMenuSelectAll), #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())
-        menu.addItem(binder.bind(item("Duplicate", #selector(EditorMenuActions.duplicate(_:))), to: .duplicateObject))
+        menu.addItem(binder.bind(item(String(localized: .mainMenuDuplicate), #selector(EditorMenuActions.duplicate(_:))), to: .duplicateObject))
         return menu
     }
 
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(item("Zoom In", #selector(EditorMenuActions.zoomIn(_:)), "+"))
+        menu.addItem(item(String(localized: .mainMenuZoomIn), #selector(EditorMenuActions.zoomIn(_:)), "+"))
         // ⌘= also zooms in, as in other Mac apps, without a second visible item.
-        let alternate = item("Zoom In", #selector(EditorMenuActions.zoomIn(_:)), "=")
+        let alternate = item(String(localized: .mainMenuZoomIn), #selector(EditorMenuActions.zoomIn(_:)), "=")
         alternate.isHidden = true
         alternate.allowsKeyEquivalentWhenHidden = true
         menu.addItem(alternate)
-        menu.addItem(item("Zoom Out", #selector(EditorMenuActions.zoomOut(_:)), "-"))
-        menu.addItem(item("Zoom to Fit", #selector(EditorMenuActions.zoomToFit(_:)), "0"))
-        menu.addItem(item("Actual Size", #selector(EditorMenuActions.zoomToActualSize(_:)), "1"))
+        menu.addItem(item(String(localized: .mainMenuZoomOut), #selector(EditorMenuActions.zoomOut(_:)), "-"))
+        menu.addItem(item(String(localized: .mainMenuZoomToFit), #selector(EditorMenuActions.zoomToFit(_:)), "0"))
+        menu.addItem(item(String(localized: .mainMenuActualSize), #selector(EditorMenuActions.zoomToActualSize(_:)), "1"))
         return menu
     }
 
     private static func windowMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
-        menu.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
+        menu.addItem(item(String(localized: .mainMenuMinimize), #selector(NSWindow.performMiniaturize(_:)), "m"))
+        menu.addItem(item(String(localized: .mainMenuZoom), #selector(NSWindow.performZoom(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))))
+        menu.addItem(item(String(localized: .mainMenuBringAllToFront), #selector(NSApplication.arrangeInFront(_:))))
         return menu
     }
 }

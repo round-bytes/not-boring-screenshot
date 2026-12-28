@@ -8,9 +8,9 @@ enum DesktopCover: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .wallpaper: return "Desktop wallpaper"
-        case .customImage: return "Custom wallpaper"
-        case .plainColor: return "Plain color"
+        case .wallpaper: return String(localized: .desktopWallpaper)
+        case .customImage: return String(localized: .desktopCustomWallpaper)
+        case .plainColor: return String(localized: .backgroundPlainColor)
         }
     }
 }

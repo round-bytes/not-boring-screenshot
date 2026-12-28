@@ -26,7 +26,7 @@ Shortcut presses are logged; to watch them, run
    Hide/Show Pinned, Unlock All Pinned, Close All Pinned), a separator, About
    Not Boring Screenshot… (opens Settings on the About tab), Welcome Guide…
    (section 2), Settings… (⌘,),
-   Quit Not Boring Screenshot (⌘Q). There is no separate version line; the
+   Quit (⌘Q). There is no separate version line; the
    version is on the About tab. Check the icons in light and dark mode.
 3. Settings… opens the settings window and a Dock icon appears; closing the
    window removes the Dock icon.
@@ -48,61 +48,54 @@ Shortcut presses are logged; to watch them, run
 
 ## 2. Welcome guide
 
+The guide is one window of one size (500 × 530 points) with the window
+buttons over the content, no visible title, no step dots and no Back. Each
+screen has its way on in the bar at the bottom.
+
 **From the menu (an existing user; do this first).** The guide does not
 open by itself for someone who finished the earlier first run.
 
 1. Quit and relaunch the app: no guide appears.
-2. Menu bar icon › Welcome Guide… (sparkles icon, just above Settings…): a
-   560-point window opens at step 1 of 5, centred, with step dots at the
-   bottom. Welcome shows the app icon, the name, one sentence and Get
-   Started; there is no Back button.
-3. Get Started → Allow Screen Recording. With the permission already
-   granted, the status dot is green, there is no Grant… button and Continue
-   is enabled (no Relaunch, because the permission was granted before this
-   launch).
-4. Continue → Choose your keys. Continue is enabled even with no card
-   chosen (a reopened guide can be passed freely). Back returns to the
-   permission step; Continue again.
-5. Click "Replace macOS shortcuts": the card is outlined, the three-line
-   checklist, Open Keyboard Shortcuts and one status line per key appear:
-   "⇧⌘3 — still used by macOS", "⇧⌘4 — still used by macOS".
-6. Open Keyboard Shortcuts opens System Settings with the Keyboard Shortcuts
-   sheet already showing. Choose Screenshots in its list and untick the
-   entries that use ⇧⌘3 and ⇧⌘4.
-7. Untick ⇧⌘3 too: both lines say "now yours", a sentence confirms it and
-   Continue is enabled. Tick ⇧⌘4 back on in System Settings: its line goes
-   back to "still used by macOS" (the app never claims a key macOS holds).
-   Untick it again. Now click "Keep macOS shortcuts": Settings › Shortcuts
-   shows ⌥⇧3 and ⌥⇧4 again for Capture Fullscreen and Capture Area (the app
-   gives back the keys it moved). Click "Replace macOS shortcuts" again:
-   both lines say "now yours" again.
-8. If Capture Area already had a shortcut you recorded yourself, its line
-   says that shortcut is kept and it is not replaced.
-9. Continue → Try it. The window moves to the top-right corner of the
-   screen. It shows the area key you have (⇧⌘4 after step 7, ⌥⇧4 if you
-   chose "Keep macOS's") in large type, and the button reads Skip. Press the
-   key and drag: the thumbnail appears, the guide shows a checkmark, "That's
-   a capture." and five rows (drag into another app, Copy, Save, Annotate,
-   Pin), and the button reads Continue. Open the capture: the guide window
-   is not in it. A capture started from the menu bar completes the step
-   too.
-10. Continue → Finish: the window returns to where it was before Try it
-    (its top-left corner in the same place). Throughout the guide, drag the
-    window somewhere else and step forward and back: steps of different
-    heights keep the window's top edge and left edge where they are; only
-    Try it moves the window. It shows the menu
-    bar glyph, "It lives in your menu bar.", Start at login and a Save
-    captures to popup (Desktop, Documents, Pictures, Other…). Change the
-    folder; Settings › General shows the same folder. Done closes the
-    window; relaunching shows no guide.
-11. Reopen the guide, go to Choose your keys and close the window. Quit
-    and relaunch: no guide appears (a guide reopened after the first run
-    keeps no progress). On a fresh install (step 13), closing the guide
-    midway does keep its step, and the next launch opens it there.
-12. Settings › About › Welcome Guide… opens the guide at Welcome too.
-    Check every step in light and dark appearance. Press Esc on any step:
-    the window closes as with its close button. Settings › About ›
-    Acknowledgments…: Esc closes the sheet, and so does Return (Done).
+2. Menu bar icon › Welcome Guide… (just above Settings…): the
+   window opens centred on Welcome: the app icon, the name, one sentence and
+   Let’s go!
+3. Let’s go! → Set as default screenshot tool? (the permission screen is
+   left out because the permission was granted before this launch). It shows
+   a ⌘ key, the question and No, thanks / Yes!.
+4. Yes! turns on the login item (check System Settings › General › Login
+   Items) and, while macOS still holds ⇧⌘3, ⇧⌘4 or ⇧⌘5, shows four numbered
+   steps with I’ll do it later and Done. The System Settings link opens the
+   Keyboard Shortcuts sheet.
+5. In that sheet choose Screenshots and untick the entries. Within about a
+   second the guide says the app now answers these keys, and Settings ›
+   Shortcuts shows ⇧⌘3, ⇧⌘4 and ⇧⌘5. A key you had recorded yourself is not
+   replaced.
+6. Repeat with the macOS entries ticked again and the app’s keys back at
+   ⌥⇧3, ⌥⇧4 and ⌥⇧5: answer Yes!, click I’ll do it later, then untick the
+   entries. The app takes the keys within a few seconds, also after closing
+   the guide, or at its next launch if it was quit.
+7. No, thanks takes no key and does not touch the login item. If the app had
+   taken ⇧⌘ keys, it gives them back.
+8. For someone whose keys are already ⇧⌘3, ⇧⌘4 and ⇧⌘5, the question is
+   replaced by Open at login: Yes! turns the login item on, No turns it off.
+   If macOS refuses, the reason shows on the screen and the next press moves
+   on.
+9. Hide desktop icons: the switch shows Settings › General › Hide while
+   capturing. Change it, check Settings, then Next.
+10. Share with a link: Learn more… opens the repository in the browser.
+    Google Drive (or Not Boring Cloud) opens Settings › Cloud with that
+    destination chosen; nothing is signed in or uploaded by itself. Back in
+    the guide, I’ll do it later moves on.
+11. Make it yours → Got it! → You’re all set!: a picture of the menu bar with
+    the menu open shows the first items and the keys you have now. Start
+    capturing closes the window; relaunching shows no guide.
+12. Reopen the guide, go past Welcome and close the window. Quit and
+    relaunch: no guide appears (a guide reopened after the first run keeps no
+    progress). On a fresh install (step 14), closing the guide midway does
+    keep its step, and the next launch opens it there. Settings › About ›
+    Welcome Guide… opens the guide at Welcome too. Check every screen in
+    light and dark appearance. Press Esc on any screen: the window closes as
+    with its close button.
 
 **A fresh install.** This needs the app's settings removed. It does not
 touch System Settings or other apps.
@@ -117,21 +110,20 @@ touch System Settings or other apps.
     again opens System Settings at Screen & System Audio Recording. Turn the
     app on: within about a second the dot turns green and the main button
     becomes Relaunch to Continue. Click it: the app restarts and the guide
-    opens at Choose your keys, not at Welcome.
-16. "Keep macOS shortcuts": Continue is enabled at once; Try it
-    shows ⌥⇧4.
-17. Skip for now (on the permission step, before granting) closes the
+    opens at Set as default screenshot tool?, not at Welcome.
+16. No, thanks: the last screen shows ⌥⇧4 for Capture Area.
+17. Skip for now (on the permission screen, before granting) closes the
     guide; the next launch shows it again.
 
 **Revoked later.**
 
 18. With the guide finished, turn the app's Screen Recording switch off in
     System Settings. Press ⌥⇧3, ⌥⇧4 and ⌥⇧5 in turn (or the keys you
-    chose). Each opens the guide at the permission step; no overlay is left
+    chose). Each opens the guide at the permission screen; no overlay is left
     on screen and nothing is captured. Settings › About › Open Permissions…
     does the same. Turn the switch back on. If the guide shows Relaunch to
     Continue, click it: the app restarts and the guide opens once more at
-    Choose your keys; close it and relaunch, and it does not come back. If
+    the screen after it; close it and relaunch, and it does not come back. If
     macOS itself offers Quit & Reopen instead, the app restarts without the
     guide (the first run was finished).
 
@@ -270,8 +262,10 @@ touch System Settings or other apps.
    readable name and the thumbnail closes. Start a drag and drop it back
    where it started (no drop target): the thumbnail stays.
 7. Right-click a screenshot's thumbnail: the menu shows Copy, Save, Save
-   As…, Annotate, Pin, Upload, then Show in Finder for a saved capture, then
-   Delete, Close, Close All. A video's menu has Trim… in place of Annotate
+   As…, Save All with two thumbnails or more, Annotate, Pin, Upload, then Show
+   in Finder for a saved capture, then Flip Horizontally and, on a Retina
+   capture, Scale Retina to 1x, then Delete, Move to Trash for a saved
+   capture, Close, Close All. A video's menu has Trim… in place of Annotate
    and Pin, then Upload; a finished GIF's has Upload alone of the four
    (12e.4 gives the menu while a GIF is being made). While a capture
    uploads, its menu has Cancel Upload in place of Upload, and choosing it
@@ -289,6 +283,15 @@ touch System Settings or other apps.
 12. Thumbnails appear over a full-screen app and on every Space.
 13. **[2 displays]** A capture from the second display shows its thumbnail on
     that display.
+13a. Flip Horizontally and Scale Retina to 1x change the thumbnail, what is
+    dragged out, its pin and its history card. Both wait while its editor is
+    open. Move to Trash: the saved file is in the Trash, the thumbnail is
+    gone.
+13b. Two-finger swipe on a thumbnail toward its edge of the screen: it
+    follows and closes past about a finger's width; Restore Recently Closed
+    brings it back. A short swipe springs back. Swipe down: every thumbnail
+    hides; Menu bar › Overlays shows them again. Try once with "Natural
+    scrolling" off. A mouse wheel does nothing.
 14. Annotate opens the editor (section 8a). Upload is offered on a
     screenshot's, a video's and a finished GIF's thumbnail and in its menu,
     and in the editor's bottom bar and File menu; section 14 tests what it
@@ -401,17 +404,19 @@ and dark appearance.
    - Filled Rectangle and Highlighter: colour.
    - Ellipse: colour, stroke width and Fill (outline or filled).
    - Arrow: colour, stroke width and arrow style (Tapered, the default,
-     Straight, Double-Headed).
-   - Text: colour, font size and text style (Plain, Outlined, Filled Label).
+     Curved, Straight, Double-Headed).
+   - Text: colour, font size and text style (Standard, Rounded, Monospaced,
+     Outlined, Boxed, Rounded Box, Monospaced Box).
    - Counter: colour, stroke width (the badge grows with it) and numbering
      (123, ABC, abc, I II III, and Restart Numbering: the next counter
      starts at 1).
-   - Redaction: style (Pixelate, Blur, Black Out) and a strength slider
-     (none for Black Out); the slider only makes the effect stronger.
+   - Redaction: style (Pixelate, Secure Blur, Smooth Blur, Black Out) and a
+     strength slider (none for Black Out); the slider only makes the effect
+     stronger.
    - Spotlight: shape (Rounded Rectangle, Rectangle, Ellipse) and a dimming
      slider with one tick under it at the default.
-   The colour pill opens a grid of nine colours with the current one ringed
-   and "Other…" for the system colour panel; with Settings › Annotate ›
+   The colour pill opens a column of ten colours with the current one ringed
+   and a rainbow button for the colour picker; with Settings › Annotate ›
    Show color names on, the pill reads the colour's name. Stroke widths are
    2, 3, 4, 6, 8 and 12 points; font sizes 10 to 64.
 8. Narrow the window to 640: the option pills go first, then "Save As…"
@@ -698,6 +703,33 @@ and dark appearance.
     Original" brings the cropped-out part back.
 62. While cropping, the Add Screenshot button is hidden and ⇧⌘I does
     nothing.
+
+**Arrows, text, redaction, highlighter, colours, drop and projects**
+
+62a. Draw a Curved arrow: it starts straight with a handle in its middle.
+     Drag the handle: the arrow bends through it. Drag either end: the bend
+     follows. Choose Straight, then Curved again: a new handle in the middle.
+62b. Try each of the seven text styles. Type a sentence longer than the room
+     to the right edge: it wraps and aligns left, and looks the same after
+     ⌘Return, after Copy and after editing it again.
+62c. Secure Blur and Smooth Blur over text: Secure Blur leaves nothing
+     readable at any strength. ⌘D on a Secure Blur gives another pattern.
+     Option-drag any object from inside it: a copy moves, the first stays.
+62d. Highlighter: drag along a line of real text: the mark takes the line's
+     height. Drag down two lines: both are marked. Hold Command: the mark is
+     the dragged rectangle.
+62e. Colour popover › rainbow button: drag in the square and both bars, type
+     a hex value, pick a colour from another window with the eyedropper. "Add
+     to My Colors" keeps it (ten at most); right-click removes it. It is
+     still there after a relaunch.
+62f. Drag a PNG from Finder, and an image from a browser, onto the canvas:
+     it lands where dropped, and hanging over an edge grows the canvas that
+     way. A text file is not accepted. Undo removes it.
+62g. Save As: choose Format › Editable Project: the name ends .nbsproject and
+     the note about the original screenshot shows. Save. Change something and
+     press ⌘S: the project is written again, no image.
+62h. Quit. Double-click the project in Finder: the app opens it with every
+     object still editable. Open… (⌘O) does the same.
 
 ## 8b. Native look (macOS 26 Liquid Glass; HUD material on 14 and 15)
 
@@ -1092,8 +1124,9 @@ Capture Window has none of its own until you record one.
 
 1. With icons on the desktop, take a fullscreen capture, then an area over
    some icons, then one with Self-Timer and one with All-In-One: the icons
-   are in none of them, the wallpaper, desktop widgets and any open Finder
-   window are, and nothing on the screen changes while capturing.
+   are in none of them, nor are desktop widgets; the wallpaper and any open
+   Finder window are, and so is a notification banner. Nothing on the screen
+   changes while capturing.
 2. Settings › General › Desktop icons: Hide while capturing off: the icons
    are in the capture.
 3. With Freeze screen on and icons hidden, the frozen picture shows the
@@ -1116,17 +1149,18 @@ Capture Window has none of its own until you record one.
 
 ### 11f. Capture History
 
-1. Take four captures of different shapes, then Menu bar menu › Capture
-   History…: the window lists them newest first, each under the time it was
-   taken, wide and tall ones whole. A Dock icon appears while it is open.
-   Take another capture: it joins the grid at once.
-2. Select one and try each toolbar button and each item of its right-click
-   menu: Restore brings its thumbnail back, Copy, Save, Annotate and Pin do
-   what they do on a card, and Show in Finder is only offered for a capture
-   whose saved file still exists. Return and a double-click restore, ⌫
-   deletes, ⌘C copies and the arrow keys move the selection.
-3. The toolbar is readable in light and in dark, with the window in front
-   and behind another one.
+1. Take captures in two different apps, then Menu bar menu › Capture
+   History…: a strip fades in across the top of the screen under the
+   pointer, over everything, newest first, each card with its app's icon and
+   its age. The newest is chosen and offers Restore. The strip stays until
+   Esc or a click outside it.
+2. ← → move the selection; the row scrolls with a trackpad and with a mouse
+   wheel. Return and Restore bring the card back, a double-click annotates,
+   ⌫ deletes, ⌘C copies, and each item of the right-click menu works. Show
+   in Finder is only offered for a capture whose saved file still exists.
+3. The chips All, Screenshots, Videos and GIFs each list their kind. The
+   strip is readable in light and in dark. It is not in a capture taken
+   while it is open.
 4. Annotate a capture, black out part of it and copy or save. In the history
    the picture shows the black-out, and Restore gives the edited capture.
 5. Close a thumbnail: its capture stays in the history. Delete a thumbnail:
@@ -1135,11 +1169,12 @@ Capture Window has none of its own until you record one.
 6. Quit and reopen the app: the history is as it was.
 7. Settings › Advanced › Keep history: drag the knob across to Never without
    letting go and back again: nothing is deleted. Let go on Never: the
-   window says the history is off and offers Open Settings, and
+   strip says the history is off and offers Open Settings, and
    `~/Library/Application Support/com.roundbytes.notboringscreenshot/History`
    holds no pictures. Back to 1 week: new captures are kept again.
-8. Clear History… asks first. Cancel keeps everything; Clear History empties
-   the window and the folder, and files saved elsewhere are still there.
+8. "…" › Clear History… asks first. Cancel keeps everything; Clear History
+   empties the strip and the folder, and files saved elsewhere are still
+   there. "…" › History Settings… opens Settings.
 
 ### 11g. File names
 
@@ -1164,6 +1199,24 @@ Capture Window has none of its own until you record one.
    the second. Leave one unfinished and quit: it is saved with what was typed.
 6. With Overlay side Right, and **[2 displays]** with the pointer on the other
    display: the panel is beside its card and wholly on that display.
+
+### 11h. Formats, preset, QR codes, notch
+
+1. File format WebP: save a capture from its card, and drag another into
+   Finder. Both end in `.webp`, open in Preview and look like the screen; a
+   window capture keeps its transparent corners. Back to PNG.
+2. In the editor's Background panel, save a preset. Settings › Screenshots ›
+   Background preset: choose it. Capture an area, a window and the screen:
+   each thumbnail is on the background, and a window is not on the wallpaper
+   too. Hold Shift as you release an area or click a window: that one is
+   plain. Delete the preset in the editor: the popup shows None and captures
+   are plain.
+3. Capture Text over a QR code with words beside it: the clipboard has the
+   code's content only; a link offers to open.
+4. Editor › Crop: 5:4 is in the ratio menu and holds while dragging.
+5. On a Mac with a camera housing, put an app in full screen and capture the
+   screen: no black strip at the top. Out of full screen, the menu bar is in
+   the capture.
 
 ## 12. Screen recording
 
@@ -1239,8 +1292,8 @@ the camera or the keystrokes are turned on.
 13. Settings › General › Show icon off, then record from the shortcut: the
     stop symbol is in the menu bar while it records, and goes afterwards.
 14. With icons on the desktop and Hide while capturing on, record the whole
-    display: the icons are not in the movie; the wallpaper, the widgets and
-    an open Finder window are. Off: the icons are in it.
+    display: the icons and desktop widgets are not in the movie; the wallpaper
+    and an open Finder window are. Off: the icons and widgets are in it.
 15. All of the above in light and in dark: the controls are easy to read over
     a white and over a black window.
 
@@ -1342,9 +1395,9 @@ movie, unlike the controls and the dimming.
     Security and open it again. Record Screen: the switch is off and a notice
     says that macOS does not allow it. Return still records. Open Settings
     opens the right list.
-14. Turn all of them on and record a window: a notice says that they show only
-    when an area or the whole screen is recorded. The movie has the window
-    alone, with the pointer. They are still on for the next area.
+14. Turn all of them on and record a window: the rings, the keys and the
+    camera are in the movie, round the window. Move and resize the window while
+    it records: they stay with it.
 15. Record a whole display with the camera on, and rearrange the displays or
     change the resolution meanwhile: the camera and the rings stay in it.
 16. All of it in light and in dark, over a white and over a black window.
@@ -1428,6 +1481,40 @@ movie, unlike the controls and the dimming.
     can be moved.
 13. All of it in light and in dark.
 
+### 12g. More recording options
+
+1. Settings › Recording › General, the Options of clicks: Filled and Animated
+   change the ring as named. Of keystrokes: three sizes, and dark, light or
+   automatic.
+2. Camera menu › Shape: circle, square and wide, each kept in the area.
+3. Record with a microphone: the meter in the controls moves with your voice.
+   With the microphone muted, a notice says after a few seconds that nothing is
+   heard.
+4. “Do Not Disturb” while recording, without the two shortcuts: a notice says
+   how to make them, and a notification is on the screen and not in the movie.
+   With them (“Not Boring Focus On” and “Not Boring Focus Off”, each one Set
+   Focus action): Do Not Disturb is on in Control Center while it records and
+   off after Stop or Discard.
+5. With a camera that offers Presenter Overlay, turn it on from the menu bar
+   while a display is recorded: it is in the movie.
+
+### 12h. Style of a recording
+
+1. Record with a few clicks far apart. Trim…, Style: each background and shape
+   shows on the movie at once. Done: the file plays as shown, with sound.
+2. Zoom on clicks: the movie moves in on each click and out after it, without
+   jumps, and never shows past an edge. Motion blur softens only the movement.
+3. Click rings are where the clicks were, also after trimming the beginning.
+4. Save As… writes the styled movie and leaves the recording as it was. Style
+   set back to plain: Done changes nothing but the cut.
+
+5. Settings › Recording › Edit the pointer after recording, and Open Video
+   Editor in the after-capture table. Record while moving and clicking: the movie shows an arrow where the
+   pointer was. In the editor, pointer size, smoothing and Show pointer change
+   it; Done writes what was shown. Zoom on clicks follows the pointer.
+6. Editor, Quality, Size, Volume, Mono, then Done: the file is smaller, lower,
+   quieter, or has one channel, as chosen.
+
 ## 13. Scrolling capture
 
 Look at these first, they are the ones only a real screen can show:
@@ -1507,7 +1594,8 @@ Look at these first, they are the ones only a real screen can show:
    on it, ⌘+ goes to 10%, then 20%, and ⌘− goes back to where it opened. A
    click on the readout shows it at its real size.
 4. Copy, Save as PNG, JPEG and HEIC, and drag it into Finder: the same length
-   each time.
+   each time. With File format WebP it is saved as PNG when it is longer than
+   16,383 pixels.
 
 ### 13d. Auto-Scroll
 
@@ -1696,3 +1784,40 @@ asks nothing.
    reconnected" and Settings comes to the front. With no spinner, the tab
    turns into the address and an empty token field. Connect with the new
    token: uploads work again.
+7. Settings › Cloud, connected: Links expire after 1 day, and a password, Set.
+   Upload: the link asks for the password, shows nothing of the file before it,
+   refuses a wrong one and opens with the right one. Its `/raw` address alone
+   answers "Not found" in a private window. Remove, Never: new links open as
+   before; the old one still asks.
+8. Against a server from before this feature, with a password set: the upload
+   fails and nothing is left on the server.
+
+## 14d. Reference settings and menu
+
+1. The menu bar menu: an icon before each feature, none before About, Welcome
+   Guide, Settings and Quit; the order is the reference's.
+2. Editor: draw, ⌘Z takes it back, ⇧⌘Z brings it back. While typing in a text
+   box, ⌘Z takes back the typing.
+3. Settings › Screenshots › Crosshair mode › When ⌘ is held: in an area
+   selection the lines show only while ⌘ is down.
+4. Settings › Advanced › File name › Edit, Use UTC time zone: the example and
+   the next capture's name have UTC time.
+5. Settings › Shortcuts › Use System Default Shortcuts, with macOS's screenshot
+   keys on: it says which to turn off and takes ⇧⌘3, 4 and 5 once they are
+   free. Quit the reference first: it uses the same keys.
+6. Settings › Recording › keystroke Options: each position and Blur background
+   show in the preview, and in a recording.
+7. Settings › Recording › Video › Record on a single track, with computer audio
+   and a microphone: the movie has one sound track.
+
+## 15. Commands by link
+
+1. With Settings › Advanced › Allow control through URL links off,
+   `open "notboringscreenshot://capture-area"` shows a notice and captures
+   nothing.
+2. On: `capture-area`, `capture-fullscreen`, `all-in-one`, `record-screen`,
+   `open-history` and `open-settings?tab=advanced` do as named.
+   `capture-area?x=100&y=100&width=300&height=200&action=copy` copies that area,
+   measured from the lower left, without a selection.
+3. A command or a value that does not exist shows a notice or does nothing;
+   none uploads anything.

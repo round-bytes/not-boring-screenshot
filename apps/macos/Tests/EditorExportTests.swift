@@ -110,9 +110,9 @@ final class EditorExportTests: XCTestCase {
         XCTAssertNil(bytes.range(of: Data("pixelate".utf8)))
     }
 
-    func testPresetPaletteHasNineDistinctColours() {
-        XCTAssertEqual(EditorPalette.presets.count, 9)
-        XCTAssertEqual(Set(EditorPalette.presets.map(\.hex)).count, 9)
+    func testPresetPaletteHasTenDistinctColours() {
+        XCTAssertEqual(EditorPalette.presets.count, 10)
+        XCTAssertEqual(Set(EditorPalette.presets.map(\.hex)).count, 10)
         XCTAssertTrue(EditorPalette.presets.contains { $0.ffi == FfiColor(r: 0xF2, g: 0x3D, b: 0x3D, a: 255) },
                       "the default annotation colour is a preset")
     }

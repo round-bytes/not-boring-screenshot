@@ -26,7 +26,9 @@ impl CropAspect {
     /// False for a ratio with a term of zero or over `MAX_RATIO_TERM`.
     pub fn is_valid(self) -> bool {
         match self {
-            CropAspect::Ratio { w, h } => (1..=MAX_RATIO_TERM).contains(&w) && (1..=MAX_RATIO_TERM).contains(&h),
+            CropAspect::Ratio { w, h } => {
+                (1..=MAX_RATIO_TERM).contains(&w) && (1..=MAX_RATIO_TERM).contains(&h)
+            }
             _ => true,
         }
     }
@@ -62,7 +64,12 @@ pub(crate) fn grip_at(frame: Rect, image: Rect, p: Point, zoom: f32) -> CropGrip
     let corners = [
         (Handle::TopLeft, Point::new(f.x, f.y), 1.0, 1.0),
         (Handle::TopRight, Point::new(f.right(), f.y), -1.0, 1.0),
-        (Handle::BottomRight, Point::new(f.right(), f.bottom()), -1.0, -1.0),
+        (
+            Handle::BottomRight,
+            Point::new(f.right(), f.bottom()),
+            -1.0,
+            -1.0,
+        ),
         (Handle::BottomLeft, Point::new(f.x, f.bottom()), 1.0, -1.0),
     ];
     let on_arm = |c: Point, sx: f32, sy: f32| {
@@ -81,7 +88,11 @@ pub(crate) fn grip_at(frame: Rect, image: Rect, p: Point, zoom: f32) -> CropGrip
     if let Some(handle) = edge_at(f, p, zoom) {
         return CropGrip::Resize(handle);
     }
-    if f.contains(p) && f != image { CropGrip::Move } else { CropGrip::New }
+    if f.contains(p) && f != image {
+        CropGrip::Move
+    } else {
+        CropGrip::New
+    }
 }
 
 /// `r` on whole pixels: each edge rounded, at least one pixel each way.
@@ -108,7 +119,11 @@ fn round_half_up(v: f32) -> f32 {
 /// the other rounded half up to a whole pixel and at least 1; then made
 /// smaller, the ratio kept, until it fits `image`.
 fn to_ratio(w: f32, h: f32, ratio: f32, width_leads: bool, image: Rect) -> (f32, f32) {
-    let (mut w, mut h) = if width_leads { (w, round_half_up(w / ratio).max(1.0)) } else { (round_half_up(h * ratio).max(1.0), h) };
+    let (mut w, mut h) = if width_leads {
+        (w, round_half_up(w / ratio).max(1.0))
+    } else {
+        (round_half_up(h * ratio).max(1.0), h)
+    };
     if w > image.w {
         w = image.w;
         h = round_half_up(w / ratio).max(1.0);
@@ -126,7 +141,10 @@ pub(crate) fn reshaped(frame: Rect, ratio: f32, image: Rect) -> Rect {
     let f = frame.normalised();
     let (w, h) = to_ratio(f.w, f.h, ratio, f.w >= f.h, image);
     let c = f.center();
-    move_inside(Rect::new((c.x - w / 2.0).round(), (c.y - h / 2.0).round(), w, h), image)
+    move_inside(
+        Rect::new((c.x - w / 2.0).round(), (c.y - h / 2.0).round(), w, h),
+        image,
+    )
 }
 
 /// `frame` at `w` by `h` pixels, each clamped to 1...the image, its
@@ -150,26 +168,54 @@ pub(crate) type Snapping<'a> = Option<(&'a Guides, f32)>;
 
 /// A new frame dragged from `start` to `p`, kept to `ratio` when there is
 /// one, its moving corner snapped.
-pub(crate) fn drawn(start: Point, p: Point, ratio: Option<f32>, image: Rect, snapping: Snapping) -> Rect {
+pub(crate) fn drawn(
+    start: Point,
+    p: Point,
+    ratio: Option<f32>,
+    image: Rect,
+    snapping: Snapping,
+) -> Rect {
     let mut end = p;
     if let Some((guides, threshold)) = snapping {
-        end = Point::new(snap(end.x, &guides.xs, threshold), snap(end.y, &guides.ys, threshold));
+        end = Point::new(
+            snap(end.x, &guides.xs, threshold),
+            snap(end.y, &guides.ys, threshold),
+        );
     }
     let end = clamp_point(end, image);
     let seed = Rect::new(start.x, start.y, 0.0, 0.0);
-    let r = resize_rect_to(seed, Handle::BottomRight, Point::new(end.x - start.x, end.y - start.y), ratio);
-    let r = if ratio.is_some() { scale_inside(r, start, image) } else { clamp_rect(r, image) };
+    let r = resize_rect_to(
+        seed,
+        Handle::BottomRight,
+        Point::new(end.x - start.x, end.y - start.y),
+        ratio,
+    );
+    let r = if ratio.is_some() {
+        scale_inside(r, start, image)
+    } else {
+        clamp_rect(r, image)
+    };
     move_inside(whole_pixels(r), image)
 }
 
 /// `p` brought inside `image`.
 pub(crate) fn clamp_point(p: Point, image: Rect) -> Point {
-    Point::new(p.x.clamp(image.x, image.right()), p.y.clamp(image.y, image.bottom()))
+    Point::new(
+        p.x.clamp(image.x, image.right()),
+        p.y.clamp(image.y, image.bottom()),
+    )
 }
 
 /// `original` with `handle` dragged by `delta`: the moving edges snapped
 /// first, then the ratio kept, then the result fitted inside `image`.
-pub(crate) fn resized(original: Rect, handle: Handle, delta: Point, ratio: Option<f32>, image: Rect, snapping: Snapping) -> Rect {
+pub(crate) fn resized(
+    original: Rect,
+    handle: Handle,
+    delta: Point,
+    ratio: Option<f32>,
+    image: Rect,
+    snapping: Snapping,
+) -> Rect {
     let o = original.normalised();
     let (left, right, top, bottom) = sides(handle);
     let mut delta = delta;
@@ -192,8 +238,20 @@ pub(crate) fn resized(original: Rect, handle: Handle, delta: Point, ratio: Optio
         Some(_) => {
             // What stays put: the opposite corner, or the opposite edge on
             // the centre line.
-            let ax = if left { o.right() } else if right { o.x } else { o.center().x };
-            let ay = if top { o.bottom() } else if bottom { o.y } else { o.center().y };
+            let ax = if left {
+                o.right()
+            } else if right {
+                o.x
+            } else {
+                o.center().x
+            };
+            let ay = if top {
+                o.bottom()
+            } else if bottom {
+                o.y
+            } else {
+                o.center().y
+            };
             scale_inside(r, Point::new(ax, ay), image)
         }
         None => clamp_rect(r, image),
@@ -225,7 +283,7 @@ fn sides(handle: Handle) -> (bool, bool, bool, bool) {
         Handle::Bottom => (false, false, false, true),
         Handle::BottomLeft => (true, false, false, true),
         Handle::Left => (true, false, false, false),
-        Handle::Start | Handle::End => (false, false, false, false),
+        Handle::Start | Handle::End | Handle::Bend => (false, false, false, false),
     }
 }
 
@@ -258,7 +316,13 @@ fn scale_inside(r: Rect, anchor: Point, image: Rect) -> Rect {
         }
     }
     let s = s.clamp(0.0, 1.0);
-    let (x0, x1) = (anchor.x + (r.x - anchor.x) * s, anchor.x + (r.right() - anchor.x) * s);
-    let (y0, y1) = (anchor.y + (r.y - anchor.y) * s, anchor.y + (r.bottom() - anchor.y) * s);
+    let (x0, x1) = (
+        anchor.x + (r.x - anchor.x) * s,
+        anchor.x + (r.right() - anchor.x) * s,
+    );
+    let (y0, y1) = (
+        anchor.y + (r.y - anchor.y) * s,
+        anchor.y + (r.bottom() - anchor.y) * s,
+    );
     Rect::new(x0, y0, x1 - x0, y1 - y0)
 }

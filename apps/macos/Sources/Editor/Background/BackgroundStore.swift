@@ -69,12 +69,12 @@ final class BackgroundStore {
 
         var errorDescription: String? {
             switch self {
-            case .notAnImage: "The file is not a PNG or JPEG image that can be read."
-            case .tooManyImages: "There are already \(BackgroundStore.maxImages) background images. Remove one first."
-            case .tooManyPresets: "There are already \(BackgroundStore.maxPresets) presets. Delete one first."
-            case .badName: "A preset needs a name of up to \(BackgroundStore.maxNameLength) characters."
-            case .noFolder: "Background images cannot be added here."
-            case .unwritable: "The image could not be copied."
+            case .notAnImage: String(localized: .errorNotAnImage)
+            case .tooManyImages: String(localized: .errorTooManyBackgrounds(count: BackgroundStore.maxImages))
+            case .tooManyPresets: String(localized: .errorTooManyPresets(count: BackgroundStore.maxPresets))
+            case .badName: String(localized: .errorBadPresetName(count: BackgroundStore.maxNameLength))
+            case .noFolder: String(localized: .errorCannotAddBackgrounds)
+            case .unwritable: String(localized: .errorImageNotCopied)
             }
         }
     }

@@ -54,7 +54,12 @@ struct Answers(Mutex<Vec<(u64, bool)>>);
 
 impl Clone for Answers {
     fn clone(&self) -> Answers {
-        Answers(Mutex::new(self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()))
+        Answers(Mutex::new(
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
+        ))
     }
 }
 
@@ -76,10 +81,29 @@ impl Lines {
     fn from_cells(cells: Vec<[u8; CELLS]>) -> Lines {
         let coarse = cells
             .iter()
-            .map(|c| std::array::from_fn(|q| (c[q * 8..q * 8 + 8].iter().map(|&v| u32::from(v)).sum::<u32>() / 8) as u8))
+            .map(|c| {
+                std::array::from_fn(|q| {
+                    (c[q * 8..q * 8 + 8]
+                        .iter()
+                        .map(|&v| u32::from(v))
+                        .sum::<u32>()
+                        / 8) as u8
+                })
+            })
             .collect();
-        let changes: Vec<u32> = (0..cells.len()).map(|i| if i == 0 { 0 } else { disagreeing(&cells[i], &cells[i - 1]) }).collect();
-        let informative: Vec<bool> = changes.iter().map(|c| c.count_ones() > MAX_DISAGREEING).collect();
+        let changes: Vec<u32> = (0..cells.len())
+            .map(|i| {
+                if i == 0 {
+                    0
+                } else {
+                    disagreeing(&cells[i], &cells[i - 1])
+                }
+            })
+            .collect();
+        let informative: Vec<bool> = changes
+            .iter()
+            .map(|c| c.count_ones() > MAX_DISAGREEING)
+            .collect();
         let mut informative_before = Vec::with_capacity(cells.len() + 1);
         let mut count = 0u32;
         informative_before.push(0);
@@ -87,7 +111,14 @@ impl Lines {
             count += u32::from(inf);
             informative_before.push(count);
         }
-        Lines { cells, coarse, changes, informative, informative_before, repeating: Answers::default() }
+        Lines {
+            cells,
+            coarse,
+            changes,
+            informative,
+            informative_before,
+            repeating: Answers::default(),
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -125,7 +156,11 @@ impl Lines {
     /// frame is estimated against twice, as the new frame and then as the
     /// reference.
     pub(crate) fn repeating(&self, key: u64, find: impl FnOnce() -> bool) -> bool {
-        let mut answers = self.repeating.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut answers = self
+            .repeating
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some(&(_, answer)) = answers.iter().find(|(k, _)| *k == key) {
             return answer;
         }
@@ -137,7 +172,11 @@ impl Lines {
 
 /// Whether two line descriptions match.
 pub(crate) fn lines_match(a: &[u8; CELLS], b: &[u8; CELLS]) -> bool {
-    a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) <= CELL_TOLERANCE).count() >= MIN_AGREEING_CELLS
+    a.iter()
+        .zip(b)
+        .filter(|(x, y)| x.abs_diff(**y) <= CELL_TOLERANCE)
+        .count()
+        >= MIN_AGREEING_CELLS
 }
 
 /// The cells in which two line descriptions disagree, one bit per cell.
@@ -153,14 +192,20 @@ pub(crate) fn disagreeing(a: &[u8; CELLS], b: &[u8; CELLS]) -> u32 {
 /// descriptions: the cells of `disagreeing` in `kept`, counted, in a form
 /// the compiler can vectorize.
 pub(crate) fn disagreeing_in(a: &[u8; CELLS], b: &[u8; CELLS], kept: &[u8; CELLS]) -> u32 {
-    let off: [u8; CELLS] = std::array::from_fn(|k| u8::from(a[k].max(b[k]) - a[k].min(b[k]) > CELL_TOLERANCE) & kept[k]);
+    let off: [u8; CELLS] = std::array::from_fn(|k| {
+        u8::from(a[k].max(b[k]) - a[k].min(b[k]) > CELL_TOLERANCE) & kept[k]
+    });
     off.iter().sum::<u8>().into()
 }
 
 /// The pixel range of each cell along a line of `len` pixels. Lines shorter
 /// than `CELLS` pixels repeat pixels rather than leave a cell empty.
 fn cell_bounds(len: usize) -> [Range<usize>; CELLS] {
-    let (start, end) = if len > SKIP_ABOVE { (EDGE_SKIP, len - EDGE_SKIP) } else { (0, len) };
+    let (start, end) = if len > SKIP_ABOVE {
+        (EDGE_SKIP, len - EDGE_SKIP)
+    } else {
+        (0, len)
+    };
     let span = end - start;
     std::array::from_fn(|k| {
         let lo = start + k * span / CELLS;
@@ -225,7 +270,9 @@ mod tests {
     use super::*;
 
     fn solid(w: u32, h: u32, bgr: [u8; 3]) -> Vec<u8> {
-        (0..w * h).flat_map(|_| [bgr[0], bgr[1], bgr[2], 255]).collect()
+        (0..w * h)
+            .flat_map(|_| [bgr[0], bgr[1], bgr[2], 255])
+            .collect()
     }
 
     #[test]
@@ -247,7 +294,10 @@ mod tests {
         let lines = Lines::of(&solid(40, 3, [0, 200, 0]), 40, 3, Axis::Vertical);
         assert!(lines.cells(1).iter().all(|&v| v == 142));
         assert_eq!(lines.coarse_all()[1], [142; 4]);
-        assert!(!lines.is_informative(1), "a flat line matches the one before it");
+        assert!(
+            !lines.is_informative(1),
+            "a flat line matches the one before it"
+        );
     }
 
     #[test]

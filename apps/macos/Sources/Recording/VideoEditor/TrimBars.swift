@@ -41,15 +41,15 @@ class TrimBar: NSView {
 /// is written, how far that is, and Cancel.
 @MainActor
 final class TrimTopBar: TrimBar {
-    let saveAsButton = PillButton(name: "Save As…", parts: [.text("Save As…")])
-    let doneButton = PillButton(name: "Done", parts: [.text("Done")], accent: true)
-    let cancelButton = PillButton(name: "Cancel", parts: [.text("Cancel")])
+    let saveAsButton = PillButton(name: String(localized: .commonSaveAs), parts: [.text(String(localized: .commonSaveAs))])
+    let doneButton = PillButton(name: String(localized: .commonDone), parts: [.text(String(localized: .commonDone))], accent: true)
+    let cancelButton = PillButton(name: String(localized: .commonCancel), parts: [.text(String(localized: .commonCancel))])
     private let time = PassThroughLabel(labelWithString: "")
-    private static let doneTip = "Done (⌘↩)"
+    private static let doneTip = String(localized: .editorDoneHint)
 
     override init() {
         super.init()
-        setAccessibilityLabel("Trim")
+        setAccessibilityLabel(String(localized: .cardTrim))
         time.font = Typography.recordingTime
         time.textColor = .secondaryLabelColor
         doneButton.body.keyEquivalent = "\r"
@@ -64,12 +64,12 @@ final class TrimTopBar: TrimBar {
     /// The length of what is kept, and of all when that is more.
     func show(_ range: TrimRange) {
         let kept = RecordingTime.exact(range.length)
-        write(range.isWhole ? kept : "\(kept) of \(RecordingTime.exact(range.duration))")
+        write(range.isWhole ? kept : String(localized: .trimLengthOf(kept: kept, total: RecordingTime.exact(range.duration))))
     }
 
     /// nil when nothing is being written.
     func show(progress: Double?) {
-        if let progress { write("Trimming… \(Int(progress * 100))%") }
+        if let progress { write(String(localized: .trimProgress(percent: String(Int(progress * 100))))) }
         saveAsButton.isHidden = progress != nil
         doneButton.isHidden = progress != nil
         cancelButton.isHidden = progress == nil
@@ -99,23 +99,24 @@ final class TrimTopBar: TrimBar {
 /// Play, the strip, and Mute for a recording with sound.
 @MainActor
 final class TrimBottomBar: TrimBar {
-    let playButton = PillButton(name: "Play", parts: [], square: true)
-    let muteButton = PillButton(name: "Mute", parts: [], square: true)
+    let playButton = PillButton(name: String(localized: .trimPlay), parts: [], square: true)
+    let muteButton = PillButton(name: String(localized: .trimMute), parts: [], square: true)
+    let styleButton = PillButton(name: String(localized: .videoStyle), parts: [.text(String(localized: .videoStyle))])
     let strip: TrimStrip
 
     init(strip: TrimStrip) {
         self.strip = strip
         super.init()
-        setAccessibilityLabel("Playback")
-        [playButton, strip, muteButton].forEach(addSubview)
+        setAccessibilityLabel(String(localized: .trimPlayback))
+        [playButton, strip, muteButton, styleButton].forEach(addSubview)
         show(isPlaying: false)
         show(isMuted: false)
     }
 
-    func show(isPlaying: Bool) { face(playButton, isPlaying ? .pause : .play, isPlaying ? "Pause" : "Play") }
+    func show(isPlaying: Bool) { face(playButton, isPlaying ? .pause : .play, isPlaying ? String(localized: .recordingPause) : String(localized: .trimPlay)) }
 
     func show(isMuted: Bool) {
-        face(muteButton, isMuted ? .computerAudioOff : .computerAudio, isMuted ? "Unmute" : "Mute")
+        face(muteButton, isMuted ? .computerAudioOff : .computerAudio, isMuted ? String(localized: .trimUnmute) : String(localized: .trimMute))
     }
 
     private func face(_ button: PillButton, _ role: Icon.Role, _ name: String) {
@@ -128,7 +129,8 @@ final class TrimBottomBar: TrimBar {
         super.layout()
         let inset = EditorTopBar.edgeInset, height = ChromeDrawing.trimStripHeight
         _ = place(playButton, right: inset + playButton.naturalWidth)
-        let right = muteButton.isHidden ? bounds.width - inset : place(muteButton, right: bounds.width - inset)
+        var right = place(styleButton, right: bounds.width - inset)
+        if !muteButton.isHidden { right = place(muteButton, right: right) }
         let left = playButton.frame.maxX + ChromeDrawing.capturePanelSpacing
         strip.frame = NSRect(x: left, y: ((bounds.height - height) / 2).rounded(), width: max(right - left, 0), height: height)
     }

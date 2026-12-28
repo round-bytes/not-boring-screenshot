@@ -6,29 +6,29 @@ struct AnnotatePane: View {
 
     var body: some View {
         Pane {
-            PaneRow("Arrow tool:") {
-                Toggle("Inverse arrow direction", isOn: $settings.inverseArrowDirection)
-                PaneNote("Hold Option while drawing an arrow for the other direction.")
+            PaneRow(String(localized: .settingsAnnotateArrowTool)) {
+                Toggle(String(localized: .settingsAnnotateInverseArrow), isOn: $settings.inverseArrowDirection)
+                PaneNote(String(localized: .settingsAnnotateInverseArrowNote))
             }
-            PaneRow("Pencil tool:") {
-                Toggle("Smooth drawing", isOn: $settings.smoothDrawing)
+            PaneRow(String(localized: .settingsAnnotatePencilTool)) {
+                Toggle(String(localized: .settingsAnnotateSmoothDrawing), isOn: $settings.smoothDrawing)
             }
-            PaneRow("Background tool:") {
-                Toggle("Remember if tool was opened", isOn: $settings.backgroundRememberOpen)
+            PaneRow(String(localized: .settingsAnnotateBackgroundTool)) {
+                Toggle(String(localized: .settingsAnnotateRememberBackground), isOn: $settings.backgroundRememberOpen)
             }
-            PaneRow("Shadow:") {
-                Toggle("Draw shadow on objects", isOn: $settings.shadowOnObjects)
+            PaneRow(String(localized: .settingsShadowLabel)) {
+                Toggle(String(localized: .settingsAnnotateObjectShadow), isOn: $settings.shadowOnObjects)
             }
-            PaneRow("Canvas:") {
-                Toggle("Automatically expand", isOn: $settings.canvasAutoExpand)
+            PaneRow(String(localized: .settingsAnnotateCanvas)) {
+                Toggle(String(localized: .settingsAnnotateAutoExpand), isOn: $settings.canvasAutoExpand)
             }
             PaneGap()
-            PaneRow("Accessibility:") {
-                Toggle("Show color names", isOn: $settings.showColorNames)
+            PaneRow(String(localized: .settingsAnnotateAccessibility)) {
+                Toggle(String(localized: .settingsAnnotateColorNames), isOn: $settings.showColorNames)
             }
-            PaneRow("Window:") {
-                Toggle("Always on top", isOn: $settings.editorAlwaysOnTop)
-                Toggle("Show Dock icon", isOn: $settings.editorShowsDockIcon)
+            PaneRow(String(localized: .settingsAnnotateWindow)) {
+                Toggle(String(localized: .settingsAnnotateAlwaysOnTop), isOn: $settings.editorAlwaysOnTop)
+                Toggle(String(localized: .settingsAnnotateDockIcon), isOn: $settings.editorShowsDockIcon)
             }
         }
     }

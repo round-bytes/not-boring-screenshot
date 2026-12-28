@@ -6,21 +6,27 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use cosmic_text::{
-    Attrs, Buffer, CacheKey, CacheKeyFlags, Command, Fallback, Family, FontSystem, Metrics, PlatformFallback, Shaping,
-    SwashCache, Weight, fontdb,
+    Align, Attrs, Buffer, CacheKey, CacheKeyFlags, Command, Fallback, Family, FontSystem, Metrics,
+    PlatformFallback, Shaping, SwashCache, Weight, fontdb,
 };
 use tiny_skia::{FillRule, Path, PathBuilder, PixmapMut, Transform};
 use unicode_script::Script;
 
 use super::FontFallback;
+use super::Frame;
 use super::composite::with_shadow;
 use super::shapes::{paint, round_stroke, rounded_rect};
-use super::Frame;
-use crate::document::{Annotation, Color, TextStyle, metrics};
+use crate::document::{Annotation, Color, TextFace, TextStyle, metrics};
 use crate::geometry::{Point, Rect, Size};
 
 /// The family name the bundled font registers under.
 pub const DEFAULT_FONT_FAMILY: &str = "Inter";
+
+/// macOS's rounded and fixed-width system fonts, read from the system the
+/// first time a style needs one. Where they are not, or with the bundled
+/// font only, those styles are set in the bundled font.
+const ROUNDED_FONT: &str = "/System/Library/Fonts/SFNSRounded.ttf";
+const MONOSPACED_FONT: &str = "/System/Library/Fonts/SFNSMono.ttf";
 
 static DEFAULT_FONT: &[u8] = include_bytes!("../../../../assets/fonts/Inter-SemiBold.ttf");
 
@@ -59,7 +65,9 @@ pub(crate) struct TextEngine {
     swash: SwashCache,
     fallback: FontFallback,
     system_loaded: bool,
-    cache: HashMap<(String, u32), Arc<TextLayout>>,
+    /// The family each system face registered under.
+    faces: HashMap<TextFace, String>,
+    cache: HashMap<(String, u32, TextFace, u32), Arc<TextLayout>>,
 }
 
 impl TextEngine {
@@ -70,27 +78,80 @@ impl TextEngine {
         // A fixed locale: layout must not depend on the machine.
         let locale = "en-US".to_string();
         let fonts = match fallback {
-            FontFallback::BundledOnly => FontSystem::new_with_locale_and_db_and_fallback(locale, db, NoFallback),
-            FontFallback::System => FontSystem::new_with_locale_and_db_and_fallback(locale, db, PlatformFallback),
+            FontFallback::BundledOnly => {
+                FontSystem::new_with_locale_and_db_and_fallback(locale, db, NoFallback)
+            }
+            FontFallback::System => {
+                FontSystem::new_with_locale_and_db_and_fallback(locale, db, PlatformFallback)
+            }
         };
-        TextEngine { fonts, swash: SwashCache::new(), fallback, system_loaded: false, cache: HashMap::new() }
+        TextEngine {
+            fonts,
+            swash: SwashCache::new(),
+            fallback,
+            system_loaded: false,
+            faces: HashMap::new(),
+            cache: HashMap::new(),
+        }
     }
 
-    /// Lays out `text` at `font_px` pixels, with explicit line breaks only.
-    pub fn layout(&mut self, text: &str, font_px: f32) -> Arc<TextLayout> {
-        let font_px = if font_px.is_finite() { font_px.clamp(1.0, 4096.0) } else { 18.0 };
-        let key = (text.to_string(), font_px.to_bits());
+    /// The family `face` is set in.
+    fn family(&mut self, face: TextFace) -> String {
+        let path = match face {
+            TextFace::Rounded => ROUNDED_FONT,
+            TextFace::Monospaced => MONOSPACED_FONT,
+            TextFace::Standard => return DEFAULT_FONT_FAMILY.to_string(),
+        };
+        if self.fallback == FontFallback::BundledOnly {
+            return DEFAULT_FONT_FAMILY.to_string();
+        }
+        if let Some(found) = self.faces.get(&face) {
+            return found.clone();
+        }
+        let db = self.fonts.db_mut();
+        let before: Vec<fontdb::ID> = db.faces().map(|f| f.id).collect();
+        let family = db
+            .load_font_file(path)
+            .ok()
+            .and_then(|()| db.faces().find(|f| !before.contains(&f.id)))
+            .and_then(|f| f.families.first())
+            .map_or_else(|| DEFAULT_FONT_FAMILY.to_string(), |(name, _)| name.clone());
+        self.faces.insert(face, family.clone());
+        family
+    }
+
+    /// Lays out `text` at `font_px` pixels in `face`, breaking at the typed
+    /// line breaks and, when `wrap` is given, between words to fit it.
+    pub fn layout(
+        &mut self,
+        text: &str,
+        font_px: f32,
+        face: TextFace,
+        wrap: Option<f32>,
+    ) -> Arc<TextLayout> {
+        let font_px = if font_px.is_finite() {
+            font_px.clamp(1.0, 4096.0)
+        } else {
+            18.0
+        };
+        let wrap = wrap.filter(|w| w.is_finite() && *w >= 1.0);
+        let key = (
+            text.to_string(),
+            font_px.to_bits(),
+            face,
+            wrap.map_or(0, f32::to_bits),
+        );
         if let Some(found) = self.cache.get(&key) {
             return found.clone();
         }
-        let (mut layout, missing) = self.shape(text, font_px);
+        let (mut layout, missing) = self.shape(text, font_px, face, wrap);
         if missing && self.fallback == FontFallback::System && !self.system_loaded {
             // First text with a character Inter lacks: load the OS fonts now,
             // so Latin-only sessions never pay for it.
             self.system_loaded = true;
             self.fonts.db_mut().load_system_fonts();
             self.cache.clear();
-            layout = self.shape(text, font_px).0;
+            layout = self.shape(text, font_px, face, wrap).0;
         }
         let layout = Arc::new(layout);
         if self.cache.len() >= LAYOUT_CACHE_LIMIT {
@@ -101,22 +162,42 @@ impl TextEngine {
     }
 
     /// The layout and whether any visible character had no glyph.
-    fn shape(&mut self, text: &str, font_px: f32) -> (TextLayout, bool) {
+    fn shape(
+        &mut self,
+        text: &str,
+        font_px: f32,
+        face: TextFace,
+        wrap: Option<f32>,
+    ) -> (TextLayout, bool) {
         let line_height = font_px * metrics::LINE_HEIGHT;
+        let family = self.family(face);
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_px, line_height));
-        buffer.set_size(None, None);
-        let attrs = Attrs::new().family(Family::Name(DEFAULT_FONT_FAMILY)).weight(Weight::SEMIBOLD);
+        buffer.set_size(wrap, None);
+        let attrs = Attrs::new()
+            .family(Family::Name(&family))
+            .weight(Weight::SEMIBOLD);
         buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        if wrap.is_some() {
+            // Paragraphs are left-aligned whatever their script.
+            buffer.lines.iter_mut().for_each(|line| {
+                line.set_align(Some(Align::Left));
+            });
+        }
         buffer.shape_until_scroll(&mut self.fonts, false);
 
         let mut pb = PathBuilder::new();
         let mut width: f32 = 0.0;
         let mut missing = false;
+        let mut runs = 0;
         for run in buffer.layout_runs() {
+            runs += 1;
             width = width.max(run.line_w);
             for glyph in run.glyphs.iter() {
                 if glyph.glyph_id == 0 {
-                    let visible = run.text.get(glyph.start..glyph.end).is_some_and(|s| s.chars().any(|c| !c.is_whitespace()));
+                    let visible = run
+                        .text
+                        .get(glyph.start..glyph.end)
+                        .is_some_and(|s| s.chars().any(|c| !c.is_whitespace()));
                     missing |= visible;
                 }
                 let (key, _, _) = CacheKey::new(
@@ -134,9 +215,15 @@ impl TextEngine {
                 }
             }
         }
-        let lines = text.split('\n').count().max(1) as f32;
+        let lines = text.split('\n').count().max(runs) as f32;
         let size = Size::new(width, lines * line_height);
-        (TextLayout { size, path: pb.finish() }, missing)
+        (
+            TextLayout {
+                size,
+                path: pb.finish(),
+            },
+            missing,
+        )
     }
 }
 
@@ -158,7 +245,8 @@ fn append_outline(pb: &mut PathBuilder, commands: &[Command], x: f32, y: f32) {
                 pb.quad_to(cx, cy, ax, ay);
             }
             Command::CurveTo(c1, c2, a) => {
-                let ((c1x, c1y), (c2x, c2y), (ax, ay)) = (p(c1.x, c1.y), p(c2.x, c2.y), p(a.x, a.y));
+                let ((c1x, c1y), (c2x, c2y), (ax, ay)) =
+                    (p(c1.x, c1.y), p(c2.x, c2.y), p(a.x, a.y));
                 pb.cubic_to(c1x, c1y, c2x, c2y, ax, ay);
             }
             Command::Close => pb.close(),
@@ -184,7 +272,7 @@ pub(crate) fn draw_text(
     let device = frame.device_rect(bounds);
     let text_at = |t: Transform| t.pre_translate(origin.x, origin.y);
     match style.text_style {
-        TextStyle::Plain => {
+        TextStyle::Plain | TextStyle::Rounded | TextStyle::Monospaced => {
             let Some(path) = &layout.path else { return };
             let paint = paint(style.color);
             with_shadow(out, frame, device, shadow, |layer, t| {
@@ -201,8 +289,11 @@ pub(crate) fn draw_text(
                 layer.fill_path(path, &fill, FillRule::Winding, text_at(t), None);
             });
         }
-        TextStyle::Boxed => {
-            let Some(block) = rounded_rect(bounds, metrics::BOX_RADIUS * scale) else { return };
+        TextStyle::Boxed | TextStyle::RoundedBoxed | TextStyle::MonospacedBoxed => {
+            let radius = style.text_style.box_radius(style.font_size) * scale;
+            let Some(block) = rounded_rect(bounds, radius) else {
+                return;
+            };
             let fill = paint(style.color);
             let ink = paint(style.color.contrasting_text());
             with_shadow(out, frame, device, shadow, |layer, t| {
@@ -237,23 +328,39 @@ pub(crate) fn draw_counter(
     let (width, diameter) = metrics::counter_size_px(&style, scale, label.chars().count());
     let ring = metrics::COUNTER_RING_POINTS * scale;
     let (disc, ring_path) = if width > diameter {
-        let body = Rect::new(center.x - width / 2.0, center.y - diameter / 2.0, width, diameter);
-        let Some(disc) = rounded_rect(body, diameter / 2.0) else { return };
-        let Some(ring_path) = rounded_rect(body.inset(-ring / 2.0), diameter / 2.0 + ring / 2.0) else { return };
+        let body = Rect::new(
+            center.x - width / 2.0,
+            center.y - diameter / 2.0,
+            width,
+            diameter,
+        );
+        let Some(disc) = rounded_rect(body, diameter / 2.0) else {
+            return;
+        };
+        let Some(ring_path) = rounded_rect(body.inset(-ring / 2.0), diameter / 2.0 + ring / 2.0)
+        else {
+            return;
+        };
         (disc, ring_path)
     } else {
-        let Some(disc) = PathBuilder::from_circle(center.x, center.y, diameter / 2.0) else { return };
-        let Some(ring_path) = PathBuilder::from_circle(center.x, center.y, diameter / 2.0 + ring / 2.0) else { return };
+        let Some(disc) = PathBuilder::from_circle(center.x, center.y, diameter / 2.0) else {
+            return;
+        };
+        let Some(ring_path) =
+            PathBuilder::from_circle(center.x, center.y, diameter / 2.0 + ring / 2.0)
+        else {
+            return;
+        };
         (disc, ring_path)
     };
 
     // The label, shrunk if it would not fit, centred on its ink bounds.
     let mut font_px = metrics::counter_font_px(&style, scale);
-    let mut layout = engine.layout(label, font_px);
+    let mut layout = engine.layout(label, font_px, TextFace::Standard, None);
     let limit = width - diameter * 0.28;
     if layout.size.w > limit && layout.size.w > 0.0 {
         font_px *= limit / layout.size.w;
-        layout = engine.layout(label, font_px);
+        layout = engine.layout(label, font_px, TextFace::Standard, None);
     }
     let label_path = layout.path.as_ref().and_then(|path| {
         let ink = path.compute_tight_bounds()?;
@@ -273,4 +380,30 @@ pub(crate) fn draw_counter(
             layer.fill_path(path, &ink, FillRule::Winding, t, None);
         }
     });
+}
+
+/// The system faces exist on the Mac only.
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    fn layout(engine: &mut TextEngine, text: &str, face: TextFace) -> (f32, String) {
+        let laid = engine.layout(text, 40.0, face, None);
+        (laid.size.w, format!("{:?}", laid.path))
+    }
+
+    #[test]
+    fn the_rounded_and_fixed_width_styles_use_the_system_fonts() {
+        let mut engine = TextEngine::new(FontFallback::System);
+        let (narrow, _) = layout(&mut engine, "iiii", TextFace::Monospaced);
+        let (wide, _) = layout(&mut engine, "MMMM", TextFace::Monospaced);
+        assert_eq!(
+            narrow, wide,
+            "every letter of the fixed-width font is as wide"
+        );
+        let standard = layout(&mut engine, "Rag", TextFace::Standard).1;
+        let rounded = layout(&mut engine, "Rag", TextFace::Rounded).1;
+        let mono = layout(&mut engine, "Rag", TextFace::Monospaced).1;
+        assert!(rounded != standard && rounded != mono);
+    }
 }

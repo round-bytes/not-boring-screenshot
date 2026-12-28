@@ -6,14 +6,16 @@ use std::path::PathBuf;
 
 use nbs_core::render::{FontFallback, Image, RenderError, RenderOptions, Renderer, Viewport};
 use nbs_core::stage::{Alignment, Background, Fill, FrameRatio, Place, Tone};
-use nbs_core::{ArrowStyle, Color, Document, Point, Rect, Shape, Size, Style};
+use nbs_core::{ArrowStyle, Color, Document, Point, Rect, Shape, Size, Style, TextStyle};
 
 // MARK: Harness
 
 const TOLERANCE: u8 = 2;
 
 fn golden_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("golden")
 }
 
 fn write_png(path: &PathBuf, rgba: &[u8], w: u32, h: u32) {
@@ -21,7 +23,11 @@ fn write_png(path: &PathBuf, rgba: &[u8], w: u32, h: u32) {
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), w, h);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header().unwrap().write_image_data(rgba).unwrap();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(rgba)
+        .unwrap();
 }
 
 fn read_png(path: &PathBuf) -> Option<(Vec<u8>, u32, u32)> {
@@ -50,7 +56,11 @@ fn assert_matches_golden(name: &str, rgba: &[u8], w: u32, h: u32, tolerance: u8)
 fn assert_golden_with(name: &str, rgba: &[u8], w: u32, h: u32, tolerance: u8, owns_golden: bool) {
     let dir = golden_dir();
     let golden = dir.join(format!("{name}.png"));
-    let suffix = if owns_golden { String::new() } else { format!(".tol{tolerance}") };
+    let suffix = if owns_golden {
+        String::new()
+    } else {
+        format!(".tol{tolerance}")
+    };
     let actual_path = dir.join(format!("{name}{suffix}.actual.png"));
     let diff_path = dir.join(format!("{name}{suffix}.diff.png"));
     if owns_golden && std::env::var("NBS_UPDATE_GOLDENS").as_deref() == Ok("1") {
@@ -146,7 +156,12 @@ const THICK: f32 = 8.0;
 /// A style the existing goldens were drawn with: arrows straight, as they
 /// were before arrow styles (the default is now tapered).
 fn style(color: Color, stroke_width: f32) -> Style {
-    Style { color, stroke_width, arrow_style: ArrowStyle::Straight, ..Style::default() }
+    Style {
+        color,
+        stroke_width,
+        arrow_style: ArrowStyle::Straight,
+        ..Style::default()
+    }
 }
 
 const RED: Color = Color::rgb(230, 40, 40);
@@ -163,18 +178,41 @@ fn r(x: f32, y: f32, w: f32, h: f32, s: f32) -> Rect {
 
 fn arrow_line_doc(s: f32) -> Document {
     let mut doc = Document::new(Size::new(400. * s, 300. * s), s).unwrap();
-    doc.add(Shape::Arrow { from: p(40., 40., s), to: p(300., 200., s) }, style(RED, MEDIUM));
-    doc.add(Shape::Line { from: p(40., 260., s), to: p(360., 260., s) }, style(BLUE, THICK));
+    doc.add(
+        Shape::Arrow {
+            from: p(40., 40., s),
+            to: p(300., 200., s),
+            via: None,
+        },
+        style(RED, MEDIUM),
+    );
+    doc.add(
+        Shape::Line {
+            from: p(40., 260., s),
+            to: p(360., 260., s),
+        },
+        style(BLUE, THICK),
+    );
     doc
 }
 
 /// The overlay for the whole image, composited over the base: opaque RGBA.
 fn render_on_base(renderer: &mut Renderer, doc: &Document, base: &(Vec<u8>, u32, u32)) -> Vec<u8> {
     let (data, w, h) = base;
-    let image = Image { data, width: *w, height: *h };
-    let viewport = Viewport { source: Rect::new(0., 0., *w as f32, *h as f32), out_width: *w, out_height: *h };
+    let image = Image {
+        data,
+        width: *w,
+        height: *h,
+    };
+    let viewport = Viewport {
+        source: Rect::new(0., 0., *w as f32, *h as f32),
+        out_width: *w,
+        out_height: *h,
+    };
     let mut out = vec![0u8; (w * h * 4) as usize];
-    renderer.render_overlay(&image, doc, &viewport, &mut out).unwrap();
+    renderer
+        .render_overlay(&image, doc, &viewport, &mut out)
+        .unwrap();
     composite(&out, data)
 }
 
@@ -227,10 +265,36 @@ fn golden_arrow_line() {
 fn golden_rect_ellipse() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Rectangle { rect: r(30., 40., 150., 90., 1.) }, style(RED, MEDIUM));
-    doc.add(Shape::Rectangle { rect: r(220., 40., 150., 90., 1.) }, Style { filled: true, ..style(BLUE, MEDIUM) });
-    doc.add(Shape::Ellipse { rect: r(30., 170., 150., 100., 1.) }, style(GREEN, THICK));
-    doc.add(Shape::Ellipse { rect: r(220., 170., 150., 100., 1.) }, Style { filled: true, ..style(RED, THIN) });
+    doc.add(
+        Shape::Rectangle {
+            rect: r(30., 40., 150., 90., 1.),
+        },
+        style(RED, MEDIUM),
+    );
+    doc.add(
+        Shape::Rectangle {
+            rect: r(220., 40., 150., 90., 1.),
+        },
+        Style {
+            filled: true,
+            ..style(BLUE, MEDIUM)
+        },
+    );
+    doc.add(
+        Shape::Ellipse {
+            rect: r(30., 170., 150., 100., 1.),
+        },
+        style(GREEN, THICK),
+    );
+    doc.add(
+        Shape::Ellipse {
+            rect: r(220., 170., 150., 100., 1.),
+        },
+        Style {
+            filled: true,
+            ..style(RED, THIN)
+        },
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("rect_ellipse", &out, b.1, b.2);
 }
@@ -239,7 +303,9 @@ fn golden_rect_ellipse() {
 fn golden_pencil() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    let points = (0..12).map(|i| Point::new(40. + i as f32 * 30., if i % 2 == 0 { 80. } else { 220. })).collect();
+    let points = (0..12)
+        .map(|i| Point::new(40. + i as f32 * 30., if i % 2 == 0 { 80. } else { 220. }))
+        .collect();
     doc.add(Shape::Pencil { points }, style(GREEN, THIN));
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("pencil", &out, b.1, b.2);
@@ -252,17 +318,28 @@ fn default_options_reproduce_existing_goldens() {
     assert_eq!(renderer().options(), defaults);
     let b = base(1);
     let mut doc = arrow_line_doc(1.);
-    let points = (0..12).map(|i| Point::new(40. + i as f32 * 30., if i % 2 == 0 { 80. } else { 220. })).collect();
+    let points = (0..12)
+        .map(|i| Point::new(40. + i as f32 * 30., if i % 2 == 0 { 80. } else { 220. }))
+        .collect();
     doc.add(Shape::Pencil { points }, style(GREEN, THIN));
     // Another set of options first, then the defaults again, explicitly.
     let mut r = renderer();
-    r.set_options(RenderOptions { object_shadow: false, smooth_pencil: false });
+    r.set_options(RenderOptions {
+        object_shadow: false,
+        smooth_pencil: false,
+    });
     let other = render_on_base(&mut r, &doc, &b);
     r.set_options(defaults);
     let again = render_on_base(&mut r, &doc, &b);
     assert!(other != again);
     assert!(again == render_on_base(&mut renderer(), &doc, &b));
-    assert_matches_golden("arrow_line", &render_on_base(&mut r, &arrow_line_doc(1.), &b), b.1, b.2, TOLERANCE);
+    assert_matches_golden(
+        "arrow_line",
+        &render_on_base(&mut r, &arrow_line_doc(1.), &b),
+        b.1,
+        b.2,
+        TOLERANCE,
+    );
 }
 
 #[test]
@@ -278,8 +355,23 @@ fn overlay_is_transparent_where_nothing_is_drawn() {
     let (data, w, h) = base(1);
     let doc = Document::new(Size::new(400., 300.), 1.).unwrap();
     let mut out = vec![9u8; (w * h * 4) as usize];
-    let viewport = Viewport { source: Rect::new(0., 0., 400., 300.), out_width: w, out_height: h };
-    renderer().render_overlay(&Image { data: &data, width: w, height: h }, &doc, &viewport, &mut out).unwrap();
+    let viewport = Viewport {
+        source: Rect::new(0., 0., 400., 300.),
+        out_width: w,
+        out_height: h,
+    };
+    renderer()
+        .render_overlay(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &viewport,
+            &mut out,
+        )
+        .unwrap();
     assert!(out.iter().all(|&b| b == 0));
 }
 
@@ -287,14 +379,40 @@ fn overlay_is_transparent_where_nothing_is_drawn() {
 fn viewport_crops_and_zooms() {
     let (data, w, h) = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Arrow { from: Point::new(120., 125.), to: Point::new(200., 125.) }, style(RED, MEDIUM));
-    let viewport = Viewport { source: Rect::new(100., 50., 200., 150.), out_width: 400, out_height: 300 };
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(120., 125.),
+            to: Point::new(200., 125.),
+            via: None,
+        },
+        style(RED, MEDIUM),
+    );
+    let viewport = Viewport {
+        source: Rect::new(100., 50., 200., 150.),
+        out_width: 400,
+        out_height: 300,
+    };
     let mut out = vec![0u8; 400 * 300 * 4];
-    renderer().render_overlay(&Image { data: &data, width: w, height: h }, &doc, &viewport, &mut out).unwrap();
+    renderer()
+        .render_overlay(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &viewport,
+            &mut out,
+        )
+        .unwrap();
     let alpha = |x: usize, y: usize| out[(y * 400 + x) * 4 + 3];
     // The tip: the right edge of the rightmost column clearly covered by the
     // shape (the shadow alone stays under 0.25 alpha, about 64).
-    let tip_x = (0..400).rev().find(|&x| (148..=152).any(|y| alpha(x, y) >= 72)).unwrap() + 1;
+    let tip_x = (0..400)
+        .rev()
+        .find(|&x| (148..=152).any(|y| alpha(x, y) >= 72))
+        .unwrap()
+        + 1;
     assert!((tip_x as i32 - 200).abs() <= 1, "tip at x {tip_x}");
     // The shaft is centred on y 150: rows 149 and 150 are equally covered.
     let a149 = alpha(150, 149) as i32;
@@ -307,14 +425,46 @@ fn viewport_crops_and_zooms() {
 fn buffer_size_mismatch_is_an_error() {
     let (data, w, h) = base(1);
     let doc = arrow_line_doc(1.);
-    let viewport = Viewport { source: Rect::new(0., 0., 400., 300.), out_width: 400, out_height: 300 };
+    let viewport = Viewport {
+        source: Rect::new(0., 0., 400., 300.),
+        out_width: 400,
+        out_height: 300,
+    };
     let mut out = vec![7u8; 400 * 300 * 4 - 4];
-    let result = renderer().render_overlay(&Image { data: &data, width: w, height: h }, &doc, &viewport, &mut out);
-    assert_eq!(result, Err(RenderError::BufferSizeMismatch { expected: 400 * 300 * 4, actual: 400 * 300 * 4 - 4 }));
+    let result = renderer().render_overlay(
+        &Image {
+            data: &data,
+            width: w,
+            height: h,
+        },
+        &doc,
+        &viewport,
+        &mut out,
+    );
+    assert_eq!(
+        result,
+        Err(RenderError::BufferSizeMismatch {
+            expected: 400 * 300 * 4,
+            actual: 400 * 300 * 4 - 4
+        })
+    );
     assert!(out.iter().all(|&b| b == 7));
-    let empty = Viewport { source: Rect::new(0., 0., 0., 300.), out_width: 400, out_height: 300 };
+    let empty = Viewport {
+        source: Rect::new(0., 0., 0., 300.),
+        out_width: 400,
+        out_height: 300,
+    };
     let mut out = vec![7u8; 400 * 300 * 4];
-    let result = renderer().render_overlay(&Image { data: &data, width: w, height: h }, &doc, &empty, &mut out);
+    let result = renderer().render_overlay(
+        &Image {
+            data: &data,
+            width: w,
+            height: h,
+        },
+        &doc,
+        &empty,
+        &mut out,
+    );
     assert_eq!(result, Err(RenderError::EmptyViewport));
 }
 
@@ -325,44 +475,147 @@ fn degenerate_shapes_from_a_loaded_document_render_without_panic() {
     let s = Style::default();
     let pt = Point::new(50., 50.);
     for shape in [
-        Shape::Arrow { from: pt, to: pt },
+        Shape::Arrow {
+            from: pt,
+            to: pt,
+            via: None,
+        },
         Shape::Line { from: pt, to: pt },
-        Shape::Rectangle { rect: Rect::new(50., 50., 0., 0.) },
-        Shape::Ellipse { rect: Rect::new(50., 50., 0., -1.) },
+        Shape::Rectangle {
+            rect: Rect::new(50., 50., 0., 0.),
+        },
+        Shape::Ellipse {
+            rect: Rect::new(50., 50., 0., -1.),
+        },
         Shape::Pencil { points: vec![] },
         Shape::Pencil { points: vec![pt] },
-        Shape::Highlighter { rect: Rect::new(50., 50., 0., 0.) },
-        Shape::Text { origin: pt, text: String::new() },
-        Shape::Blur { rect: Rect::new(50., 50., 0., 0.) },
-        Shape::Pixelate { rect: Rect::new(50., 50., 0., 0.), seed: 3 },
-        Shape::Rectangle { rect: Rect::new(f32::NAN, 50., 10., 10.) },
-        Shape::Line { from: Point::new(f32::INFINITY, 0.), to: pt },
+        Shape::Highlighter {
+            rect: Rect::new(50., 50., 0., 0.),
+        },
+        Shape::Text {
+            origin: pt,
+            text: String::new(),
+            wrap: None,
+        },
+        Shape::Blur {
+            rect: Rect::new(50., 50., 0., 0.),
+            seed: None,
+        },
+        Shape::Pixelate {
+            rect: Rect::new(50., 50., 0., 0.),
+            seed: 3,
+        },
+        Shape::Rectangle {
+            rect: Rect::new(f32::NAN, 50., 10., 10.),
+        },
+        Shape::Line {
+            from: Point::new(f32::INFINITY, 0.),
+            to: pt,
+        },
     ] {
-        assert!(shape.is_degenerate() || matches!(shape, Shape::Line { .. } | Shape::Rectangle { .. }));
+        assert!(
+            shape.is_degenerate() || matches!(shape, Shape::Line { .. } | Shape::Rectangle { .. })
+        );
         doc.add(shape, s);
     }
-    for arrow_style in [ArrowStyle::Tapered, ArrowStyle::Straight, ArrowStyle::Double] {
+    for arrow_style in [
+        ArrowStyle::Tapered,
+        ArrowStyle::Straight,
+        ArrowStyle::Double,
+    ] {
         let s = Style { arrow_style, ..s };
-        doc.add(Shape::Arrow { from: pt, to: pt }, s);
-        doc.add(Shape::Arrow { from: pt, to: Point::new(50.01, 50.) }, s);
-        doc.add(Shape::Arrow { from: Point::new(f32::NAN, 0.), to: pt }, s);
+        doc.add(
+            Shape::Arrow {
+                from: pt,
+                to: pt,
+                via: None,
+            },
+            s,
+        );
+        doc.add(
+            Shape::Arrow {
+                from: pt,
+                to: Point::new(50.01, 50.),
+                via: None,
+            },
+            s,
+        );
+        doc.add(
+            Shape::Arrow {
+                from: Point::new(f32::NAN, 0.),
+                to: pt,
+                via: None,
+            },
+            s,
+        );
     }
-    let viewport = Viewport { source: Rect::new(0., 0., 400., 300.), out_width: 400, out_height: 300 };
+    let viewport = Viewport {
+        source: Rect::new(0., 0., 400., 300.),
+        out_width: 400,
+        out_height: 300,
+    };
     let mut out = vec![0u8; 400 * 300 * 4];
-    renderer().render_overlay(&Image { data: &data, width: w, height: h }, &doc, &viewport, &mut out).unwrap();
+    renderer()
+        .render_overlay(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &viewport,
+            &mut out,
+        )
+        .unwrap();
 }
 
 #[test]
 fn shapes_outside_the_image_do_not_panic() {
     let (data, w, h) = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Rectangle { rect: Rect::new(-500., -500., 100., 100.) }, Style::default());
-    doc.add(Shape::Rectangle { rect: Rect::new(10000., 10000., 50., 50.) }, Style::default());
-    doc.add(Shape::Ellipse { rect: Rect::new(-50., -50., 100., 100.) }, Style { filled: true, ..Style::default() });
-    let viewport = Viewport { source: Rect::new(0., 0., 400., 300.), out_width: 400, out_height: 300 };
+    doc.add(
+        Shape::Rectangle {
+            rect: Rect::new(-500., -500., 100., 100.),
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Rectangle {
+            rect: Rect::new(10000., 10000., 50., 50.),
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Ellipse {
+            rect: Rect::new(-50., -50., 100., 100.),
+        },
+        Style {
+            filled: true,
+            ..Style::default()
+        },
+    );
+    let viewport = Viewport {
+        source: Rect::new(0., 0., 400., 300.),
+        out_width: 400,
+        out_height: 300,
+    };
     let mut out = vec![0u8; 400 * 300 * 4];
-    renderer().render_overlay(&Image { data: &data, width: w, height: h }, &doc, &viewport, &mut out).unwrap();
-    assert!(out.iter().any(|&b| b != 0), "the partly visible ellipse is drawn");
+    renderer()
+        .render_overlay(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &viewport,
+            &mut out,
+        )
+        .unwrap();
+    assert!(
+        out.iter().any(|&b| b != 0),
+        "the partly visible ellipse is drawn"
+    );
 }
 
 // MARK: Effects, text, counters, crop and export
@@ -370,14 +623,33 @@ fn shapes_outside_the_image_do_not_panic() {
 const YELLOW: Color = Color::rgb(255, 214, 10);
 
 fn full_viewport() -> Viewport {
-    Viewport { source: Rect::new(0., 0., 400., 300.), out_width: 400, out_height: 300 }
+    Viewport {
+        source: Rect::new(0., 0., 400., 300.),
+        out_width: 400,
+        out_height: 300,
+    }
 }
 
 fn overlay(renderer: &mut Renderer, doc: &Document, base: &(Vec<u8>, u32, u32)) -> Vec<u8> {
     let (data, w, h) = base;
     let mut out = vec![0u8; (w * h * 4) as usize];
-    let viewport = Viewport { source: Rect::new(0., 0., *w as f32, *h as f32), out_width: *w, out_height: *h };
-    renderer.render_overlay(&Image { data, width: *w, height: *h }, doc, &viewport, &mut out).unwrap();
+    let viewport = Viewport {
+        source: Rect::new(0., 0., *w as f32, *h as f32),
+        out_width: *w,
+        out_height: *h,
+    };
+    renderer
+        .render_overlay(
+            &Image {
+                data,
+                width: *w,
+                height: *h,
+            },
+            doc,
+            &viewport,
+            &mut out,
+        )
+        .unwrap();
     out
 }
 
@@ -385,10 +657,35 @@ fn overlay(renderer: &mut Renderer, doc: &Document, base: &(Vec<u8>, u32, u32)) 
 fn golden_text_plain_and_boxed() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Text { origin: Point::new(30., 40.), text: "Hello\nworld".into() }, style(RED, MEDIUM));
-    let boxed = |color| Style { color, text_style: nbs_core::TextStyle::Boxed, ..Style::default() };
-    doc.add(Shape::Text { origin: Point::new(220., 60.), text: "Note".into() }, boxed(YELLOW));
-    doc.add(Shape::Text { origin: Point::new(220., 160.), text: "Note".into() }, boxed(BLUE));
+    doc.add(
+        Shape::Text {
+            origin: Point::new(30., 40.),
+            text: "Hello\nworld".into(),
+            wrap: None,
+        },
+        style(RED, MEDIUM),
+    );
+    let boxed = |color| Style {
+        color,
+        text_style: nbs_core::TextStyle::Boxed,
+        ..Style::default()
+    };
+    doc.add(
+        Shape::Text {
+            origin: Point::new(220., 60.),
+            text: "Note".into(),
+            wrap: None,
+        },
+        boxed(YELLOW),
+    );
+    doc.add(
+        Shape::Text {
+            origin: Point::new(220., 160.),
+            text: "Note".into(),
+            wrap: None,
+        },
+        boxed(BLUE),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("text_plain_boxed", &out, b.1, b.2);
 }
@@ -399,7 +696,13 @@ fn golden_counters() {
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
     for (i, x) in [80., 200., 320.].into_iter().enumerate() {
         let color = [RED, YELLOW, BLUE][i];
-        doc.add(Shape::Counter { center: Point::new(x, 150.), restart: false }, style(color, MEDIUM));
+        doc.add(
+            Shape::Counter {
+                center: Point::new(x, 150.),
+                restart: false,
+            },
+            style(color, MEDIUM),
+        );
     }
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("counters", &out, b.1, b.2);
@@ -409,16 +712,52 @@ fn golden_counters() {
 fn golden_arrow_tapered() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    let tapered = |color, stroke_width| Style { color, stroke_width, ..Style::default() };
-    assert_eq!(Style::default().arrow_style, ArrowStyle::Tapered, "new arrows are tapered");
+    let tapered = |color, stroke_width| Style {
+        color,
+        stroke_width,
+        ..Style::default()
+    };
+    assert_eq!(
+        Style::default().arrow_style,
+        ArrowStyle::Tapered,
+        "new arrows are tapered"
+    );
     for (i, w) in [2., 3., 4., 6., 8., 12.].into_iter().enumerate() {
         let y = 30. + i as f32 * 40.;
-        doc.add(Shape::Arrow { from: Point::new(30., y), to: Point::new(250., y + 20.) }, tapered(RED, w));
+        doc.add(
+            Shape::Arrow {
+                from: Point::new(30., y),
+                to: Point::new(250., y + 20.),
+                via: None,
+            },
+            tapered(RED, w),
+        );
     }
     // Diagonal, and two short ones whose head shrinks to fit.
-    doc.add(Shape::Arrow { from: Point::new(370., 270.), to: Point::new(290., 40.) }, tapered(BLUE, 6.));
-    doc.add(Shape::Arrow { from: Point::new(300., 270.), to: Point::new(330., 250.) }, tapered(GREEN, 8.));
-    doc.add(Shape::Arrow { from: Point::new(270., 120.), to: Point::new(280., 120.) }, tapered(GREEN, 4.));
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(370., 270.),
+            to: Point::new(290., 40.),
+            via: None,
+        },
+        tapered(BLUE, 6.),
+    );
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(300., 270.),
+            to: Point::new(330., 250.),
+            via: None,
+        },
+        tapered(GREEN, 8.),
+    );
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(270., 120.),
+            to: Point::new(280., 120.),
+            via: None,
+        },
+        tapered(GREEN, 4.),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("arrow_tapered", &out, b.1, b.2);
 }
@@ -427,10 +766,36 @@ fn golden_arrow_tapered() {
 fn golden_arrow_double() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    let double = |color, stroke_width| Style { color, stroke_width, arrow_style: ArrowStyle::Double, ..Style::default() };
-    doc.add(Shape::Arrow { from: Point::new(40., 40.), to: Point::new(300., 200.) }, double(RED, MEDIUM));
-    doc.add(Shape::Arrow { from: Point::new(40., 260.), to: Point::new(360., 260.) }, double(BLUE, THICK));
-    doc.add(Shape::Arrow { from: Point::new(330., 40.), to: Point::new(360., 70.) }, double(GREEN, MEDIUM));
+    let double = |color, stroke_width| Style {
+        color,
+        stroke_width,
+        arrow_style: ArrowStyle::Double,
+        ..Style::default()
+    };
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(40., 40.),
+            to: Point::new(300., 200.),
+            via: None,
+        },
+        double(RED, MEDIUM),
+    );
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(40., 260.),
+            to: Point::new(360., 260.),
+            via: None,
+        },
+        double(BLUE, THICK),
+    );
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(330., 40.),
+            to: Point::new(360., 70.),
+            via: None,
+        },
+        double(GREEN, MEDIUM),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("arrow_double", &out, b.1, b.2);
 }
@@ -439,11 +804,44 @@ fn golden_arrow_double() {
 fn golden_text_outlined() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    let outlined = |color, font_size| Style { color, font_size, text_style: nbs_core::TextStyle::Outlined, ..Style::default() };
-    doc.add(Shape::Text { origin: Point::new(30., 30.), text: "Outlined\ntext".into() }, outlined(RED, 24.));
-    doc.add(Shape::Text { origin: Point::new(30., 150.), text: "Yellow".into() }, outlined(YELLOW, 32.));
-    doc.add(Shape::Text { origin: Point::new(220., 60.), text: "White".into() }, outlined(Color::WHITE, 18.));
-    doc.add(Shape::Text { origin: Point::new(220., 160.), text: "Black".into() }, outlined(Color::BLACK, 18.));
+    let outlined = |color, font_size| Style {
+        color,
+        font_size,
+        text_style: nbs_core::TextStyle::Outlined,
+        ..Style::default()
+    };
+    doc.add(
+        Shape::Text {
+            origin: Point::new(30., 30.),
+            text: "Outlined\ntext".into(),
+            wrap: None,
+        },
+        outlined(RED, 24.),
+    );
+    doc.add(
+        Shape::Text {
+            origin: Point::new(30., 150.),
+            text: "Yellow".into(),
+            wrap: None,
+        },
+        outlined(YELLOW, 32.),
+    );
+    doc.add(
+        Shape::Text {
+            origin: Point::new(220., 60.),
+            text: "White".into(),
+            wrap: None,
+        },
+        outlined(Color::WHITE, 18.),
+    );
+    doc.add(
+        Shape::Text {
+            origin: Point::new(220., 160.),
+            text: "Black".into(),
+            wrap: None,
+        },
+        outlined(Color::BLACK, 18.),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("text_outlined", &out, b.1, b.2);
 }
@@ -453,15 +851,46 @@ fn golden_counter_letters() {
     use nbs_core::CounterStyle;
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    let counter = |color, counter_style| Style { color, counter_style, ..Style::default() };
+    let counter = |color, counter_style| Style {
+        color,
+        counter_style,
+        ..Style::default()
+    };
     // A, B; then a run of Roman numerals from I, the eighth "VIII" wider.
-    doc.add(Shape::Counter { center: Point::new(50., 50.), restart: false }, counter(RED, CounterStyle::UpperLetters));
-    doc.add(Shape::Counter { center: Point::new(110., 50.), restart: false }, counter(RED, CounterStyle::LowerLetters));
+    doc.add(
+        Shape::Counter {
+            center: Point::new(50., 50.),
+            restart: false,
+        },
+        counter(RED, CounterStyle::UpperLetters),
+    );
+    doc.add(
+        Shape::Counter {
+            center: Point::new(110., 50.),
+            restart: false,
+        },
+        counter(RED, CounterStyle::LowerLetters),
+    );
     for i in 0..8 {
         let at = Point::new(50. + (i % 4) as f32 * 80., 130. + (i / 4) as f32 * 60.);
-        doc.add(Shape::Counter { center: at, restart: i == 0 }, counter(BLUE, CounterStyle::Roman));
+        doc.add(
+            Shape::Counter {
+                center: at,
+                restart: i == 0,
+            },
+            counter(BLUE, CounterStyle::Roman),
+        );
     }
-    doc.add(Shape::Counter { center: Point::new(330., 50.), restart: false }, Style { stroke_width: THICK, ..counter(YELLOW, CounterStyle::Numbers) });
+    doc.add(
+        Shape::Counter {
+            center: Point::new(330., 50.),
+            restart: false,
+        },
+        Style {
+            stroke_width: THICK,
+            ..counter(YELLOW, CounterStyle::Numbers)
+        },
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("counter_letters", &out, b.1, b.2);
 }
@@ -470,7 +899,10 @@ fn golden_counter_letters() {
 fn a_format_1_document_draws_as_it_always_did() {
     // The scenes of two goldens drawn before format 2, as format 1 saved them.
     let style = |c: Color, stroke: &str| {
-        format!(r#"{{"color":{{"r":{},"g":{},"b":{},"a":255}},"stroke":"{stroke}","filled":false,"text_style":"plain","font_size":18.0}}"#, c.r, c.g, c.b)
+        format!(
+            r#"{{"color":{{"r":{},"g":{},"b":{},"a":255}},"stroke":"{stroke}","filled":false,"text_style":"plain","font_size":18.0}}"#,
+            c.r, c.g, c.b
+        )
     };
     let arrows = format!(
         r#"{{"format":1,"image_size":{{"w":400.0,"h":300.0}},"scale":1.0,"annotations":[
@@ -492,9 +924,21 @@ fn a_format_1_document_draws_as_it_always_did() {
     );
     let b = base(1);
     let doc = Document::from_json(&arrows).unwrap();
-    assert_matches_golden("arrow_line", &render_on_base(&mut renderer(), &doc, &b), b.1, b.2, TOLERANCE);
+    assert_matches_golden(
+        "arrow_line",
+        &render_on_base(&mut renderer(), &doc, &b),
+        b.1,
+        b.2,
+        TOLERANCE,
+    );
     let doc = Document::from_json(&counters).unwrap();
-    assert_matches_golden("counters", &render_on_base(&mut renderer(), &doc, &b), b.1, b.2, TOLERANCE);
+    assert_matches_golden(
+        "counters",
+        &render_on_base(&mut renderer(), &doc, &b),
+        b.1,
+        b.2,
+        TOLERANCE,
+    );
 }
 
 #[test]
@@ -503,13 +947,28 @@ fn golden_spotlight_rounded() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
     // A rectangle beneath is dimmed with the rest.
-    doc.add(Shape::Rectangle { rect: Rect::new(20., 200., 120., 70.) }, style(RED, MEDIUM));
-    doc.add(Shape::Spotlight { rect: Rect::new(110., 60., 180., 110.), form: SpotlightForm::RoundedRect, strength: 0.5 }, Style::default());
+    doc.add(
+        Shape::Rectangle {
+            rect: Rect::new(20., 200., 120., 70.),
+        },
+        style(RED, MEDIUM),
+    );
+    doc.add(
+        Shape::Spotlight {
+            rect: Rect::new(110., 60., 180., 110.),
+            form: SpotlightForm::RoundedRect,
+            strength: 0.5,
+        },
+        Style::default(),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     let px = |x: usize, y: usize| out[(y * 400 + x) * 4..(y * 400 + x) * 4 + 4].to_vec();
     let base_px = |x: usize, y: usize| b.0[(y * 400 + x) * 4..(y * 400 + x) * 4 + 4].to_vec();
     assert_eq!(px(200, 110), base_px(200, 110), "inside: untouched");
-    assert!(px(111, 61)[0] < base_px(111, 61)[0], "the rounded corner is dimmed");
+    assert!(
+        px(111, 61)[0] < base_px(111, 61)[0],
+        "the rounded corner is dimmed"
+    );
     assert!(px(30, 150)[0] < base_px(30, 150)[0], "outside is dimmed");
     assert_golden("spotlight_rounded", &out, b.1, b.2);
 }
@@ -519,9 +978,27 @@ fn golden_spotlight_ellipse_over_arrow() {
     use nbs_core::document::SpotlightForm;
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Spotlight { rect: Rect::new(150., 80., 200., 140.), form: SpotlightForm::Ellipse, strength: 0.7 }, Style::default());
+    doc.add(
+        Shape::Spotlight {
+            rect: Rect::new(150., 80., 200., 140.),
+            form: SpotlightForm::Ellipse,
+            strength: 0.7,
+        },
+        Style::default(),
+    );
     // Drawn above the spotlight: not dimmed.
-    doc.add(Shape::Arrow { from: Point::new(40., 260.), to: Point::new(170., 160.) }, Style { color: YELLOW, stroke_width: 6., ..Style::default() });
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(40., 260.),
+            to: Point::new(170., 160.),
+            via: None,
+        },
+        Style {
+            color: YELLOW,
+            stroke_width: 6.,
+            ..Style::default()
+        },
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("spotlight_ellipse_over_arrow", &out, b.1, b.2);
 }
@@ -530,23 +1007,54 @@ fn golden_spotlight_ellipse_over_arrow() {
 fn golden_highlighter() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Highlighter { rect: Rect::new(25., 22., 300., 26.) }, style(YELLOW, MEDIUM));
-    doc.add(Shape::Highlighter { rect: Rect::new(60., 112., 280., 26.) }, style(Color::rgb(120, 230, 90), MEDIUM));
+    doc.add(
+        Shape::Highlighter {
+            rect: Rect::new(25., 22., 300., 26.),
+        },
+        style(YELLOW, MEDIUM),
+    );
+    doc.add(
+        Shape::Highlighter {
+            rect: Rect::new(60., 112., 280., 26.),
+        },
+        style(Color::rgb(120, 230, 90), MEDIUM),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     // The bars stay black; the grey becomes tinted.
     let px = |x: usize, y: usize| &out[(y * 400 + x) * 4..(y * 400 + x) * 4 + 4];
     assert_eq!(px(35, 35)[..3], [0, 0, 0]);
     let grey = &b.0[(26 * 400 + 200) * 4..(26 * 400 + 200) * 4 + 4];
     let tinted = px(200, 26);
-    assert!(tinted[0] <= grey[0] && tinted[2] < grey[2] / 2, "{tinted:?} vs {grey:?}");
+    assert!(
+        tinted[0] <= grey[0] && tinted[2] < grey[2] / 2,
+        "{tinted:?} vs {grey:?}"
+    );
     assert_golden("highlighter", &out, b.1, b.2);
 }
 
 fn blur_pixelate_doc() -> Document {
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Blur { rect: Rect::new(20., 20., 170., 120.) }, Style::default());
-    doc.add(Shape::Pixelate { rect: Rect::new(210., 20., 170., 120.), seed: 7 }, Style::default());
-    doc.add(Shape::Pixelate { rect: Rect::new(100., 160., 200., 110.), seed: 8 }, Style::default());
+    doc.add(
+        Shape::Blur {
+            rect: Rect::new(20., 20., 170., 120.),
+            seed: None,
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Pixelate {
+            rect: Rect::new(210., 20., 170., 120.),
+            seed: 7,
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Pixelate {
+            rect: Rect::new(100., 160., 200., 110.),
+            seed: 8,
+        },
+        Style::default(),
+    );
     doc
 }
 
@@ -558,13 +1066,51 @@ fn golden_blur_and_pixelate() {
 }
 
 #[test]
+fn golden_secure_blur() {
+    let b = base(1);
+    let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
+    doc.add(
+        Shape::Blur {
+            rect: Rect::new(20., 20., 170., 120.),
+            seed: Some(7),
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Blur {
+            rect: Rect::new(100., 160., 200., 110.),
+            seed: Some(8),
+        },
+        Style::default(),
+    );
+    let out = render_on_base(&mut renderer(), &doc, &b);
+    assert_golden("secure_blur", &out, b.1, b.2);
+}
+
+#[test]
 fn golden_black_out() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::BlackOut { rect: Rect::new(30.4, 25.6, 160.2, 70.) }, Style::default());
-    doc.add(Shape::BlackOut { rect: Rect::new(240., 170., 130., 60.) }, Style::default());
+    doc.add(
+        Shape::BlackOut {
+            rect: Rect::new(30.4, 25.6, 160.2, 70.),
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::BlackOut {
+            rect: Rect::new(240., 170., 130., 60.),
+        },
+        Style::default(),
+    );
     // A blur half over the second black-out reads the black beneath it.
-    doc.add(Shape::Blur { rect: Rect::new(200., 150., 100., 100.) }, Style::default());
+    doc.add(
+        Shape::Blur {
+            rect: Rect::new(200., 150., 100., 100.),
+            seed: None,
+        },
+        Style::default(),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     let px = |x: usize, y: usize| &out[(y * 400 + x) * 4..(y * 400 + x) * 4 + 4];
     assert_eq!(px(30, 25), [0, 0, 0, 255], "snapped outward");
@@ -584,17 +1130,61 @@ fn old_documents_with_blur_and_pixelate_still_load() {
          "style":{"color":{"r":242,"g":61,"b":61,"a":255},"stroke":"medium","filled":false,"text_style":"plain","font_size":18.0}}
         ],"crop":null,"next_id":3}"#;
     let doc = Document::from_json(json).unwrap();
-    assert_eq!(doc.annotations[0].shape, Shape::Blur { rect: Rect::new(20., 20., 170., 120.) });
-    assert_eq!(doc.annotations[1].shape, Shape::Pixelate { rect: Rect::new(210., 20., 170., 120.), seed: 7 });
+    assert_eq!(
+        doc.annotations[0].shape,
+        Shape::Blur {
+            rect: Rect::new(20., 20., 170., 120.),
+            seed: None
+        }
+    );
+    assert_eq!(
+        doc.annotations[1].shape,
+        Shape::Pixelate {
+            rect: Rect::new(210., 20., 170., 120.),
+            seed: 7
+        }
+    );
     assert_eq!(nbs_core::render::redaction_rects(&doc).len(), 2);
     let (data, w, h) = base(1);
     let mut out = vec![0u8; (w * h * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, &doc, &mut out).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &mut out,
+        )
+        .unwrap();
     let mut expected = Document::new(Size::new(400., 300.), 1.).unwrap();
-    expected.add(Shape::Blur { rect: Rect::new(20., 20., 170., 120.) }, Style::default());
-    expected.add(Shape::Pixelate { rect: Rect::new(210., 20., 170., 120.), seed: 7 }, Style::default());
+    expected.add(
+        Shape::Blur {
+            rect: Rect::new(20., 20., 170., 120.),
+            seed: None,
+        },
+        Style::default(),
+    );
+    expected.add(
+        Shape::Pixelate {
+            rect: Rect::new(210., 20., 170., 120.),
+            seed: 7,
+        },
+        Style::default(),
+    );
     let mut same = vec![0u8; (w * h * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, &expected, &mut same).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &expected,
+            &mut same,
+        )
+        .unwrap();
     assert!(out == same, "renders as it always did");
     assert!(out != data, "the redactions are drawn");
 }
@@ -618,7 +1208,13 @@ fn pixelate_block_does_not_equal_plain_mean() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
     // 10-point blocks at scale 1: 10 px, aligned to the rect's origin.
-    doc.add(Shape::Pixelate { rect: Rect::new(100., 100., 100., 60.), seed: 1 }, Style::default());
+    doc.add(
+        Shape::Pixelate {
+            rect: Rect::new(100., 100., 100., 60.),
+            seed: 1,
+        },
+        Style::default(),
+    );
     let out = overlay(&mut renderer(), &doc, &b);
     let mut differing = 0;
     for by in 0..6 {
@@ -644,7 +1240,13 @@ fn pixelate_block_does_not_equal_plain_mean() {
 fn blur_region_partly_outside_image_is_clamped() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Blur { rect: Rect::new(350., 250., 200., 200.) }, Style::default());
+    doc.add(
+        Shape::Blur {
+            rect: Rect::new(350., 250., 200., 200.),
+            seed: None,
+        },
+        Style::default(),
+    );
     let out = overlay(&mut renderer(), &doc, &b);
     for y in 0..300 {
         for x in 0..400 {
@@ -662,13 +1264,28 @@ fn blur_region_partly_outside_image_is_clamped() {
 fn final_size_rounds_crop_outward_and_clamps() {
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
     assert_eq!(Renderer::final_size(&doc), (400, 300));
-    doc.stage.canvas = Some(Rect { x: 10.4, y: 10.4, w: 100.2, h: 50.2 });
+    doc.stage.canvas = Some(Rect {
+        x: 10.4,
+        y: 10.4,
+        w: 100.2,
+        h: 50.2,
+    });
     assert_eq!(Renderer::final_size(&doc), (101, 51));
     // A canvas reaching past the capture now extends the image (crop
     // outward); one wholly clear of it is still ignored.
-    doc.stage.canvas = Some(Rect { x: 350., y: 250., w: 500., h: 500. });
+    doc.stage.canvas = Some(Rect {
+        x: 350.,
+        y: 250.,
+        w: 500.,
+        h: 500.,
+    });
     assert_eq!(Renderer::final_size(&doc), (500, 500));
-    doc.stage.canvas = Some(Rect { x: 900., y: 900., w: 10., h: 10. });
+    doc.stage.canvas = Some(Rect {
+        x: 900.,
+        y: 900.,
+        w: 10.,
+        h: 10.,
+    });
     assert_eq!(Renderer::final_size(&doc), (400, 300));
 }
 
@@ -676,17 +1293,47 @@ fn final_size_rounds_crop_outward_and_clamps() {
 fn golden_final_with_crop() {
     let (data, w, h) = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Arrow { from: Point::new(60., 60.), to: Point::new(260., 180.) }, style(RED, THICK));
-    doc.add(Shape::Rectangle { rect: Rect::new(300., 20., 80., 80.) }, style(BLUE, MEDIUM));
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(60., 60.),
+            to: Point::new(260., 180.),
+            via: None,
+        },
+        style(RED, THICK),
+    );
+    doc.add(
+        Shape::Rectangle {
+            rect: Rect::new(300., 20., 80., 80.),
+        },
+        style(BLUE, MEDIUM),
+    );
     doc.stage.canvas = Some(Rect::new(40., 40., 240., 160.));
     let (fw, fh) = Renderer::final_size(&doc);
     assert_eq!((fw, fh), (240, 160));
     let mut out = vec![0u8; (fw * fh * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, &doc, &mut out).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &mut out,
+        )
+        .unwrap();
     assert_golden("final_with_crop", &out, fw, fh);
     let mut wrong = vec![0u8; 16];
     assert!(matches!(
-        renderer().render_final(&Image { data: &data, width: w, height: h }, &doc, &mut wrong),
+        renderer().render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h
+            },
+            &doc,
+            &mut wrong
+        ),
         Err(RenderError::BufferSizeMismatch { .. })
     ));
 }
@@ -697,8 +1344,20 @@ fn trivial_stage_exports_the_same_pixels_as_before() {
     // crop: it loads with a trivial stage and exports its golden exactly.
     let (data, w, h) = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Arrow { from: Point::new(60., 60.), to: Point::new(260., 180.) }, style(RED, THICK));
-    doc.add(Shape::Rectangle { rect: Rect::new(300., 20., 80., 80.) }, style(BLUE, MEDIUM));
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(60., 60.),
+            to: Point::new(260., 180.),
+            via: None,
+        },
+        style(RED, THICK),
+    );
+    doc.add(
+        Shape::Rectangle {
+            rect: Rect::new(300., 20., 80., 80.),
+        },
+        style(BLUE, MEDIUM),
+    );
     let mut v: serde_json::Value = serde_json::from_str(&doc.to_json()).unwrap();
     v["format"] = 2.into();
     v.as_object_mut().unwrap().remove("stage");
@@ -708,7 +1367,17 @@ fn trivial_stage_exports_the_same_pixels_as_before() {
     let (fw, fh) = Renderer::final_size(&loaded);
     assert_eq!((fw, fh), (240, 160));
     let mut out = vec![0u8; (fw * fh * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, &loaded, &mut out).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &loaded,
+            &mut out,
+        )
+        .unwrap();
     assert_matches_golden("final_with_crop", &out, fw, fh, 0);
 }
 
@@ -717,7 +1386,17 @@ fn final_without_annotations_equals_base() {
     let (data, w, h) = base(1);
     let doc = Document::new(Size::new(400., 300.), 1.).unwrap();
     let mut out = vec![0u8; (w * h * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, &doc, &mut out).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &mut out,
+        )
+        .unwrap();
     assert!(out == data);
 }
 
@@ -729,13 +1408,41 @@ fn final_render_of_a_6k_retina_image_completes() {
         return;
     }
     let (w, h) = (6016u32, 3384u32);
-    let data: Vec<u8> = (0..w * h).flat_map(|i| { let v = (i % 251) as u8; [v, v, v, 255] }).collect();
+    let data: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            let v = (i % 251) as u8;
+            [v, v, v, 255]
+        })
+        .collect();
     let mut doc = Document::new(Size::new(w as f32, h as f32), 2.).unwrap();
-    doc.add(Shape::Blur { rect: Rect::new(1000., 800., 2400., 1400.) }, Style::default());
-    doc.add(Shape::Arrow { from: Point::new(200., 200.), to: Point::new(5000., 3000.) }, Style::default());
+    doc.add(
+        Shape::Blur {
+            rect: Rect::new(1000., 800., 2400., 1400.),
+            seed: None,
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(200., 200.),
+            to: Point::new(5000., 3000.),
+            via: None,
+        },
+        Style::default(),
+    );
     let start = std::time::Instant::now();
     let mut out = vec![0u8; (w * h * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, &doc, &mut out).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &mut out,
+        )
+        .unwrap();
     eprintln!("6K final render: {:?}", start.elapsed());
     assert!(out.iter().any(|&b| b != 0));
 }
@@ -748,7 +1455,10 @@ fn measure_text_grows_with_content() {
     let lines = r.measure_text("a\na", 18.);
     assert!(two.w > one.w, "{two:?} vs {one:?}");
     assert!(lines.h > one.h);
-    assert!((one.h - 18. * 1.25).abs() < 0.01, "line height 1.25: {one:?}");
+    assert!(
+        (one.h - 18. * 1.25).abs() < 0.01,
+        "line height 1.25: {one:?}"
+    );
     assert_eq!(r.measure_text("", 18.).w, 0.);
 }
 
@@ -756,7 +1466,14 @@ fn measure_text_grows_with_content() {
 fn bundled_only_renders_uncovered_text_without_panic() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Text { origin: Point::new(50., 50.), text: "你好".into() }, style(RED, MEDIUM));
+    doc.add(
+        Shape::Text {
+            origin: Point::new(50., 50.),
+            text: "你好".into(),
+            wrap: None,
+        },
+        style(RED, MEDIUM),
+    );
     let out = overlay(&mut renderer(), &doc, &b);
     assert!(out.iter().any(|&b| b != 0));
 }
@@ -766,7 +1483,14 @@ fn bundled_only_renders_uncovered_text_without_panic() {
 fn system_fallback_draws_cjk_differently_from_notdef() {
     let b = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Text { origin: Point::new(50., 50.), text: "你好".into() }, style(RED, MEDIUM));
+    doc.add(
+        Shape::Text {
+            origin: Point::new(50., 50.),
+            text: "你好".into(),
+            wrap: None,
+        },
+        style(RED, MEDIUM),
+    );
     let bundled = overlay(&mut renderer(), &doc, &b);
     let system = overlay(&mut Renderer::new(FontFallback::System), &doc, &b);
     assert_ne!(bundled, system);
@@ -801,7 +1525,11 @@ fn secret_base() -> (Vec<u8>, u32, u32) {
     let data = (0..w * h)
         .flat_map(|i| {
             let (x, y) = (i % w, i / w);
-            if (x / 2 + y / 2) % 2 == 0 { [255, 0, 0, 255] } else { [0, 255, 0, 255] }
+            if (x / 2 + y / 2) % 2 == 0 {
+                [255, 0, 0, 255]
+            } else {
+                [0, 255, 0, 255]
+            }
         })
         .collect();
     (data, w, h)
@@ -820,34 +1548,71 @@ fn near(a: &[u8], b: &[u8], tol: u8) -> bool {
 fn highlighter_over_pixelate_multiplies_the_pixelated_pixels() {
     let b = secret_base();
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Pixelate { rect: Rect::new(100., 100., 100., 100.), seed: 5 }, Style::default());
+    doc.add(
+        Shape::Pixelate {
+            rect: Rect::new(100., 100., 100., 100.),
+            seed: 5,
+        },
+        Style::default(),
+    );
     let pixelated = render_on_base(&mut renderer(), &doc, &b);
-    doc.add(Shape::Highlighter { rect: Rect::new(120., 120., 60., 60.) }, style(YELLOW, MEDIUM));
+    doc.add(
+        Shape::Highlighter {
+            rect: Rect::new(120., 120., 60., 60.),
+        },
+        style(YELLOW, MEDIUM),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     let mut differs_from_original = 0;
     for y in 125..175 {
         for x in 125..175 {
             let i = (y * 400 + x) * 4;
             let expected = multiply(&pixelated[i..i + 4], YELLOW);
-            assert!(near(&out[i..i + 3], &expected, 3), "({x},{y}): {:?} vs {:?}", &out[i..i + 3], expected);
+            assert!(
+                near(&out[i..i + 3], &expected, 3),
+                "({x},{y}): {:?} vs {:?}",
+                &out[i..i + 3],
+                expected
+            );
             if !near(&out[i..i + 3], &multiply(&b.0[i..i + 4], YELLOW), 20) {
                 differs_from_original += 1;
             }
         }
     }
-    assert!(differs_from_original > 2000, "only {differs_from_original} pixels differ from the original");
+    assert!(
+        differs_from_original > 2000,
+        "only {differs_from_original} pixels differ from the original"
+    );
 }
 
 #[test]
 fn blur_above_pixelate_samples_the_pixelated_pixels() {
     let b = secret_base();
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Pixelate { rect: Rect::new(50., 50., 300., 200.), seed: 9 }, Style::default());
+    doc.add(
+        Shape::Pixelate {
+            rect: Rect::new(50., 50., 300., 200.),
+            seed: 9,
+        },
+        Style::default(),
+    );
     let pixelated = render_on_base(&mut renderer(), &doc, &b);
     let mut blur_only = Document::new(Size::new(400., 300.), 1.).unwrap();
-    blur_only.add(Shape::Blur { rect: Rect::new(150., 100., 100., 100.) }, Style::default());
+    blur_only.add(
+        Shape::Blur {
+            rect: Rect::new(150., 100., 100., 100.),
+            seed: None,
+        },
+        Style::default(),
+    );
     let expected = render_on_base(&mut renderer(), &blur_only, &(pixelated, 400, 300));
-    doc.add(Shape::Blur { rect: Rect::new(150., 100., 100., 100.) }, Style::default());
+    doc.add(
+        Shape::Blur {
+            rect: Rect::new(150., 100., 100., 100.),
+            seed: None,
+        },
+        Style::default(),
+    );
     let out = render_on_base(&mut renderer(), &doc, &b);
     for y in 100..200 {
         for x in 150..250 {
@@ -861,14 +1626,33 @@ fn blur_above_pixelate_samples_the_pixelated_pixels() {
 fn an_arrow_under_a_highlighter_stays_visible_and_tinted() {
     let (data, w, h) = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Line { from: Point::new(60., 200.), to: Point::new(340., 200.) }, style(BLUE, THICK));
+    doc.add(
+        Shape::Line {
+            from: Point::new(60., 200.),
+            to: Point::new(340., 200.),
+        },
+        style(BLUE, THICK),
+    );
     let before = render_on_base(&mut renderer(), &doc, &(data.clone(), w, h));
-    doc.add(Shape::Highlighter { rect: Rect::new(40., 185., 320., 30.) }, style(YELLOW, MEDIUM));
+    doc.add(
+        Shape::Highlighter {
+            rect: Rect::new(40., 185., 320., 30.),
+        },
+        style(YELLOW, MEDIUM),
+    );
     let out = render_on_base(&mut renderer(), &doc, &(data, w, h));
     let i = (200 * 400 + 200) * 4;
     let expected = multiply(&before[i..i + 4], YELLOW);
-    assert!(near(&out[i..i + 3], &expected, 3), "{:?} vs {:?}", &out[i..i + 3], expected);
-    assert!(out[i + 2] > 0 && out[i + 2] < before[i + 2], "the line is still there, tinted");
+    assert!(
+        near(&out[i..i + 3], &expected, 3),
+        "{:?} vs {:?}",
+        &out[i..i + 3],
+        expected
+    );
+    assert!(
+        out[i + 2] > 0 && out[i + 2] < before[i + 2],
+        "the line is still there, tinted"
+    );
 }
 
 #[test]
@@ -876,16 +1660,35 @@ fn changing_a_lower_pixelate_invalidates_the_cached_highlighter() {
     let b = secret_base();
     let mut r = renderer();
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    let pix = doc.add(Shape::Pixelate { rect: Rect::new(100., 100., 100., 100.), seed: 5 }, Style::default());
-    doc.add(Shape::Highlighter { rect: Rect::new(120., 120., 60., 60.) }, style(YELLOW, MEDIUM));
+    let pix = doc.add(
+        Shape::Pixelate {
+            rect: Rect::new(100., 100., 100., 100.),
+            seed: 5,
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Highlighter {
+            rect: Rect::new(120., 120., 60., 60.),
+        },
+        style(YELLOW, MEDIUM),
+    );
     let _ = overlay(&mut r, &doc, &b);
     // Move the pixelate away: the highlighter must now show the original.
     doc.get_mut(pix).unwrap().shape.translate(200., 0.);
     let moved = overlay(&mut r, &doc, &b);
-    assert_eq!(moved, overlay(&mut renderer(), &doc, &b), "stale highlighter patch after a move");
+    assert_eq!(
+        moved,
+        overlay(&mut renderer(), &doc, &b),
+        "stale highlighter patch after a move"
+    );
     doc.remove(pix);
     let deleted = overlay(&mut r, &doc, &b);
-    assert_eq!(deleted, overlay(&mut renderer(), &doc, &b), "stale highlighter patch after a delete");
+    assert_eq!(
+        deleted,
+        overlay(&mut renderer(), &doc, &b),
+        "stale highlighter patch after a delete"
+    );
 }
 
 #[test]
@@ -896,22 +1699,52 @@ fn pixelate_replaces_translucent_pixels_in_the_export() {
         .flat_map(|i| {
             let (x, y) = (i % w, i / w);
             let inside = (100..200).contains(&x) && (100..200).contains(&y);
-            if !inside { [0, 0, 0, 0] } else if (x / 2 + y / 2) % 2 == 0 { [128, 0, 0, 128] } else { [0, 128, 0, 128] }
+            if !inside {
+                [0, 0, 0, 0]
+            } else if (x / 2 + y / 2) % 2 == 0 {
+                [128, 0, 0, 128]
+            } else {
+                [0, 128, 0, 128]
+            }
         })
         .collect();
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(Shape::Pixelate { rect: Rect::new(100., 100., 100., 100.), seed: 2 }, Style::default());
+    doc.add(
+        Shape::Pixelate {
+            rect: Rect::new(100., 100., 100., 100.),
+            seed: 2,
+        },
+        Style::default(),
+    );
     let mut out = vec![0u8; (w * h * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, &doc, &mut out).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            &doc,
+            &mut out,
+        )
+        .unwrap();
     let patch_alone = overlay(&mut renderer(), &doc, &(data.clone(), w, h));
     for y in 100..200usize {
         for x in 100..200usize {
             let i = (y * 400 + x) * 4;
-            assert_eq!(&out[i..i + 4], &patch_alone[i..i + 4], "({x},{y}) blends the original");
+            assert_eq!(
+                &out[i..i + 4],
+                &patch_alone[i..i + 4],
+                "({x},{y}) blends the original"
+            );
             // Uniform inside each 10-pixel block: no original detail left.
             let (bx, by) = (100 + (x - 100) / 10 * 10, 100 + (y - 100) / 10 * 10);
             let j = (by * 400 + bx) * 4;
-            assert_eq!(&out[i..i + 4], &out[j..j + 4], "({x},{y}) is not uniform in its block");
+            assert_eq!(
+                &out[i..i + 4],
+                &out[j..j + 4],
+                "({x},{y}) is not uniform in its block"
+            );
         }
     }
 }
@@ -921,7 +1754,17 @@ fn overlay_and_final(doc: &Document) -> (Vec<u8>, Vec<u8>) {
     let (data, w, h) = base(1);
     let over = overlay(&mut renderer(), doc, &(data.clone(), w, h));
     let mut fin = vec![0u8; (w * h * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, doc, &mut fin).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            doc,
+            &mut fin,
+        )
+        .unwrap();
     (over, fin)
 }
 
@@ -936,14 +1779,29 @@ fn a_pixelate_far_larger_than_the_image_renders_like_one_cut_at_its_edge() {
     // Built directly, bypassing the bounds that paste and loading apply. The block grid stays anchored at the rectangle's corner, so
     // the comparison keeps that corner and cuts the far sides at the image.
     for (huge, cut) in [
-        (Rect::new(100., 50., 1e9, 150.), Rect::new(100., 50., 300., 150.)),
-        (Rect::new(100., 50., 150., 1e9), Rect::new(100., 50., 150., 250.)),
-        (Rect::new(100.5, 50., 1e9, 1e9), Rect::new(100.5, 50., 299.5, 250.)),
+        (
+            Rect::new(100., 50., 1e9, 150.),
+            Rect::new(100., 50., 300., 150.),
+        ),
+        (
+            Rect::new(100., 50., 150., 1e9),
+            Rect::new(100., 50., 150., 250.),
+        ),
+        (
+            Rect::new(100.5, 50., 1e9, 1e9),
+            Rect::new(100.5, 50., 299.5, 250.),
+        ),
     ] {
         let start = std::time::Instant::now();
-        let big = overlay_and_final(&one(Shape::Pixelate { rect: huge, seed: 11 }));
+        let big = overlay_and_final(&one(Shape::Pixelate {
+            rect: huge,
+            seed: 11,
+        }));
         eprintln!("{huge:?}: {:?}", start.elapsed());
-        let small = overlay_and_final(&one(Shape::Pixelate { rect: cut, seed: 11 }));
+        let small = overlay_and_final(&one(Shape::Pixelate {
+            rect: cut,
+            seed: 11,
+        }));
         assert!(big.0 == small.0, "overlay of {huge:?}");
         assert!(big.1 == small.1, "export of {huge:?}");
     }
@@ -952,17 +1810,36 @@ fn a_pixelate_far_larger_than_the_image_renders_like_one_cut_at_its_edge() {
 #[test]
 fn redactions_far_larger_than_the_image_render_within_it() {
     let shapes = [
-        Shape::Pixelate { rect: Rect::new(-1e9, -1e9, 2e9, 2e9), seed: 3 },
-        Shape::Pixelate { rect: Rect::new(-3e38, 10., f32::MAX, 20.), seed: 3 },
-        Shape::Blur { rect: Rect::new(-1e9, -1e9, 2e9, 2e9) },
-        Shape::BlackOut { rect: Rect::new(-1e9, -1e9, 2e9, 2e9) },
+        Shape::Pixelate {
+            rect: Rect::new(-1e9, -1e9, 2e9, 2e9),
+            seed: 3,
+        },
+        Shape::Pixelate {
+            rect: Rect::new(-3e38, 10., f32::MAX, 20.),
+            seed: 3,
+        },
+        Shape::Blur {
+            rect: Rect::new(-1e9, -1e9, 2e9, 2e9),
+            seed: None,
+        },
+        Shape::BlackOut {
+            rect: Rect::new(-1e9, -1e9, 2e9, 2e9),
+        },
     ];
     for shape in shapes {
         let (over, fin) = overlay_and_final(&one(shape.clone()));
-        let covered = if matches!(shape, Shape::Pixelate { rect, .. } if rect.h == 20.) { 10..30 } else { 0..300 };
+        let covered = if matches!(shape, Shape::Pixelate { rect, .. } if rect.h == 20.) {
+            10..30
+        } else {
+            0..300
+        };
         for y in covered {
             for x in 0..400 {
-                assert_eq!(over[(y * 400 + x) * 4 + 3], 255, "{shape:?} replaces {x},{y}");
+                assert_eq!(
+                    over[(y * 400 + x) * 4 + 3],
+                    255,
+                    "{shape:?} replaces {x},{y}"
+                );
                 assert_eq!(fin[(y * 400 + x) * 4 + 3], 255);
             }
         }
@@ -972,14 +1849,46 @@ fn redactions_far_larger_than_the_image_render_within_it() {
 #[test]
 fn redaction_rects_are_snapped_clamped_and_follow_the_annotation() {
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    let blur = doc.add(Shape::Blur { rect: Rect::new(10.4, 20.6, 50.2, 30.) }, Style::default());
-    doc.add(Shape::Pixelate { rect: Rect::new(350.5, 250., 100., -60.), seed: 1 }, Style::default());
-    doc.add(Shape::Highlighter { rect: Rect::new(0., 0., 50., 50.) }, Style::default());
-    doc.add(Shape::Blur { rect: Rect::new(900., 900., 10., 10.) }, Style::default());
+    let blur = doc.add(
+        Shape::Blur {
+            rect: Rect::new(10.4, 20.6, 50.2, 30.),
+            seed: None,
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Pixelate {
+            rect: Rect::new(350.5, 250., 100., -60.),
+            seed: 1,
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Highlighter {
+            rect: Rect::new(0., 0., 50., 50.),
+        },
+        Style::default(),
+    );
+    doc.add(
+        Shape::Blur {
+            rect: Rect::new(900., 900., 10., 10.),
+            seed: None,
+        },
+        Style::default(),
+    );
     let rects = nbs_core::render::redaction_rects(&doc);
-    assert_eq!(rects, vec![Rect::new(10., 20., 51., 31.), Rect::new(350., 190., 50., 60.)]);
+    assert_eq!(
+        rects,
+        vec![
+            Rect::new(10., 20., 51., 31.),
+            Rect::new(350., 190., 50., 60.)
+        ]
+    );
     doc.get_mut(blur).unwrap().shape.translate(5., 0.);
-    assert_eq!(nbs_core::render::redaction_rects(&doc)[0], Rect::new(15., 20., 51., 31.));
+    assert_eq!(
+        nbs_core::render::redaction_rects(&doc)[0],
+        Rect::new(15., 20., 51., 31.)
+    );
 }
 
 // MARK: Backgrounds
@@ -989,7 +1898,17 @@ fn final_of(doc: &Document) -> (Vec<u8>, u32, u32) {
     let (data, w, h) = base(1);
     let (fw, fh) = Renderer::final_size(doc);
     let mut out = vec![0u8; (fw * fh * 4) as usize];
-    renderer().render_final(&Image { data: &data, width: w, height: h }, doc, &mut out).unwrap();
+    renderer()
+        .render_final(
+            &Image {
+                data: &data,
+                width: w,
+                height: h,
+            },
+            doc,
+            &mut out,
+        )
+        .unwrap();
     (out, fw, fh)
 }
 
@@ -998,7 +1917,14 @@ fn golden_background_gradient_3() {
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
     doc.stage.background = Some(Background::default());
     // An arrow from the capture out over the padding.
-    doc.add(Shape::Arrow { from: Point::new(200., 150.), to: Point::new(430., 320.) }, style(RED, THICK));
+    doc.add(
+        Shape::Arrow {
+            from: Point::new(200., 150.),
+            to: Point::new(430., 320.),
+            via: None,
+        },
+        style(RED, THICK),
+    );
     let (out, w, h) = final_of(&doc);
     assert_eq!((w, h), (528, 428));
     assert_golden("background_gradient_3", &out, w, h);
@@ -1029,23 +1955,110 @@ fn golden_background_transparent_aligned_end() {
         padding: 32.,
         shadow: 0.6,
         corners: 16.,
-        alignment: Alignment { h: Place::End, v: Place::End },
+        alignment: Alignment {
+            h: Place::End,
+            v: Place::End,
+        },
         ratio: FrameRatio::Ratio { w: 1, h: 1 },
         ..Background::default()
     });
     let (out, w, h) = final_of(&doc);
     assert_eq!((w, h), (464, 464));
     assert_eq!(out[3], 0, "the top-left corner is clear");
-    assert!(out[((h - 1) * w + w - 1) as usize * 4 + 3] < 128, "the card's corner is rounded off, only shadow there");
+    assert!(
+        out[((h - 1) * w + w - 1) as usize * 4 + 3] < 128,
+        "the card's corner is rounded off, only shadow there"
+    );
     assert_golden("background_transparent_aligned_end", &out, w, h);
 }
 
 #[test]
 fn golden_background_blurred_dark() {
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.stage.background = Some(Background { fill: Fill::Blurred { tone: Tone::Dark }, padding: 48., ..Background::default() });
-    doc.add(Shape::BlackOut { rect: Rect::new(40., 40., 120., 40.) }, Style::default());
+    doc.stage.background = Some(Background {
+        fill: Fill::Blurred { tone: Tone::Dark },
+        padding: 48.,
+        ..Background::default()
+    });
+    doc.add(
+        Shape::BlackOut {
+            rect: Rect::new(40., 40., 120., 40.),
+        },
+        Style::default(),
+    );
     let (out, w, h) = final_of(&doc);
     assert_eq!((w, h), (496, 396));
     assert_golden("background_blurred_dark", &out, w, h);
+}
+
+/// Curved arrows bent three ways, one of them sharply and one short.
+#[test]
+fn golden_curved_arrows() {
+    let base = base(1);
+    let mut doc = Document::new(Size::new(base.1 as f32, base.2 as f32), 1.0).unwrap();
+    let curved = |color, stroke_width| Style {
+        color,
+        stroke_width,
+        arrow_style: ArrowStyle::Curved,
+        ..Style::default()
+    };
+    let arrow = |from: (f32, f32), via: (f32, f32), to: (f32, f32)| Shape::Arrow {
+        from: Point::new(from.0, from.1),
+        to: Point::new(to.0, to.1),
+        via: Some(Point::new(via.0, via.1)),
+    };
+    doc.add(
+        arrow((40., 220.), (180., 80.), (340., 200.)),
+        curved(RED, MEDIUM),
+    );
+    doc.add(
+        arrow((60., 270.), (200., 285.), (360., 250.)),
+        curved(BLUE, THICK),
+    );
+    doc.add(
+        arrow((230., 40.), (330., 60.), (240., 90.)),
+        curved(GREEN, MEDIUM),
+    );
+    let mut r = renderer();
+    let out = render_on_base(&mut r, &doc, &base);
+    assert_golden("curved_arrows", &out, base.1, base.2);
+}
+
+/// The blocks of the three boxed styles, and a paragraph wrapped to a column.
+#[test]
+fn golden_text_styles_and_a_paragraph() {
+    let base = base(1);
+    let mut doc = Document::new(Size::new(base.1 as f32, base.2 as f32), 1.0).unwrap();
+    let text = |x: f32, y: f32, text: &str, wrap| Shape::Text {
+        origin: Point::new(x, y),
+        text: text.into(),
+        wrap,
+    };
+    let styled = |color, text_style| Style {
+        color,
+        text_style,
+        font_size: 24.0,
+        ..Style::default()
+    };
+    doc.add(text(30., 30., "Boxed", None), styled(RED, TextStyle::Boxed));
+    doc.add(
+        text(30., 90., "Rounded", None),
+        styled(BLUE, TextStyle::RoundedBoxed),
+    );
+    doc.add(
+        text(30., 150., "Square", None),
+        styled(GREEN, TextStyle::MonospacedBoxed),
+    );
+    doc.add(
+        text(
+            190.,
+            30.,
+            "A long label wraps between words and stays on the left.",
+            Some(180.),
+        ),
+        styled(RED, TextStyle::Plain),
+    );
+    let mut r = renderer();
+    let out = render_on_base(&mut r, &doc, &base);
+    assert_golden("text_styles", &out, base.1, base.2);
 }

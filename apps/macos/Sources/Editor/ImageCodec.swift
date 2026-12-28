@@ -18,8 +18,8 @@ enum ImageCodec {
 
         var errorDescription: String? {
             switch self {
-            case .unreadable(let name): return "\(name) could not be read as an image."
-            case .unwritable(let name): return "\(name) could not be written."
+            case .unreadable(let name): return String(localized: .errorImageUnreadable(name: name))
+            case .unwritable(let name): return String(localized: .errorFileNotWritten(name: name))
             }
         }
     }
@@ -58,6 +58,14 @@ enum ImageCodec {
         }
         let (width, height) = (image.width, image.height)
         guard width > 0, height > 0 else { throw CodecError.unreadable(url.lastPathComponent) }
+        guard let data = premultiplied(image, in: space) else { throw CodecError.unreadable(url.lastPathComponent) }
+        return Decoded(rgba: data, width: width, height: height, colorSpace: space, scale: scale)
+    }
+
+    /// `image`'s pixels as premultiplied RGBA8 in `space`, an RGB space.
+    static func premultiplied(_ image: CGImage, in space: CGColorSpace) -> Data? {
+        let (width, height) = (image.width, image.height)
+        guard width > 0, height > 0 else { return nil }
         var data = Data(count: width * height * 4)
         let drawn = data.withUnsafeMutableBytes { buffer -> Bool in
             guard let ctx = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
@@ -67,8 +75,7 @@ enum ImageCodec {
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drawn else { throw CodecError.unreadable(url.lastPathComponent) }
-        return Decoded(rgba: data, width: width, height: height, colorSpace: space, scale: scale)
+        return drawn ? data : nil
     }
 
     /// A CGImage over premultiplied RGBA8 `rgba` (shares the bytes).

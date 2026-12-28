@@ -32,7 +32,7 @@ enum KeystrokeFormatter {
     private static let space: UInt16 = 49
     /// The keys that type nothing readable.
     private static let names: [UInt16: String] = [
-        36: "↩", 76: "↩", 48: "⇥", space: "Space", 51: "⌫", 117: "⌦", 53: "⎋", 115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
+        36: "↩", 76: "↩", 48: "⇥", space: String(localized: .keySpace), 51: "⌫", 117: "⌦", 53: "⎋", 115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
         123: "←", 124: "→", 125: "↓", 126: "↑",
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
         105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20",
@@ -57,9 +57,12 @@ final class KeystrokesPanel: CapturePanel, MadeForRecordings {
         self.area = area
         self.style = style
         self.after = after
-        super.init(content: view)
+        view.drawsPlate = !style.blursBackground
+        super.init(content: view, glass: style.blursBackground)
         ignoresMouseEvents = true
         level = Self.recordingLevel
+        appearance = style.theme.appearanceName.flatMap(NSAppearance.init(named:))
+        view.scale = style.size.scale
         alphaValue = 0
         move(to: area)
     }
@@ -86,31 +89,60 @@ final class KeystrokesPanel: CapturePanel, MadeForRecordings {
     static func frame(size: CGSize, area: CGRect, position: KeystrokePosition) -> CGRect {
         let inset = ChromeDrawing.inPictureInset
         let x = switch position {
-        case .bottomLeft: area.minX + inset
-        case .bottomCenter: (area.midX - size.width / 2).rounded()
-        case .bottomRight: area.maxX - inset - size.width
+        case .bottomLeft, .topLeft: area.minX + inset
+        case .bottomCenter, .topCenter: (area.midX - size.width / 2).rounded()
+        case .bottomRight, .topRight: area.maxX - inset - size.width
         }
-        return CGRect(origin: CGPoint(x: x, y: area.minY + inset), size: size)
+        return CGRect(origin: CGPoint(x: x, y: position.isAtTop ? area.maxY - inset - size.height : area.minY + inset), size: size)
+    }
+
+    /// An area of `size` with the keys of `style` in it, for its options.
+    static func preview(_ style: KeystrokeStyle, size: CGSize) -> NSView {
+        let keys = KeystrokesView()
+        keys.scale = style.size.scale
+        keys.drawsPlate = !style.blursBackground
+        let press = KeyPress(keyCode: 21, characters: "4", modifiers: [.command, .shift])
+        keys.text = KeystrokeFormatter.text(press, onlyShortcuts: true) ?? ""
+        keys.frame = CGRect(origin: .zero, size: keys.size)
+        let shown = style.blursBackground ? Glass.container(cornerRadius: ChromeDrawing.capturePanelCornerRadius, content: keys) : keys
+        shown.frame = frame(size: keys.size, area: CGRect(origin: .zero, size: size), position: style.position)
+        let area = NSView(frame: CGRect(origin: .zero, size: size))
+        area.appearance = style.theme.appearanceName.flatMap(NSAppearance.init(named:))
+        area.addSubview(shown)
+        return area
     }
 }
 
 @MainActor
 private final class KeystrokesView: NSView {
     var text = "" { didSet { if text != oldValue { needsDisplay = true } } }
+    var scale: CGFloat = 1
+    /// No glass is behind it: it draws what the keys stand on.
+    var drawsPlate = false
+
+    private var font: NSFont {
+        let usual = Typography.keystrokes
+        return NSFont(descriptor: usual.fontDescriptor, size: usual.pointSize * scale) ?? usual
+    }
 
     private var drawn: NSAttributedString {
-        NSAttributedString(string: text, attributes: [.font: Typography.keystrokes, .foregroundColor: NSColor.labelColor])
+        NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
     }
 
     /// As wide as the text needs, and never narrower than a key.
     var size: CGSize {
         let inset = ChromeDrawing.keystrokesInset, text = drawn.size()
-        let height = text.height.rounded(.up) + 2 * inset.height
-        return CGSize(width: max(text.width.rounded(.up) + 2 * inset.width, height), height: height)
+        let height = text.height.rounded(.up) + 2 * (inset.height * scale).rounded()
+        return CGSize(width: max(text.width.rounded(.up) + 2 * (inset.width * scale).rounded(), height), height: height)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let text = drawn, font = Typography.keystrokes
+        if drawsPlate {
+            let radius = min(ChromeDrawing.capturePanelCornerRadius, bounds.height / 2)
+            Glass.panelFill.withAlphaComponent(1).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        }
+        let text = drawn, font = font
         text.draw(at: CGPoint(x: bounds.midX - text.size().width / 2, y: bounds.midY - font.capHeight / 2 + font.descender))
     }
 }

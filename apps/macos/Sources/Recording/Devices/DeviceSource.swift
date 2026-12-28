@@ -7,9 +7,9 @@ class DeviceSource: NSObject, @unchecked Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .notAllowed: return "macOS does not allow it."
-            case .notConnected: return "None is connected."
-            case .unusable: return "It did not start."
+            case .notAllowed: return String(localized: .deviceNotAllowed)
+            case .notConnected: return String(localized: .deviceNotConnected)
+            case .unusable: return String(localized: .deviceUnusable)
             }
         }
     }

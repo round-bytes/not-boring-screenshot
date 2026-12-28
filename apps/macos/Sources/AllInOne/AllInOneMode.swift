@@ -6,13 +6,13 @@ enum AllInOneMode: CaseIterable {
 
     var title: String {
         switch self {
-        case .area: "Area"
-        case .fullscreen: "Fullscreen"
-        case .window: "Window"
-        case .scrolling: "Scrolling"
-        case .timer: "Timer"
+        case .area: String(localized: .allInOneArea)
+        case .fullscreen: String(localized: .allInOneFullscreen)
+        case .window: String(localized: .allInOneWindow)
+        case .scrolling: String(localized: .allInOneScrolling)
+        case .timer: String(localized: .allInOneTimer)
         case .ocr: "OCR"
-        case .recording: "Recording"
+        case .recording: String(localized: .cardRecording)
         }
     }
 

@@ -24,7 +24,7 @@ final class ToolStripView: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.radioGroup)
-        setAccessibilityLabel("Tools")
+        setAccessibilityLabel(String(localized: .editorTools))
     }
 
     @available(*, unavailable)

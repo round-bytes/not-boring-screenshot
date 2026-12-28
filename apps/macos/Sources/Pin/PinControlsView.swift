@@ -4,11 +4,11 @@ import AppKit
 /// size readout, lock, and a handle for dragging the file into another app.
 /// Hidden controls take no clicks.
 final class PinControlsView: NSView {
-    static let closeTip = "Close (Esc)"
-    static let sizeTip = "Size. Click for actual size"
-    static let lockTip = "Lock in place and click through it"
-    static let unlockTip = "Unlock"
-    static let dragTip = "Drag into another app"
+    static let closeTip = String(localized: .pinCloseTip)
+    static let sizeTip = String(localized: .pinSizeTip)
+    static let lockTip = String(localized: .pinLockTip)
+    static let unlockTip = String(localized: .pinUnlock)
+    static let dragTip = String(localized: .pinDragTip)
 
     let closeButton: CardButton
     let lockButton: CardButton
@@ -25,9 +25,9 @@ final class PinControlsView: NSView {
     private(set) var layoutInUse = PinLayout.none
 
     init() {
-        closeButton = CardButton(image: Icon.image(.close, "Close", for: .card), label: "Close", toolTip: Self.closeTip,
+        closeButton = CardButton(image: Icon.image(.close, String(localized: .commonClose), for: .card), label: String(localized: .commonClose), toolTip: Self.closeTip,
                                  target: nil, action: #selector(closeClicked))
-        lockButton = CardButton(image: Icon.image(.padlockOpen, "Lock", for: .card), label: "Lock", toolTip: Self.lockTip,
+        lockButton = CardButton(image: Icon.image(.padlockOpen, String(localized: .pinLock), for: .card), label: String(localized: .pinLock), toolTip: Self.lockTip,
                                 target: nil, action: #selector(lockClicked))
         super.init(frame: .zero)
         closeButton.target = self
@@ -97,7 +97,7 @@ final class PinSizeReadout: FirstMouseButton {
         isBordered = false
         wantsLayer = true
         layer?.backgroundColor = Self.fill.cgColor
-        setAccessibilityLabel("Size")
+        setAccessibilityLabel(String(localized: .commonSize))
         show(zoom: 1)
     }
 
@@ -162,7 +162,7 @@ final class PinDragHandle: NSView, NSDraggingSource {
         glyphs.forEach(addSubview)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Drag into another app")
+        setAccessibilityLabel(String(localized: .pinDragTip))
     }
 
     @available(*, unavailable)
@@ -237,7 +237,7 @@ final class PinUnlockPanel: NSPanel {
     var onUnlock: (() -> Void)?
 
     init() {
-        button = CardButton(image: Icon.image(.padlockClosed, "Unlock", for: .card), label: "Unlock",
+        button = CardButton(image: Icon.image(.padlockClosed, String(localized: .pinUnlock), for: .card), label: String(localized: .pinUnlock),
                             toolTip: PinControlsView.unlockTip, target: nil, action: #selector(unlockClicked))
         let side = PinLayout.buttonDiameter
         super.init(contentRect: CGRect(x: 0, y: 0, width: side, height: side), styleMask: [.borderless, .nonactivatingPanel],

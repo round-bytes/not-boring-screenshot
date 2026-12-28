@@ -3,11 +3,11 @@ import AppKit
 extension ScrollingHint {
     var line: String {
         switch self {
-        case .scroll: "Scroll slowly. Press Done when you reach the end."
-        case .lost: "Lost track. Scroll back a little."
-        case .uncertain: "Nothing to line up here. Keep scrolling slowly."
-        case .stuck: "Can't line this part up. Pause any video, or press Done."
-        case .full: "This is the longest capture the app can keep."
+        case .scroll: String(localized: .scrollingHintScroll)
+        case .lost: String(localized: .scrollingHintLost)
+        case .uncertain: String(localized: .scrollingHintUncertain)
+        case .stuck: String(localized: .scrollingHintStuck)
+        case .full: String(localized: .scrollingHintFull)
         }
     }
 
@@ -20,9 +20,9 @@ extension AutoScroller.State {
     var line: String? {
         switch self {
         case .off: nil
-        case .scrolling: "Scrolling for you. Press Done to stop here."
-        case .pointerOutside: "Move the pointer over the area to scroll it."
-        case .ended: "Nothing more to scroll. Press Done."
+        case .scrolling: String(localized: .scrollingAuto)
+        case .pointerOutside: String(localized: .scrollingPointerOutside)
+        case .ended: String(localized: .scrollingEnded)
         }
     }
 }
@@ -35,7 +35,7 @@ final class ScrollingPanel: CapturePanel {
     static let inset = ChromeDrawing.noticeInset
     /// Return presses it.
     let action: PillButton
-    let cancel = PillButton(name: "Cancel", parts: [.text("Cancel")], glass: false)
+    let cancel = PillButton(name: String(localized: .commonCancel), parts: [.text(String(localized: .commonCancel))], glass: false)
     /// Before the capture only.
     let autoScroll: CheckPill?
     private let line = LabelPill(text: "")
@@ -45,15 +45,15 @@ final class ScrollingPanel: CapturePanel {
 
     /// Before the capture.
     static func start() -> ScrollingPanel {
-        let line = "Select the area that scrolls, then start."
-        let panel = ScrollingPanel(action: "Start Capture", lines: [line], autoScroll: CheckPill(name: "Auto-Scroll", glass: false))
+        let line = String(localized: .scrollingSelectArea)
+        let panel = ScrollingPanel(action: String(localized: .scrollingStartCapture), lines: [line], autoScroll: CheckPill(name: String(localized: .scrollingAutoScroll), glass: false))
         panel.text = line
         return panel
     }
 
     /// While it goes on.
     static func controls() -> ScrollingPanel {
-        let panel = ScrollingPanel(action: "Done", lines: ScrollingHint.allCases.map(\.line) + AutoScroller.State.allCases.compactMap(\.line))
+        let panel = ScrollingPanel(action: String(localized: .commonDone), lines: ScrollingHint.allCases.map(\.line) + AutoScroller.State.allCases.compactMap(\.line))
         panel.text = ScrollingHint.scroll.line
         return panel
     }
@@ -66,7 +66,7 @@ final class ScrollingPanel: CapturePanel {
         line.label.font = Typography.toolbarSecondary
         count.label.font = Typography.toolbarDigits
         count.label.textColor = .secondaryLabelColor
-        count.label.setAccessibilityLabel("Length")
+        count.label.setAccessibilityLabel(String(localized: .scrollingLength))
         var widest: CGFloat = 0
         for text in lines {
             line.label.stringValue = text

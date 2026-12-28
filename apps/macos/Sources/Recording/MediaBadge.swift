@@ -37,7 +37,7 @@ struct MediaBadge {
         case .video:
             // Rounded, and never no time at all.
             text = duration.map { RecordingTime.text(max($0.rounded(), 1)) } ?? ""
-            symbol = Icon.image(.play, "Recording", for: .chevron)
+            symbol = Icon.image(.play, String(localized: .cardRecording), for: .chevron)
         }
     }
 

@@ -26,46 +26,46 @@ struct QuickAccessPane: View {
     private func view(for row: Row) -> some View {
         switch row {
         case .position:
-            PaneRow("Position on screen:") {
+            PaneRow(String(localized: .settingsQuickAccessPosition)) {
                 PanePopUp(selection: $settings.overlaySide, title: \.title)
             }
         case .activeScreen:
-            PaneRow("Multi-display:") {
-                Toggle("Move to active screen", isOn: $settings.moveOverlayToActiveScreen)
-                PaneNote("Cards follow the display the pointer is on when you capture.")
+            PaneRow(String(localized: .settingsQuickAccessMultiDisplay)) {
+                Toggle(String(localized: .settingsQuickAccessMoveToActive), isOn: $settings.moveOverlayToActiveScreen)
+                PaneNote(String(localized: .settingsQuickAccessMoveToActiveNote))
             }
         case .size:
-            PaneRow("Overlay size:") {
-                PaneSlider("Overlay size", value: Binding(get: { Double(settings.overlaySize) }, set: { settings.overlaySize = Int($0.rounded()) }),
-                           in: 0...4, step: 1, captions: ["Small", "Large"])
+            PaneRow(String(localized: .settingsQuickAccessOverlaySizeLabel)) {
+                PaneSlider(String(localized: .settingsQuickAccessOverlaySize), value: Binding(get: { Double(settings.overlaySize) }, set: { settings.overlaySize = Int($0.rounded()) }),
+                           in: 0...4, step: 1, captions: [String(localized: .commonSmall), String(localized: .commonLarge)])
             }
             PaneGap()
         case .autoClose:
-            PaneRow("Auto-close:") {
-                Toggle("Enable", isOn: $settings.autoCloseEnabled)
+            PaneRow(String(localized: .settingsQuickAccessAutoClose)) {
+                Toggle(String(localized: .settingsQuickAccessEnable), isOn: $settings.autoCloseEnabled)
             }
-            PaneRow("Action:") {
+            PaneRow(String(localized: .settingsQuickAccessAction)) {
                 PanePopUp(selection: $settings.autoCloseAction, title: \.title)
                     .disabled(!settings.autoCloseEnabled)
             }
-            PaneRow("Interval:") {
+            PaneRow(String(localized: .settingsQuickAccessInterval)) {
                 PanePopUp(selection: $settings.autoCloseInterval, title: \.title)
                     .disabled(!settings.autoCloseEnabled)
             }
             PaneGap()
         case .dragAndDrop:
-            PaneRow("Drag & drop:") {
-                Toggle("Close after dragging", isOn: $settings.closeAfterDragging)
-                PaneNote("Hold Option as you drop to keep the card.")
+            PaneRow(String(localized: .settingsQuickAccessDragAndDrop)) {
+                Toggle(String(localized: .settingsQuickAccessCloseAfterDragging), isOn: $settings.closeAfterDragging)
+                PaneNote(String(localized: .settingsQuickAccessCloseAfterDraggingNote))
             }
         case .cloudUpload:
-            PaneRow("Cloud upload:") {
-                Toggle("Close after uploading", isOn: $settings.closeAfterUploading)
+            PaneRow(String(localized: .settingsQuickAccessCloudUpload)) {
+                Toggle(String(localized: .settingsQuickAccessCloseAfterUploading), isOn: $settings.closeAfterUploading)
             }
         case .saveButton:
-            PaneRow("Save button:") {
+            PaneRow(String(localized: .settingsQuickAccessSaveButton)) {
                 PanePopUp(selection: $settings.saveButtonBehavior, title: \.title)
-                PaneNote("Option-click Save to do the other.")
+                PaneNote(String(localized: .settingsQuickAccessSaveButtonNote))
             }
         }
     }

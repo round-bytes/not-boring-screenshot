@@ -50,6 +50,24 @@ pub struct Instance {
     pub part_size: u64,
 }
 
+/// What a link is asked to do besides opening. `Debug` never shows the password.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct LinkOptions {
+    /// Seconds until the link stops working.
+    pub expires_in: Option<u64>,
+    /// Asked of whoever opens the link.
+    pub password: Option<String>,
+}
+
+impl std::fmt::Debug for LinkOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LinkOptions")
+            .field("expires_in", &self.expires_in)
+            .field("password", &self.password.as_ref().map(|_| "…"))
+            .finish()
+    }
+}
+
 pub struct CloudClient {
     base: String,
     store: Arc<dyn SecretStore>,
@@ -69,6 +87,8 @@ struct MeBody {
 struct CreatedBody {
     id: Option<String>,
     part_size: Option<u64>,
+    expires_at: Option<u64>,
+    protected: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +101,8 @@ struct Connection {
 struct Created {
     id: String,
     part_size: Option<u64>,
+    expires: bool,
+    protected: bool,
 }
 
 impl CloudClient {
@@ -152,14 +174,37 @@ impl CloudClient {
         progress: Arc<dyn UploadProgress>,
         cancel: Arc<CancelToken>,
     ) -> Result<UploadResult, CloudError> {
+        self.upload_with(request, LinkOptions::default(), progress, cancel)
+    }
+
+    /// As `upload`, with a link that expires or asks for a password. Fails,
+    /// with nothing left on the server, when the server is too old to do
+    /// what was asked: a link must not be open when it was to be protected.
+    pub fn upload_with(
+        &self,
+        request: UploadRequest,
+        options: LinkOptions,
+        progress: Arc<dyn UploadProgress>,
+        cancel: Arc<CancelToken>,
+    ) -> Result<UploadResult, CloudError> {
         let token = self.token()?;
         let total = file_length(&request.path)?;
         if cancel.is_cancelled() {
             return Err(CloudError::Cancelled);
         }
         let refused = Cell::new(false);
-        let created =
-            self.attempt_noting(&cancel, &refused, || self.create(&token, &request, total))?;
+        let created = self.attempt_noting(&cancel, &refused, || {
+            self.create(&token, &request, &options, total)
+        })?;
+        if (options.password.is_some() && !created.protected)
+            || (options.expires_in.is_some() && !created.expires)
+        {
+            self.discard(&token, &created.id);
+            return Err(CloudError::Server {
+                status: 201,
+                message: "the server cannot protect or expire links; update it".into(),
+            });
+        }
         let reporter = Arc::new(Reporter::new(progress, total));
         let sent = self.send_parts(
             &token,
@@ -261,13 +306,20 @@ impl CloudClient {
         &self,
         token: &str,
         request: &UploadRequest,
+        options: &LinkOptions,
         total: u64,
     ) -> Result<Created, CloudError> {
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "name": request.name,
             "mime_type": request.mime_type,
             "size": total,
         });
+        if let Some(seconds) = options.expires_in {
+            body["expires_in"] = seconds.into();
+        }
+        if let Some(password) = &options.password {
+            body["password"] = password.as_str().into();
+        }
         let response = self
             .http
             .post(format!("{}/api/v1/uploads", self.base))
@@ -285,7 +337,14 @@ impl CloudClient {
             Some(CreatedBody {
                 id: Some(id),
                 part_size,
-            }) if is_id(&id) => Ok(Created { id, part_size }),
+                expires_at,
+                protected,
+            }) if is_id(&id) => Ok(Created {
+                id,
+                part_size,
+                expires: expires_at.is_some(),
+                protected: protected == Some(true),
+            }),
             _ => Err(bad_answer(status.as_u16(), "unexpected upload id")),
         }
     }

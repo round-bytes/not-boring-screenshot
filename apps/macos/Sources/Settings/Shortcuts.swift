@@ -107,55 +107,55 @@ enum ShortcutCatalogue {
             commands.filter { $0.isAvailable(isCloudAvailable: cloud) }.map(ShortcutRow.editor)
         }
         var screenshots: [ShortcutRow] = [
-            .global(.captureArea, "Capture Area"),
-            .global(.capturePreviousArea, "Capture Previous Area"),
-            .global(.captureFullscreen, "Capture Fullscreen"),
-            .global(.captureWindow, "Capture Window"),
-            .global(.selfTimer, "Self-Timer"),
-            .global(.captureAreaCopy, "Capture Area & Copy to Clipboard"),
-            .global(.captureAreaSave, "Capture Area & Save"),
+            .global(.captureArea, String(localized: .menuCaptureArea)),
+            .global(.capturePreviousArea, String(localized: .menuCapturePreviousArea)),
+            .global(.captureFullscreen, String(localized: .menuCaptureFullscreen)),
+            .global(.captureWindow, String(localized: .menuCaptureWindow)),
+            .global(.selfTimer, String(localized: .menuSelfTimer)),
+            .global(.captureAreaCopy, String(localized: .shortcutListAreaCopy)),
+            .global(.captureAreaSave, String(localized: .shortcutListAreaSave)),
         ]
-        if cloud { screenshots.append(.global(.captureAreaUpload, "Capture Area & Upload to Cloud")) }
+        if cloud { screenshots.append(.global(.captureAreaUpload, String(localized: .shortcutListAreaUpload))) }
         screenshots += [
-            .global(.captureAreaAnnotate, "Capture Area & Annotate"),
-            .global(.captureAreaPin, "Capture Area & Pin to the Screen"),
+            .global(.captureAreaAnnotate, String(localized: .shortcutListAreaAnnotate)),
+            .global(.captureAreaPin, String(localized: .shortcutListAreaPin)),
         ]
         return [
-            ShortcutGroup(title: "General", rows: [
-                .global(.allInOne, "All-In-One"), .global(.toggleDesktopIcons, "Toggle Desktop Icons"),
-                .global(.openCaptureHistory, "Open Capture History"), .global(.restoreLastCapture, "Restore Last Capture"),
+            ShortcutGroup(title: String(localized: .settingsRecordingGeneral), rows: [
+                .global(.allInOne, String(localized: .menuAllInOne)), .global(.toggleDesktopIcons, String(localized: .shortcutListToggleDesktopIcons)),
+                .global(.openCaptureHistory, String(localized: .shortcutListOpenHistory)), .global(.restoreLastCapture, String(localized: .shortcutListRestoreLast)),
             ]),
-            ShortcutGroup(title: "Screenshots", rows: screenshots),
-            ShortcutGroup(title: "Screen Recording", rows: [
-                .global(.recordScreen, "Record Screen / Stop Recording"),
+            ShortcutGroup(title: String(localized: .settingsTabScreenshots), rows: screenshots),
+            ShortcutGroup(title: String(localized: .shortcutListScreenRecording), rows: [
+                .global(.recordScreen, String(localized: .shortcutListRecordOrStop)),
                 .recording(.selectWindow), .recording(.startVideo), .recording(.startGIF),
-                .global(.pauseResumeRecording, "Pause/Resume Recording"),
-                .global(.restartRecording, "Restart Recording"),
-                .global(.toggleCameraFullscreen, "Toggle Camera Fullscreen"),
+                .global(.pauseResumeRecording, String(localized: .shortcutListPauseResume)),
+                .global(.restartRecording, String(localized: .shortcutListRestartRecording)),
+                .global(.toggleCameraFullscreen, String(localized: .shortcutListCameraFullscreen)),
             ]),
-            ShortcutGroup(title: "Scrolling Capture", rows: [.global(.scrollingCapture, "Scrolling Capture"), .scrolling(.startStop)]),
+            ShortcutGroup(title: String(localized: .shortcutListScrollingCapture), rows: [.global(.scrollingCapture, String(localized: .shortcutListScrollingCapture)), .scrolling(.startStop)]),
             ShortcutGroup(title: "OCR", rows: [
-                .global(.captureText, "Capture Text"),
-                .global(.captureTextWithLineBreaks, "Capture Text With Line Breaks"),
-                .global(.captureTextWithoutLineBreaks, "Capture Text Without Line Breaks"),
+                .global(.captureText, String(localized: .shortcutListCaptureText)),
+                .global(.captureTextWithLineBreaks, String(localized: .shortcutListCaptureTextWithBreaks)),
+                .global(.captureTextWithoutLineBreaks, String(localized: .shortcutListCaptureTextWithoutBreaks)),
             ]),
-            ShortcutGroup(title: "Quick Access Overlay", rows: [
-                .global(.toggleOverlays, "Hide/Show Overlays"),
-                .global(.saveAllOverlays, "Save All Overlays"),
-                .global(.closeAllOverlays, "Close All Overlays"),
+            ShortcutGroup(title: String(localized: .shortcutListQuickAccess), rows: [
+                .global(.toggleOverlays, String(localized: .shortcutListToggleOverlays)),
+                .global(.saveAllOverlays, String(localized: .shortcutListSaveAllOverlays)),
+                .global(.closeAllOverlays, String(localized: .shortcutListCloseAllOverlays)),
             ]),
-            ShortcutGroup(title: "Pin", rows: [
-                .global(.pinImageFromFile, "Choose and Pin an Image"),
-                .global(.togglePins, "Toggle Pins Visibility"),
-                .global(.closeAllPins, "Close All Pins"),
-                .global(.pinLastScreenshot, "Pin Last Screenshot"),
+            ShortcutGroup(title: String(localized: .commonPin), rows: [
+                .global(.pinImageFromFile, String(localized: .shortcutListPinFile)),
+                .global(.togglePins, String(localized: .shortcutListTogglePins)),
+                .global(.closeAllPins, String(localized: .shortcutListCloseAllPins)),
+                .global(.pinLastScreenshot, String(localized: .shortcutListPinLast)),
             ]),
-            ShortcutGroup(title: "Annotate", rows: [
-                .global(.annotateOpenFile, "Open File"),
-                .global(.annotateFromClipboard, "Open From Clipboard"),
-                .global(.annotateLastScreenshot, "Annotate Last Screenshot"),
+            ShortcutGroup(title: String(localized: .editorAnnotate), rows: [
+                .global(.annotateOpenFile, String(localized: .shortcutListOpenFile)),
+                .global(.annotateFromClipboard, String(localized: .shortcutListOpenClipboard)),
+                .global(.annotateLastScreenshot, String(localized: .shortcutListAnnotateLast)),
             ] + editor([.copyObject, .duplicateObject, .save, .saveAs, .copyScreenshot, .upload, .print, .pin, .addScreenshot])),
-            ShortcutGroup(title: "Annotate tools", rows: editor([
+            ShortcutGroup(title: String(localized: .shortcutListAnnotateTools), rows: editor([
                 .increaseToolSize, .decreaseToolSize, .backgroundTool, .toolMove, .toolCrop, .toolDraw, .toolHighlighter, .toolLine,
                 .toolText, .toolArrow, .toolCounter, .toolEllipse, .toolRedaction, .toolSpotlight, .toolRectangle, .toolFilledRectangle,
             ])),

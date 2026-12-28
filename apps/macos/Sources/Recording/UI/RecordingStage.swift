@@ -18,7 +18,7 @@ final class RecordingStage: AreaStage {
     func show(_ state: RecordingState, elapsed: TimeInterval) {
         guard let controls else { return }
         controls.show(state, elapsed: elapsed)
-        // The time got a digit longer.
+        // The time got a digit longer, or the meter appeared.
         if controls.size != controls.frame.size { placePanels() }
     }
 

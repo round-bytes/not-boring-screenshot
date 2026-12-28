@@ -3,7 +3,7 @@ import KeyboardShortcuts
 import XCTest
 @testable import NotBoringScreenshot
 
-/// The shortcuts step: the app takes ⇧⌘3 and ⇧⌘4 only once macOS has let
+/// The shortcut steps: the app takes ⇧⌘3 and ⇧⌘4 only once macOS has let
 /// go of them, and never over a shortcut the user recorded.
 @MainActor
 final class SystemShortcutsTests: XCTestCase {
@@ -12,7 +12,6 @@ final class SystemShortcutsTests: XCTestCase {
     private var permission: FakePermission!
     private var store: FakeShortcutStore!
     private var system: FakeSystemShortcuts!
-    private var clock: FakeClock!
     private var model: OnboardingModel!
 
     override func setUp() async throws {
@@ -22,11 +21,8 @@ final class SystemShortcutsTests: XCTestCase {
         permission.isGranted = true
         store = FakeShortcutStore()
         system = FakeSystemShortcuts()
-        clock = FakeClock()
-        let clock = self.clock!
-        model = OnboardingModel(permission: permission, settings: settings, shortcuts: store, systemShortcuts: system,
-                                now: { clock.now })
-        model.start(at: .shortcuts)
+        model = OnboardingModel(permission: permission, settings: settings, shortcuts: store, systemShortcuts: system)
+        model.start(at: .defaultTool)
     }
 
     override func tearDown() async throws {
@@ -36,16 +32,67 @@ final class SystemShortcutsTests: XCTestCase {
     private let shiftCommand3 = KeyboardShortcuts.Shortcut(.three, modifiers: [.command, .shift])
     private let shiftCommand4 = KeyboardShortcuts.Shortcut(.four, modifiers: [.command, .shift])
 
+    private let free = SystemShortcutState(fullscreenFree: true, areaFree: true)
+
+    private func initial(_ name: KeyboardShortcuts.Name) -> KeyboardShortcuts.Shortcut? { name.initialShortcut }
+
     func testBothKeysFreeAreClaimed() {
         model.choose(.replaceSystem)
-        XCTAssertFalse(model.canContinue, "macOS still holds both")
-        XCTAssertEqual(model.status(of: .area), .heldBySystem)
-        system.state = SystemShortcutState(fullscreenFree: true, areaFree: true)
+        XCTAssertFalse(model.areSystemKeysTaken, "macOS still holds them")
+        XCTAssertTrue(settings.wantsSystemShortcuts)
+        system.state = free
         model.refresh()
         XCTAssertEqual(store.shortcut(for: .captureFullscreen), shiftCommand3)
         XCTAssertEqual(store.shortcut(for: .captureArea), shiftCommand4)
-        XCTAssertEqual(model.status(of: .area), .yours)
-        XCTAssertTrue(model.canContinue)
+        XCTAssertTrue(model.areSystemKeysTaken)
+        XCTAssertFalse(settings.wantsSystemShortcuts, "nothing left to wait for")
+    }
+
+    func testKeysAlreadyFreeAreTakenAtOnceAndNeedNoInstructions() {
+        system.state = free
+        model.choose(.replaceSystem)
+        XCTAssertEqual(store.shortcut(for: .captureArea), shiftCommand4)
+        model.advance()
+        XCTAssertEqual(model.step, .desktopIcons, "no System Settings instructions, and login was already asked")
+    }
+
+    func testHeldKeysBringTheInstructions() {
+        model.choose(.replaceSystem)
+        model.advance()
+        XCTAssertEqual(model.step, .systemKeys)
+        XCTAssertTrue(model.canContinue, "I’ll do it later is always a way on")
+        system.state = free
+        model.refresh()
+        XCTAssertEqual(store.shortcut(for: .captureArea), shiftCommand4, "taken while the instructions show")
+        XCTAssertEqual(model.step, .systemKeys, "the user moves on when ready")
+    }
+
+    func testKeysTurnedOffLaterAreStillTaken() {
+        model.choose(.replaceSystem)
+        model.advance()
+        model.advance()
+        XCTAssertEqual(model.step, .desktopIcons)
+        system.state = free
+        model.refresh()
+        XCTAssertEqual(store.shortcut(for: .captureArea), shiftCommand4)
+    }
+
+    func testKeysTurnedOffAfterAQuitAreTakenAtTheNextLaunch() {
+        model.choose(.replaceSystem)
+        model.finish()
+        system.state = free
+        let later = OnboardingModel(permission: permission,
+                                    settings: AppSettings(defaults: UserDefaults(suiteName: suiteName)!),
+                                    shortcuts: store, systemShortcuts: system)
+        later.resumeWaitingForSystemKeys()
+        XCTAssertEqual(store.shortcut(for: .captureArea), shiftCommand4)
+        XCTAssertFalse(later.settings.wantsSystemShortcuts)
+    }
+
+    func testNothingIsReadAtLaunchWhenNoKeyWasAskedFor() {
+        let before = system.reads
+        model.resumeWaitingForSystemKeys()
+        XCTAssertEqual(system.reads, before)
     }
 
     func testTheAllInOneKeyIsClaimedToo() {
@@ -53,15 +100,13 @@ final class SystemShortcutsTests: XCTestCase {
         model.choose(.replaceSystem)
         system.state = SystemShortcutState(fullscreenFree: true, areaFree: true, allInOneFree: false)
         model.refresh()
-        XCTAssertEqual(model.status(of: .allInOne), .heldBySystem)
-        XCTAssertFalse(model.canContinue); XCTAssertTrue(model.showsContinueAnyway)
+        XCTAssertFalse(model.areSystemKeysTaken)
         system.state.allInOneFree = true
         model.refresh()
         XCTAssertEqual(store.shortcut(for: .allInOne), shiftCommand5)
         XCTAssertNil(store.shortcut(for: .captureWindow))
-        XCTAssertTrue(model.canContinue)
         model.choose(.alongside)
-        XCTAssertEqual(store.shortcut(for: .allInOne), KeyboardShortcuts.Name.allInOne.initialShortcut, "given back")
+        XCTAssertEqual(store.shortcut(for: .allInOne), initial(.allInOne), "given back")
 
         let held = SymbolicHotKey(keyCode: kVK_ANSI_5, modifiers: cmdKey | shiftKey, isEnabled: true)
         XCTAssertEqual(SymbolicHotKey.state(of: [held]), SystemShortcutState(fullscreenFree: true, areaFree: true, allInOneFree: false))
@@ -72,55 +117,46 @@ final class SystemShortcutsTests: XCTestCase {
         system.state = SystemShortcutState(fullscreenFree: false, areaFree: true)
         model.refresh()
         XCTAssertEqual(store.shortcut(for: .captureArea), shiftCommand4)
-        XCTAssertEqual(store.shortcut(for: .captureFullscreen), KeyboardShortcuts.Name.captureFullscreen.initialShortcut,
-                       "never a key macOS still holds")
-        XCTAssertEqual(model.status(of: .fullscreen), .heldBySystem)
-        XCTAssertFalse(model.canContinue)
-        XCTAssertTrue(model.showsContinueAnyway, "one key claimed: Continue anyway is offered")
-
-        // The user turns ⇧⌘4 back on in System Settings: it is reported as
-        // held again and never shown as the app's.
-        system.state = SystemShortcutState(fullscreenFree: false, areaFree: false)
-        model.refresh()
-        XCTAssertEqual(model.status(of: .area), .heldBySystem)
+        XCTAssertEqual(store.shortcut(for: .captureFullscreen), initial(.captureFullscreen), "never a key macOS still holds")
+        XCTAssertTrue(settings.wantsSystemShortcuts, "still waiting for the other")
     }
 
-    func testAKeyTakenBackIsNotClaimedAgainOverTheUser() {
+    func testARecordedShortcutIsNeverReplaced() {
         let own = KeyboardShortcuts.Shortcut(.four, modifiers: [.control, .shift])
         store.setShortcut(own, for: .captureArea)               // recorded by the user
         model.choose(.replaceSystem)
-        system.state = SystemShortcutState(fullscreenFree: true, areaFree: true)
+        system.state = free
         model.refresh()
         XCTAssertEqual(store.shortcut(for: .captureArea), own, "left alone")
         XCTAssertEqual(store.shortcut(for: .captureFullscreen), shiftCommand3)
-        if case .keptCustom = model.status(of: .area) {} else { XCTFail("the status says the user's shortcut is kept") }
-        XCTAssertTrue(model.canContinue, "nothing left to wait for")
+        XCTAssertTrue(model.areSystemKeysTaken, "nothing left to wait for")
         XCTAssertEqual(model.claimFreeSystemKeys(), [], "a second claim changes nothing")
     }
 
     func testNothingIsClaimedWhenAlongsideIsChosen() {
         model.choose(.alongside)
-        system.state = SystemShortcutState(fullscreenFree: true, areaFree: true)
+        system.state = free
         model.refresh()
         XCTAssertEqual(store.setCount, 0)
-        XCTAssertTrue(model.canContinue)
+        XCTAssertFalse(settings.wantsSystemShortcuts)
+        model.advance()
+        XCTAssertEqual(model.step, .desktopIcons)
     }
 
     func testAlongsideGivesBackTheDefaultsTheAppMoved() {
         model.choose(.replaceSystem)
-        system.state = SystemShortcutState(fullscreenFree: true, areaFree: true)
+        system.state = free
         model.refresh()
         XCTAssertEqual(store.shortcut(for: .captureArea), shiftCommand4)
 
         // A later walk (a new process): the record of what the app moved is kept.
         let reloaded = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         let later = OnboardingModel(permission: permission, settings: reloaded, shortcuts: store, systemShortcuts: system)
-        later.start(at: .shortcuts, freelyNavigable: true)
+        later.start(at: .defaultTool)
         later.choose(.alongside)
-        XCTAssertEqual(store.shortcut(for: .captureFullscreen), KeyboardShortcuts.Name.captureFullscreen.initialShortcut)
-        XCTAssertEqual(store.shortcut(for: .captureArea), KeyboardShortcuts.Name.captureArea.initialShortcut)
+        XCTAssertEqual(store.shortcut(for: .captureFullscreen), initial(.captureFullscreen))
+        XCTAssertEqual(store.shortcut(for: .captureArea), initial(.captureArea))
         XCTAssertEqual(reloaded.claimedSystemShortcuts, [], "given back once")
-        XCTAssertEqual(later.status(of: .area), .free, "the key is free again for macOS's own use or a new claim")
     }
 
     func testAlongsideLeavesShortcutsTheUserSetAlone() {
@@ -144,32 +180,12 @@ final class SystemShortcutsTests: XCTestCase {
         XCTAssertEqual(store.setCount, 0)
     }
 
-    func testNoChoiceBlocksContinueOnAFirstRun() {
-        XCTAssertNil(model.shortcutChoice)
-        XCTAssertFalse(model.canContinue)
-    }
-
-    func testContinueAnywayAppearsAfterThirtySeconds() {
-        model.choose(.replaceSystem)
-        XCTAssertFalse(model.showsContinueAnyway)
-        clock.now += 29
-        XCTAssertFalse(model.showsContinueAnyway)
-        clock.now += 2
-        XCTAssertTrue(model.showsContinueAnyway)
-        model.forceAdvance()
-        XCTAssertEqual(model.step, .tryIt)
-    }
-
-    func testStateIsPolledOnlyOnTheShortcutsStep() {
+    func testStateIsReadOnlyOnTheShortcutSteps() {
         model.start(at: .welcome)
         let before = system.reads
         model.refresh(); model.refresh()
         XCTAssertEqual(system.reads, before, "not read on Welcome")
-        model.advance()                                          // permission (granted at launch)
-        model.refresh()
-        XCTAssertEqual(system.reads, before)
-        model.advance()                                          // shortcuts
-        model.refresh()
+        model.advance()                                          // the default tool question
         XCTAssertGreaterThan(system.reads, before)
     }
 

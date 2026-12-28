@@ -1178,3 +1178,27 @@ fn uploads_to_a_local_server() {
         404
     );
 }
+
+#[test]
+fn a_server_that_cannot_protect_a_link_gets_nothing_uploaded() {
+    let fixture = Setup::new();
+    // The usual answer of this server says neither "protected" nor "expires_at".
+    let options = nbs_cloud::notboring::LinkOptions {
+        password: Some("secret".into()),
+        expires_in: None,
+    };
+    let request = fixture.request(b"picture");
+    let result = fixture.cloud.upload_with(
+        request,
+        options.clone(),
+        Progress::new(),
+        CancelToken::new(),
+    );
+    assert!(
+        matches!(result, Err(CloudError::Server { status: 201, .. })),
+        "{result:?}"
+    );
+    assert_eq!(fixture.deletes(), 1);
+    assert!(!fixture.calls().iter().any(|call| call.contains("/parts/")));
+    assert!(!format!("{options:?}").contains("secret"));
+}

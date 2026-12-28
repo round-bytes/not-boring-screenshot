@@ -117,13 +117,13 @@ struct SystemWallpaper: WallpaperProviding {
               let url = NSWorkspace.shared.desktopImageURL(for: screen),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw CaptureError.failed("The desktop picture could not be read.")
+            throw CaptureError.failed(String(localized: .errorDesktopUnreadable))
         }
         let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
         let size = Geometry.pixelSize(points: screen.frame.size, scale: scale)
         guard let ctx = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CapturePostProcessor.sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            throw CaptureError.failed("The desktop picture could not be drawn.")
+            throw CaptureError.failed(String(localized: .errorDesktopNotDrawn))
         }
         let bounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         let fill = (options[.fillColor] as? NSColor)?.usingColorSpace(.sRGB)?.cgColor ?? CGColor(gray: 0, alpha: 1)
@@ -134,7 +134,7 @@ struct SystemWallpaper: WallpaperProviding {
         let scaling = (options[.imageScaling] as? NSNumber).flatMap { NSImageScaling(rawValue: $0.uintValue) } ?? .scaleProportionallyUpOrDown
         let clips = (options[.allowClipping] as? NSNumber)?.boolValue ?? true
         ctx.draw(picture, in: placement(of: imageSize, in: bounds, scaling: scaling, clips: clips))
-        guard let image = ctx.makeImage() else { throw CaptureError.failed("The desktop picture could not be drawn.") }
+        guard let image = ctx.makeImage() else { throw CaptureError.failed(String(localized: .errorDesktopNotDrawn)) }
         return image
     }
 

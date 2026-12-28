@@ -15,8 +15,8 @@ final class MovieWriter: @unchecked Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .nothingRecorded: return "No picture was recorded."
-            case .unsupported: return "This Mac cannot write a movie of this size."
+            case .nothingRecorded: return String(localized: .errorNoPictureRecorded)
+            case .unsupported: return String(localized: .errorMovieSizeUnsupported)
             }
         }
     }

@@ -1,7 +1,10 @@
 import { isAuthorized } from "./auth";
 import { ID_PATTERN, newId } from "./ids";
+import { hashPassword, newSalt } from "./protect";
 import {
   ACCEPTED_TYPES,
+  MAX_EXPIRES_IN,
+  MAX_PASSWORD,
   PART_SIZE,
   baseUrl,
   instanceName,
@@ -73,6 +76,22 @@ async function createUpload(request: Request, env: Env): Promise<Response> {
   if (typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0) return badRequest();
   if (!ACCEPTED_TYPES.has(mimeType)) return json({ error: "unsupported_type" }, 415);
   if (size > maxSize(env)) return json({ error: "too_large" }, 413);
+  const { expires_in: expiresIn, password } = body;
+  if (
+    expiresIn !== undefined &&
+    (typeof expiresIn !== "number" || !Number.isSafeInteger(expiresIn) || expiresIn <= 0 || expiresIn > MAX_EXPIRES_IN)
+  ) {
+    return badRequest();
+  }
+  if (
+    password !== undefined &&
+    (typeof password !== "string" || password.length < 1 || password.length > MAX_PASSWORD)
+  ) {
+    return badRequest();
+  }
+  const salt = password === undefined ? null : newSalt();
+  const hash = password === undefined || salt === null ? null : await hashPassword(password, salt);
+  const expiresAt = expiresIn === undefined ? null : Date.now() + expiresIn * 1000;
   // A lone surrogate becomes U+FFFD (the length stays the same), so every stored name can be
   // encoded into a header or a page later.
   const storedName = name.toWellFormed();
@@ -81,10 +100,10 @@ async function createUpload(request: Request, env: Env): Promise<Response> {
     const id = newId();
     const multipart = await env.BUCKET.createMultipartUpload(id);
     const inserted = await env.DB.prepare(
-      `INSERT INTO uploads (id, name, mime_type, size, status, r2_upload_id, created_at)
-       VALUES (?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT(id) DO NOTHING`,
+      `INSERT INTO uploads (id, name, mime_type, size, status, r2_upload_id, created_at, expires_at, password_hash, password_salt)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
     )
-      .bind(id, storedName, mimeType, size, multipart.uploadId, Date.now())
+      .bind(id, storedName, mimeType, size, multipart.uploadId, Date.now(), expiresAt, hash, salt)
       .run()
       .catch(async (error: unknown) => {
         // Without a record, nothing would ever finish or remove the storage upload.
@@ -93,7 +112,8 @@ async function createUpload(request: Request, env: Env): Promise<Response> {
       });
     if (inserted.meta.changes === 1) {
       return json(
-        { id, link: `${baseUrl(env, request)}/${id}`, part_size: PART_SIZE },
+        // The last two are how the app knows that what it asked for was done.
+        { id, link: `${baseUrl(env, request)}/${id}`, part_size: PART_SIZE, expires_at: expiresAt, protected: hash !== null },
         201,
       );
     }

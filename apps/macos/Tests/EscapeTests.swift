@@ -114,12 +114,12 @@ final class EscapeTests: XCTestCase {
         var closed = 0
         let controller = OnboardingWindowController(model: model, onOpen: {}, onClose: { closed += 1 },
                                                     relaunch: {}, openKeyboardSettings: {})
-        model.start(at: .shortcuts)
+        model.start(at: .defaultTool)
         let window = try XCTUnwrap(controller.window)
         window.cancelOperation(nil)
         XCTAssertEqual(closed, 1, "the window closed")
         XCTAssertFalse(model.isActive)
-        XCTAssertEqual(settings.onboardingStep, .shortcuts, "progress is kept, as with the close button")
+        XCTAssertEqual(settings.onboardingStep, .defaultTool, "progress is kept, as with the close button")
         XCTAssertFalse(settings.hasCompletedOnboarding)
     }
 }

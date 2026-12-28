@@ -23,18 +23,10 @@ struct GIFOptions: Equatable {
 
 /// How wide a GIF is at most.
 enum GIFSize: String, CaseIterable {
-    case original, w1200, w800, w640, w480
+    case original, w1200, w960, w800, w640, w500, w480, w320, w256, w200
 
     /// nil keeps the recording's own width.
-    var maxWidth: Int? {
-        switch self {
-        case .original: nil
-        case .w1200: 1200
-        case .w800: 800
-        case .w640: 640
-        case .w480: 480
-        }
-    }
+    var maxWidth: Int? { Int(rawValue.dropFirst()) }
 
-    var title: String { maxWidth.map { "\($0) × auto" } ?? "Original" }
+    var title: String { maxWidth.map { String(localized: .recordingWidthByAuto(width: String($0))) } ?? String(localized: .settingsOptionOriginal) }
 }

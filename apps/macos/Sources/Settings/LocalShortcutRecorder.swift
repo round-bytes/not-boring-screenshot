@@ -57,8 +57,8 @@ enum LocalShortcutRecording: Equatable {
 /// presses itself and the global shortcuts are off, so a combination one of
 /// them holds reaches the recorder instead of starting a capture.
 final class LocalShortcutRecorderField: NSSearchField {
-    static let recordTitle = "Record Shortcut"
-    static let listeningTitle = "Press Shortcut"
+    static let recordTitle = String(localized: .shortcutRecorderRecord)
+    static let listeningTitle = String(localized: .shortcutRecorderPress)
     private static let width: CGFloat = 130
 
     var shortcut: LocalShortcut? { didSet { refresh() } }
@@ -189,7 +189,7 @@ final class LocalShortcutRecorderField: NSSearchField {
         placeholderString = isRecording ? Self.listeningTitle : Self.recordTitle
         // No clear button while empty, so the placeholder sits in the middle.
         searchCell?.cancelButtonCell = stringValue.isEmpty ? nil : clearButton
-        toolTip = isRecording ? "Esc cancels, Delete clears" : nil
+        toolTip = isRecording ? String(localized: .shortcutRecorderHint) : nil
         needsDisplay = true
     }
 }

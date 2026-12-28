@@ -6,6 +6,7 @@ import SwiftUI
 struct NameTemplateSheet: View {
     @ObservedObject var settings: AppSettings
     @State private var pattern: String
+    @State private var usesUTC: Bool
     @StateObject private var insertion = TokenInsertion()
     @Environment(\.dismiss) private var dismiss
     /// The moment the example is of.
@@ -15,11 +16,13 @@ struct NameTemplateSheet: View {
         self.settings = settings
         self.date = date
         _pattern = State(initialValue: settings.nameTemplate)
+        _usesUTC = State(initialValue: settings.usesUTCInNames)
     }
 
     /// The file a full-screen capture taken at `date` would be saved as.
-    static func example(_ pattern: String, settings: AppSettings, date: Date, scale: CGFloat) -> String {
-        let name = NameTemplate(pattern: pattern).name(date: date, kind: .fullscreen, counter: settings.nameCounter)
+    static func example(_ pattern: String, settings: AppSettings, date: Date, scale: CGFloat, usesUTC: Bool? = nil) -> String {
+        let name = NameTemplate(pattern: pattern).name(date: date, kind: .fullscreen, counter: settings.nameCounter,
+                                                       timeZone: usesUTC ?? settings.usesUTCInNames ? .gmt : .current)
         return FileNaming.fileName(name, scale: scale, retinaSuffix: settings.retinaSuffix, format: settings.fileFormat)
     }
 
@@ -31,7 +34,7 @@ struct NameTemplateSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("File name").font(.headline)
+            Text(String(localized: .settingsNameTitle)).font(.headline)
             PatternField(text: $pattern, insertion: insertion)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(NameTemplate.tokens, id: \.token) { token, meaning in
@@ -42,19 +45,21 @@ struct NameTemplateSheet: View {
                     .accessibilityHint(meaning)
                 }
             }
+            Toggle(String(localized: .settingsNameUseUtc), isOn: $usesUTC)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Example").font(.callout).foregroundStyle(.secondary)
-                Text(Self.example(pattern, settings: settings, date: date, scale: NSScreen.main?.backingScaleFactor ?? 2))
+                Text(String(localized: .settingsNameExample)).font(.callout).foregroundStyle(.secondary)
+                Text(Self.example(pattern, settings: settings, date: date, scale: NSScreen.main?.backingScaleFactor ?? 2, usesUTC: usesUTC))
                     .lineLimit(2, reservesSpace: true)
                     .textSelection(.enabled)
             }
             HStack {
-                Button("Reset") { pattern = NameTemplate.standard.pattern }
+                Button(String(localized: .commonReset)) { pattern = NameTemplate.standard.pattern }
                     .disabled(pattern == NameTemplate.standard.pattern)
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") {
+                Button(String(localized: .commonCancel)) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(String(localized: .commonSaveShort)) {
                     Self.save(pattern, to: settings)
+                    settings.usesUTCInNames = usesUTC
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -93,7 +98,7 @@ private struct PatternField: NSViewRepresentable {
         field.delegate = context.coordinator
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.setAccessibilityLabel("Pattern")
+        field.setAccessibilityLabel(String(localized: .settingsNamePattern))
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         insertion.field = field
         return field

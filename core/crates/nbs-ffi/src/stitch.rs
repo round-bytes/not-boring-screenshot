@@ -92,7 +92,11 @@ impl From<core::Push> for Push {
 
 impl From<core::Stitched> for Stitched {
     fn from(s: core::Stitched) -> Self {
-        Stitched { width: s.width, height: s.height, rgba: s.rgba }
+        Stitched {
+            width: s.width,
+            height: s.height,
+            rgba: s.rgba,
+        }
     }
 }
 
@@ -121,7 +125,9 @@ impl StitcherHandle {
     #[uniffi::constructor]
     pub fn new(width: u32, height: u32, max_length: u32) -> Result<Arc<Self>, StitchError> {
         let stitcher = Stitcher::new(width, height, max_length)?;
-        Ok(Arc::new(StitcherHandle { inner: Mutex::new(Some(stitcher)) }))
+        Ok(Arc::new(StitcherHandle {
+            inner: Mutex::new(Some(stitcher)),
+        }))
     }
 
     /// Adds a BGRA frame, rows without padding. A buffer of the wrong
@@ -135,23 +141,36 @@ impl StitcherHandle {
 
     /// The axis, once the first movement decided it.
     pub fn axis(&self) -> Option<Axis> {
-        self.with(|slot| slot.as_ref().and_then(Stitcher::axis).map(Axis::from)).unwrap_or(None)
+        self.with(|slot| slot.as_ref().and_then(Stitcher::axis).map(Axis::from))
+            .unwrap_or(None)
     }
 
     /// The result's length along the axis, as `finish` would return it.
     pub fn length(&self) -> u32 {
-        self.with(|slot| slot.as_ref().map_or(0, Stitcher::length)).unwrap_or(0)
+        self.with(|slot| slot.as_ref().map_or(0, Stitcher::length))
+            .unwrap_or(0)
     }
 
     /// The result so far, downscaled to fit `max_side`.
     pub fn preview(&self, max_side: u32) -> Option<Stitched> {
-        self.with(|slot| slot.as_ref().map(|s| s.preview(max_side)).filter(|p| p.width > 0).map(Stitched::from))
-            .unwrap_or(None)
+        self.with(|slot| {
+            slot.as_ref()
+                .map(|s| s.preview(max_side))
+                .filter(|p| p.width > 0)
+                .map(Stitched::from)
+        })
+        .unwrap_or(None)
     }
 
     /// The result, once; `None` when no frame was pushed or already
     /// finished.
     pub fn finish(&self) -> Option<Stitched> {
-        self.with(|slot| slot.take().map(Stitcher::finish).filter(|s| s.width > 0).map(Stitched::from)).unwrap_or(None)
+        self.with(|slot| {
+            slot.take()
+                .map(Stitcher::finish)
+                .filter(|s| s.width > 0)
+                .map(Stitched::from)
+        })
+        .unwrap_or(None)
     }
 }

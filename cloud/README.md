@@ -36,6 +36,8 @@ npx wrangler login
    npx wrangler d1 migrations apply DB --remote
    ```
 
+   Run this again before every later deploy: a new version may add columns.
+
 3. **Deploy.**
 
    ```sh
@@ -68,7 +70,11 @@ Set these under `vars` in `wrangler.jsonc`:
 | `PUBLIC_BASE_URL` | The address the server uses in its API answers and link previews (the app builds its links from the address entered in Settings, so enter your custom domain there) | the address of the request |
 | `MAX_SIZE` | Largest file in bytes, as a string. At most `"83886080000"` (80,000 MiB, what R2's limit of 10,000 parts holds in the server's 8 MiB parts); a larger value counts as that | `"5368709120"` (5 GiB) |
 
-Only PNG, JPEG, HEIC, GIF, MP4 and QuickTime files are accepted.
+Only PNG, JPEG, HEIC, WebP, GIF, MP4 and QuickTime files are accepted.
+
+### Expiring and protected links
+
+Settings › Cloud in the app can make new links expire and ask for a password. An expired link answers like one that never existed, and the daily clean-up deletes its file. The server keeps a salted hash of the password. It does not limit guesses by itself: add a [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/) for `POST` requests if a link matters, and choose a long password.
 
 ## Run it on your own computer
 
@@ -104,12 +110,12 @@ The app talks to `/api/v1` with `Authorization: Bearer <token>`:
 | Call | Purpose |
 | --- | --- |
 | `GET /api/v1/me` | Name of the instance and its limits |
-| `POST /api/v1/uploads` | Start an upload: `{"name", "mime_type", "size"}` returns `{"id", "link", "part_size"}` |
+| `POST /api/v1/uploads` | Start an upload: `{"name", "mime_type", "size"}`, optionally `"expires_in"` (seconds) and `"password"`, returns `{"id", "link", "part_size", "expires_at", "protected"}` |
 | `PUT /api/v1/uploads/{id}/parts/{n}` | Send part `n` (every part is `part_size` bytes except the last) |
 | `GET /api/v1/uploads/{id}` | Which parts have arrived |
 | `POST /api/v1/uploads/{id}/complete` | Finish the upload |
 | `DELETE /api/v1/uploads/{id}` | Remove it |
 
-Public, no token: `GET /{id}` is the page, `GET /{id}/raw` is the file itself (add `?download=1` to download it), `GET /robots.txt` asks search engines to stay away.
+Public, no token: `POST /{id}` takes a protected link's password, `GET /{id}` is the page, `GET /{id}/raw` is the file itself (add `?download=1` to download it), `GET /robots.txt` asks search engines to stay away.
 
 A link is ten random letters and digits. It is not guessable, but anyone you give it to can pass it on, so treat it like a private link rather than a password.

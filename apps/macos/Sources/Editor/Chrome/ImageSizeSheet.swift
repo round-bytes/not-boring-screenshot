@@ -12,8 +12,8 @@ final class ImageSizeSheet: NSObject, NSTextFieldDelegate {
     let window: NSPanel
     let widthField = NSTextField()
     let heightField = NSTextField()
-    let setButton = NSButton(title: "Set Size", target: nil, action: nil)
-    let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
+    let setButton = NSButton(title: String(localized: .editorSetSize), target: nil, action: nil)
+    let cancelButton = NSButton(title: String(localized: .commonCancel), target: nil, action: nil)
     let note = NSTextField(labelWithString: "")
     /// The scale chosen, 0.05...1.
     var onSet: ((Float) -> Void)?
@@ -34,7 +34,7 @@ final class ImageSizeSheet: NSObject, NSTextFieldDelegate {
                          backing: .buffered, defer: true)
         super.init()
         window.isReleasedWhenClosed = false
-        window.title = "Image Size"
+        window.title = String(localized: .editorImageSize)
         buildContent()
         let start = min(max(scale.isFinite ? scale : 1, Self.minimumScale), 1)
         widthField.stringValue = String(Self.side(self.fullWidth, start))
@@ -101,7 +101,7 @@ final class ImageSizeSheet: NSObject, NSTextFieldDelegate {
             field.alignment = .right
             return field
         }
-        for (field, name) in [(widthField, "Width"), (heightField, "Height")] {
+        for (field, name) in [(widthField, String(localized: .editorWidth)), (heightField, String(localized: .editorHeight))] {
             field.delegate = self
             field.alignment = .right
             field.setAccessibilityLabel(name)
@@ -110,14 +110,14 @@ final class ImageSizeSheet: NSObject, NSTextFieldDelegate {
         widthField.nextKeyView = heightField
         heightField.nextKeyView = widthField
         let grid = NSGridView(views: [
-            [label("Width:"), widthField, NSTextField(labelWithString: "px")],
-            [label("Height:"), heightField, NSTextField(labelWithString: "px")],
+            [label(String(localized: .editorWidthLabel)), widthField, NSTextField(labelWithString: "px")],
+            [label(String(localized: .editorHeightLabel)), heightField, NSTextField(labelWithString: "px")],
         ])
         grid.rowSpacing = 8
         grid.columnSpacing = 8
         grid.column(at: 0).xPlacement = .trailing
         grid.setContentHuggingPriority(.required, for: .horizontal)
-        note.stringValue = "From 5% to 100% of \(fullWidth) × \(fullHeight) px. The shape stays the same."
+        note.stringValue = String(localized: .editorSizeNote(width: String(fullWidth), height: String(fullHeight)))
         note.font = Typography.toolbarSecondary
         note.textColor = .secondaryLabelColor
         note.lineBreakMode = .byWordWrapping

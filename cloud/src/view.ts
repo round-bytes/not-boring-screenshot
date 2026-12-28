@@ -49,6 +49,9 @@ a.button { color: var(--accent-fg); background: var(--accent); text-decoration: 
 a.button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .center { margin: auto; text-align: center; padding: 20px; }
 .center p { color: var(--muted); margin: 6px 0 0; }
+form { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: center; align-items: center; }
+input { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+button.button { color: var(--accent-fg); background: var(--accent); border: 0; font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; }
 `;
 
 const PAGE_HEADERS = {
@@ -109,7 +112,26 @@ ${media}
 </footer>
 `;
   return new Response(document(name, head, body), {
-    headers: { ...PAGE_HEADERS, "Cache-Control": "no-cache" },
+    headers: { ...PAGE_HEADERS, "Cache-Control": row.password_hash === null ? "no-cache" : "private, no-store" },
+  });
+}
+
+/** Asks for a link's password. It says nothing about the file. */
+export function passwordPage(row: UploadRow, instance: string, wrong: boolean): Response {
+  const note = wrong ? `<p role="alert">That password is not right.</p>\n` : "";
+  const body = `<div class="center">
+<h1>${escapeHtml(instance)}</h1>
+<p>This link is protected.</p>
+${note}<form method="post" action="/${row.id}">
+<label for="password">Password</label>
+<input id="password" name="password" type="password" required autofocus>
+<button class="button" type="submit">Open</button>
+</form>
+</div>
+`;
+  return new Response(document("Protected link", "", body), {
+    status: wrong ? 403 : 200,
+    headers: { ...PAGE_HEADERS, "Cache-Control": "private, no-store" },
   });
 }
 

@@ -12,12 +12,12 @@ final class UploadCancelButton: FirstMouseButton {
         self.action = action
         isBordered = false
         title = ""
-        image = Icon.image(.close, "Cancel Upload", for: .uploadCancel)
+        image = Icon.image(.close, String(localized: .cardCancelUpload), for: .uploadCancel)
         imagePosition = .imageOnly
         imageScaling = .scaleNone
         contentTintColor = CardButton.ink
-        toolTip = "Cancel Upload"
-        setAccessibilityLabel("Cancel Upload")
+        toolTip = String(localized: .cardCancelUpload)
+        setAccessibilityLabel(String(localized: .cardCancelUpload))
         appearance = NSAppearance(named: .aqua)
     }
 
@@ -101,7 +101,7 @@ final class UploadStatusView: NSView {
         words.cell?.truncatesLastVisibleLine = true
         words.isSelectable = false
         words.translatesAutoresizingMaskIntoConstraints = false
-        glyph.image = Icon.image(.done, "Link copied", for: .cardStatus)
+        glyph.image = Icon.image(.done, String(localized: .noticeLinkCopied), for: .cardStatus)
         glyph.contentTintColor = OverlayLayout.cardInk
         stack.setViews([glyph, words], in: .center)
         stack.orientation = .vertical

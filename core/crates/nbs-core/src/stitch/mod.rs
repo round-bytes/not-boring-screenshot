@@ -73,7 +73,10 @@ struct Lock {
 }
 
 /// Before the first movement the canvas holds the first frame's rows.
-const UNLOCKED: Lock = Lock { axis: Axis::Vertical, forward: true };
+const UNLOCKED: Lock = Lock {
+    axis: Axis::Vertical,
+    forward: true,
+};
 
 /// Stitches same-sized frames into one image.
 ///
@@ -208,9 +211,21 @@ impl Stitcher {
                 };
             }
         };
-        let (axis, e, lines) = if horizontal { (Axis::Horizontal, h, columns) } else { (Axis::Vertical, v, rows) };
-        let Motion::By(d) = e.motion else { unreachable!("the chosen axis moved") };
-        self.lock_to(Lock { axis, forward: d > 0 }, e.bands);
+        let (axis, e, lines) = if horizontal {
+            (Axis::Horizontal, h, columns)
+        } else {
+            (Axis::Vertical, v, rows)
+        };
+        let Motion::By(d) = e.motion else {
+            unreachable!("the chosen axis moved")
+        };
+        self.lock_to(
+            Lock {
+                axis,
+                forward: d > 0,
+            },
+            e.bands,
+        );
         self.follow(bgra, e, lines)
     }
 
@@ -272,8 +287,11 @@ impl Stitcher {
         };
         let lock = self.lock.expect("locked before following");
         let n = self.frame_lines(lock.axis);
-        let (leading, trailing_now) =
-            if lock.forward { (e.bands.head, e.bands.tail) } else { (e.bands.tail, e.bands.head) };
+        let (leading, trailing_now) = if lock.forward {
+            (e.bands.head, e.bands.tail)
+        } else {
+            (e.bands.tail, e.bands.head)
+        };
         let position = self.position + i64::from(if lock.forward { d } else { -d });
         let trailing = self.trailing.max(trailing_now);
         // Where the frame ends, in content lines.
@@ -309,7 +327,9 @@ impl Stitcher {
         self.content = content_end;
         self.pending = end as usize - content_end;
         self.accept(lock.axis, position, trailing, lines);
-        Push::Appended { added: (end as usize - before) as u32 }
+        Push::Appended {
+            added: (end as usize - before) as u32,
+        }
     }
 
     /// Makes the frame the reference.
@@ -381,7 +401,11 @@ impl Stitcher {
     /// was pushed.
     pub fn preview(&self, max_side: u32) -> Stitched {
         if self.canvas.is_empty() {
-            return Stitched { width: 0, height: 0, rgba: Vec::new() };
+            return Stitched {
+                width: 0,
+                height: 0,
+                rgba: Vec::new(),
+            };
         }
         let lock = self.lock.unwrap_or(UNLOCKED);
         let lines = self.content + self.pending;
@@ -390,7 +414,10 @@ impl Stitcher {
         let (ow, oh) = if longest <= most {
             (w, h)
         } else {
-            (((w * most + longest / 2) / longest).max(1), ((h * most + longest / 2) / longest).max(1))
+            (
+                ((w * most + longest / 2) / longest).max(1),
+                ((h * most + longest / 2) / longest).max(1),
+            )
         };
         // Output pixels along the canvas lines and across them.
         let (along, across) = match lock.axis {
@@ -423,13 +450,21 @@ impl Stitcher {
                 }
             }
         }
-        Stitched { width: ow as u32, height: oh as u32, rgba }
+        Stitched {
+            width: ow as u32,
+            height: oh as u32,
+            rgba,
+        }
     }
 
     /// The result. Empty when no frame was pushed.
     pub fn finish(self) -> Stitched {
         if self.canvas.is_empty() {
-            return Stitched { width: 0, height: 0, rgba: Vec::new() };
+            return Stitched {
+                width: 0,
+                height: 0,
+                rgba: Vec::new(),
+            };
         }
         let lock = self.lock.unwrap_or(UNLOCKED);
         let lines = self.content + self.pending;
@@ -456,13 +491,22 @@ impl Stitcher {
                 out
             }
         };
-        Stitched { width: w as u32, height: h as u32, rgba }
+        Stitched {
+            width: w as u32,
+            height: h as u32,
+            rgba,
+        }
     }
 }
 
 /// BGRA to opaque RGBA.
 fn copy_bgra(from: &[u8], to: &mut [u8]) {
-    for (t, f) in to.as_chunks_mut::<4>().0.iter_mut().zip(from.as_chunks::<4>().0) {
+    for (t, f) in to
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(from.as_chunks::<4>().0)
+    {
         *t = [f[2], f[1], f[0], 255];
     }
 }
@@ -518,13 +562,17 @@ mod tests {
 
     /// Frames of `W` × `H` at each `y`.
     fn push_rows(s: &mut Stitcher, page: &Page, ys: &[u32]) -> Vec<Push> {
-        ys.iter().map(|&y| s.push(&crop(page, 0, y, W, H)).unwrap()).collect()
+        ys.iter()
+            .map(|&y| s.push(&crop(page, 0, y, W, H)).unwrap())
+            .collect()
     }
 
     /// `First`, then `Appended` by each step.
     fn appended(ys: &[u32]) -> Vec<Push> {
         let mut out = vec![Push::First];
-        out.extend(ys.windows(2).map(|w| Push::Appended { added: w[0].abs_diff(w[1]) }));
+        out.extend(ys.windows(2).map(|w| Push::Appended {
+            added: w[0].abs_diff(w[1]),
+        }));
         out
     }
 
@@ -572,7 +620,16 @@ mod tests {
         let p = page(W, 3000, 3);
         let mut s = stitcher(W, H);
         let outcomes = push_rows(&mut s, &p, &[500; 5]);
-        assert_eq!(outcomes, [Push::First, Push::NoMotion, Push::NoMotion, Push::NoMotion, Push::NoMotion]);
+        assert_eq!(
+            outcomes,
+            [
+                Push::First,
+                Push::NoMotion,
+                Push::NoMotion,
+                Push::NoMotion,
+                Push::NoMotion
+            ]
+        );
         assert_eq!(s.length(), H);
         assert_eq!(s.axis(), None);
     }
@@ -582,7 +639,10 @@ mod tests {
         let p = page(W, 3000, 4);
         let ys = positions(0, &steps(4), H, 3000);
         let mut s = stitcher(W, H);
-        let outcomes: Vec<Push> = ys.iter().map(|&y| s.push(&with_bars(crop(&p, 0, y, W, H))).unwrap()).collect();
+        let outcomes: Vec<Push> = ys
+            .iter()
+            .map(|&y| s.push(&with_bars(crop(&p, 0, y, W, H))).unwrap())
+            .collect();
         assert_eq!(outcomes, appended(&ys));
         let last = *ys.last().unwrap();
         let span = last + 500;
@@ -590,16 +650,24 @@ mod tests {
         assert_eq!(out.height, 60 + span + 40);
         let bars = to_rgba(&with_bars(crop(&p, 0, 0, W, H)));
         assert!(rows(&out.rgba, W, 0, 60) == rows(&bars, W, 0, 60), "header");
-        assert!(rows(&out.rgba, W, 60, 60 + span) == expected(&p, 0, 60, W, span), "page");
-        assert!(rows(&out.rgba, W, 60 + span, out.height) == rows(&bars, W, H - 40, H), "footer");
+        assert!(
+            rows(&out.rgba, W, 60, 60 + span) == expected(&p, 0, 60, W, span),
+            "page"
+        );
+        assert!(
+            rows(&out.rgba, W, 60 + span, out.height) == rows(&bars, W, H - 40, H),
+            "footer"
+        );
     }
 
     #[test]
     fn the_footer_stays_last_after_scrolling_back() {
         let p = page(W, 3000, 4);
         let mut s = stitcher(W, H);
-        let outcomes: Vec<Push> =
-            [0, 200, 400, 250].iter().map(|&y| s.push(&with_bars(crop(&p, 0, y, W, H))).unwrap()).collect();
+        let outcomes: Vec<Push> = [0, 200, 400, 250]
+            .iter()
+            .map(|&y| s.push(&with_bars(crop(&p, 0, y, W, H))).unwrap())
+            .collect();
         let a = |added| Push::Appended { added };
         assert_eq!(outcomes, [Push::First, a(200), a(200), Push::Revisited]);
         assert_eq!(s.length(), 1000);
@@ -607,8 +675,14 @@ mod tests {
         let bars = to_rgba(&with_bars(crop(&p, 0, 0, W, H)));
         assert_eq!(out.height, 1000);
         assert!(rows(&out.rgba, W, 0, 60) == rows(&bars, W, 0, 60), "header");
-        assert!(rows(&out.rgba, W, 60, 960) == expected(&p, 0, 60, W, 900), "page");
-        assert!(rows(&out.rgba, W, 960, 1000) == rows(&bars, W, H - 40, H), "footer");
+        assert!(
+            rows(&out.rgba, W, 60, 960) == expected(&p, 0, 60, W, 900),
+            "page"
+        );
+        assert!(
+            rows(&out.rgba, W, 960, 1000) == rows(&bars, W, H - 40, H),
+            "footer"
+        );
     }
 
     #[test]
@@ -640,10 +714,16 @@ mod tests {
         let outcomes = push_rows(&mut s, &p, &[0, 200, 400, 600, 750]);
         assert_eq!(outcomes, appended(&[0, 200, 400, 600, 750]));
         // Inside the 900-line gap: nothing to line up on.
-        assert_eq!(push_rows(&mut s, &p, &[1050, 1200]), [Push::Ambiguous, Push::Ambiguous]);
+        assert_eq!(
+            push_rows(&mut s, &p, &[1050, 1200]),
+            [Push::Ambiguous, Push::Ambiguous]
+        );
         assert_eq!(s.length(), 1350);
         // Back over the last frame placed.
-        assert_eq!(push_rows(&mut s, &p, &[850]), [Push::Appended { added: 100 }]);
+        assert_eq!(
+            push_rows(&mut s, &p, &[850]),
+            [Push::Appended { added: 100 }]
+        );
         let out = s.finish();
         assert!(out.rgba == expected(&p, 0, 0, W, 1450));
     }
@@ -655,7 +735,10 @@ mod tests {
         assert_eq!(push_rows(&mut s, &p, &[0, 150]), appended(&[0, 150]));
         assert_eq!(push_rows(&mut s, &p, &[740]), [Push::Lost]);
         assert_eq!(s.length(), 750);
-        assert_eq!(push_rows(&mut s, &p, &[400]), [Push::Appended { added: 250 }]);
+        assert_eq!(
+            push_rows(&mut s, &p, &[400]),
+            [Push::Appended { added: 250 }]
+        );
         assert!(s.finish().rgba == expected(&p, 0, 0, W, 1000));
     }
 
@@ -676,7 +759,15 @@ mod tests {
         let p = page(W, 3000, 9);
         let mut s = stitcher(W, H);
         let outcomes = push_rows(&mut s, &p, &[2280, 2400, 2392, 2400]);
-        assert_eq!(outcomes, [Push::First, Push::Appended { added: 120 }, Push::Revisited, Push::Revisited]);
+        assert_eq!(
+            outcomes,
+            [
+                Push::First,
+                Push::Appended { added: 120 },
+                Push::Revisited,
+                Push::Revisited
+            ]
+        );
         let out = s.finish();
         assert_eq!(out.height, 720);
         assert!(out.rgba == expected(&p, 0, 2280, W, 720));
@@ -696,7 +787,9 @@ mod tests {
 
     /// Frames of 600 × 800 at each `x` of a page 800 lines tall.
     fn push_columns(s: &mut Stitcher, page: &Page, xs: &[u32]) -> Vec<Push> {
-        xs.iter().map(|&x| s.push(&crop(page, x, 0, 600, 800)).unwrap()).collect()
+        xs.iter()
+            .map(|&x| s.push(&crop(page, x, 0, 600, 800)).unwrap())
+            .collect()
     }
 
     #[test]
@@ -729,7 +822,10 @@ mod tests {
         let p = page(1000, 3000, 13);
         let mut s = stitcher(W, H);
         assert_eq!(s.push(&crop(&p, 0, 0, W, H)), Ok(Push::First));
-        assert_eq!(s.push(&crop(&p, 0, 150, W, H)), Ok(Push::Appended { added: 150 }));
+        assert_eq!(
+            s.push(&crop(&p, 0, 150, W, H)),
+            Ok(Push::Appended { added: 150 })
+        );
         assert_eq!(s.push(&crop(&p, 60, 150, W, H)), Ok(Push::Lost));
         assert_eq!(s.length(), 750);
         assert!(s.finish().rgba == expected(&p, 0, 0, W, 750));
@@ -764,7 +860,12 @@ mod tests {
         assert_eq!(s.length(), last + H);
         let out = s.finish();
         let want = expected(&p, 0, 0, w, last + H);
-        for (i, (a, b)) in out.rgba.chunks_exact(4).zip(want.chunks_exact(4)).enumerate() {
+        for (i, (a, b)) in out
+            .rgba
+            .chunks_exact(4)
+            .zip(want.chunks_exact(4))
+            .enumerate()
+        {
             let (x, y) = (i as u32 % w, i as u32 / w);
             let in_video = (vx..vx + 200).contains(&x) && (vy..vy + 120).contains(&y);
             assert!(in_video || a == b, "pixel ({x}, {y})");
@@ -773,7 +874,13 @@ mod tests {
 
     /// Pushes frames of `W` × `H` at each `y` with the page area `area`
     /// playing (new pixels every frame); returns the outcomes.
-    fn push_playing(s: &mut Stitcher, page: &Page, ys: &[u32], area: (u32, u32, u32, u32), seed: u64) -> Vec<Push> {
+    fn push_playing(
+        s: &mut Stitcher,
+        page: &Page,
+        ys: &[u32],
+        area: (u32, u32, u32, u32),
+        seed: u64,
+    ) -> Vec<Push> {
         let mut rng = Rng::new(seed);
         ys.iter()
             .map(|&y| {
@@ -787,7 +894,12 @@ mod tests {
     /// `out` equals the page from line 0 wherever `keep(x, y)` holds.
     fn exact_where(out: &Stitched, page: &Page, keep: impl Fn(u32, u32) -> bool) {
         let want = expected(page, 0, 0, out.width, out.height);
-        for (i, (a, b)) in out.rgba.chunks_exact(4).zip(want.chunks_exact(4)).enumerate() {
+        for (i, (a, b)) in out
+            .rgba
+            .chunks_exact(4)
+            .zip(want.chunks_exact(4))
+            .enumerate()
+        {
             let (x, y) = (i as u32 % out.width, i as u32 / out.width);
             assert!(!keep(x, y) || a == b, "pixel ({x}, {y})");
         }
@@ -839,10 +951,16 @@ mod tests {
             let mut f = crop(&p, 0, 300, W, H);
             noise(&mut f, W, (0, 0, W, H), &mut rng);
             let outcome = s.push(&f).unwrap();
-            assert!(matches!(outcome, Push::Lost | Push::Ambiguous), "{outcome:?}");
+            assert!(
+                matches!(outcome, Push::Lost | Push::Ambiguous),
+                "{outcome:?}"
+            );
             assert_eq!(s.length(), 750);
         }
-        assert_eq!(push_rows(&mut s, &p, &[300]), [Push::Appended { added: 150 }]);
+        assert_eq!(
+            push_rows(&mut s, &p, &[300]),
+            [Push::Appended { added: 150 }]
+        );
         assert!(s.finish().rgba == expected(&p, 0, 0, W, 900));
     }
 
@@ -857,7 +975,9 @@ mod tests {
         let mut s = stitcher(W, H);
         assert_eq!(push_playing(&mut s, &p, &ys, area, 15), appended(&ys));
         assert_eq!(s.length(), 3000);
-        exact_where(&s.finish(), &p, |x, y| !((area.0..area.2).contains(&x) && (area.1..area.3).contains(&y)));
+        exact_where(&s.finish(), &p, |x, y| {
+            !((area.0..area.2).contains(&x) && (area.1..area.3).contains(&y))
+        });
     }
 
     #[test]
@@ -884,7 +1004,10 @@ mod tests {
         assert_eq!(s.push(&f[..f.len() - 4]), Err(StitchError::BadBuffer));
         assert_eq!(s.push(&f), Ok(Push::First));
         let g = crop(&p, 0, 200, W, H);
-        assert_eq!(s.push(&[g.as_slice(), &[0; 4]].concat()), Err(StitchError::BadBuffer));
+        assert_eq!(
+            s.push(&[g.as_slice(), &[0; 4]].concat()),
+            Err(StitchError::BadBuffer)
+        );
         assert_eq!(s.length(), H);
         assert_eq!(s.push(&g), Ok(Push::Appended { added: 200 }));
         assert!(s.finish().rgba == expected(&p, 0, 0, W, 800));
@@ -892,11 +1015,26 @@ mod tests {
 
     #[test]
     fn sizes_out_of_range_are_refused() {
-        assert_eq!(Stitcher::new(0, 600, 2000).err(), Some(StitchError::BadSize));
-        assert_eq!(Stitcher::new(800, 0, 2000).err(), Some(StitchError::BadSize));
-        assert_eq!(Stitcher::new(16_385, 600, MAX_SCROLL_LENGTH).err(), Some(StitchError::BadSize));
-        assert_eq!(Stitcher::new(800, 600, MAX_SCROLL_LENGTH + 1).err(), Some(StitchError::BadSize));
-        assert_eq!(Stitcher::new(800, 600, 799).err(), Some(StitchError::BadSize));
+        assert_eq!(
+            Stitcher::new(0, 600, 2000).err(),
+            Some(StitchError::BadSize)
+        );
+        assert_eq!(
+            Stitcher::new(800, 0, 2000).err(),
+            Some(StitchError::BadSize)
+        );
+        assert_eq!(
+            Stitcher::new(16_385, 600, MAX_SCROLL_LENGTH).err(),
+            Some(StitchError::BadSize)
+        );
+        assert_eq!(
+            Stitcher::new(800, 600, MAX_SCROLL_LENGTH + 1).err(),
+            Some(StitchError::BadSize)
+        );
+        assert_eq!(
+            Stitcher::new(800, 600, 799).err(),
+            Some(StitchError::BadSize)
+        );
         assert!(Stitcher::new(MAX_SCROLL_LENGTH, 1, MAX_SCROLL_LENGTH).is_ok());
     }
 
@@ -922,8 +1060,22 @@ mod tests {
     fn finish_without_frames_is_empty() {
         let s = stitcher(W, H);
         assert_eq!(s.length(), H);
-        assert_eq!(s.preview(100), Stitched { width: 0, height: 0, rgba: vec![] });
-        assert_eq!(s.finish(), Stitched { width: 0, height: 0, rgba: vec![] });
+        assert_eq!(
+            s.preview(100),
+            Stitched {
+                width: 0,
+                height: 0,
+                rgba: vec![]
+            }
+        );
+        assert_eq!(
+            s.finish(),
+            Stitched {
+                width: 0,
+                height: 0,
+                rgba: vec![]
+            }
+        );
     }
 
     /// The downscale `preview` promises, done the plain way on a finished
@@ -936,14 +1088,32 @@ mod tests {
         let (ow, oh) = if longest <= m {
             (w, h)
         } else {
-            (((w * m + longest / 2) / longest).max(1), ((h * m + longest / 2) / longest).max(1))
+            (
+                ((w * m + longest / 2) / longest).max(1),
+                ((h * m + longest / 2) / longest).max(1),
+            )
         };
         let mut rgba = Vec::with_capacity(ow * oh * 4);
         for oy in 0..oh {
             for ox in 0..ow {
-                let (y0, y1, x0, x1) = (oy * h / oh, (oy + 1) * h / oh, ox * w / ow, (ox + 1) * w / ow);
-                let ys = [y0 + (y1 - y0) / 8, y0 + 3 * (y1 - y0) / 8, y0 + 5 * (y1 - y0) / 8, y0 + 7 * (y1 - y0) / 8];
-                let xs = [x0 + (x1 - x0) / 8, x0 + 3 * (x1 - x0) / 8, x0 + 5 * (x1 - x0) / 8, x0 + 7 * (x1 - x0) / 8];
+                let (y0, y1, x0, x1) = (
+                    oy * h / oh,
+                    (oy + 1) * h / oh,
+                    ox * w / ow,
+                    (ox + 1) * w / ow,
+                );
+                let ys = [
+                    y0 + (y1 - y0) / 8,
+                    y0 + 3 * (y1 - y0) / 8,
+                    y0 + 5 * (y1 - y0) / 8,
+                    y0 + 7 * (y1 - y0) / 8,
+                ];
+                let xs = [
+                    x0 + (x1 - x0) / 8,
+                    x0 + 3 * (x1 - x0) / 8,
+                    x0 + 5 * (x1 - x0) / 8,
+                    x0 + 7 * (x1 - x0) / 8,
+                ];
                 for c in 0..4 {
                     let mut sum = 0u32;
                     for y in ys {
@@ -955,7 +1125,11 @@ mod tests {
                 }
             }
         }
-        Stitched { width: ow as u32, height: oh as u32, rgba }
+        Stitched {
+            width: ow as u32,
+            height: oh as u32,
+            rgba,
+        }
     }
 
     /// `length` and `preview` agree with what `finish` returns.
@@ -964,14 +1138,27 @@ mod tests {
         let length = s.length();
         let axis = s.axis();
         let out = s.finish();
-        assert_eq!(length, if axis == Some(Axis::Horizontal) { out.width } else { out.height });
+        assert_eq!(
+            length,
+            if axis == Some(Axis::Horizontal) {
+                out.width
+            } else {
+                out.height
+            }
+        );
         let want = downscaled(&out, max_side);
         assert!(preview.width.max(preview.height) <= max_side);
         let aspect = f64::from(out.width) / f64::from(out.height);
         let fitted_width = f64::from(preview.height) * aspect;
-        assert!((f64::from(preview.width) - fitted_width).abs() <= 1.0, "aspect");
+        assert!(
+            (f64::from(preview.width) - fitted_width).abs() <= 1.0,
+            "aspect"
+        );
         assert_eq!((preview.width, preview.height), (want.width, want.height));
-        assert!(preview.rgba == want.rgba, "the preview is the finished image, downscaled");
+        assert!(
+            preview.rgba == want.rgba,
+            "the preview is the finished image, downscaled"
+        );
     }
 
     #[test]
@@ -1023,7 +1210,10 @@ mod tests {
             let start = std::time::Instant::now();
             let outcome = s.push(&f).unwrap();
             times.push(start.elapsed());
-            assert!(matches!(outcome, Push::First | Push::Appended { .. }), "{outcome:?} at {y}");
+            assert!(
+                matches!(outcome, Push::First | Push::Appended { .. }),
+                "{outcome:?} at {y}"
+            );
         }
         let total: std::time::Duration = times.iter().sum();
         let mean = total / times.len() as u32;
@@ -1056,7 +1246,10 @@ mod tests {
         let mut s = stitcher(W, H);
         push_rows(&mut s, &p, &ys);
         let out = s.finish();
-        assert!(out.rgba == expected(&p, 0, 0, W, out.height), "table {seed}");
+        assert!(
+            out.rgba == expected(&p, 0, 0, W, out.height),
+            "table {seed}"
+        );
         out.height == ys.last().unwrap() + H
     }
 
@@ -1123,7 +1316,10 @@ mod tests {
             })
             .collect();
         s.content = length as usize;
-        s.lock = Some(Lock { axis: Axis::Vertical, forward: true });
+        s.lock = Some(Lock {
+            axis: Axis::Vertical,
+            forward: true,
+        });
         assert_eq!(s.length(), length);
         let mut times = Vec::new();
         for _ in 0..20 {

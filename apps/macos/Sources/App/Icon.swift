@@ -127,7 +127,8 @@ extension Icon {
         // tools, in strip order
         case move, rectangle, filledRectangle, ellipse, line, arrow, text, redaction, spotlight, counter, draw, highlighter
         // options
-        case chevronDown, strokeSample, arrowTapered, arrowStraight, arrowDouble, textPlain, textOutlined, textBoxed,
+        case chevronDown, strokeSample, arrowTapered, arrowStraight, arrowDouble, arrowCurved, textPlain, textRounded, textMonospaced,
+             textOutlined, textBoxed, textRoundedBoxed, textMonospacedBoxed,
              formRoundedRect, formRect, formEllipse, filledEllipse, swap, rotate, flip
         // actions
         case share, pin, copy, upload, undo, redo, close, save, grip
@@ -263,6 +264,11 @@ extension Icon {
             case .arrowTapered: glyph.taperedArrow()
             case .arrowStraight: glyph.straightArrow(double: false)
             case .arrowDouble: glyph.straightArrow(double: true)
+            case .arrowCurved: glyph.curvedArrow()
+            case .textRounded: glyph.letters("Aa", font: Typography.roundedGlyph)
+            case .textMonospaced: glyph.letters("a_", font: Typography.monospacedGlyph)
+            case .textRoundedBoxed: glyph.boxedLetter(in: CGRect(x: 0.5, y: 3, width: 17, height: 12), radius: 6)
+            case .textMonospacedBoxed: glyph.boxedLetter(in: CGRect(x: 1.5, y: 1.5, width: 15, height: 15), radius: 0)
             case .textOutlined: glyph.outlinedA()
             case .textBoxed: glyph.boxedA()
             case .formRoundedRect: glyph.form(radius: 4)
@@ -447,6 +453,29 @@ private struct DrawnGlyph {
     func boxedA() {
         fill(CGPath(roundedRect: CGRect(x: 1.5, y: 1.5, width: 15, height: 15), cornerWidth: 4, cornerHeight: 4, transform: nil))
         clear { stroke(letterPath(scale: 0.62), width: 1.8) }
+    }
+
+    /// Letters in a text style's own font, centred.
+    func letters(_ text: String, font: NSFont) {
+        let line = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black])
+        line.draw(at: CGPoint(x: 9 - line.size().width / 2, y: 9 - font.ascender + font.capHeight / 2))
+    }
+
+    /// A white A on a solid block of the given corners.
+    func boxedLetter(in block: CGRect, radius: CGFloat) {
+        fill(CGPath(roundedRect: block, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        clear { stroke(letterPath(scale: 0.55), width: 1.7) }
+    }
+
+    /// A shaft that bends over to a solid head.
+    func curvedArrow() {
+        let shaft = CGMutablePath()
+        shaft.move(to: CGPoint(x: 15.5, y: 6))
+        shaft.addQuadCurve(to: CGPoint(x: 5, y: 11), control: CGPoint(x: 5, y: 1))
+        stroke(shaft, width: 2)
+        let head = polyline([CGPoint(x: 5, y: 16.5), CGPoint(x: 1.5, y: 10), CGPoint(x: 8.5, y: 10)], closed: true)
+        fill(head)
+        stroke(head, width: 0.8)
     }
 
     /// A solid rounded badge with the letters GIF cut out of it, as wide as

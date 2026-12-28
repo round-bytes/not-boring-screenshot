@@ -6,6 +6,14 @@ protocol SavePanelPresenting {
     /// nil when the user cancels. The file keeps the type its suggested
     /// name has.
     func chooseURL(suggestedName: String) -> URL?
+    /// The same, for the editor's Save As, which also offers a project.
+    func chooseURL(suggestedName: String, offeringProject: Bool) -> URL?
+}
+
+extension SavePanelPresenting {
+    func chooseURL(suggestedName: String, offeringProject: Bool) -> URL? {
+        chooseURL(suggestedName: suggestedName)
+    }
 }
 
 /// The standard Save panel, starting in the save folder.
@@ -13,6 +21,10 @@ struct SystemSavePanel: SavePanelPresenting {
     let settings: AppSettings
 
     func chooseURL(suggestedName: String) -> URL? {
+        chooseURL(suggestedName: suggestedName, offeringProject: false)
+    }
+
+    func chooseURL(suggestedName: String, offeringProject: Bool) -> URL? {
         MainActor.assumeIsolated {
             let panel = NSSavePanel()
             panel.nameFieldStringValue = suggestedName
@@ -23,8 +35,10 @@ struct SystemSavePanel: SavePanelPresenting {
             if FileManager.default.fileExists(atPath: settings.saveFolder.path, isDirectory: &isDirectory), isDirectory.boolValue {
                 panel.directoryURL = settings.saveFolder
             }
+            let chooser = offeringProject ? panel.allowedContentTypes.first.map { SaveFormatChooser(panel: panel, image: $0) } : nil
+            panel.accessoryView = chooser?.view
             ScreenPresence.activateApp()
-            return panel.runModal() == .OK ? panel.url : nil
+            return withExtendedLifetime(chooser) { panel.runModal() == .OK ? panel.url : nil }
         }
     }
 }
@@ -99,7 +113,7 @@ final class CaptureActions {
     /// The format this capture leaves the app in; nil for a recording, whose
     /// file is copied as it is.
     func exportFormat(for capture: Capture) -> ExportFormat? {
-        capture.media.isRecording ? nil : settings.fileFormat
+        capture.media.isRecording ? nil : settings.fileFormat.fitting(capture.pixelSize)
     }
 
     private func fileExtension(for capture: Capture) -> String {
@@ -107,7 +121,7 @@ final class CaptureActions {
     }
 
     private func fileToOffer(for capture: Capture, sessionData: Data?) -> URL? {
-        let format = settings.fileFormat
+        let format = settings.fileFormat.fitting(capture.pixelSize)
         guard format == .png else {
             let name = exportName(for: capture)
             return MainActor.assumeIsolated { exportCopies?.clipboardCopy(capture, name: name, format: format) }
@@ -156,7 +170,7 @@ final class CaptureActions {
     private func copyIntoExportLocation(_ capture: Capture) throws -> URL {
         let folder = settings.saveFolder
         guard isUsableFolder(folder) else {
-            throw CaptureError.failed("The export location “\(folder.lastPathComponent)” is missing or cannot be written to.")
+            throw CaptureError.failed(String(localized: .errorExportLocationMissing(folder: folder.lastPathComponent)))
         }
         let destination = FileNaming.uniqueURL(in: folder, name: suggestedName(for: capture)) { fileManager.fileExists(atPath: $0.path) }
         try write(capture, as: exportFormat(for: capture), to: destination)
@@ -171,8 +185,8 @@ final class CaptureActions {
     }
 
     /// Asks where to save; nil when that is called off.
-    func chooseDestination(for capture: Capture) -> URL? {
-        savePanel.chooseURL(suggestedName: suggestedName(for: capture))
+    func chooseDestination(for capture: Capture, offeringProject: Bool = false) -> URL? {
+        savePanel.chooseURL(suggestedName: suggestedName(for: capture), offeringProject: offeringProject)
     }
 
     /// Copies the capture to a place the Save panel gave, which has already

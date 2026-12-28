@@ -11,8 +11,8 @@ struct NameTemplate: Equatable {
     private static let standardForRecordings = "{kind} {year}-{month}-{day} at {hour}.{minute}.{second}"
 
     static let tokens: [(token: String, meaning: String)] = [
-        ("{year}", "Year"), ("{month}", "Month"), ("{day}", "Day"), ("{hour}", "Hour"), ("{minute}", "Minute"), ("{second}", "Second"),
-        ("{kind}", "Screenshot, Recording, or Image for an opened file"), ("{counter}", "A number that goes up by one with every capture"),
+        ("{year}", String(localized: .namePromptTokenYear)), ("{month}", String(localized: .namePromptTokenMonth)), ("{day}", String(localized: .namePromptTokenDay)), ("{hour}", String(localized: .namePromptTokenHour)), ("{minute}", String(localized: .namePromptTokenMinute)), ("{second}", String(localized: .namePromptTokenSecond)),
+        ("{kind}", String(localized: .namePromptTokenKind)), ("{counter}", String(localized: .namePromptTokenCounter)),
     ]
 
     /// Never empty, and always allowed as a file name. A token this version

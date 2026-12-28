@@ -17,27 +17,31 @@ final class OnboardingSnapshotTests: XCTestCase {
         let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         let permission = FakePermission()
         permission.isGranted = true
+        let system = FakeSystemShortcuts()
         let model = OnboardingModel(permission: permission, settings: settings, shortcuts: FakeShortcutStore(),
-                                    systemShortcuts: FakeSystemShortcuts())
-        let actions = OnboardingActions(relaunch: {}, openKeyboardSettings: {}, close: {})
+                                    systemShortcuts: system)
+        let actions = OnboardingActions(relaunch: {}, openKeyboardSettings: {}, setUpCloud: { _ in }, learnAboutCloud: {},
+                                        close: {})
 
         var shots: [(String, () -> Void)] = OnboardingStep.allCases.map { step in
-            (step.rawValue, { model.start(at: step, freelyNavigable: true) })
+            (step.rawValue, { model.start(at: step) })
         }
-        shots.append(("shortcuts-replace", {
-            model.start(at: .shortcuts, freelyNavigable: true)
+        shots.append(("systemKeys-done", {
+            model.start(at: .systemKeys)
             model.choose(.replaceSystem)
+            system.state = SystemShortcutState(fullscreenFree: true, areaFree: true)
+            model.refresh()
         }))
-        shots.append(("shortcuts-alongside", {
-            model.start(at: .shortcuts, freelyNavigable: true)
-            model.choose(.alongside)
-        }))
-        shots.append(("tryit-done", {
-            model.start(at: .tryIt, freelyNavigable: true)
-            model.captureWasPresented()
+        // Last: it takes the permission away.
+        shots.append(("permission-needed", {
+            permission.isGranted = false
+            model.start(at: .permission)
+            model.refresh()
         }))
 
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            permission.isGranted = true
+            system.state = SystemShortcutState(fullscreenFree: false, areaFree: false)
             for (name, prepare) in shots {
                 prepare()
                 let host = NSHostingView(rootView: OnboardingView(model: model, actions: actions)

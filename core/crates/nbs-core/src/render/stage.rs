@@ -10,14 +10,16 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use tiny_skia::{FillRule, FilterQuality, Mask, Pixmap, PixmapMut, PixmapPaint, PixmapRef, Transform};
+use tiny_skia::{
+    FillRule, FilterQuality, Mask, Pixmap, PixmapMut, PixmapPaint, PixmapRef, Transform,
+};
 
 use super::Image;
 use super::composite::{blur_channels_extended, gaussian_blur};
 use super::gradients;
 use super::shapes::{paint, rounded_rect};
-use crate::document::{Color, Document};
 use crate::content_bounds::Measures;
+use crate::document::{Color, Document};
 use crate::geometry::{Rect, Size};
 use crate::stage::{Fill, Stage, StageGeometry, Tone};
 
@@ -58,7 +60,15 @@ impl ImageStore {
     /// not name is dropped; a document naming it then draws it transparent.
     pub fn insert(&mut self, id: String, data: Vec<u8>, width: u32, height: u32, keep: &[String]) {
         self.next += 1;
-        self.images.insert(id, StoredImage { data, width, height, generation: self.next });
+        self.images.insert(
+            id,
+            StoredImage {
+                data,
+                width,
+                height,
+                generation: self.next,
+            },
+        );
         while self.images.len() > MAX_BACKGROUND_IMAGES {
             let oldest = self
                 .images
@@ -74,7 +84,11 @@ impl ImageStore {
     }
 
     pub fn get(&self, id: &str) -> Option<Image<'_>> {
-        self.images.get(id).map(|i| Image { data: &i.data, width: i.width, height: i.height })
+        self.images.get(id).map(|i| Image {
+            data: &i.data,
+            width: i.width,
+            height: i.height,
+        })
     }
 
     pub fn contains(&self, id: &str) -> bool {
@@ -116,7 +130,9 @@ pub(crate) fn stage_key(stage: &Stage, g: &StageGeometry, capture: Size, extras:
     let mut drawn = stage.clone();
     // The scale only resizes the result.
     drawn.output_scale = 1.0;
-    serde_json::to_string(&drawn).unwrap_or_default().hash(&mut h);
+    serde_json::to_string(&drawn)
+        .unwrap_or_default()
+        .hash(&mut h);
     for r in [g.canvas, g.card, g.frame] {
         [r.x, r.y, r.w, r.h].map(f32::to_bits).hash(&mut h);
     }
@@ -137,24 +153,49 @@ pub(crate) fn stage_key(stage: &Stage, g: &StageGeometry, capture: Size, extras:
 /// The stage at frame size into `out` (`g.frame` pixels, premultiplied
 /// RGBA8). `capture` is the oriented capture; `g` its geometry under
 /// `stage`.
-pub(crate) fn draw(capture: &Image, stage: &Stage, g: &StageGeometry, extras: &Extras, out: &mut [u8]) {
+pub(crate) fn draw(
+    capture: &Image,
+    stage: &Stage,
+    g: &StageGeometry,
+    extras: &Extras,
+    out: &mut [u8],
+) {
     let (fw, fh) = (g.frame.w as u32, g.frame.h as u32);
     out.fill(0);
-    let Some(mut pixmap) = PixmapMut::from_bytes(out, fw, fh) else { return };
+    let Some(mut pixmap) = PixmapMut::from_bytes(out, fw, fh) else {
+        return;
+    };
     // Frame pixels from oriented-capture pixels.
     let to_frame = Transform::from_translate(-g.frame.x, -g.frame.y);
     // Only the capture's part the canvas shows is ever drawn or read.
     let shown = stage.shown_capture(g);
     let Some(b) = &stage.background else {
-        draw_canvas(&mut pixmap, capture, stage.canvas_fill, g, shown, to_frame, false, None);
+        draw_canvas(
+            &mut pixmap,
+            capture,
+            stage.canvas_fill,
+            g,
+            shown,
+            to_frame,
+            false,
+            None,
+        );
         return;
     };
     match &b.fill {
-        Fill::Gradient { id } => gradients::draw(&mut pixmap, *id, fw as f32, fh as f32, Transform::identity()),
+        Fill::Gradient { id } => gradients::draw(
+            &mut pixmap,
+            *id,
+            fw as f32,
+            fh as f32,
+            Transform::identity(),
+        ),
         Fill::Color(c) => fill_rect(&mut pixmap, g.frame, *c, to_frame, None),
         Fill::Transparent => {}
         Fill::Blurred { tone } => {
-            if let Some(blurred) = shown.and_then(|area| blurred(capture, area, extras.hidden, *tone)) {
+            if let Some(blurred) =
+                shown.and_then(|area| blurred(capture, area, extras.hidden, *tone))
+            {
                 cover(&mut pixmap, blurred.as_ref(), fw as f32, fh as f32);
             }
         }
@@ -169,23 +210,43 @@ pub(crate) fn draw(capture: &Image, stage: &Stage, g: &StageGeometry, extras: &E
     let card = g.card.translated(-g.frame.x, -g.frame.y);
     let radius = corner_radius(b.corners * extras.scale, card);
     draw_shadow(&mut pixmap, card, radius, b.shadow, extras.scale);
-    let mask = (radius > 0.0).then(|| card_mask(fw, fh, card, radius)).flatten();
+    let mask = (radius > 0.0)
+        .then(|| card_mask(fw, fh, card, radius))
+        .flatten();
     // The inset: the card round the canvas.
     let c = g.canvas;
     for band in bands(g.card, c) {
         fill_rect(&mut pixmap, band, extras.edge, to_frame, mask.as_ref());
     }
-    draw_canvas(&mut pixmap, capture, stage.canvas_fill, g, shown, to_frame, true, mask.as_ref());
+    draw_canvas(
+        &mut pixmap,
+        capture,
+        stage.canvas_fill,
+        g,
+        shown,
+        to_frame,
+        true,
+        mask.as_ref(),
+    );
 }
 
 /// The capture's edge colour, and its content box when auto-balance needs
 /// it, for `stage` on `capture`; nothing to measure without a background.
 pub(crate) fn measures(capture: &Image, stage: &Stage, scale: f32, hidden: &[Rect]) -> Measures {
-    let Some(b) = &stage.background else { return Measures::default() };
+    let Some(b) = &stage.background else {
+        return Measures::default();
+    };
     let size = Size::new(capture.width as f32, capture.height as f32);
     let g = stage.geometry(size, scale, None);
     let shown = stage.shown_capture(&g).unwrap_or_default();
-    crate::content_bounds::measure_shown(capture, g.canvas, shown, stage.canvas_fill, hidden, b.auto_balance)
+    crate::content_bounds::measure_shown(
+        capture,
+        g.canvas,
+        shown,
+        stage.canvas_fill,
+        hidden,
+        b.auto_balance,
+    )
 }
 
 /// The corner radius in pixels, at most half the card's shorter side.
@@ -207,7 +268,9 @@ fn card_mask(fw: u32, fh: u32, card: Rect, radius: f32) -> Option<Mask> {
 /// `outer` minus `inner` as up to four rectangles: above, below, left and
 /// right of it.
 fn bands(outer: Rect, inner: Rect) -> Vec<Rect> {
-    let Some(i) = inner.intersect(outer) else { return vec![outer] };
+    let Some(i) = inner.intersect(outer) else {
+        return vec![outer];
+    };
     [
         Rect::new(outer.x, outer.y, outer.w, i.y - outer.y),
         Rect::new(outer.x, i.bottom(), outer.w, outer.bottom() - i.bottom()),
@@ -233,19 +296,42 @@ fn draw_shadow(pixmap: &mut PixmapMut, card: Rect, radius: f32, strength: f32, s
     let margin = (sigma * 3.0).ceil();
     let region = card.inset(-margin);
     let (lw, lh) = ((region.w / k).ceil() as u32, (region.h / k).ceil() as u32);
-    let Some(mut layer) = Pixmap::new(lw.max(1), lh.max(1)) else { return };
+    let Some(mut layer) = Pixmap::new(lw.max(1), lh.max(1)) else {
+        return;
+    };
     let to_layer = Transform::from_row(1.0 / k, 0.0, 0.0, 1.0 / k, -region.x / k, -region.y / k);
     if let Some(path) = rounded_rect(card, radius) {
-        layer.fill_path(&path, &paint(Color::BLACK), FillRule::Winding, to_layer, None);
+        layer.fill_path(
+            &path,
+            &paint(Color::BLACK),
+            FillRule::Winding,
+            to_layer,
+            None,
+        );
     }
-    let mut alpha: Vec<f32> = layer.data().as_chunks::<4>().0.iter().map(|p| p[3] as f32 / 255.0).collect();
+    let mut alpha: Vec<f32> = layer
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| p[3] as f32 / 255.0)
+        .collect();
     gaussian_blur(&mut alpha, lw as usize, lh as usize, sigma / k);
-    for (px, a) in layer.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(&alpha) {
+    for (px, a) in layer
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(&alpha)
+    {
         let a = (a * opacity * 255.0).round().clamp(0.0, 255.0) as u8;
         *px = [0, 0, 0, a];
     }
     let back = Transform::from_row(k, 0.0, 0.0, k, region.x, region.y + offset);
-    let paint = PixmapPaint { quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
+    let paint = PixmapPaint {
+        quality: FilterQuality::Bilinear,
+        ..PixmapPaint::default()
+    };
     pixmap.draw_pixmap(0, 0, layer.as_ref(), &paint, back, None);
 }
 
@@ -254,8 +340,18 @@ fn cover(pixmap: &mut PixmapMut, src: PixmapRef, w: f32, h: f32) {
     let (sw, sh) = (src.width() as f32, src.height() as f32);
     let s = (w / sw).max(h / sh);
     let (tx, ty) = ((w - sw * s) / 2.0, (h - sh * s) / 2.0);
-    let paint = PixmapPaint { quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
-    pixmap.draw_pixmap(0, 0, src, &paint, Transform::from_row(s, 0.0, 0.0, s, tx, ty), None);
+    let paint = PixmapPaint {
+        quality: FilterQuality::Bilinear,
+        ..PixmapPaint::default()
+    };
+    pixmap.draw_pixmap(
+        0,
+        0,
+        src,
+        &paint,
+        Transform::from_row(s, 0.0, 0.0, s, tx, ty),
+        None,
+    );
 }
 
 /// The Blurred fill before it is scaled to the frame: the canvas's part of
@@ -264,7 +360,12 @@ fn cover(pixmap: &mut PixmapMut, src: PixmapRef, w: f32, h: f32) {
 /// wholly, the mean of everything left), blurred at a radius of at least
 /// `BLURRED_SHARE` of the capture's longer side and `BLURRED_MIN_RADIUS`
 /// pixels, and toned.
-pub(crate) fn blurred(capture: &Image, canvas: Rect, hidden: &[Rect], tone: Tone) -> Option<Pixmap> {
+pub(crate) fn blurred(
+    capture: &Image,
+    canvas: Rect,
+    hidden: &[Rect],
+    tone: Tone,
+) -> Option<Pixmap> {
     let whole = Rect::new(0.0, 0.0, capture.width as f32, capture.height as f32);
     let area = canvas.intersect(whole)?;
     let (x0, y0) = (area.x as usize, area.y as usize);
@@ -277,11 +378,22 @@ pub(crate) fn blurred(capture: &Image, canvas: Rect, hidden: &[Rect], tone: Tone
     let hidden: Vec<(usize, usize, usize, usize)> = hidden
         .iter()
         .filter_map(|r| r.normalised().intersect(area))
-        .map(|r| (r.x.floor() as usize, r.y.floor() as usize, r.right().ceil() as usize, r.bottom().ceil() as usize))
+        .map(|r| {
+            (
+                r.x.floor() as usize,
+                r.y.floor() as usize,
+                r.right().ceil() as usize,
+                r.bottom().ceil() as usize,
+            )
+        })
         .collect();
     let stride = capture.width as usize * 4;
     for y in y0..y0 + ah {
-        let spans: Vec<(usize, usize)> = hidden.iter().filter(|h| y >= h.1 && y < h.3).map(|h| (h.0, h.2)).collect();
+        let spans: Vec<(usize, usize)> = hidden
+            .iter()
+            .filter(|h| y >= h.1 && y < h.3)
+            .map(|h| (h.0, h.2))
+            .collect();
         let row = &capture.data[y * stride..(y + 1) * stride];
         let by = (y - y0) / f;
         for x in x0..x0 + aw {
@@ -296,17 +408,28 @@ pub(crate) fn blurred(capture: &Image, canvas: Rect, hidden: &[Rect], tone: Tone
             counts[b] += 1;
         }
     }
-    let (total, n) = sums.iter().zip(&counts).fold(([0u64; 4], 0u64), |(mut t, n), (s, c)| {
-        for i in 0..4 {
-            t[i] += s[i];
-        }
-        (t, n + c)
-    });
-    let mean = if n == 0 { [128u64, 128, 128, 255] } else { total.map(|t| t / n) };
+    let (total, n) = sums
+        .iter()
+        .zip(&counts)
+        .fold(([0u64; 4], 0u64), |(mut t, n), (s, c)| {
+            for i in 0..4 {
+                t[i] += s[i];
+            }
+            (t, n + c)
+        });
+    let mean = if n == 0 {
+        [128u64, 128, 128, 255]
+    } else {
+        total.map(|t| t / n)
+    };
     let mut channels: [Vec<f32>; 4] = std::array::from_fn(|_| vec![0f32; lw * lh]);
     for b in 0..lw * lh {
         for c in 0..4 {
-            channels[c][b] = if counts[b] == 0 { mean[c] as f32 } else { sums[b][c] as f32 / counts[b] as f32 };
+            channels[c][b] = if counts[b] == 0 {
+                mean[c] as f32
+            } else {
+                sums[b][c] as f32 / counts[b] as f32
+            };
         }
     }
     let longer = capture.width.max(capture.height) as f32;
@@ -333,12 +456,22 @@ pub(crate) fn blurred(capture: &Image, canvas: Rect, hidden: &[Rect], tone: Tone
 }
 
 /// The Blurred fill as a `w` x `h` swatch, premultiplied RGBA8.
-pub(crate) fn blurred_swatch(capture: &Image, canvas: Rect, hidden: &[Rect], tone: Tone, w: u32, h: u32, out: &mut [u8]) {
+pub(crate) fn blurred_swatch(
+    capture: &Image,
+    canvas: Rect,
+    hidden: &[Rect],
+    tone: Tone,
+    w: u32,
+    h: u32,
+    out: &mut [u8],
+) {
     out.fill(0);
     if out.len() != w as usize * h as usize * 4 {
         return;
     }
-    let Some(small) = blurred(capture, canvas, hidden, tone) else { return };
+    let Some(small) = blurred(capture, canvas, hidden, tone) else {
+        return;
+    };
     if let Some(mut pixmap) = PixmapMut::from_bytes(out, w, h) {
         cover(&mut pixmap, small.as_ref(), w as f32, h as f32);
     }
@@ -372,10 +505,20 @@ fn draw_canvas(
         return;
     }
     // Only the canvas's part of the capture, at whole pixels.
-    let Some(area) = tiny_skia::IntRect::from_xywh(i.x as i32, i.y as i32, i.w as u32, i.h as u32) else { return };
-    let Some(src) = PixmapRef::from_bytes(capture.data, capture.width, capture.height) else { return };
-    let Some(part) = src.clone_rect(area) else { return };
-    let paint = PixmapPaint { quality: FilterQuality::Nearest, ..PixmapPaint::default() };
+    let Some(area) = tiny_skia::IntRect::from_xywh(i.x as i32, i.y as i32, i.w as u32, i.h as u32)
+    else {
+        return;
+    };
+    let Some(src) = PixmapRef::from_bytes(capture.data, capture.width, capture.height) else {
+        return;
+    };
+    let Some(part) = src.clone_rect(area) else {
+        return;
+    };
+    let paint = PixmapPaint {
+        quality: FilterQuality::Nearest,
+        ..PixmapPaint::default()
+    };
     let (x, y) = ((i.x - g.frame.x) as i32, (i.y - g.frame.y) as i32);
     pixmap.draw_pixmap(x, y, part.as_ref(), &paint, Transform::identity(), clip);
 }
@@ -412,7 +555,13 @@ fn copy_capture(pixmap: &mut PixmapMut, capture: &Image, area: Rect, frame: Rect
 
 /// Fills `r` (under `transform`) with `color`, over what is there, through
 /// `clip` when given.
-fn fill_rect(pixmap: &mut PixmapMut, r: Rect, color: Color, transform: Transform, clip: Option<&Mask>) {
+fn fill_rect(
+    pixmap: &mut PixmapMut,
+    r: Rect,
+    color: Color,
+    transform: Transform,
+    clip: Option<&Mask>,
+) {
     if let Some(r) = tiny_skia::Rect::from_xywh(r.x, r.y, r.w, r.h) {
         let mut p = paint(color);
         p.anti_alias = false;
@@ -435,7 +584,11 @@ pub(crate) fn staged_document(doc: &Document, frame: Rect) -> Document {
 
 /// The export's size: the frame times `scale`, rounded, at least 1 x 1.
 pub(crate) fn scaled_size(frame: Rect, scale: f32) -> (u32, u32) {
-    let s = if scale.is_finite() { scale.clamp(0.0, 1.0) } else { 1.0 };
+    let s = if scale.is_finite() {
+        scale.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
     let side = |v: f32| ((v * s).round() as u32).max(1);
     (side(frame.w), side(frame.h))
 }

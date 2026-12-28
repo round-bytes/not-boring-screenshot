@@ -75,7 +75,7 @@ final class NamePromptController: NamePrompting {
 @MainActor
 final class NamePromptPanel: CapturePanel, NSTextFieldDelegate {
     let field = NSTextField()
-    let doneButton = PillButton(name: "Use This Name", parts: [.text("Done")], accent: true)
+    let doneButton = PillButton(name: String(localized: .namePromptUse), parts: [.text(String(localized: .commonDone))], accent: true)
     /// Return or Done.
     var onDone: (() -> Void)?
     /// Esc.
@@ -83,14 +83,14 @@ final class NamePromptPanel: CapturePanel, NSTextFieldDelegate {
 
     init(name: String) {
         let inset = ChromeDrawing.noticeInset, gap = ChromeDrawing.capturePanelGap, spacing = ChromeDrawing.gap
-        let title = NSTextField(labelWithString: "Name this capture")
+        let title = NSTextField(labelWithString: String(localized: .namePromptTitle))
         title.font = Typography.toolbarSecondary
         title.textColor = .secondaryLabelColor
         field.font = Typography.toolbar
         field.stringValue = name
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.setAccessibilityLabel("Name")
+        field.setAccessibilityLabel(String(localized: .editorPresetName))
         doneButton.body.worksWhileInactive = true
         let content = NSView()
         let titleHeight = title.fittingSize.height, fieldHeight = field.fittingSize.height
@@ -101,7 +101,7 @@ final class NamePromptPanel: CapturePanel, NSTextFieldDelegate {
         [title, field, doneButton].forEach(content.addSubview)
         content.frame = CGRect(x: 0, y: 0, width: doneButton.frame.maxX + inset, height: title.frame.maxY + inset)
         super.init(content: content)
-        self.title = "Name this capture"
+        self.title = String(localized: .namePromptTitle)
         // With the thumbnails: the next selection goes over it.
         level = .floating
         field.delegate = self

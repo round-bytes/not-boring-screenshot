@@ -21,9 +21,15 @@ pub(crate) fn with_shadow(
     let margin = (sigma * 3.0).ceil() as i32 + offset.abs() + 2;
     // The layer covers the shape plus the blur margin, and reaches the same
     // margin past the output's edges so the shadow there is still right.
-    let Some(region) = layer_region(device_bounds, frame, margin) else { return };
-    let Some(mut layer) = Pixmap::new(region.width(), region.height()) else { return };
-    let to_layer = frame.transform.post_translate(-region.x() as f32, -region.y() as f32);
+    let Some(region) = layer_region(device_bounds, frame, margin) else {
+        return;
+    };
+    let Some(mut layer) = Pixmap::new(region.width(), region.height()) else {
+        return;
+    };
+    let to_layer = frame
+        .transform
+        .post_translate(-region.x() as f32, -region.y() as f32);
     draw(&mut layer.as_mut(), to_layer);
 
     let shadow_px = shadow.then(|| shadow_alpha(&layer, sigma));
@@ -70,7 +76,12 @@ fn layer_region(device_bounds: Rect, frame: &Frame, margin: i32) -> Option<IntRe
         return None;
     }
     let m = margin as f32;
-    let limit = Rect::new(-m, -m, frame.out_width as f32 + 2.0 * m, frame.out_height as f32 + 2.0 * m);
+    let limit = Rect::new(
+        -m,
+        -m,
+        frame.out_width as f32 + 2.0 * m,
+        frame.out_height as f32 + 2.0 * m,
+    );
     let r = device_bounds.inset(-m).intersect(limit)?;
     let x0 = r.x.floor() as i32;
     let y0 = r.y.floor() as i32;
@@ -82,7 +93,11 @@ fn layer_region(device_bounds: Rect, frame: &Frame, margin: i32) -> Option<IntRe
 /// The layer's alpha, 0...1, blurred with an approximate Gaussian.
 fn shadow_alpha(layer: &Pixmap, sigma: f32) -> Vec<f32> {
     let (w, h) = (layer.width() as usize, layer.height() as usize);
-    let mut alpha: Vec<f32> = layer.data().chunks_exact(4).map(|p| p[3] as f32 / 255.0).collect();
+    let mut alpha: Vec<f32> = layer
+        .data()
+        .chunks_exact(4)
+        .map(|p| p[3] as f32 / 255.0)
+        .collect();
     gaussian_blur(&mut alpha, w, h, sigma);
     alpha
 }
@@ -126,7 +141,13 @@ fn blur3(data: &mut [f32], w: usize, h: usize, sigma: f32, edge: Edge) {
     for (left, right) in passes {
         // Rows.
         for y in 0..h {
-            box_line(&data[y * w..(y + 1) * w], &mut tmp[y * w..(y + 1) * w], left, right, edge);
+            box_line(
+                &data[y * w..(y + 1) * w],
+                &mut tmp[y * w..(y + 1) * w],
+                left,
+                right,
+                edge,
+            );
         }
         // Columns, swept a row at a time so memory is read in order.
         box_columns(&tmp, data, w, h, left, right, edge, &mut sums);
@@ -137,7 +158,16 @@ fn blur3(data: &mut [f32], w: usize, h: usize, sigma: f32, edge: Edge) {
 /// Each column gets exactly `box_line`'s additions and subtractions, in the
 /// same order, so the result is bit-for-bit what `box_line` would give.
 #[allow(clippy::too_many_arguments)]
-fn box_columns(src: &[f32], dst: &mut [f32], w: usize, h: usize, left: usize, right: usize, edge: Edge, sums: &mut [f32]) {
+fn box_columns(
+    src: &[f32],
+    dst: &mut [f32],
+    w: usize,
+    h: usize,
+    left: usize,
+    right: usize,
+    edge: Edge,
+    sums: &mut [f32],
+) {
     let count = (left + right + 1) as f32;
     let row = |i: isize| -> Option<&[f32]> {
         let y = if i >= 0 && (i as usize) < h {

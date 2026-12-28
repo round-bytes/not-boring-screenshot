@@ -155,9 +155,16 @@ pub(crate) struct Estimate {
 pub(crate) fn estimate_scored(reference: &Lines, cur: &Lines, with_fallback: bool) -> Estimate {
     let n = reference.len();
     if n == 0 || cur.len() != n {
-        return Estimate { bands: Bands::default(), motion: Motion::Ambiguous, score: 0.0, fallback: false };
+        return Estimate {
+            bands: Bands::default(),
+            motion: Motion::Ambiguous,
+            score: 0.0,
+            fallback: false,
+        };
     }
-    let same: Vec<bool> = (0..n).map(|i| lines_match(reference.cells(i), cur.cells(i))).collect();
+    let same: Vec<bool> = (0..n)
+        .map(|i| lines_match(reference.cells(i), cur.cells(i)))
+        .collect();
     let limit = n / BAND_DIVISOR;
     let head = same.iter().take_while(|&&s| s).count().min(limit);
     let tail = same.iter().rev().take_while(|&&s| s).count().min(limit);
@@ -165,7 +172,12 @@ pub(crate) fn estimate_scored(reference: &Lines, cur: &Lines, with_fallback: boo
     let band = head..n - tail;
     let need = MIN_INFORMATIVE.max(band.len() / INFORMATIVE_DIVISOR);
     if reference.informative_in(band.clone()) < need || cur.informative_in(band.clone()) < need {
-        return Estimate { bands, motion: Motion::Ambiguous, score: 0.0, fallback: false };
+        return Estimate {
+            bands,
+            motion: Motion::Ambiguous,
+            score: 0.0,
+            fallback: false,
+        };
     }
     let (found, score, fallback) = search(reference, cur, band, need, with_fallback);
     let still = same.iter().filter(|&&s| s).count() * 100 >= STILL_PERCENT * n;
@@ -174,7 +186,12 @@ pub(crate) fn estimate_scored(reference: &Lines, cur: &Lines, with_fallback: boo
         _ if still => Motion::Ambiguous,
         m => m,
     };
-    Estimate { bands, motion, score, fallback }
+    Estimate {
+        bands,
+        motion,
+        score,
+        fallback,
+    }
 }
 
 /// The `cur` lines whose counterparts at `i + d` are also in `band`.
@@ -213,11 +230,11 @@ enum Verdict {
 }
 
 fn verdict(scored: &[Scored], min_score: f32) -> Verdict {
-    let Some(best) = scored
-        .iter()
-        .filter(|s| s.eligible)
-        .max_by(|a, b| a.score.total_cmp(&b.score).then(b.difference.total_cmp(&a.difference)))
-    else {
+    let Some(best) = scored.iter().filter(|s| s.eligible).max_by(|a, b| {
+        a.score
+            .total_cmp(&b.score)
+            .then(b.difference.total_cmp(&a.difference))
+    }) else {
         return Verdict::NoEvidence;
     };
     if best.score < min_score {
@@ -226,12 +243,22 @@ fn verdict(scored: &[Scored], min_score: f32) -> Verdict {
     let rival = scored
         .iter()
         .any(|s| (s.d - best.d).abs() > RIVAL_DISTANCE && s.score >= best.score - RIVAL_MARGIN);
-    if rival { Verdict::Rival(best.score) } else { Verdict::Clear(best.d, best.score) }
+    if rival {
+        Verdict::Rival(best.score)
+    } else {
+        Verdict::Clear(best.d, best.score)
+    }
 }
 
 /// The displacement within `band`, as `By`, `Ambiguous` or `NoMatch`, with
 /// the best score and whether the fallback decided it.
-fn search(reference: &Lines, cur: &Lines, band: Range<usize>, need: usize, with_fallback: bool) -> (Motion, f32, bool) {
+fn search(
+    reference: &Lines,
+    cur: &Lines,
+    band: Range<usize>,
+    need: usize,
+    with_fallback: bool,
+) -> (Motion, f32, bool) {
     let len = band.len();
     let min_overlap = MIN_OVERLAP.max(len / OVERLAP_DIVISOR);
     if len < min_overlap {
@@ -242,15 +269,35 @@ fn search(reference: &Lines, cur: &Lines, band: Range<usize>, need: usize, with_
     let candidates = candidates(&ranked, reach);
 
     // Fine pass.
-    let scored: Vec<Scored> = candidates.iter().filter_map(|&d| fine(reference, cur, &band, d, need)).collect();
+    let scored: Vec<Scored> = candidates
+        .iter()
+        .filter_map(|&d| fine(reference, cur, &band, d, need))
+        .collect();
     match verdict(&scored, MIN_SCORE) {
         Verdict::Clear(d, score) => {
-            let motion = if unique(reference, cur, &band, d, score, NORMAL, &candidates, reach, need) { Motion::By(d) } else { Motion::Ambiguous };
+            let motion = if unique(
+                reference,
+                cur,
+                &band,
+                d,
+                score,
+                NORMAL,
+                &candidates,
+                reach,
+                need,
+            ) {
+                Motion::By(d)
+            } else {
+                Motion::Ambiguous
+            };
             (motion, score, false)
         }
         Verdict::Rival(score) => (Motion::Ambiguous, score, false),
         Verdict::NoEvidence => (Motion::Ambiguous, 0.0, false),
-        Verdict::Short(score) => match with_fallback.then(|| fallback(reference, cur, &band, &candidates, reach, need)).flatten() {
+        Verdict::Short(score) => match with_fallback
+            .then(|| fallback(reference, cur, &band, &candidates, reach, need))
+            .flatten()
+        {
             Some((motion, score)) => (motion, score, true),
             None => (Motion::NoMatch, score, false),
         },
@@ -263,12 +310,19 @@ fn search(reference: &Lines, cur: &Lines, band: Range<usize>, need: usize, with_
 /// mean difference per line compared, so small overlaps are not favoured.
 /// An overlap whose lines in both frames together hold fewer than
 /// `MIN_INFORMATIVE` informative lines is not ranked at all.
-fn ranked(reference: &Lines, cur: &Lines, band: &Range<usize>, reach: i32, need: usize) -> Vec<(i32, bool)> {
+fn ranked(
+    reference: &Lines,
+    cur: &Lines,
+    band: &Range<usize>,
+    reach: i32,
+    need: usize,
+) -> Vec<(i32, bool)> {
     let mut ranked: Vec<(u64, u32, i32, bool)> = Vec::with_capacity(2 * reach as usize + 1);
     for d in -reach..=reach {
         let lines = overlap(band, d);
         let theirs = shifted(&lines, d);
-        let informative = cur.informative_in(lines.clone()) + reference.informative_in(theirs.clone());
+        let informative =
+            cur.informative_in(lines.clone()) + reference.informative_in(theirs.clone());
         if informative < MIN_INFORMATIVE {
             continue;
         }
@@ -276,13 +330,25 @@ fn ranked(reference: &Lines, cur: &Lines, band: &Range<usize>, reach: i32, need:
         let theirs = &reference.coarse_all()[theirs];
         let (mut sum, mut count) = (0u64, 0u64);
         for (a, b) in ours.iter().zip(theirs).step_by(2) {
-            sum += a.iter().zip(b).map(|(x, y)| u64::from(x.abs_diff(*y))).sum::<u64>();
+            sum += a
+                .iter()
+                .zip(b)
+                .map(|(x, y)| u64::from(x.abs_diff(*y)))
+                .sum::<u64>();
             count += 1;
         }
-        ranked.push(((sum << 10) / count.max(1), d.unsigned_abs(), d, informative >= need));
+        ranked.push((
+            (sum << 10) / count.max(1),
+            d.unsigned_abs(),
+            d,
+            informative >= need,
+        ));
     }
     ranked.sort_unstable();
-    ranked.into_iter().map(|(_, _, d, enough)| (d, enough)).collect()
+    ranked
+        .into_iter()
+        .map(|(_, _, d, enough)| (d, enough))
+        .collect()
 }
 
 /// The displacements scored: the best `FINE_CANDIDATES` with enough
@@ -290,7 +356,12 @@ fn ranked(reference: &Lines, cur: &Lines, band: &Range<usize>, reach: i32, need:
 /// whole ranking with their neighbours, so that a rival is not crowded out
 /// by the neighbours of one place.
 fn candidates(ranked: &[(i32, bool)], reach: i32) -> Vec<i32> {
-    let mut candidates: Vec<i32> = ranked.iter().filter(|r| r.1).take(FINE_CANDIDATES).map(|r| r.0).collect();
+    let mut candidates: Vec<i32> = ranked
+        .iter()
+        .filter(|r| r.1)
+        .take(FINE_CANDIDATES)
+        .map(|r| r.0)
+        .collect();
     candidates.extend(around_places(ranked.iter().map(|r| r.0), reach));
     candidates.sort_unstable();
     candidates.dedup();
@@ -299,7 +370,13 @@ fn candidates(ranked: &[(i32, bool)], reach: i32) -> Vec<i32> {
 
 /// The share of informative line pairs that match at `d`; `None` under
 /// `MIN_INFORMATIVE` of them, and not eligible to be chosen under `need`.
-fn fine(reference: &Lines, cur: &Lines, band: &Range<usize>, d: i32, need: usize) -> Option<Scored> {
+fn fine(
+    reference: &Lines,
+    cur: &Lines,
+    band: &Range<usize>,
+    d: i32,
+    need: usize,
+) -> Option<Scored> {
     let lines = overlap(band, d);
     let (mut counted, mut matched, mut difference) = (0usize, 0usize, 0u64);
     for i in lines {
@@ -310,7 +387,9 @@ fn fine(reference: &Lines, cur: &Lines, band: &Range<usize>, d: i32, need: usize
         let (a, b) = (cur.cells(i), reference.cells(j));
         counted += 1;
         matched += usize::from(lines_match(a, b));
-        difference += (0..CELLS).map(|k| u64::from(a[k].abs_diff(b[k]))).sum::<u64>();
+        difference += (0..CELLS)
+            .map(|k| u64::from(a[k].abs_diff(b[k])))
+            .sum::<u64>();
     }
     scored(d, counted, matched, difference, need)
 }
@@ -327,7 +406,10 @@ fn scored(d: i32, counted: usize, matched: usize, difference: u64, need: usize) 
 
 /// Summed difference of the cells in `kept`.
 fn cell_difference(a: &[u8; CELLS], b: &[u8; CELLS], kept: u32) -> u64 {
-    (0..CELLS).filter(|&k| kept >> k & 1 == 1).map(|k| u64::from(a[k].abs_diff(b[k]))).sum()
+    (0..CELLS)
+        .filter(|&k| kept >> k & 1 == 1)
+        .map(|k| u64::from(a[k].abs_diff(b[k])))
+        .sum()
 }
 
 /// The line of the other frame that line `i` lies on at `d`.
@@ -337,18 +419,30 @@ fn at(i: usize, d: i32) -> usize {
 
 /// The disagreeing cells of each overlap line at `d`.
 fn masks(reference: &Lines, cur: &Lines, band: &Range<usize>, d: i32) -> Vec<u32> {
-    overlap(band, d).map(|i| disagreeing(cur.cells(i), reference.cells(at(i, d)))).collect()
+    overlap(band, d)
+        .map(|i| disagreeing(cur.cells(i), reference.cells(at(i, d))))
+        .collect()
 }
 
 /// The fallback: a displacement, `Ambiguous`, or `None` when it decides
 /// nothing; with the best score.
-fn fallback(reference: &Lines, cur: &Lines, band: &Range<usize>, candidates: &[i32], reach: i32, need: usize) -> Option<(Motion, f32)> {
+fn fallback(
+    reference: &Lines,
+    cur: &Lines,
+    band: &Range<usize>,
+    candidates: &[i32],
+    reach: i32,
+    need: usize,
+) -> Option<(Motion, f32)> {
     let mut scored: Vec<Scored> = Vec::with_capacity(candidates.len());
     let mut kept: Vec<u32> = Vec::with_capacity(candidates.len());
     for &d in candidates {
         let masks = masks(reference, cur, band, d);
         let cells = kept_cells(&masks, MAX_IGNORED_CELLS);
-        let rule = Rule { kept: cells, tolerance: FALLBACK_DISAGREEING };
+        let rule = Rule {
+            kept: cells,
+            tolerance: FALLBACK_DISAGREEING,
+        };
         if let Some(s) = score_by(reference, cur, band, d, &masks, rule, None, need) {
             scored.push(s);
             kept.push(cells);
@@ -356,9 +450,21 @@ fn fallback(reference: &Lines, cur: &Lines, band: &Range<usize>, candidates: &[i
     }
     match verdict(&scored, FALLBACK_MIN_SCORE) {
         Verdict::Clear(d, score) => {
-            let rule = Rule { kept: kept[scored.iter().position(|s| s.d == d)?], tolerance: FALLBACK_DISAGREEING };
-            let unique = unique(reference, cur, band, d, score, rule, candidates, reach, need);
-            Some((if unique { Motion::By(d) } else { Motion::Ambiguous }, score))
+            let rule = Rule {
+                kept: kept[scored.iter().position(|s| s.d == d)?],
+                tolerance: FALLBACK_DISAGREEING,
+            };
+            let unique = unique(
+                reference, cur, band, d, score, rule, candidates, reach, need,
+            );
+            Some((
+                if unique {
+                    Motion::By(d)
+                } else {
+                    Motion::Ambiguous
+                },
+                score,
+            ))
         }
         Verdict::Rival(score) => Some((Motion::Ambiguous, score)),
         Verdict::Short(_) | Verdict::NoEvidence => None,
@@ -376,7 +482,10 @@ struct Rule {
 
 const ALL_CELLS: u32 = u32::MAX;
 /// The rule of the normal score.
-const NORMAL: Rule = Rule { kept: ALL_CELLS, tolerance: MAX_DISAGREEING };
+const NORMAL: Rule = Rule {
+    kept: ALL_CELLS,
+    tolerance: MAX_DISAGREEING,
+};
 
 impl Rule {
     fn changed(self, lines: &Lines, i: usize) -> bool {
@@ -403,21 +512,42 @@ impl Rule {
 /// repeats within itself, so pages that do not repeat pay little more than
 /// the check for that.
 #[allow(clippy::too_many_arguments)]
-fn unique(reference: &Lines, cur: &Lines, band: &Range<usize>, d: i32, score: f32, rule: Rule, candidates: &[i32], reach: i32, need: usize) -> bool {
+fn unique(
+    reference: &Lines,
+    cur: &Lines,
+    band: &Range<usize>,
+    d: i32,
+    score: f32,
+    rule: Rule,
+    candidates: &[i32],
+    reach: i32,
+    need: usize,
+) -> bool {
     let target = score - RIVAL_MARGIN;
-    let hidden_rival = candidates.iter().filter(|&&c| (c - d).abs() > RIVAL_DISTANCE).any(|&c| {
-        let masks = masks(reference, cur, band, c);
-        let columns = Rule { kept: kept_cells(&masks, CELLS - RIVAL_KEPT_CELLS), tolerance: FALLBACK_DISAGREEING };
-        let aside = runs_aside(&masks);
-        [score_by(reference, cur, band, c, &masks, columns, None, need), score_by(reference, cur, band, c, &masks, NORMAL, Some(&aside), need)]
+    let hidden_rival = candidates
+        .iter()
+        .filter(|&&c| (c - d).abs() > RIVAL_DISTANCE)
+        .any(|&c| {
+            let masks = masks(reference, cur, band, c);
+            let columns = Rule {
+                kept: kept_cells(&masks, CELLS - RIVAL_KEPT_CELLS),
+                tolerance: FALLBACK_DISAGREEING,
+            };
+            let aside = runs_aside(&masks);
+            [
+                score_by(reference, cur, band, c, &masks, columns, None, need),
+                score_by(reference, cur, band, c, &masks, NORMAL, Some(&aside), need),
+            ]
             .into_iter()
             .flatten()
             .any(|s| s.score >= target)
-    });
+        });
     if hidden_rival {
         return false;
     }
-    if (-reach..=reach).any(|c| (c - d).abs() > RIVAL_DISTANCE && fits_by(reference, cur, band, c, rule, target)) {
+    if (-reach..=reach)
+        .any(|c| (c - d).abs() > RIVAL_DISTANCE && fits_by(reference, cur, band, c, rule, target))
+    {
         return false;
     }
     // Everything below finds only content that repeats, and costs more:
@@ -431,21 +561,27 @@ fn unique(reference: &Lines, cur: &Lines, band: &Range<usize>, d: i32, score: f3
     if band.len() < cur.len() {
         let whole = 0..cur.len();
         let reach = (whole.len() - MIN_OVERLAP.max(whole.len() / OVERLAP_DIVISOR)) as i32;
-        if (-reach..=reach).any(|c| (c - d).abs() > RIVAL_DISTANCE && fits_by(reference, cur, &whole, c, rule, target)) {
+        if (-reach..=reach).any(|c| {
+            (c - d).abs() > RIVAL_DISTANCE && fits_by(reference, cur, &whole, c, rule, target)
+        }) {
             return false;
         }
     }
     let windows = [Windows::of(reference), Windows::of(cur)];
-    let rival_anywhere = (-reach..=reach).filter(|&c| (c - d).abs() > RIVAL_DISTANCE).any(|c| {
-        let ours = overlap(band, c);
-        let theirs = shifted(&ours, c);
-        let upper = Upper {
-            rule: cur.informative_in(ours.clone()) + reference.informative_in(theirs.clone()),
-            windows: std::array::from_fn(|w| windows[1].within(ours.clone(), w) + windows[0].within(theirs.clone(), w)),
-        };
-        let pairs = ours.map(|i| Pair::of(cur, i, reference, at(i, c), true));
-        fits_as_well(pairs, rule, target, &upper)
-    });
+    let rival_anywhere = (-reach..=reach)
+        .filter(|&c| (c - d).abs() > RIVAL_DISTANCE)
+        .any(|c| {
+            let ours = overlap(band, c);
+            let theirs = shifted(&ours, c);
+            let upper = Upper {
+                rule: cur.informative_in(ours.clone()) + reference.informative_in(theirs.clone()),
+                windows: std::array::from_fn(|w| {
+                    windows[1].within(ours.clone(), w) + windows[0].within(theirs.clone(), w)
+                }),
+            };
+            let pairs = ours.map(|i| Pair::of(cur, i, reference, at(i, c), true));
+            fits_as_well(pairs, rule, target, &upper)
+        });
     if rival_anywhere {
         return false;
     }
@@ -460,12 +596,20 @@ fn unique(reference: &Lines, cur: &Lines, band: &Range<usize>, d: i32, score: f3
         ours[i] = seen;
         theirs[j] = seen;
     }
-    !(repeats(cur, &windows[1], &ours, rule, target) || repeats(reference, &windows[0], &theirs, rule, target))
+    !(repeats(cur, &windows[1], &ours, rule, target)
+        || repeats(reference, &windows[0], &theirs, rule, target))
 }
 
 /// Whether the frames fit at `c` at least `target` by `rule`, with
 /// `MIN_INFORMATIVE` lines counted; stops as soon as they cannot.
-fn fits_by(reference: &Lines, cur: &Lines, band: &Range<usize>, c: i32, rule: Rule, target: f32) -> bool {
+fn fits_by(
+    reference: &Lines,
+    cur: &Lines,
+    band: &Range<usize>,
+    c: i32,
+    rule: Rule,
+    target: f32,
+) -> bool {
     let ours = overlap(band, c);
     // The rule counts no more lines than the informative ones.
     let upper = cur.informative_in(ours.clone()) + reference.informative_in(shifted(&ours, c));
@@ -493,7 +637,10 @@ fn fits_by(reference: &Lines, cur: &Lines, band: &Range<usize>, c: i32, rule: Ru
 /// Whether the frame repeats within itself by `rule`, as `unique` asks
 /// before its costlier checks; kept with the lines.
 fn repeating(lines: &Lines, rule: Rule) -> bool {
-    lines.repeating(u64::from(rule.kept) << 32 | u64::from(rule.tolerance), || twins(lines, rule))
+    lines.repeating(
+        u64::from(rule.kept) << 32 | u64::from(rule.tolerance),
+        || twins(lines, rule),
+    )
 }
 
 /// Whether, for some `p` more than `RIVAL_DISTANCE`, `MIN_INFORMATIVE` lines
@@ -516,7 +663,9 @@ fn twins(lines: &Lines, rule: Rule) -> bool {
     let n = lines.len();
     let kept: [u8; CELLS] = std::array::from_fn(|k| (rule.kept >> k & 1) as u8);
     // `rule.matches`, of the same cells.
-    let alike = |i: usize, j: usize| disagreeing_in(lines.cells(i), lines.cells(j), &kept) <= rule.tolerance;
+    let alike = |i: usize, j: usize| {
+        disagreeing_in(lines.cells(i), lines.cells(j), &kept) <= rule.tolerance
+    };
     let counts = |i: usize, p: usize| rule.changed(lines, i) || rule.changed(lines, i + p);
     for p in RIVAL_DISTANCE as usize + 1..n {
         let mut found = 0;
@@ -560,7 +709,10 @@ struct Seen {
 /// nothing set aside: no changing region hides how they differ.
 fn repeats(lines: &Lines, windows: &Windows, seen: &[Seen], rule: Rule, target: f32) -> bool {
     let n = lines.len();
-    let (Some(first), Some(last)) = (seen.iter().position(|s| s.evidence), seen.iter().rposition(|s| s.evidence)) else {
+    let (Some(first), Some(last)) = (
+        seen.iter().position(|s| s.evidence),
+        seen.iter().rposition(|s| s.evidence),
+    ) else {
         return false;
     };
     let mut evidence_before = Vec::with_capacity(n + 1);
@@ -570,29 +722,42 @@ fn repeats(lines: &Lines, windows: &Windows, seen: &[Seen], rule: Rule, target: 
     }
     let count = |r: &Range<usize>| evidence_before[r.end] - evidence_before[r.start];
     let most = n as i32 - 1;
-    (-most..=most).filter(|p| p.abs() > RIVAL_DISTANCE).any(|p| {
-        // Lines i with i and i + p in the frame and one of them evidence.
-        let lo = (first as i64).min(first as i64 - i64::from(p)).max(0).max(-i64::from(p));
-        let hi = (last as i64 + 1).max(last as i64 + 1 - i64::from(p)).min(n as i64).min(n as i64 - i64::from(p));
-        if hi <= lo {
-            return false;
-        }
-        let firsts = lo as usize..hi as usize;
-        let seconds = shifted(&firsts, p);
-        let compared = count(&firsts) + count(&seconds);
-        let upper = Upper {
-            rule: compared.min(lines.informative_in(firsts.clone()) + lines.informative_in(seconds.clone())),
-            windows: std::array::from_fn(|w| compared.min(windows.within(firsts.clone(), w) + windows.within(seconds.clone(), w))),
-        };
-        let pairs = firsts.map(|i| {
-            let j = at(i, p);
-            Pair {
-                unchanged: seen[i].unchanged && seen[j].unchanged,
-                ..Pair::of(lines, i, lines, j, seen[i].evidence || seen[j].evidence)
+    (-most..=most)
+        .filter(|p| p.abs() > RIVAL_DISTANCE)
+        .any(|p| {
+            // Lines i with i and i + p in the frame and one of them evidence.
+            let lo = (first as i64)
+                .min(first as i64 - i64::from(p))
+                .max(0)
+                .max(-i64::from(p));
+            let hi = (last as i64 + 1)
+                .max(last as i64 + 1 - i64::from(p))
+                .min(n as i64)
+                .min(n as i64 - i64::from(p));
+            if hi <= lo {
+                return false;
             }
-        });
-        fits_as_well(pairs, rule, target, &upper)
-    })
+            let firsts = lo as usize..hi as usize;
+            let seconds = shifted(&firsts, p);
+            let compared = count(&firsts) + count(&seconds);
+            let upper = Upper {
+                rule: compared.min(
+                    lines.informative_in(firsts.clone()) + lines.informative_in(seconds.clone()),
+                ),
+                windows: std::array::from_fn(|w| {
+                    compared
+                        .min(windows.within(firsts.clone(), w) + windows.within(seconds.clone(), w))
+                }),
+            };
+            let pairs = firsts.map(|i| {
+                let j = at(i, p);
+                Pair {
+                    unchanged: seen[i].unchanged && seen[j].unchanged,
+                    ..Pair::of(lines, i, lines, j, seen[i].evidence || seen[j].evidence)
+                }
+            });
+            fits_as_well(pairs, rule, target, &upper)
+        })
 }
 
 /// The column windows set aside in seeking rivals: each of the
@@ -629,7 +794,10 @@ impl Windows {
 }
 
 fn columns_rule(w: usize) -> Rule {
-    Rule { kept: window_kept(w), tolerance: FALLBACK_DISAGREEING }
+    Rule {
+        kept: window_kept(w),
+        tolerance: FALLBACK_DISAGREEING,
+    }
 }
 
 /// Two lines compared in seeking rivals.
@@ -648,7 +816,12 @@ struct Pair {
 
 impl Pair {
     fn of(a: &Lines, i: usize, b: &Lines, j: usize, compared: bool) -> Pair {
-        Pair { disagree: disagreeing(a.cells(i), b.cells(j)), changes: [a.changes(i), b.changes(j)], compared, unchanged: false }
+        Pair {
+            disagree: disagreeing(a.cells(i), b.cells(j)),
+            changes: [a.changes(i), b.changes(j)],
+            compared,
+            unchanged: false,
+        }
     }
 
     fn counts(self, rule: Rule) -> bool {
@@ -678,20 +851,29 @@ struct Upper {
 ///
 /// The scan stops as soon as no way can still fit, given that at most
 /// `upper` pairs can count in each.
-fn fits_as_well(pairs: impl IntoIterator<Item = Pair>, rule: Rule, target: f32, upper: &Upper) -> bool {
+fn fits_as_well(
+    pairs: impl IntoIterator<Item = Pair>,
+    rule: Rule,
+    target: f32,
+    upper: &Upper,
+) -> bool {
     // More misses than this and a way cannot reach `target`; one over, so
     // that rounding never stops a scan that could still fit.
     let allowed = |upper: usize| (1.0 - target) * upper as f32 + 1.0;
     // The same when only the pairs that match are bounded by `upper`.
     let allowed_beside = |upper: usize| (1.0 - target) / target * upper as f32 + 1.0;
-    let fit = |counted: usize, missed: usize| counted >= MIN_INFORMATIVE && (counted - missed) as f32 / counted as f32 >= target;
+    let fit = |counted: usize, missed: usize| {
+        counted >= MIN_INFORMATIVE && (counted - missed) as f32 / counted as f32 >= target
+    };
     let mut by_rule = [0usize; 2];
     let mut by_window = [[0usize; 2]; WINDOWS];
     // Counted pairs, those that miss whatever is set aside, those in runs,
     // the current run's and the two largest runs'.
-    let (mut counted, mut held, mut in_runs, mut run, mut largest) = (0usize, 0usize, 0usize, 0usize, [0usize; MAX_ASIDE_RUNS]);
+    let (mut counted, mut held, mut in_runs, mut run, mut largest) =
+        (0usize, 0usize, 0usize, 0usize, [0usize; MAX_ASIDE_RUNS]);
     let mut live_rule = upper.rule >= MIN_INFORMATIVE;
-    let mut live_windows: [bool; WINDOWS] = std::array::from_fn(|w| upper.windows[w] >= MIN_INFORMATIVE);
+    let mut live_windows: [bool; WINDOWS] =
+        std::array::from_fn(|w| upper.windows[w] >= MIN_INFORMATIVE);
     let mut live_rows = live_rule;
     let end_run = |run: &mut usize, largest: &mut [usize; MAX_ASIDE_RUNS]| {
         if let Some(k) = largest.iter().position(|&l| *run > l) {
@@ -796,7 +978,10 @@ fn kept_cells(masks: &[u32], width: usize) -> u32 {
 /// Per overlap line, whether it lies in one of the `MAX_ASIDE_RUNS` longest
 /// runs of consecutive non-matching lines.
 fn runs_aside(masks: &[u32]) -> Vec<bool> {
-    let matching: Vec<bool> = masks.iter().map(|m| m.count_ones() <= MAX_DISAGREEING).collect();
+    let matching: Vec<bool> = masks
+        .iter()
+        .map(|m| m.count_ones() <= MAX_DISAGREEING)
+        .collect();
     let mut runs: Vec<Range<usize>> = Vec::new();
     let mut k = 0;
     while k < matching.len() {
@@ -822,7 +1007,16 @@ fn runs_aside(masks: &[u32]) -> Vec<bool> {
 /// line, leaving out the lines `aside`; `None` under `MIN_INFORMATIVE`
 /// counted lines.
 #[allow(clippy::too_many_arguments)]
-fn score_by(reference: &Lines, cur: &Lines, band: &Range<usize>, d: i32, masks: &[u32], rule: Rule, aside: Option<&[bool]>, need: usize) -> Option<Scored> {
+fn score_by(
+    reference: &Lines,
+    cur: &Lines,
+    band: &Range<usize>,
+    d: i32,
+    masks: &[u32],
+    rule: Rule,
+    aside: Option<&[bool]>,
+    need: usize,
+) -> Option<Scored> {
     let (mut counted, mut matched, mut difference) = (0usize, 0usize, 0u64);
     for (k, (i, &m)) in overlap(band, d).zip(masks).enumerate() {
         let j = at(i, d);
@@ -876,7 +1070,10 @@ mod tests {
     fn finds_downward_scroll() {
         let p = page(W, 3000, 1);
         let (a, b) = scrolled(&p, 0, 137);
-        assert_eq!(between(&a, &b), (Bands { head: 0, tail: 0 }, Motion::By(137)));
+        assert_eq!(
+            between(&a, &b),
+            (Bands { head: 0, tail: 0 }, Motion::By(137))
+        );
     }
 
     #[test]
@@ -902,7 +1099,10 @@ mod tests {
             paste_rows(f, W, 0, &bar(W, 60, 10));
             paste_rows(f, W, H - 40, &bar(W, 40, 11));
         }
-        assert_eq!(between(&a, &b), (Bands { head: 60, tail: 40 }, Motion::By(137)));
+        assert_eq!(
+            between(&a, &b),
+            (Bands { head: 60, tail: 40 }, Motion::By(137))
+        );
     }
 
     #[test]
@@ -918,8 +1118,24 @@ mod tests {
     fn moving_scrollbar_is_ignored() {
         let p = page(W, 3000, 1);
         let (mut a, mut b) = scrolled(&p, 0, 137);
-        fill_rect(&mut a, W, W - 16, thumb_y(0), W, thumb_y(0) + 12, [90, 90, 90]);
-        fill_rect(&mut b, W, W - 16, thumb_y(137), W, thumb_y(137) + 12, [90, 90, 90]);
+        fill_rect(
+            &mut a,
+            W,
+            W - 16,
+            thumb_y(0),
+            W,
+            thumb_y(0) + 12,
+            [90, 90, 90],
+        );
+        fill_rect(
+            &mut b,
+            W,
+            W - 16,
+            thumb_y(137),
+            W,
+            thumb_y(137) + 12,
+            [90, 90, 90],
+        );
         assert_eq!(between(&a, &b).1, Motion::By(137));
     }
 
@@ -928,8 +1144,24 @@ mod tests {
         let p = page(W, 3000, 1);
         let (mut a, mut b) = scrolled(&p, 0, 137);
         let x = W / 2;
-        fill_rect(&mut a, W, x, thumb_y(0), x + 16, thumb_y(0) + 12, [90, 90, 90]);
-        fill_rect(&mut b, W, x, thumb_y(137), x + 16, thumb_y(137) + 12, [90, 90, 90]);
+        fill_rect(
+            &mut a,
+            W,
+            x,
+            thumb_y(0),
+            x + 16,
+            thumb_y(0) + 12,
+            [90, 90, 90],
+        );
+        fill_rect(
+            &mut b,
+            W,
+            x,
+            thumb_y(137),
+            x + 16,
+            thumb_y(137) + 12,
+            [90, 90, 90],
+        );
         assert_eq!(between(&a, &b).1, Motion::By(137));
     }
 
@@ -950,7 +1182,9 @@ mod tests {
         // A 40-line tile of distinct lines, repeated. Moved by one period
         // the frame is unchanged, and 0, ±40, ±80… all fit equally well.
         let mut rng = Rng::new(5);
-        let tile: Vec<[u8; 3]> = (0..40 * W / 8).map(|_| [rng.byte(), rng.byte(), rng.byte()]).collect();
+        let tile: Vec<[u8; 3]> = (0..40 * W / 8)
+            .map(|_| [rng.byte(), rng.byte(), rng.byte()])
+            .collect();
         let mut p = Page::filled(W, 1200, BACKGROUND);
         for y in 0..1200 {
             for x in 0..W {
@@ -1014,8 +1248,16 @@ mod tests {
             let p = page(W, 3000, 300 + k);
             let y0 = rng.range(0, 2401);
             let step = rng.range(1, 400) as i32;
-            let d = if (0..=2400).contains(&(y0 as i32 + step)) && rng.range(0, 2) == 0 { step } else { -step };
-            let d = if (0..=2400).contains(&(y0 as i32 + d)) { d } else { -d };
+            let d = if (0..=2400).contains(&(y0 as i32 + step)) && rng.range(0, 2) == 0 {
+                step
+            } else {
+                -step
+            };
+            let d = if (0..=2400).contains(&(y0 as i32 + d)) {
+                d
+            } else {
+                -d
+            };
             let y1 = (y0 as i32 + d) as u32;
             let (mut a, mut b) = scrolled(&p, y0, y1);
             let top = y0.min(y1).saturating_sub(100);
@@ -1082,11 +1324,23 @@ mod tests {
         let p = repeating_page(rng.range(160, 200), seed);
         let y0 = rng.range(0, 2401);
         let step = rng.range(1, H) as i32;
-        let d = if (0..=2400).contains(&(y0 as i32 + step)) { step } else { -step };
-        let d = if (0..=2400).contains(&(y0 as i32 + d)) { d } else { -d };
+        let d = if (0..=2400).contains(&(y0 as i32 + step)) {
+            step
+        } else {
+            -step
+        };
+        let d = if (0..=2400).contains(&(y0 as i32 + d)) {
+            d
+        } else {
+            -d
+        };
         let y1 = (y0 as i32 + d) as u32;
         let (mut a, mut b) = scrolled(&p, y0, y1);
-        let (w, h) = if rng.range(0, 2) == 0 { (rng.range(80, 400), rng.range(60, 300)) } else { (W, rng.range(60, 300)) };
+        let (w, h) = if rng.range(0, 2) == 0 {
+            (rng.range(80, 400), rng.range(60, 300))
+        } else {
+            (W, rng.range(60, 300))
+        };
         let x = rng.range(0, W - w + 1);
         let py = y0.min(y1) + rng.range(0, H);
         for (f, y) in [(&mut a, y0), (&mut b, y1)] {
@@ -1117,17 +1371,29 @@ mod tests {
 
     /// Estimates `items_case` for each seed, asserting that every
     /// movement found is the true one; returns how many were found.
-    fn placed_right(seeds: impl IntoIterator<Item = u64>, repeat: bool, playing: bool, perturb: Perturb) -> usize {
+    fn placed_right(
+        seeds: impl IntoIterator<Item = u64>,
+        repeat: bool,
+        playing: bool,
+        perturb: Perturb,
+    ) -> usize {
         let mut placed = 0;
         for seed in seeds {
-            placed += usize::from(case_placed_right(&items_case(seed, repeat, playing, perturb), &format!("seed {seed} ({perturb:?})")));
+            placed += usize::from(case_placed_right(
+                &items_case(seed, repeat, playing, perturb),
+                &format!("seed {seed} ({perturb:?})"),
+            ));
         }
         placed
     }
 
     /// Whether the case is placed, asserting that it is so where it moved to.
     fn case_placed_right(c: &ItemsCase, name: &str) -> bool {
-        let e = estimate_scored(&Lines::of(&c.a, c.w, c.h, c.axis), &Lines::of(&c.b, c.w, c.h, c.axis), true);
+        let e = estimate_scored(
+            &Lines::of(&c.a, c.w, c.h, c.axis),
+            &Lines::of(&c.b, c.w, c.h, c.axis),
+            true,
+        );
         match e.motion {
             Motion::By(found) => assert_eq!(found, c.d, "{name}: placed {found}, moved {}", c.d),
             Motion::None => panic!("{name}: moved {}, reported still", c.d),
@@ -1145,7 +1411,12 @@ mod tests {
         // Of the seeds added, the first three tie the coarse ranking so that
         // no repeat is a candidate; in the last two the page moved by whole
         // repeats, so the frames are the same.
-        placed_right((0..N_SEEDS).chain([8223, 13958, 53605, 4938, 21861]), true, false, Perturb::None);
+        placed_right(
+            (0..N_SEEDS).chain([8223, 13958, 53605, 4938, 21861]),
+            true,
+            false,
+            Perturb::None,
+        );
         // Not by refusing everything: the same pages with each item its own
         // are placed: 257 of these 300 when written, 260 before the rival
         // search covered every displacement.
@@ -1160,7 +1431,9 @@ mod tests {
         // only among the candidates (the first two), when the repeats of the
         // deciding lines were sought without setting the video aside (the
         // next six), only within the moving band, and only within reach.
-        let seeds = [1648, 30312, 4018, 4025, 11411, 16919, 25779, 29499, 25139, 43403];
+        let seeds = [
+            1648, 30312, 4018, 4025, 11411, 16919, 25779, 29499, 25139, 43403,
+        ];
         placed_right((0..N_SEEDS).chain(seeds), true, true, Perturb::None);
         // 140 of these 300 when written, 141 before.
         assert!(placed_right(0..N_SEEDS, false, true, Perturb::None) >= 125);
@@ -1178,13 +1451,27 @@ mod tests {
         // their lines did exactly (dithered and tinted) and when the whole
         // frame, fixed bands included, was not searched (a line lower).
         for (perturb, seeds) in [
-            (Perturb::LowBits, &[9212, 21861, 29267, 30406, 48589, 49021][..]),
-            (Perturb::Offset, &[4938, 9212, 28300, 30406, 35630, 36228, 46339]),
+            (
+                Perturb::LowBits,
+                &[9212, 21861, 29267, 30406, 48589, 49021][..],
+            ),
+            (
+                Perturb::Offset,
+                &[4938, 9212, 28300, 30406, 35630, 36228, 46339],
+            ),
             (Perturb::Noise, &[4938, 7629, 11161, 27759, 32456, 33588]),
         ] {
-            placed_right((0..PERTURBED_SEEDS).chain(seeds.iter().copied()), true, false, perturb);
+            placed_right(
+                (0..PERTURBED_SEEDS).chain(seeds.iter().copied()),
+                true,
+                false,
+                perturb,
+            );
             // 86 to 88 of these 100 placed when written.
-            assert!(placed_right(0..PERTURBED_SEEDS, false, false, perturb) >= 80, "{perturb:?}");
+            assert!(
+                placed_right(0..PERTURBED_SEEDS, false, false, perturb) >= 80,
+                "{perturb:?}"
+            );
         }
     }
 
@@ -1200,9 +1487,17 @@ mod tests {
             (Perturb::Offset, &[]),
             (Perturb::Noise, &[245, 535, 637, 851, 1722, 2629]),
         ] {
-            placed_right((0..PERTURBED_SEEDS).chain(seeds.iter().copied()), true, true, perturb);
+            placed_right(
+                (0..PERTURBED_SEEDS).chain(seeds.iter().copied()),
+                true,
+                true,
+                perturb,
+            );
             // 51 or 52 of these 100 placed when written.
-            assert!(placed_right(0..PERTURBED_SEEDS, false, true, perturb) >= 45, "{perturb:?}");
+            assert!(
+                placed_right(0..PERTURBED_SEEDS, false, true, perturb) >= 45,
+                "{perturb:?}"
+            );
         }
     }
 
@@ -1213,9 +1508,18 @@ mod tests {
         // repeat, the rest being set aside as if a video hid it: then 212
         // of these 300, and 108 with a video, were placed; 221 and 114 when
         // written.
-        let placed = |playing| (0..N_SEEDS).filter(|&s| case_placed_right(&table_case(s, false, playing), &format!("table {s}"))).count();
+        let placed = |playing| {
+            (0..N_SEEDS)
+                .filter(|&s| {
+                    case_placed_right(&table_case(s, false, playing), &format!("table {s}"))
+                })
+                .count()
+        };
         let (still, playing) = (placed(false), placed(true));
-        assert!(still >= 216 && playing >= 111, "placed {still} and, with a video, {playing}");
+        assert!(
+            still >= 216 && playing >= 111,
+            "placed {still} and, with a video, {playing}"
+        );
     }
 
     // The three below state what should hold and do not: limits, given in
@@ -1238,7 +1542,10 @@ mod tests {
         // every second repeat is exact. The frames fit two cards off, at 12
         // for -460. The true overlap and the exact repeats within the frames
         // hold too few lines to tell.
-        case_placed_right(&items_case(37598, true, false, Perturb::Offset), "seed 37598");
+        case_placed_right(
+            &items_case(37598, true, false, Perturb::Offset),
+            "seed 37598",
+        );
     }
 
     #[test]
@@ -1255,6 +1562,9 @@ mod tests {
         let (w, h) = (1600, 1200);
         let p = page(w, 3000, 6);
         let (a, b) = (crop(&p, 0, 0, w, h), crop(&p, 0, 251, w, h));
-        assert_eq!(estimate(&rows(&a, w, h), &rows(&b, w, h)).1, Motion::By(251));
+        assert_eq!(
+            estimate(&rows(&a, w, h), &rows(&b, w, h)).1,
+            Motion::By(251)
+        );
     }
 }

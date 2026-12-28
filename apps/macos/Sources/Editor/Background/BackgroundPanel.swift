@@ -27,22 +27,22 @@ protocol BackgroundPanelDelegate: AnyObject {
 final class BackgroundPanel: NSView {
     weak var delegate: BackgroundPanelDelegate?
 
-    let presetsPill = MenuPill(name: "Presets")
-    let addPresetButton = PillButton(name: "Save Preset", parts: Icon.image(.plus, "Save Preset").map { [.image($0)] } ?? [.text("+")],
+    let presetsPill = MenuPill(name: String(localized: .backgroundPresets))
+    let addPresetButton = PillButton(name: String(localized: .backgroundSavePreset), parts: Icon.image(.plus, String(localized: .backgroundSavePreset)).map { [.image($0)] } ?? [.text("+")],
                                      square: true)
-    let noneButton = PillButton(name: "No Background", parts: [.text("None")])
-    let showLessButton = NSButton(title: "Show less", target: nil, action: nil)
-    let gradientGrid = SwatchGrid(name: "Gradients")
-    let wallpaperGrid = SwatchGrid(name: "Wallpapers")
-    let blurredGrid = SwatchGrid(name: "Blurred")
+    let noneButton = PillButton(name: String(localized: .backgroundNone), parts: [.text(String(localized: .commonNone))])
+    let showLessButton = NSButton(title: String(localized: .backgroundShowLess), target: nil, action: nil)
+    let gradientGrid = SwatchGrid(name: String(localized: .backgroundGradients))
+    let wallpaperGrid = SwatchGrid(name: String(localized: .backgroundWallpapers))
+    let blurredGrid = SwatchGrid(name: String(localized: .backgroundBlurred))
     let colorDots = ColorDots(dots: BackgroundPanel.plainColors)
-    let paddingSlider = BackgroundSlider(name: "Padding", range: 0...240)
-    let insetSlider = BackgroundSlider(name: "Inset", range: 0...96)
-    let autoBalanceBox = NSButton(checkboxWithTitle: "Auto-balance", target: nil, action: nil)
-    let shadowSlider = BackgroundSlider(name: "Shadow", range: 0...1)
-    let cornersSlider = BackgroundSlider(name: "Corners", range: 0...48)
+    let paddingSlider = BackgroundSlider(name: String(localized: .backgroundPadding), range: 0...240)
+    let insetSlider = BackgroundSlider(name: String(localized: .backgroundInset), range: 0...96)
+    let autoBalanceBox = NSButton(checkboxWithTitle: String(localized: .backgroundAutoBalance), target: nil, action: nil)
+    let shadowSlider = BackgroundSlider(name: String(localized: .commonShadow), range: 0...1)
+    let cornersSlider = BackgroundSlider(name: String(localized: .backgroundCorners), range: 0...48)
     let alignmentGrid = AlignmentGrid()
-    let ratioPill = MenuPill(name: "Ratio")
+    let ratioPill = MenuPill(name: String(localized: .backgroundRatio))
 
     /// The background shown; nil while there is none.
     private(set) var background: FfiBackground?
@@ -57,15 +57,32 @@ final class BackgroundPanel: NSView {
     private let edge = PanelEdge()
     let scrollView = NSScrollView()
     private let content = PanelContent()
-    private var titles: [String: NSTextField] = [:]
+    private var titles: [Section: NSTextField] = [:]
 
-    static let sectionTitles = ["Gradients", "Wallpapers", "Blurred", "Plain color", "Padding", "Inset", "Shadow", "Corners",
-                                "Alignment", "Ratio"]
+    /// The sections that have a title over them.
+    enum Section: CaseIterable {
+        case gradients, wallpapers, blurred, plainColor, padding, inset, shadow, corners, alignment, ratio
+
+        var title: String {
+            switch self {
+            case .gradients: String(localized: .backgroundGradients)
+            case .wallpapers: String(localized: .backgroundWallpapers)
+            case .blurred: String(localized: .backgroundBlurred)
+            case .plainColor: String(localized: .backgroundPlainColor)
+            case .padding: String(localized: .backgroundPadding)
+            case .inset: String(localized: .backgroundInset)
+            case .shadow: String(localized: .commonShadow)
+            case .corners: String(localized: .backgroundCorners)
+            case .alignment: String(localized: .backgroundAlignment)
+            case .ratio: String(localized: .backgroundRatio)
+            }
+        }
+    }
     static let ratios: [(title: String, ratio: FrameRatio)] = [
-        ("Auto", .auto), ("1:1", .ratio(w: 1, h: 1)), ("4:3", .ratio(w: 4, h: 3)), ("3:2", .ratio(w: 3, h: 2)),
+        (String(localized: .commonAuto), .auto), ("1:1", .ratio(w: 1, h: 1)), ("4:3", .ratio(w: 4, h: 3)), ("3:2", .ratio(w: 3, h: 2)),
         ("16:9", .ratio(w: 16, h: 9)), ("9:16", .ratio(w: 9, h: 16)),
     ]
-    static let tones: [(name: String, tone: BackgroundTone)] = [("Light", .light), ("Mid", .mid), ("Dark", .dark)]
+    static let tones: [(name: String, tone: BackgroundTone)] = [(String(localized: .backgroundToneLight), .light), (String(localized: .backgroundToneMid), .mid), (String(localized: .backgroundToneDark), .dark)]
 
     /// Row one: black, white, six hues, transparent. Row two: dark and light
     /// grey, lighter tints of the six hues, the colour panel.
@@ -74,11 +91,11 @@ final class BackgroundPanel: NSView {
             .color(FfiColor(r: UInt8((hex >> 16) & 0xFF), g: UInt8((hex >> 8) & 0xFF), b: UInt8(hex & 0xFF), a: 255), name: name)
         }
         return [
-            dot("Black", 0x000000), dot("White", 0xFFFFFF), dot("Red", 0xF23D3D), dot("Orange", 0xFF8A1F),
-            dot("Yellow", 0xFFD21F), dot("Green", 0x2FBF71), dot("Blue", 0x1E88FF), dot("Purple", 0x8E5CF7), .transparent,
-            dot("Dark Grey", 0x4D4D4D), dot("Light Grey", 0xD1D1D1), dot("Light Red", 0xF9A8A8), dot("Light Orange", 0xFFCB96),
-            dot("Light Yellow", 0xFFEA99), dot("Light Green", 0xA6E4C2), dot("Light Blue", 0xA5CDFF),
-            dot("Light Purple", 0xCDB7FB), .picker,
+            dot(String(localized: .colorBlack), 0x000000), dot(String(localized: .colorWhite), 0xFFFFFF), dot(String(localized: .colorRed), 0xF23D3D), dot(String(localized: .colorOrange), 0xFF8A1F),
+            dot(String(localized: .colorYellow), 0xFFD21F), dot(String(localized: .colorGreen), 0x2FBF71), dot(String(localized: .colorBlue), 0x1E88FF), dot(String(localized: .colorPurple), 0x8E5CF7), .transparent,
+            dot(String(localized: .colorDarkGrey), 0x4D4D4D), dot(String(localized: .colorLightGrey), 0xD1D1D1), dot(String(localized: .colorLightRed), 0xF9A8A8), dot(String(localized: .colorLightOrange), 0xFFCB96),
+            dot(String(localized: .colorLightYellow), 0xFFEA99), dot(String(localized: .colorLightGreen), 0xA6E4C2), dot(String(localized: .colorLightBlue), 0xA5CDFF),
+            dot(String(localized: .colorLightPurple), 0xCDB7FB), .picker,
         ]
     }()
 
@@ -105,11 +122,11 @@ final class BackgroundPanel: NSView {
         scrollView.documentView = content
         addSubview(scrollView)
         addSubview(edge)
-        for title in Self.sectionTitles {
-            let label = NSTextField(labelWithString: title)
+        for section in Section.allCases {
+            let label = NSTextField(labelWithString: section.title)
             label.font = Typography.toolbarSecondary
             label.textColor = .secondaryLabelColor
-            titles[title] = label
+            titles[section] = label
             content.addSubview(label)
         }
         let views: [NSView] = [presetsPill, addPresetButton, noneButton, showLessButton, gradientGrid, wallpaperGrid, blurredGrid,
@@ -120,7 +137,7 @@ final class BackgroundPanel: NSView {
         update(nil, blurredSwatches: [], wallpapers: [], presets: [])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Background")
+        setAccessibilityLabel(String(localized: .backgroundTitle))
     }
 
     @available(*, unavailable)
@@ -136,10 +153,10 @@ final class BackgroundPanel: NSView {
         self.wallpapers = wallpapers
         self.presets = presets
         if gradientGrid.items.isEmpty {
-            gradientGrid.items = Self.gradientSwatches.enumerated().map { .image($1, name: "Gradient \($0 + 1)", removable: false) }
+            gradientGrid.items = Self.gradientSwatches.enumerated().map { .image($1, name: String(localized: .backgroundGradientName(number: String($0 + 1))), removable: false) }
         }
-        blurredGrid.items = zip(blurredSwatches, Self.tones).map { .image($0, name: "Blurred, \($1.name)", removable: false) }
-        wallpaperGrid.items = wallpapers.map { .image($0.thumbnail, name: $0.name, removable: $0.removable) } + [.add(name: "Add Image…")]
+        blurredGrid.items = zip(blurredSwatches, Self.tones).map { .image($0, name: String(localized: .backgroundBlurredName(tone: $1.name)), removable: false) }
+        wallpaperGrid.items = wallpapers.map { .image($0.thumbnail, name: $0.name, removable: $0.removable) } + [.add(name: String(localized: .backgroundAddImage))]
 
         let fill = background?.fill
         gradientGrid.chosen = nil
@@ -162,8 +179,8 @@ final class BackgroundPanel: NSView {
         cornersSlider.doubleValue = Double(shown.corners)
         autoBalanceBox.state = shown.autoBalance ? .on : .off
         alignmentGrid.chosen = background == nil ? nil : shown.alignment
-        ratioPill.shown = [.text(Self.ratios.first { $0.ratio == shown.ratio }?.title ?? "Auto")]
-        presetsPill.shown = [.text("Presets…")]
+        ratioPill.shown = [.text(Self.ratios.first { $0.ratio == shown.ratio }?.title ?? String(localized: .commonAuto))]
+        presetsPill.shown = [.text(String(localized: .backgroundPresetsEllipsis))]
         let on = background != nil
         for slider in [paddingSlider, insetSlider, shadowSlider, cornersSlider] { slider.isEnabled = on }
         autoBalanceBox.isEnabled = on
@@ -259,18 +276,18 @@ final class BackgroundPanel: NSView {
     }
 
     private func styleShowLess() {
-        let title = showsAllGradients ? "Show less" : "Show more"
+        let title = showsAllGradients ? String(localized: .backgroundShowLess) : String(localized: .backgroundShowMore)
         showLessButton.attributedTitle = NSAttributedString(string: title, attributes: [
             .font: Typography.toolbarSecondary, .foregroundColor: NSColor.controlAccentColor,
         ])
-        showLessButton.setAccessibilityLabel(showsAllGradients ? "Show Fewer Gradients" : "Show All Gradients")
+        showLessButton.setAccessibilityLabel(showsAllGradients ? String(localized: .backgroundShowFewerGradients) : String(localized: .backgroundShowAllGradients))
     }
 
     func presetsMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         if presets.isEmpty {
-            let empty = NSMenuItem(title: "No Saved Presets", action: nil, keyEquivalent: "")
+            let empty = NSMenuItem(title: String(localized: .backgroundNoSavedPresets), action: nil, keyEquivalent: "")
             empty.isEnabled = false
             menu.addItem(empty)
         }
@@ -278,7 +295,7 @@ final class BackgroundPanel: NSView {
             menu.addItem(ActionMenuItem(title: preset.name) { [weak self] in self?.delegate?.backgroundPanelApplyPreset(preset) })
         }
         menu.addItem(.separator())
-        let delete = NSMenuItem(title: "Delete Preset", action: nil, keyEquivalent: "")
+        let delete = NSMenuItem(title: String(localized: .backgroundDeletePreset), action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         for preset in presets {
             submenu.addItem(ActionMenuItem(title: preset.name) { [weak self] in self?.delegate?.backgroundPanelDeletePreset(preset) })
@@ -305,13 +322,13 @@ final class BackgroundPanel: NSView {
 
     /// The sections' names in the order they stand, top to bottom (tests).
     var sectionOrder: [String] {
-        var places: [(String, NSPoint)] = [("Presets", presetsPill.frame.origin), ("None", noneButton.frame.origin)]
-        for (title, label) in titles { places.append((title, label.frame.origin)) }
+        var places: [(String, NSPoint)] = [(String(localized: .backgroundPresets), presetsPill.frame.origin), (String(localized: .commonNone), noneButton.frame.origin)]
+        for (section, label) in titles { places.append((section.title, label.frame.origin)) }
         return places.sorted { $0.1.y == $1.1.y ? $0.1.x < $1.1.x : $0.1.y < $1.1.y }.map(\.0)
     }
 
     /// The title label of a section (tests and renders).
-    func titleLabel(_ title: String) -> NSTextField? { titles[title] }
+    func titleLabel(_ title: String) -> NSTextField? { titles.values.first { $0.stringValue == title } }
 
     override func layout() {
         super.layout()
@@ -333,8 +350,8 @@ final class BackgroundPanel: NSView {
         let sliderHeight = paddingSlider.fittingSize.height
         var y: CGFloat = 12
 
-        func title(_ name: String, x: CGFloat = m, at top: CGFloat) -> CGFloat {
-            guard let label = titles[name] else { return 0 }
+        func title(_ section: Section, x: CGFloat = m, at top: CGFloat) -> CGFloat {
+            guard let label = titles[section] else { return 0 }
             let size = label.fittingSize
             label.frame = NSRect(x: x, y: top, width: min(size.width, full), height: size.height)
             return size.height
@@ -347,43 +364,43 @@ final class BackgroundPanel: NSView {
         noneButton.frame = NSRect(x: m, y: y, width: full, height: pill)
         y += pill + 16
 
-        let titleHeight = title("Gradients", at: y)
+        let titleHeight = title(.gradients, at: y)
         let less = showLessButton.fittingSize
         showLessButton.frame = NSRect(x: m + full - less.width, y: y + (titleHeight - less.height) / 2, width: less.width,
                                       height: less.height)
         y += titleHeight + 2
-        for (name, grid) in [("Gradients", gradientGrid), ("Wallpapers", wallpaperGrid), ("Blurred", blurredGrid)] {
-            if name != "Gradients" { y += title(name, at: y) + 2 }
+        for (section, grid) in [(Section.gradients, gradientGrid), (.wallpapers, wallpaperGrid), (.blurred, blurredGrid)] {
+            if section != .gradients { y += title(section, at: y) + 2 }
             grid.frame = NSRect(x: 0, y: y, width: width, height: grid.fittingHeight)
             y += grid.fittingHeight + 10
         }
-        y += title("Plain color", at: y) + 2
+        y += title(.plainColor, at: y) + 2
         colorDots.frame = NSRect(x: 0, y: y, width: width, height: colorDots.fittingHeight)
         y += colorDots.fittingHeight + 12
 
-        y += title("Padding", at: y) + 4
+        y += title(.padding, at: y) + 4
         paddingSlider.frame = NSRect(x: m, y: y, width: full, height: sliderHeight)
         y += sliderHeight + 12
 
         let right = m + column + columnGap
-        y += title("Inset", at: y) + 4
+        y += title(.inset, at: y) + 4
         insetSlider.frame = NSRect(x: m, y: y, width: column, height: sliderHeight)
         let box = autoBalanceBox.fittingSize
         autoBalanceBox.frame = NSRect(x: right, y: (y + (sliderHeight - box.height) / 2).rounded(), width: min(box.width, column),
                                       height: box.height)
         y += sliderHeight + 12
 
-        _ = title("Shadow", at: y)
-        y += title("Corners", x: right, at: y) + 4
+        _ = title(.shadow, at: y)
+        y += title(.corners, x: right, at: y) + 4
         shadowSlider.frame = NSRect(x: m, y: y, width: column, height: sliderHeight)
         cornersSlider.frame = NSRect(x: right, y: y, width: column, height: sliderHeight)
         y += sliderHeight + 14
 
-        y += title("Alignment", at: y) + 6
+        y += title(.alignment, at: y) + 6
         alignmentGrid.frame = NSRect(x: m, y: y, width: AlignmentGrid.side, height: AlignmentGrid.side)
         y += AlignmentGrid.side + 14
 
-        y += title("Ratio", at: y) + 6
+        y += title(.ratio, at: y) + 6
         ratioPill.frame = NSRect(x: m, y: y, width: max(ratioPill.naturalWidth, 96), height: pill)
         y += pill + 16
         return y

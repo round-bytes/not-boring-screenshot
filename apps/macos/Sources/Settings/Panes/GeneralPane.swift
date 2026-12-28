@@ -38,33 +38,33 @@ struct GeneralPane: View {
 
     var body: some View {
         Pane {
-            PaneRow("Startup:") {
-                Toggle("Start at login", isOn: Binding(get: { launchAtLogin.isEnabled }, set: { launchAtLogin.set($0) }))
+            PaneRow(String(localized: .settingsGeneralStartup)) {
+                Toggle(String(localized: .settingsGeneralStartAtLogin), isOn: Binding(get: { launchAtLogin.isEnabled }, set: { launchAtLogin.set($0) }))
                 if let message = launchAtLogin.errorMessage {
                     PaneNote(message)
                 }
             }
-            PaneRow("Sounds:") {
-                Toggle("Play sounds", isOn: $settings.playSounds)
+            PaneRow(String(localized: .settingsGeneralSounds)) {
+                Toggle(String(localized: .settingsGeneralPlaySounds), isOn: $settings.playSounds)
             }
-            PaneRow("Shutter sound:") {
+            PaneRow(String(localized: .settingsGeneralShutterSound)) {
                 PanePopUp(selection: $settings.shutterSound, title: \.title) { [sound] chosen in
                     sound?.play(chosen)
                 }
                 .disabled(!settings.playSounds)
             }
-            PaneRow("Menu bar:") {
-                Toggle("Show icon", isOn: $settings.showMenuBarIcon)
+            PaneRow(String(localized: .settingsMenuBar)) {
+                Toggle(String(localized: .settingsGeneralShowIcon), isOn: $settings.showMenuBarIcon)
             }
             PaneGap()
-            PaneRow("Export location:") {
+            PaneRow(String(localized: .settingsGeneralExportLocation)) {
                 ExportLocationPopUp(settings: settings)
             }
-            PaneRow("Desktop icons:") {
-                Toggle("Hide while capturing", isOn: $settings.hideDesktopIconsWhileCapturing)
+            PaneRow(String(localized: .settingsGeneralDesktopIcons)) {
+                Toggle(String(localized: .settingsGeneralHideWhileCapturing), isOn: $settings.hideDesktopIconsWhileCapturing)
             }
             PaneGap()
-            PaneRow("After capture:") {
+            PaneRow(String(localized: .settingsGeneralAfterCapture)) {
                 AfterCaptureTable(settings: settings, rows: AfterCaptureAction.rows(isCloudAvailable: isCloudAvailable))
             }
         }
@@ -83,10 +83,10 @@ struct AfterCaptureTable: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text("Action")
+                Text(String(localized: .settingsGeneralAction))
                 Spacer()
-                Text("Screenshot").frame(width: Self.checkColumn)
-                Text("Recording").frame(width: Self.checkColumn)
+                Text(String(localized: .settingsGeneralScreenshotColumn)).frame(width: Self.checkColumn)
+                Text(String(localized: .settingsGeneralRecordingColumn)).frame(width: Self.checkColumn)
             }
             .font(.callout.weight(.medium))
             .foregroundStyle(.secondary)
@@ -97,8 +97,8 @@ struct AfterCaptureTable: View {
                 HStack(spacing: 0) {
                     Text(action.title)
                     Spacer()
-                    box("\(action.title), screenshots", action.setting)
-                    box("\(action.title), recordings", action.recordingSetting)
+                    box(String(localized: .settingsGeneralActionScreenshots(action: action.title)), action.setting)
+                    box(String(localized: .settingsGeneralActionRecordings(action: action.title)), action.recordingSetting)
                 }
                 .padding(.leading, 10)
                 .padding(.vertical, 4)
@@ -135,7 +135,7 @@ struct ExportLocationPopUp: View {
         if !folders.contains(where: { $0.standardizedFileURL == settings.saveFolder.standardizedFileURL }) {
             folders.insert(settings.saveFolder, at: 0)
         }
-        return folders.map { (fm.displayName(atPath: $0.path), Optional($0)) } + [("Other…", nil)]
+        return folders.map { (fm.displayName(atPath: $0.path), Optional($0)) } + [(String(localized: .settingsOther), nil)]
     }
 
     var body: some View {
@@ -155,7 +155,7 @@ struct ExportLocationPopUp: View {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.directoryURL = settings.saveFolder
-        panel.prompt = "Choose"
+        panel.prompt = String(localized: .commonChoose)
         ScreenPresence.activateApp()
         if panel.runModal() == .OK, let url = panel.url {
             settings.saveFolder = url

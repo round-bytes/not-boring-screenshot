@@ -13,8 +13,8 @@ final class EditorOptionsMemoryTests: XCTestCase {
     private let screens = [NSRect(x: 0, y: 0, width: 2560, height: 1415)]
     private let red = EditorPalette.presets[0].ffi
     private let green = EditorPalette.presets[3].ffi
-    private let blue = EditorPalette.presets[4].ffi
-    private let pink = EditorPalette.presets[6].ffi
+    private let blue = EditorPalette.presets[5].ffi
+    private let pink = EditorPalette.presets[7].ffi
 
     override func setUp() async throws {
         folder = try makeTempFolder("EditorOptionsMemoryTests")
@@ -220,7 +220,7 @@ final class EditorOptionsMemoryTests: XCTestCase {
             ("strokeWidth", "-4"), ("strokeWidth", "0"), ("strokeWidth", "1"), ("strokeWidth", "13"), ("strokeWidth", "1e308"),
             ("strokeWidth", #""8""#), ("strokeWidth", "true"), ("strokeWidth", "null"),
             ("fontSize", "5000"), ("fontSize", "-1"), ("fontSize", "9"), ("fontSize", "false"), ("fontSize", "{}"),
-            ("arrowStyle", #""curved""#), ("arrowStyle", "3"), ("arrowStyle", #""Straight""#), ("arrowStyle", #""""#),
+            ("arrowStyle", #""wavy""#), ("arrowStyle", "3"), ("arrowStyle", #""Straight""#), ("arrowStyle", #""""#),
             ("counterStyle", #""emoji""#), ("counterStyle", "1"), ("counterStyle", "[]"),
         ]
         for (key, value) in hostile {
@@ -250,7 +250,7 @@ final class EditorOptionsMemoryTests: XCTestCase {
         XCTAssertNil(AppSettings(defaults: defaults).editorStyleDefaults)
         defaults.set("a string, not data", forKey: "editorStyleDefaults")
         XCTAssertNil(AppSettings(defaults: defaults).editorStyleDefaults)
-        defaults.set(Data(json(["strokeWidth": "-4", "fontSize": "5000", "arrowStyle": #""curved""#]).utf8),
+        defaults.set(Data(json(["strokeWidth": "-4", "fontSize": "5000", "arrowStyle": #""wavy""#]).utf8),
                      forKey: "editorStyleDefaults")
         let settings = AppSettings(defaults: defaults)
         let c = try makeEditor(settings: settings)

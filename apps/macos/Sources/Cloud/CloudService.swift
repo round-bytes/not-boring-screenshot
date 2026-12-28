@@ -11,12 +11,16 @@ final class CloudService: UploadDestination {
     private let settings: AppSettings
     /// Built from the address; none while the address is not one the core accepts.
     private let client: LazyClient<String, CloudClient>
+    private let secrets: SecretStore
+    /// Where the password of new links is kept, in the Keychain.
+    static let linkPasswordKey = "notboring.link_password"
 
     /// Call on the main thread. Copies the address out of `settings` and
     /// returns: nothing is read from the Keychain and no client is built here.
     @MainActor
     init(settings: AppSettings, secrets: SecretStore) {
         self.settings = settings
+        self.secrets = secrets
         client = LazyClient(name: "notboring", configuration: settings.cloudServerURL) { address in
             try? CloudClient(config: CloudConfig(baseUrl: address), store: secrets)
         }
@@ -66,8 +70,15 @@ final class CloudService: UploadDestination {
         guard let client = await client.get() else { throw CloudError.NotConfigured }
         let request = UploadRequest(file, makePublic: makePublic)
         let fraction = UploadFraction(progress)
+        let (expiry, protected) = await MainActor.run { (settings.cloudLinkExpiry.seconds, settings.cloudLinkHasPassword) }
+        let secrets = secrets
         let result = try await BlockingCall.run(raising: cancel) {
-            try client.upload(request: request, progress: fraction, cancel: cancel)
+            let password = protected ? secrets.get(key: Self.linkPasswordKey) : nil
+            if protected, password == nil {
+                throw CloudError.Store("link_password")
+            }
+            let options = LinkOptions(expiresIn: expiry, password: password)
+            return try client.upload(request: request, options: options, progress: fraction, cancel: cancel)
         }
         return UploadedFile(result)
     }

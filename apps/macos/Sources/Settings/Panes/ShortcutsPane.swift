@@ -16,6 +16,7 @@ enum ShortcutDefaults {
         recording.restoreDefaults()
         scrolling.restoreDefaults()
         settings?.claimedSystemShortcuts = []
+        settings?.wantsSystemShortcuts = false
     }
 }
 
@@ -25,9 +26,12 @@ struct ShortcutsPane: View {
     @ObservedObject var scrollingShortcuts: ScrollingShortcutStore
     let isCloudAvailable: Bool
     var settings: AppSettings?
+    /// Takes ⇧⌘3, ⇧⌘4 and ⇧⌘5; false while macOS still holds one.
+    var takeSystemKeys: (() -> Bool)?
     /// The list scrolls inside a fixed height, so the window stays on screen.
     var listHeight: CGFloat = ShortcutsPane.listHeight
     @State private var confirmsRestore = false
+    @State private var systemHoldsKeys = false
 
     static let listHeight: CGFloat = 420
 
@@ -46,22 +50,33 @@ struct ShortcutsPane: View {
             .frame(height: listHeight)
 
             HStack(alignment: .top) {
-                PaneNote("To use ⇧⌘3, ⇧⌘4 or ⇧⌘5, first turn off the matching screenshot shortcuts in System Settings › Keyboard › Keyboard Shortcuts › Screenshots.")
+                PaneNote(String(localized: .settingsShortcutsSystemNote))
                 Spacer(minLength: 16)
-                Button("Restore Defaults…") { confirmsRestore = true }
+                VStack(alignment: .trailing, spacing: 6) {
+                    if let takeSystemKeys {
+                        Button(String(localized: .settingsShortcutsUseSystem)) { systemHoldsKeys = !takeSystemKeys() }
+                    }
+                    Button(String(localized: .settingsShortcutsRestoreEllipsis)) { confirmsRestore = true }
+                }
             }
             .padding(.horizontal, 20)
         }
         .padding(.bottom, 20)
         .frame(width: settingsPaneWidth, alignment: .topLeading)
-        .alert("Restore the default shortcuts?", isPresented: $confirmsRestore) {
-            Button("Restore Defaults", role: .destructive) {
+        .alert(String(localized: .settingsShortcutsRestoreQuestion), isPresented: $confirmsRestore) {
+            Button(String(localized: .settingsShortcutsRestore), role: .destructive) {
                 ShortcutDefaults.restoreAll(globals: KeyboardShortcutsStore(), editor: editorShortcuts, recording: recordingShortcuts,
                                             scrolling: scrollingShortcuts, settings: settings)
             }
-            Button("Cancel", role: .cancel) {}
+            Button(String(localized: .commonCancel), role: .cancel) {}
         } message: {
-            Text("Every shortcut goes back to how the app came.")
+            Text(String(localized: .settingsShortcutsRestoreDetail))
+        }
+        .alert(String(localized: .settingsShortcutsSystemHeldTitle), isPresented: $systemHoldsKeys) {
+            Button(String(localized: .settingsShortcutsOpenKeyboard)) { NSWorkspace.shared.open(SystemSettingsLinks.keyboardShortcuts) }
+            Button(String(localized: .commonCancel), role: .cancel) {}
+        } message: {
+            Text(String(localized: .settingsShortcutsSystemHeldDetail))
         }
     }
 

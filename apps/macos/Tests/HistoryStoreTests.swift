@@ -135,6 +135,15 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: a.fileURL.path), "the session's own file is not touched")
     }
 
+    func testTheAppItWasTakenInIsKept() throws {
+        let capture = try capture()
+        history.record(capture, sourceApp: "com.example.first")
+        // Recorded again after an edit, made in another app.
+        history.record(capture, sourceApp: "com.example.second")
+        XCTAssertEqual(history.entries.first?.sourceApp, "com.example.first")
+        XCTAssertEqual(open().entries.first?.sourceApp, "com.example.first", "after a relaunch")
+    }
+
     func testRestoreMakesAnIndependentSessionCopy() throws {
         let original = try capture(ago: 60)
         history.record(original.saved(at: tmp.appendingPathComponent("gone.png")))
@@ -350,7 +359,7 @@ final class HistoryWindowTests: XCTestCase {
         try Data([1]).write(to: savedFile)
         window = HistoryWindowController(history: history, isOff: { [unowned self] in retention == .never },
                                          perform: { [unowned self] in done.append(($0, $1.id)) },
-                                         openSettings: { [unowned self] in openedSettings += 1 }, onOpen: {}, onClose: {})
+                                         openSettings: { [unowned self] in openedSettings += 1 })
         window.confirmClear = { $0(true) }
     }
 
@@ -392,7 +401,10 @@ final class HistoryWindowTests: XCTestCase {
         window.select(id)
         window.grid.keyDown(with: keyEvent("\r", keyCode: 36))
         window.grid.keyDown(with: keyEvent("\u{7f}", keyCode: 51))
-        window.copy(nil)
+        let commandC = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+                                                      windowNumber: 0, context: nil, characters: "c", charactersIgnoringModifiers: "c",
+                                                      isARepeat: false, keyCode: 8))
+        XCTAssertTrue(window.grid.performKeyEquivalent(with: commandC))
         XCTAssertEqual(done.map(\.0), [.restore, .delete, .copy]); XCTAssertEqual(Set(done.map(\.1)), [id])
     }
 
@@ -407,18 +419,81 @@ final class HistoryWindowTests: XCTestCase {
         XCTAssertEqual(done.map(\.0), [.restore])
     }
 
-    func testToolbarItemsFollowTheSelection() throws {
-        let id = try add()
+    func testTheMoreMenuOpensSettingsAndClears() throws {
         window.show()
-        let toolbar = try XCTUnwrap(window.window?.toolbar)
-        XCTAssertEqual(toolbar.items.map(\.label).filter { !$0.isEmpty },
-                       ["Restore", "Copy", "Save", "Annotate", "Pin", "Show in Finder", "Delete", "Clear History…"])
-        let items = Dictionary(uniqueKeysWithValues: toolbar.items.filter { !$0.label.isEmpty }.map { ($0.label, $0) })
-        XCTAssertFalse(window.validateToolbarItem(items["Copy"]!)); XCTAssertTrue(window.validateToolbarItem(items["Clear History…"]!))
-        window.select(id)
-        XCTAssertTrue(window.validateToolbarItem(items["Copy"]!)); XCTAssertFalse(window.validateToolbarItem(items["Show in Finder"]!), "not saved")
-        XCTAssertTrue(NSApp.sendAction(items["Pin"]!.action!, to: items["Pin"]!.target, from: items["Pin"]!))
-        XCTAssertEqual(done.map(\.0), [.pin])
+        XCTAssertEqual(window.moreMenu().items.map(\.title), ["History Settings…", "Clear History…"])
+        XCTAssertFalse(window.moreMenu().items[1].isEnabled, "nothing to clear")
+        try add()
+        XCTAssertTrue(window.moreMenu().items[1].isEnabled)
+        try XCTUnwrap(window.moreMenu().items[0] as? ActionMenuItem).fire()
+        XCTAssertEqual(openedSettings, 1)
+        try XCTUnwrap(window.moreMenu().items[1] as? ActionMenuItem).fire()
+        XCTAssertEqual(history.entries.count, 0)
+    }
+
+    private func add(_ media: MediaType) -> UUID {
+        let id = UUID(), file = tmp.appendingPathComponent("\(id).\(media.fileExtension)")
+        try? Data([1]).write(to: file)
+        history.record(Capture(id: id, fileURL: file, pixelSize: CGSize(width: 20, height: 10), scale: 1, kind: .recording, screenRect: nil,
+                               displayID: 1, createdAt: Date(), savedURL: nil, media: media, duration: 3))
+        return id
+    }
+
+    func testTheChipsShowOneKind() throws {
+        let picture = try add(ago: 60), video = add(.video)
+        window.show()
+        XCTAssertEqual(window.chips.map(\.title), ["All", "Screenshots", "Videos", "GIFs"])
+        XCTAssertEqual(window.shown.map(\.id), [video, picture])
+        window.chips[1].performClick(nil)
+        XCTAssertEqual(window.shown.map(\.id), [picture])
+        XCTAssertEqual(window.selection?.id, picture)
+        XCTAssertEqual(window.chips.map(\.state), [.off, .on, .off, .off])
+        window.show(.videos)
+        XCTAssertEqual(window.shown.map(\.id), [video])
+        window.show(.gifs)
+        XCTAssertEqual(window.emptyTitle, "No captures of this kind")
+        window.show(.all)
+        XCTAssertNil(window.emptyTitle)
+    }
+
+    func testTheNewestIsChosenAndADeletedOnesPlaceIsKept() throws {
+        let old = try add(ago: 120), middle = try add(ago: 60), new = try add()
+        window.show()
+        XCTAssertEqual(window.selection?.id, new)
+        window.select(middle)
+        history.remove(middle)
+        XCTAssertEqual(window.selection?.id, old)
+    }
+
+    func testDoubleClickAnnotatesAndARecordingComesBack() throws {
+        let picture = try add(ago: 60), video = add(.video)
+        window.show()
+        window.select(picture)
+        window.grid.onOpen?()
+        window.select(video)
+        window.grid.onOpen?()
+        XCTAssertEqual(done.map(\.0), [.annotate, .restore])
+        XCTAssertEqual(done.map(\.1), [picture, video])
+    }
+
+    func testTheChosenCardOffersRestoreAndShowsItsApp() throws {
+        let id = try add()
+        history.remove(id)
+        let file = tmp.appendingPathComponent("app.png")
+        try ImageFileWriter.writePNG(makeTestImage(), scale: 1, to: file)
+        history.record(Capture(id: id, fileURL: file, pixelSize: CGSize(width: 20, height: 10), scale: 1, kind: .area, screenRect: nil,
+                               displayID: 1, createdAt: Date(), savedURL: nil), sourceApp: "com.example.editor")
+        let icon = NSImage(size: NSSize(width: 4, height: 4))
+        window.appIcon = { $0 == "com.example.editor" ? icon : nil }
+        window.show()
+        let item = try XCTUnwrap(window.collectionView(window.grid, itemForRepresentedObjectAt: IndexPath(item: 0, section: 0)) as? HistoryItem)
+        XCTAssertIdentical(item.tile.appIcon, icon)
+        item.isSelected = false
+        XCTAssertTrue(item.tile.restoreButton.isHidden)
+        item.isSelected = true
+        XCTAssertFalse(item.tile.restoreButton.isHidden)
+        item.tile.restoreButton.performClick(nil)
+        XCTAssertEqual(done.map(\.0), [.restore])
     }
 
     func testClearAsksFirst() throws {
@@ -445,10 +520,16 @@ final class HistoryWindowTests: XCTestCase {
         XCTAssertEqual(second?.size, NSSize(width: 6, height: 30))
     }
 
-    func testItIsAnOrdinaryWindowInCaptures() throws {
-        let window = try XCTUnwrap(window.window)
-        XCTAssertTrue(CaptureVisibility.appearsInCaptures(window))
-        XCTAssertTrue(window.styleMask.isSuperset(of: [.titled, .closable, .resizable]))
-        XCTAssertEqual(window.title, "Capture History")
+    func testItIsAStripAcrossTheTopThatStaysOutOfCaptures() throws {
+        let panel = try XCTUnwrap(window.window)
+        XCTAssertFalse(CaptureVisibility.appearsInCaptures(panel))
+        XCTAssertEqual(panel.level, .statusBar)
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertEqual(panel.title, "Capture History")
+        XCTAssertEqual(HistoryWindowController.frame(in: CGRect(x: 0, y: 40, width: 1440, height: 860)),
+                       CGRect(x: 8, y: 592, width: 1424, height: 300))
+        window.show()
+        panel.cancelOperation(nil)
+        XCTAssertFalse(window.isOpen)
     }
 }

@@ -22,7 +22,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use tiny_skia::{FillRule, IntRect, PathBuilder, PixmapMut, Transform};
 
-use crate::document::{Annotation, AnnotationId, Document, Shape, shape_bounds};
+use crate::document::{Annotation, AnnotationId, Document, Shape, TextFace, shape_bounds};
 use crate::geometry::{Rect, Size};
 use effects::{BlurPreview, EffectCache, Key, PreviewKey};
 use text::TextEngine;
@@ -86,7 +86,10 @@ pub struct RenderOptions {
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        RenderOptions { object_shadow: true, smooth_pencil: true }
+        RenderOptions {
+            object_shadow: true,
+            smooth_pencil: true,
+        }
     }
 }
 
@@ -149,7 +152,11 @@ pub(crate) struct OverlayOptions {
 
 impl Default for OverlayOptions {
     fn default() -> Self {
-        OverlayOptions { dim_crop: true, hidden: None, live: None }
+        OverlayOptions {
+            dim_crop: true,
+            hidden: None,
+            live: None,
+        }
     }
 }
 
@@ -237,7 +244,8 @@ impl Renderer {
         viewport: &Viewport,
         out: &mut [u8],
     ) -> Result<(), RenderError> {
-        self.render_overlay_with(base, doc, viewport, out, OverlayOptions::default()).map(|_| ())
+        self.render_overlay_with(base, doc, viewport, out, OverlayOptions::default())
+            .map(|_| ())
     }
 
     /// Like `render_overlay`; returns the output pixmap's frame for drawing
@@ -258,10 +266,29 @@ impl Renderer {
         }
         for index in 0..doc.annotations.len() {
             let a = &doc.annotations[index];
-            if options.live == Some(a.id) && matches!(a.shape, Shape::Blur { .. }) && options.hidden != Some(a.id) {
-                self.draw_live_blur(&mut pixmap, &frame, base, doc, index, viewport.source, options.hidden);
+            if options.live == Some(a.id)
+                && matches!(a.shape, Shape::Blur { seed: None, .. })
+                && options.hidden != Some(a.id)
+            {
+                self.draw_live_blur(
+                    &mut pixmap,
+                    &frame,
+                    base,
+                    doc,
+                    index,
+                    viewport.source,
+                    options.hidden,
+                );
             } else {
-                self.draw_annotation(&mut pixmap, &frame, base, doc, index, viewport.source, options.hidden);
+                self.draw_annotation(
+                    &mut pixmap,
+                    &frame,
+                    base,
+                    doc,
+                    index,
+                    viewport.source,
+                    options.hidden,
+                );
             }
         }
         if options.dim_crop
@@ -277,14 +304,28 @@ impl Renderer {
     /// oriented capture. `out` must hold `final_size` pixels. A stage
     /// without a background whose canvas lies inside the capture is cut from
     /// it exactly as a crop always was.
-    pub fn render_final(&mut self, base: &Image, doc: &Document, out: &mut [u8]) -> Result<(), RenderError> {
+    pub fn render_final(
+        &mut self,
+        base: &Image,
+        doc: &Document,
+        out: &mut [u8],
+    ) -> Result<(), RenderError> {
         self.render_final_with(base, doc, StageInputs::default(), out)
     }
 
-    pub(crate) fn render_final_with(&mut self, base: &Image, doc: &Document, inputs: StageInputs, out: &mut [u8]) -> Result<(), RenderError> {
+    pub(crate) fn render_final_with(
+        &mut self,
+        base: &Image,
+        doc: &Document,
+        inputs: StageInputs,
+        out: &mut [u8],
+    ) -> Result<(), RenderError> {
         let base_expected = base.width as usize * base.height as usize * 4;
         if base.data.len() != base_expected {
-            return Err(RenderError::BufferSizeMismatch { expected: base_expected, actual: base.data.len() });
+            return Err(RenderError::BufferSizeMismatch {
+                expected: base_expected,
+                actual: base.data.len(),
+            });
         }
         let capture = Size::new(base.width as f32, base.height as f32);
         let own_hidden;
@@ -295,13 +336,23 @@ impl Renderer {
                 &own_hidden
             }
         };
-        let measures = inputs.measures.unwrap_or_else(|| stage::measures(base, &doc.stage, doc.scale, hidden));
+        let measures = inputs
+            .measures
+            .unwrap_or_else(|| stage::measures(base, &doc.stage, doc.scale, hidden));
         let g = doc.stage.geometry(capture, doc.scale, measures.content);
-        let extras = stage::Extras { edge: measures.edge, hidden, images: inputs.images, scale: doc.scale };
+        let extras = stage::Extras {
+            edge: measures.edge,
+            hidden,
+            images: inputs.images,
+            scale: doc.scale,
+        };
         let (w, h) = stage::scaled_size(g.frame, doc.stage.output_scale);
         let expected = w as usize * h as usize * 4;
         if out.len() != expected {
-            return Err(RenderError::BufferSizeMismatch { expected, actual: out.len() });
+            return Err(RenderError::BufferSizeMismatch {
+                expected,
+                actual: out.len(),
+            });
         }
         let (fw, fh) = (g.frame.w as u32, g.frame.h as u32);
         if fw == 0 || fh == 0 {
@@ -324,11 +375,20 @@ impl Renderer {
                     let mut pixels = vec![0u8; fw as usize * fh as usize * 4];
                     stage::draw(base, &doc.stage, &g, &extras, &mut pixels);
                     drawn = pixels;
-                    Image { data: &drawn, width: fw, height: fh }
+                    Image {
+                        data: &drawn,
+                        width: fw,
+                        height: fh,
+                    }
                 }
             };
             let staged = stage::staged_document(doc, g.frame);
-            self.render_region(&stage_image, &staged, Rect::new(0.0, 0.0, fw as f32, fh as f32), target)?;
+            self.render_region(
+                &stage_image,
+                &staged,
+                Rect::new(0.0, 0.0, fw as f32, fh as f32),
+                target,
+            )?;
         }
         if scaled {
             stage::downscale(&full, fw, fh, out, w, h);
@@ -339,7 +399,13 @@ impl Renderer {
     /// The base pixels of `region` (whole pixels inside the base) with every
     /// annotation over them; annotations outside it are clipped by the
     /// output's bounds.
-    fn render_region(&mut self, base: &Image, doc: &Document, region: Rect, out: &mut [u8]) -> Result<(), RenderError> {
+    fn render_region(
+        &mut self,
+        base: &Image,
+        doc: &Document,
+        region: Rect,
+        out: &mut [u8],
+    ) -> Result<(), RenderError> {
         let (w, h) = (region.w as u32, region.h as u32);
         let stride = base.width as usize * 4;
         let row = w as usize * 4;
@@ -347,7 +413,11 @@ impl Renderer {
             let start = (region.y as usize + y) * stride + region.x as usize * 4;
             out[y * row..(y + 1) * row].copy_from_slice(&base.data[start..start + row]);
         }
-        let viewport = Viewport { source: region, out_width: w, out_height: h };
+        let viewport = Viewport {
+            source: region,
+            out_width: w,
+            out_height: h,
+        };
         let mut pixmap = PixmapMut::from_bytes(out, w, h).ok_or(RenderError::EmptyViewport)?;
         let frame = Frame::new(&viewport, doc.scale);
         self.effects.retain(doc);
@@ -363,30 +433,59 @@ impl Renderer {
     /// canvas wholly outside the capture is ignored. Auto-balance is not
     /// counted: it needs the pixels (see `EditorSession::final_size`).
     pub fn final_size(doc: &Document) -> (u32, u32) {
-        let capture = Size::new(doc.image_size.w.max(0.0).round(), doc.image_size.h.max(0.0).round());
+        let capture = Size::new(
+            doc.image_size.w.max(0.0).round(),
+            doc.image_size.h.max(0.0).round(),
+        );
         let g = doc.stage.geometry(capture, doc.scale, None);
         stage::scaled_size(g.frame, doc.stage.output_scale)
     }
 
     /// The size of a text block (no box padding), in pixels.
     pub fn measure_text(&mut self, text: &str, font_size_px: f32) -> Size {
+        self.measure_in(text, font_size_px, TextFace::Standard, None)
+    }
+
+    /// `measure_text` in a text style's font, wrapped to `wrap` pixels.
+    pub(crate) fn measure_in(
+        &mut self,
+        text: &str,
+        font_size_px: f32,
+        face: TextFace,
+        wrap: Option<f32>,
+    ) -> Size {
         if text.is_empty() {
             let line = font_size_px.max(0.0) * crate::document::metrics::LINE_HEIGHT;
             return Size::new(0.0, line);
         }
-        self.text.layout(text, font_size_px).size
+        self.text.layout(text, font_size_px, face, wrap).size
     }
 
     /// Bounds in image pixels, text measured; None when not drawable.
-    fn annotation_bounds(&mut self, doc: &Document, a: &Annotation) -> Option<(Rect, Option<std::sync::Arc<text::TextLayout>>)> {
+    fn annotation_bounds(
+        &mut self,
+        doc: &Document,
+        a: &Annotation,
+    ) -> Option<(Rect, Option<std::sync::Arc<text::TextLayout>>)> {
         if a.shape.is_degenerate() {
             return None;
         }
         let layout = match &a.shape {
-            Shape::Text { text, .. } => Some(self.text.layout(text, a.style.font_size * doc.scale)),
+            Shape::Text { text, wrap, .. } => Some(self.text.layout(
+                text,
+                a.style.font_size * doc.scale,
+                a.style.text_style.face(),
+                *wrap,
+            )),
             _ => None,
         };
-        let bounds = shape_bounds(&a.shape, &a.style, doc.scale, layout.as_ref().map(|l| l.size), doc.label_chars(a.id));
+        let bounds = shape_bounds(
+            &a.shape,
+            &a.style,
+            doc.scale,
+            layout.as_ref().map(|l| l.size),
+            doc.label_chars(a.id),
+        );
         bounds.is_finite().then_some((bounds, layout))
     }
 
@@ -408,12 +507,17 @@ impl Renderer {
         if let Shape::Spotlight { .. } = a.shape {
             // The one dim layer, at the lowest spotlight, wherever the
             // spotlights are: one outside the view still dims all of it.
-            if doc.spotlight_layer().is_some_and(|(lowest, _)| lowest == index) {
+            if doc
+                .spotlight_layer()
+                .is_some_and(|(lowest, _)| lowest == index)
+            {
                 spotlight::draw_dim(pixmap, frame, doc);
             }
             return;
         }
-        let Some((bounds, layout)) = self.annotation_bounds(doc, a) else { return };
+        let Some((bounds, layout)) = self.annotation_bounds(doc, a) else {
+            return;
+        };
         // The shadow reaches beyond the shape.
         let margin = (SHADOW_BLUR_RADIUS * 2.0 + SHADOW_OFFSET_Y) * doc.scale;
         if bounds.inset(-margin).intersect(source).is_none() {
@@ -421,17 +525,38 @@ impl Renderer {
         }
         let options = self.options;
         match &a.shape {
-            Shape::Arrow { .. } | Shape::Line { .. } | Shape::Rectangle { .. } | Shape::Ellipse { .. } | Shape::Pencil { .. } => {
+            Shape::Arrow { .. }
+            | Shape::Line { .. }
+            | Shape::Rectangle { .. }
+            | Shape::Ellipse { .. }
+            | Shape::Pencil { .. } => {
                 shapes::draw_vector(pixmap, frame, a, bounds, options);
             }
             Shape::Text { origin, .. } => {
                 if let Some(layout) = &layout {
-                    text::draw_text(pixmap, frame, a, *origin, layout, bounds, options.object_shadow);
+                    text::draw_text(
+                        pixmap,
+                        frame,
+                        a,
+                        *origin,
+                        layout,
+                        bounds,
+                        options.object_shadow,
+                    );
                 }
             }
             Shape::Counter { center, .. } => {
                 let label = doc.counter_label(a.id).unwrap_or_else(|| "1".to_string());
-                text::draw_counter(pixmap, frame, &mut self.text, a, *center, &label, bounds, options.object_shadow);
+                text::draw_counter(
+                    pixmap,
+                    frame,
+                    &mut self.text,
+                    a,
+                    *center,
+                    &label,
+                    bounds,
+                    options.object_shadow,
+                );
             }
             Shape::Highlighter { .. } | Shape::Blur { .. } | Shape::Pixelate { .. } => {
                 self.draw_effect(pixmap, frame, base, doc, index, hidden);
@@ -453,13 +578,25 @@ impl Renderer {
 
     /// An effect works on the composite below it: the base plus every lower
     /// annotation, built here for the area it reads and cached.
-    fn draw_effect(&mut self, pixmap: &mut PixmapMut, frame: &Frame, base: &Image, doc: &Document, index: usize, hidden: Option<AnnotationId>) {
+    fn draw_effect(
+        &mut self,
+        pixmap: &mut PixmapMut,
+        frame: &Frame,
+        base: &Image,
+        doc: &Document,
+        index: usize,
+        hidden: Option<AnnotationId>,
+    ) {
         let a = &doc.annotations[index];
         let Some(rect) = a.shape.rect() else { return };
-        let Some(region) = effects::snapped_region(rect, base.width, base.height) else { return };
+        let Some(region) = effects::snapped_region(rect, base.width, base.height) else {
+            return;
+        };
         let scale = effects::effect_scale(&a.style, doc.scale);
         let m = effects::read_margin(&a.shape, scale);
-        let Some(src_rect) = effects::read_area(region, m, base.width, base.height) else { return };
+        let Some(src_rect) = effects::read_area(region, m, base.width, base.height) else {
+            return;
+        };
         let key = Key {
             shape: a.shape.clone(),
             color: a.style.color,
@@ -484,10 +621,22 @@ impl Renderer {
             if let Some(mut below) = PixmapMut::from_bytes(&mut scratch, w, h) {
                 let below_frame = Frame::new(&viewport, doc.scale);
                 for j in 0..index {
-                    self.draw_annotation(&mut below, &below_frame, base, doc, j, viewport.source, hidden);
+                    self.draw_annotation(
+                        &mut below,
+                        &below_frame,
+                        base,
+                        doc,
+                        j,
+                        viewport.source,
+                        hidden,
+                    );
                 }
             }
-            let composite = Image { data: &scratch, width: w, height: h };
+            let composite = Image {
+                data: &scratch,
+                width: w,
+                height: h,
+            };
             match effects::compute(&composite, src_rect, region, &a.shape, a.style.color, scale) {
                 Some(patch) => self.effects.insert(a.id, key, region, patch),
                 None => return,
@@ -520,12 +669,19 @@ impl Renderer {
             return;
         }
         let Some(rect) = a.shape.rect() else { return };
-        let Some(region) = effects::snapped_region(rect, base.width, base.height) else { return };
+        let Some(region) = effects::snapped_region(rect, base.width, base.height) else {
+            return;
+        };
         // Off screen, the preview is still built now, so the cost falls on
         // the drag's first step and not on the step that brings it into view.
-        let visible = Rect::new(region.x() as f32, region.y() as f32, region.width() as f32, region.height() as f32)
-            .intersect(source)
-            .is_some();
+        let visible = Rect::new(
+            region.x() as f32,
+            region.y() as f32,
+            region.width() as f32,
+            region.height() as f32,
+        )
+        .intersect(source)
+        .is_some();
         // The exact patch, when the last full render left one for this very
         // rectangle and what lies beneath (the first frame after a pause).
         let scale = effects::effect_scale(&a.style, doc.scale);
@@ -544,7 +700,9 @@ impl Renderer {
                 return;
             }
         }
-        let Some(whole) = IntRect::from_xywh(0, 0, base.width, base.height) else { return };
+        let Some(whole) = IntRect::from_xywh(0, 0, base.width, base.height) else {
+            return;
+        };
         let factor = effects::preview_factor(scale);
         let key = PreviewKey {
             id: a.id,
@@ -555,7 +713,9 @@ impl Renderer {
         };
         if self.preview.as_ref().is_none_or(|p| p.key != key) {
             self.preview = None;
-            let Some(mut below) = effects::downsample_base(base, factor) else { return };
+            let Some(mut below) = effects::downsample_base(base, factor) else {
+                return;
+            };
             let (lw, lh) = (below.width(), below.height());
             let viewport = Viewport {
                 source: Rect::new(0.0, 0.0, (lw * factor) as f32, (lh * factor) as f32),
@@ -566,11 +726,25 @@ impl Renderer {
             {
                 let mut below_mut = below.as_mut();
                 for j in 0..index {
-                    self.draw_annotation(&mut below_mut, &below_frame, base, doc, j, viewport.source, hidden);
+                    self.draw_annotation(
+                        &mut below_mut,
+                        &below_frame,
+                        base,
+                        doc,
+                        j,
+                        viewport.source,
+                        hidden,
+                    );
                 }
             }
-            let Some(blurred) = effects::blur_preview(&below, factor, scale) else { return };
-            self.preview = Some(BlurPreview { key, factor, pixmap: blurred });
+            let Some(blurred) = effects::blur_preview(&below, factor, scale) else {
+                return;
+            };
+            self.preview = Some(BlurPreview {
+                key,
+                factor,
+                pixmap: blurred,
+            });
         }
         if let Some(preview) = &self.preview
             && visible
@@ -582,28 +756,52 @@ impl Renderer {
     /// Identifies every lower annotation that can reach `area`, and the
     /// options they are drawn with, so a cached effect is recomputed
     /// whenever what it sampled changes.
-    fn below_hash(&mut self, doc: &Document, index: usize, area: IntRect, hidden: Option<AnnotationId>) -> u64 {
-        let area = Rect::new(area.x() as f32, area.y() as f32, area.width() as f32, area.height() as f32);
+    fn below_hash(
+        &mut self,
+        doc: &Document,
+        index: usize,
+        area: IntRect,
+        hidden: Option<AnnotationId>,
+    ) -> u64 {
+        let area = Rect::new(
+            area.x() as f32,
+            area.y() as f32,
+            area.width() as f32,
+            area.height() as f32,
+        );
         let margin = (SHADOW_BLUR_RADIUS * 2.0 + SHADOW_OFFSET_Y) * doc.scale + 2.0;
         let mut hasher = DefaultHasher::new();
         self.options.hash(&mut hasher);
         // A dim beneath covers the whole area, and every spotlight shapes it
         // (its hole, and the strongest sets the opacity), above or not.
-        if doc.spotlight_layer().is_some_and(|(lowest, _)| lowest < index) {
-            for a in doc.annotations.iter().filter(|a| matches!(a.shape, Shape::Spotlight { .. })) {
-                serde_json::to_string(a).unwrap_or_default().hash(&mut hasher);
+        if doc
+            .spotlight_layer()
+            .is_some_and(|(lowest, _)| lowest < index)
+        {
+            for a in doc
+                .annotations
+                .iter()
+                .filter(|a| matches!(a.shape, Shape::Spotlight { .. }))
+            {
+                serde_json::to_string(a)
+                    .unwrap_or_default()
+                    .hash(&mut hasher);
             }
         }
         for a in &doc.annotations[..index] {
             if hidden == Some(a.id) {
                 continue;
             }
-            let Some((bounds, _)) = self.annotation_bounds(doc, a) else { continue };
+            let Some((bounds, _)) = self.annotation_bounds(doc, a) else {
+                continue;
+            };
             if bounds.inset(-margin).intersect(area).is_none() {
                 continue;
             }
             a.id.hash(&mut hasher);
-            serde_json::to_string(a).unwrap_or_default().hash(&mut hasher);
+            serde_json::to_string(a)
+                .unwrap_or_default()
+                .hash(&mut hasher);
             doc.counter_number(a.id).hash(&mut hasher);
             if let Shape::Image { image, .. } = &a.shape {
                 self.objects.generation(image).hash(&mut hasher);
@@ -617,17 +815,33 @@ impl Renderer {
 /// outward to whole pixels and clamped to the image: the editor hides the
 /// base image there, so nothing original shows under a redaction.
 pub fn redaction_rects(doc: &Document) -> Vec<Rect> {
-    let (w, h) = (doc.image_size.w.max(0.0).round() as u32, doc.image_size.h.max(0.0).round() as u32);
+    let (w, h) = (
+        doc.image_size.w.max(0.0).round() as u32,
+        doc.image_size.h.max(0.0).round() as u32,
+    );
     doc.annotations
         .iter()
         .filter(|a| a.shape.is_redaction() && !a.shape.is_degenerate())
         .filter_map(|a| effects::snapped_region(a.shape.rect()?, w, h))
-        .map(|r| Rect::new(r.x() as f32, r.y() as f32, r.width() as f32, r.height() as f32))
+        .map(|r| {
+            Rect::new(
+                r.x() as f32,
+                r.y() as f32,
+                r.width() as f32,
+                r.height() as f32,
+            )
+        })
         .collect()
 }
 
 /// Covers everything in `source` outside `crop` with black at `alpha`.
-pub(crate) fn dim_outside(pixmap: &mut PixmapMut, frame: &Frame, source: Rect, crop: Rect, alpha: u8) {
+pub(crate) fn dim_outside(
+    pixmap: &mut PixmapMut,
+    frame: &Frame,
+    source: Rect,
+    crop: Rect,
+    alpha: u8,
+) {
     let c = crop.normalised();
     let outer = source.union(c).inset(-2.0);
     let mut pb = PathBuilder::new();
@@ -639,26 +853,46 @@ pub(crate) fn dim_outside(pixmap: &mut PixmapMut, frame: &Frame, source: Rect, c
         pb.push_rect(i);
     }
     let Some(path) = pb.finish() else { return };
-    let paint = shapes::paint(crate::document::Color { r: 0, g: 0, b: 0, a: alpha });
+    let paint = shapes::paint(crate::document::Color {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: alpha,
+    });
     pixmap.fill_path(&path, &paint, FillRule::EvenOdd, frame.transform, None);
 }
 
 /// Validates the buffers and the viewport, then clears `out` and wraps it.
 /// Nothing is written when validation fails.
-fn prepare<'a>(base: &Image, viewport: &Viewport, out: &'a mut [u8]) -> Result<PixmapMut<'a>, RenderError> {
+fn prepare<'a>(
+    base: &Image,
+    viewport: &Viewport,
+    out: &'a mut [u8],
+) -> Result<PixmapMut<'a>, RenderError> {
     let expected = viewport.out_width as usize * viewport.out_height as usize * 4;
     if out.len() != expected {
-        return Err(RenderError::BufferSizeMismatch { expected, actual: out.len() });
+        return Err(RenderError::BufferSizeMismatch {
+            expected,
+            actual: out.len(),
+        });
     }
     let base_expected = base.width as usize * base.height as usize * 4;
     if base.data.len() != base_expected {
-        return Err(RenderError::BufferSizeMismatch { expected: base_expected, actual: base.data.len() });
+        return Err(RenderError::BufferSizeMismatch {
+            expected: base_expected,
+            actual: base.data.len(),
+        });
     }
     let s = viewport.source;
-    if viewport.out_width == 0 || viewport.out_height == 0 || !s.is_finite() || !(s.w > 0.0) || !(s.h > 0.0) {
+    if viewport.out_width == 0
+        || viewport.out_height == 0
+        || !s.is_finite()
+        || !(s.w > 0.0)
+        || !(s.h > 0.0)
+    {
         return Err(RenderError::EmptyViewport);
     }
     out.fill(0);
-    PixmapMut::from_bytes(out, viewport.out_width, viewport.out_height).ok_or(RenderError::EmptyViewport)
+    PixmapMut::from_bytes(out, viewport.out_width, viewport.out_height)
+        .ok_or(RenderError::EmptyViewport)
 }
-

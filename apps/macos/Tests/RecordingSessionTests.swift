@@ -25,6 +25,7 @@ final class FakeFrameSource: FrameSource {
     var onVideo: ((CMSampleBuffer) -> Void)?
     var onAudio: ((CMSampleBuffer) -> Void)?
     var onStopped: ((Error?) -> Void)?
+    var onPresenterOverlay: ((Bool) -> Void)?
     var startError: Error?
     /// Runs while the source is starting.
     var whileStarting: (() async -> Void)?

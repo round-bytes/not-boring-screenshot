@@ -7,10 +7,10 @@ enum RecordingControl: CaseIterable {
     /// Pause is Resume while the recording is paused.
     func title(isPaused: Bool) -> String {
         switch self {
-        case .stop: "Stop Recording"
-        case .pause: isPaused ? "Resume" : "Pause"
-        case .restart: "Restart"
-        case .discard: "Discard"
+        case .stop: String(localized: .recordingStop)
+        case .pause: isPaused ? String(localized: .recordingResume) : String(localized: .recordingPause)
+        case .restart: String(localized: .recordingRestart)
+        case .discard: String(localized: .recordingDiscard)
         }
     }
 
@@ -39,6 +39,8 @@ final class RecordingControlsPanel: CapturePanel {
     var onControl: ((RecordingControl) -> Void)?
     let buttons: [RecordingControl: PillButton]
     private let label = LabelPill(text: "")
+    /// Only once the microphone has been heard from.
+    private(set) var meter: LevelMeterView?
     private let row = NSView()
 
     var time: String { label.label.stringValue }
@@ -77,7 +79,16 @@ final class RecordingControlsPanel: CapturePanel {
         let text = RecordingTime.text(elapsed)
         if time != text { label.label.stringValue = text }
         label.label.textColor = isPaused ? .secondaryLabelColor : .labelColor
-        label.label.setAccessibilityLabel("Recorded time")
+        label.label.setAccessibilityLabel(String(localized: .recordingRecordedTime))
+    }
+
+    func showMicrophone(level: Float) {
+        if meter == nil {
+            let meter = LevelMeterView()
+            self.meter = meter
+            row.addSubview(meter)
+        }
+        meter?.level = level
     }
 
     /// Places everything in a row; returns the size it takes.
@@ -92,7 +103,12 @@ final class RecordingControlsPanel: CapturePanel {
         }
         x += ChromeDrawing.gap
         label.frame = CGRect(x: x, y: inset, width: label.naturalWidth, height: ChromeDrawing.pillHeight)
-        return CGSize(width: label.frame.maxX + inset * 2, height: ChromeDrawing.pillHeight + inset * 2)
+        var end = label.frame.maxX
+        if let meter {
+            meter.frame = CGRect(x: end + ChromeDrawing.gap, y: inset, width: LevelMeterView.width, height: ChromeDrawing.pillHeight)
+            end = meter.frame.maxX
+        }
+        return CGSize(width: end + inset * 2, height: ChromeDrawing.pillHeight + inset * 2)
     }
 }
 

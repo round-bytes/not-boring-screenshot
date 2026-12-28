@@ -75,7 +75,12 @@ pub(crate) fn rect(turn: Turn, size: Size, r: Rect) -> Rect {
 pub(crate) fn shape(turn: Turn, size: Size, s: &mut Shape, text_center: Option<Point>) {
     let pt = |p: &mut Point| *p = point(turn, size, *p);
     match s {
-        Shape::Arrow { from, to } | Shape::Line { from, to } => {
+        Shape::Arrow { from, to, via } => {
+            pt(from);
+            pt(to);
+            via.iter_mut().for_each(pt);
+        }
+        Shape::Line { from, to } => {
             pt(from);
             pt(to);
         }
@@ -89,12 +94,17 @@ pub(crate) fn shape(turn: Turn, size: Size, s: &mut Shape, text_center: Option<P
         Shape::Rectangle { rect: r }
         | Shape::Ellipse { rect: r }
         | Shape::Highlighter { rect: r }
-        | Shape::Blur { rect: r }
+        | Shape::Blur { rect: r, .. }
         | Shape::Pixelate { rect: r, .. }
         | Shape::BlackOut { rect: r }
         | Shape::Spotlight { rect: r, .. } => *r = rect(turn, size, *r),
         // An image turns with everything else, pixels and all.
-        Shape::Image { rect: r, quarter_turns, flipped, .. } => {
+        Shape::Image {
+            rect: r,
+            quarter_turns,
+            flipped,
+            ..
+        } => {
             *r = rect(turn, size, *r);
             (*quarter_turns, *flipped) = compose(*quarter_turns, *flipped, turn);
         }
@@ -103,7 +113,13 @@ pub(crate) fn shape(turn: Turn, size: Size, s: &mut Shape, text_center: Option<P
 
 /// The decoded capture, `w` x `h` RGBA8, in the orientation
 /// `(quarter_turns, flipped)`, and its size.
-pub(crate) fn pixels(raw: &[u8], w: u32, h: u32, quarter_turns: u8, flipped: bool) -> (Vec<u8>, u32, u32) {
+pub(crate) fn pixels(
+    raw: &[u8],
+    w: u32,
+    h: u32,
+    quarter_turns: u8,
+    flipped: bool,
+) -> (Vec<u8>, u32, u32) {
     let t = quarter_turns % 4;
     let (ow, oh) = if t % 2 == 1 { (h, w) } else { (w, h) };
     let (w, h) = (w as usize, h as usize);
@@ -135,7 +151,16 @@ mod tests {
     fn pixels_follow_the_point_mapping() {
         // 3 x 2, each pixel its index.
         let raw: Vec<u8> = (0..6u8).flat_map(|i| [i, 0, 0, 255]).collect();
-        for (t, f) in [(0, false), (1, false), (2, false), (3, false), (0, true), (1, true), (2, true), (3, true)] {
+        for (t, f) in [
+            (0, false),
+            (1, false),
+            (2, false),
+            (3, false),
+            (0, true),
+            (1, true),
+            (2, true),
+            (3, true),
+        ] {
             let (out, ow, _) = pixels(&raw, 3, 2, t, f);
             // Walk the turns as points, from the decoded orientation.
             let mut steps = vec![Turn::Left; t as usize];
@@ -144,7 +169,10 @@ mod tests {
             }
             for j in 0..2 {
                 for i in 0..3 {
-                    let (mut q, mut size) = (Point::new(i as f32 + 0.5, j as f32 + 0.5), Size::new(3., 2.));
+                    let (mut q, mut size) = (
+                        Point::new(i as f32 + 0.5, j as f32 + 0.5),
+                        Size::new(3., 2.),
+                    );
                     for s in &steps {
                         q = point(*s, size, q);
                         size = turned_size(*s, size);
@@ -160,7 +188,9 @@ mod tests {
     fn undoing_returns_to_the_decoded_orientation() {
         for t in 0..4 {
             for f in [false, true] {
-                let back = undoing(t, f).into_iter().fold((t, f), |(t, f), turn| compose(t, f, turn));
+                let back = undoing(t, f)
+                    .into_iter()
+                    .fold((t, f), |(t, f), turn| compose(t, f, turn));
                 assert_eq!(back, (0, false), "({t}, {f})");
             }
         }

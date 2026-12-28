@@ -45,7 +45,10 @@ pub(crate) struct Chrome {
 /// pixels: `out` may reach past it, and out there only the outline and the
 /// handles are drawn. Annotations, dims and the pixels they hide stop at it.
 pub(crate) fn draw(out: &mut [u8], viewport: &Viewport, scale: f32, chrome: &Chrome, bounds: Rect) {
-    let Some(mut pixmap) = PixmapMut::from_bytes(out, viewport.out_width, viewport.out_height) else { return };
+    let Some(mut pixmap) = PixmapMut::from_bytes(out, viewport.out_width, viewport.out_height)
+    else {
+        return;
+    };
     let frame = Frame::new(viewport, scale);
     let px = |pt: f32| pt * scale;
     let limit = output_limit(&pixmap, frame.device_rect(bounds));
@@ -54,10 +57,20 @@ pub(crate) fn draw(out: &mut [u8], viewport: &Viewport, scale: f32, chrome: &Chr
     }
     clear_outside(&mut pixmap, limit);
     if let Some(crop) = chrome.crop {
-        crop_frame(&mut pixmap, frame.device_rect(crop.normalised()), scale, limit);
+        crop_frame(
+            &mut pixmap,
+            frame.device_rect(crop.normalised()),
+            scale,
+            limit,
+        );
     }
     if let Some(r) = chrome.outline {
-        outline(&mut pixmap, frame.device_rect(r.normalised()), px(OUTLINE_POINTS), ACCENT);
+        outline(
+            &mut pixmap,
+            frame.device_rect(r.normalised()),
+            px(OUTLINE_POINTS),
+            ACCENT,
+        );
     }
     for p in &chrome.handles {
         let d = frame.transform;
@@ -70,14 +83,22 @@ pub(crate) fn draw(out: &mut [u8], viewport: &Viewport, scale: f32, chrome: &Chr
 fn output_limit(pixmap: &PixmapMut, d: Rect) -> Rect {
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
     let (x0, y0) = (d.x.round().clamp(0.0, pw), d.y.round().clamp(0.0, ph));
-    let (x1, y1) = (d.right().round().clamp(x0, pw), d.bottom().round().clamp(y0, ph));
+    let (x1, y1) = (
+        d.right().round().clamp(x0, pw),
+        d.bottom().round().clamp(y0, ph),
+    );
     Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
 /// Makes every pixel outside `limit` (whole device pixels) transparent.
 fn clear_outside(pixmap: &mut PixmapMut, limit: Rect) {
     let (w, h) = (pixmap.width() as usize, pixmap.height() as usize);
-    let (x0, y0, x1, y1) = (limit.x as usize, limit.y as usize, limit.right() as usize, limit.bottom() as usize);
+    let (x0, y0, x1, y1) = (
+        limit.x as usize,
+        limit.y as usize,
+        limit.right() as usize,
+        limit.bottom() as usize,
+    );
     if (x0, y0, x1, y1) == (0, 0, w, h) {
         return;
     }
@@ -101,13 +122,23 @@ fn crop_frame(pixmap: &mut PixmapMut, d: Rect, scale: f32, limit: Rect) {
         r.translated(dx, dy)
     };
     let whole = |pt: f32| (pt * scale).round().max(1.0);
-    let (x0, y0, x1, y1) = (d.x.round(), d.y.round(), d.right().round(), d.bottom().round());
+    let (x0, y0, x1, y1) = (
+        d.x.round(),
+        d.y.round(),
+        d.right().round(),
+        d.bottom().round(),
+    );
     let (w, h) = (x1 - x0, y1 - y0);
     if w < 1.0 || h < 1.0 {
         return;
     }
     // Thirds.
-    let grid = Color { r: 255, g: 255, b: 255, a: GRID_ALPHA };
+    let grid = Color {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: GRID_ALPHA,
+    };
     let line = whole(1.0);
     for i in 1..3 {
         let t = i as f32 / 3.0;
@@ -130,7 +161,10 @@ fn crop_frame(pixmap: &mut PixmapMut, d: Rect, scale: f32, limit: Rect) {
         Rect::new(x0 - t, y1 - arm_y, t, arm_y + t),
     ];
     let bar = whole(EDGE_BAR_POINTS);
-    let (mx, my) = ((x0 + w / 2.0 - bar / 2.0).round(), (y0 + h / 2.0 - bar / 2.0).round());
+    let (mx, my) = (
+        (x0 + w / 2.0 - bar / 2.0).round(),
+        (y0 + h / 2.0 - bar / 2.0).round(),
+    );
     // An edge bar only where it clears both brackets.
     if w >= 2.0 * arm_x + bar + 2.0 * t {
         marks.extend([Rect::new(mx, y0 - t, bar, t), Rect::new(mx, y1, bar, t)]);
@@ -139,14 +173,24 @@ fn crop_frame(pixmap: &mut PixmapMut, d: Rect, scale: f32, limit: Rect) {
         marks.extend([Rect::new(x0 - t, my, t, bar), Rect::new(x1, my, t, bar)]);
     }
     let marks: Vec<Rect> = marks.into_iter().map(inside).collect();
-    let halo = Color { r: 0, g: 0, b: 0, a: HALO_ALPHA };
+    let halo = Color {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: HALO_ALPHA,
+    };
     let edge = whole(0.5);
     for m in &marks {
         fill(pixmap, m.inset(-edge), halo);
     }
     // The outline, then the marks over it.
     let o = whole(CROP_OUTLINE_POINTS).min(w).min(h);
-    for r in [Rect::new(x0, y0, w, o), Rect::new(x0, y1 - o, w, o), Rect::new(x0, y0, o, h), Rect::new(x1 - o, y0, o, h)] {
+    for r in [
+        Rect::new(x0, y0, w, o),
+        Rect::new(x0, y1 - o, w, o),
+        Rect::new(x0, y0, o, h),
+        Rect::new(x1 - o, y0, o, h),
+    ] {
         fill(pixmap, r, Color::WHITE);
     }
     for m in &marks {
@@ -166,7 +210,10 @@ fn fill(pixmap: &mut PixmapMut, r: Rect, color: Color) {
 fn outline(pixmap: &mut PixmapMut, d: Rect, width: f32, color: Color) {
     if let Some(r) = tiny_skia::Rect::from_xywh(d.x, d.y, d.w.max(0.01), d.h.max(0.01)) {
         let path = PathBuilder::from_rect(r);
-        let stroke = Stroke { width, ..Stroke::default() };
+        let stroke = Stroke {
+            width,
+            ..Stroke::default()
+        };
         pixmap.stroke_path(&path, &paint(color), &stroke, Transform::identity(), None);
     }
 }
@@ -176,7 +223,13 @@ fn round_handle(pixmap: &mut PixmapMut, c: Point, diameter: f32, rim: f32) {
     let radius = (diameter / 2.0).max(2.0);
     for (r, color) in [(radius, Color::WHITE), ((radius - rim).max(1.0), ACCENT)] {
         if let Some(path) = PathBuilder::from_circle(c.x, c.y, r) {
-            pixmap.fill_path(&path, &paint(color), tiny_skia::FillRule::Winding, Transform::identity(), None);
+            pixmap.fill_path(
+                &path,
+                &paint(color),
+                tiny_skia::FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
         }
     }
 }

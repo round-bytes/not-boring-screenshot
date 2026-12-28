@@ -9,7 +9,7 @@ enum ImageFileWriter {
     /// Retina capture), so other apps show it at its point size.
     static func writePNG(_ image: CGImage, scale: CGFloat, to url: URL) throws {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-            throw CaptureError.failed("Could not create \(url.lastPathComponent).")
+            throw CaptureError.failed(String(localized: .errorFileNotCreated(name: url.lastPathComponent)))
         }
         let dpi = Double(72 * max(scale, 1))
         let properties: [CFString: Any] = [
@@ -18,7 +18,7 @@ enum ImageFileWriter {
         ]
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else {
-            throw CaptureError.failed("Could not write \(url.lastPathComponent).")
+            throw CaptureError.failed(String(localized: .errorCouldNotWrite(name: url.lastPathComponent)))
         }
     }
 }

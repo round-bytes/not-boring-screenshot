@@ -2,13 +2,15 @@ import AppKit
 
 /// Where the camera's picture goes in the recorded area.
 enum CameraPlacement {
-    /// Round, at the bottom right; smaller than `size` in an area that does
-    /// not hold it.
-    static func start(_ size: CameraSize, in area: CGRect) -> CGRect {
+    /// At the bottom right; smaller than `size` in an area that does not
+    /// hold it.
+    static func start(_ size: CameraSize, shape: CameraShape = .circle, in area: CGRect) -> CGRect {
         let room = min(area.width, area.height), wanted = ChromeDrawing.inPictureInset
         let inset = room > 4 * wanted ? wanted : 0
-        let side = min(size.side, room - 2 * inset)
-        return CGRect(x: area.maxX - inset - side, y: area.minY + inset, width: side, height: side)
+        let wide = shape.size(height: 900).width / 900
+        let height = min(size.side, area.height - 2 * inset, (area.width - 2 * inset) / wide).rounded(.down)
+        let box = shape.size(height: height)
+        return CGRect(x: area.maxX - inset - box.width, y: area.minY + inset, width: box.width, height: box.height)
     }
 
     /// `frame`, moved as little as it takes to be inside `area`.
@@ -18,24 +20,26 @@ enum CameraPlacement {
     }
 }
 
-/// The camera in the recorded area: a round picture that can be dragged about
-/// in it, or all of it.
+/// The camera in the recorded area: a picture of the chosen shape that can be
+/// dragged about in it, or all of it.
 @MainActor
 final class CameraBubblePanel: CapturePanel, MadeForRecordings {
     private(set) var isFullscreen = false
     private var area: CGRect
-    /// Where the round picture is, or will be again.
-    private var round: CGRect
+    /// Where the small picture is, or will be again.
+    private var small: CGRect
+    private let shape: CameraShape
     private let view: CameraView
 
     var cornerRadius: CGFloat { view.layer?.cornerRadius ?? 0 }
 
     /// `picture` is a layer that shows what the camera sees.
-    init(picture: CALayer, size: CameraSize, area: CGRect) {
+    init(picture: CALayer, size: CameraSize, shape: CameraShape = .circle, area: CGRect) {
         self.area = area
-        round = CameraPlacement.start(size, in: area)
+        self.shape = shape
+        small = CameraPlacement.start(size, shape: shape, in: area)
         view = CameraView(picture: picture)
-        view.frame.size = round.size
+        view.frame.size = small.size
         super.init(content: view, glass: false)
         // Under the rings and the keys, also when a click brings it forward.
         level = NSWindow.Level(rawValue: Self.recordingLevel.rawValue - 1)
@@ -46,7 +50,7 @@ final class CameraBubblePanel: CapturePanel, MadeForRecordings {
     /// Its lower left corner to `origin`, or as near as the area allows.
     func drag(to origin: CGPoint) {
         guard !isFullscreen else { return }
-        round = CameraPlacement.inside(CGRect(origin: origin, size: round.size), area)
+        small = CameraPlacement.inside(CGRect(origin: origin, size: small.size), area)
         arrange()
     }
 
@@ -58,14 +62,14 @@ final class CameraBubblePanel: CapturePanel, MadeForRecordings {
 
     /// What is being recorded moved: the picture stays where it was in it.
     func move(to area: CGRect) {
-        round = CameraPlacement.inside(round.offsetBy(dx: area.minX - self.area.minX, dy: area.minY - self.area.minY), area)
+        small = CameraPlacement.inside(small.offsetBy(dx: area.minX - self.area.minX, dy: area.minY - self.area.minY), area)
         self.area = area
         arrange()
     }
 
     private func arrange() {
-        place(isFullscreen ? area : round)
-        view.layer?.cornerRadius = isFullscreen ? 0 : round.width / 2
+        place(isFullscreen ? area : small)
+        view.layer?.cornerRadius = isFullscreen ? 0 : shape.cornerRadius(of: small.size)
         hasShadow = !isFullscreen
         invalidateShadow()
     }
@@ -89,7 +93,7 @@ private final class CameraView: NSView {
         layer?.addSublayer(picture)
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("Camera")
+        setAccessibilityLabel(String(localized: .permissionCamera))
     }
 
     @available(*, unavailable)

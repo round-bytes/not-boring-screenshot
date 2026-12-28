@@ -14,10 +14,16 @@ final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     private let pictures = DispatchQueue(label: "com.roundbytes.notboringscreenshot.stream", qos: .userInteractive)
     private let sound = DispatchQueue(label: "com.roundbytes.notboringscreenshot.stream.sound", qos: .userInteractive)
     private var stream: SCStream?
+    var onPresenterOverlay: ((Bool) -> Void)?
+    /// For a recorded window that is taken off its display: where its upper
+    /// left corner is now, and nil while it is not on the screen.
+    private let origin: (() -> CGPoint?)?
+    private var follower: DispatchSourceTimer?
 
-    init(filter: SCContentFilter, configuration: SCStreamConfiguration) {
+    init(filter: SCContentFilter, configuration: SCStreamConfiguration, following origin: (() -> CGPoint?)? = nil) {
         self.filter = filter
         self.configuration = configuration
+        self.origin = origin
     }
 
     /// `origin` is the upper left corner of the piece of the display to
@@ -48,11 +54,28 @@ final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         if configuration.capturesAudio { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sound) }
         self.stream = stream
         try await stream.startCapture()
+        follow()
+    }
+
+    /// Moves the piece of the display that is taken along with the window.
+    private func follow() {
+        guard let origin else { return }
+        let timer = DispatchSource.makeTimerSource(queue: pictures)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(33))
+        timer.setEventHandler { [weak self] in
+            guard let self, let stream = self.stream, let now = origin(), now != self.configuration.sourceRect.origin else { return }
+            self.configuration.sourceRect.origin = now
+            stream.updateConfiguration(self.configuration) { _ in }
+        }
+        follower = timer
+        timer.resume()
     }
 
     func stop() async {
         guard let stream else { return }
         self.stream = nil
+        follower?.cancel()
+        follower = nil
         // One that ended by itself cannot be stopped again.
         try? await stream.stopCapture()
     }
@@ -64,6 +87,9 @@ final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         default: break
         }
     }
+
+    func outputVideoEffectDidStart(for stream: SCStream) { onPresenterOverlay?(true) }
+    func outputVideoEffectDidStop(for stream: SCStream) { onPresenterOverlay?(false) }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         let isUser = (error as NSError).domain == SCStreamErrorDomain && (error as NSError).code == SCStreamError.Code.userStopped.rawValue
@@ -88,16 +114,18 @@ struct ScreenSources: FrameSourceMaking {
             let filter: SCContentFilter, size: MovieSize
             var origin: CGPoint?
             switch target {
+            case .window(let window) where options.includesOverlays:
+                return try await windowWithOverlays(window.id, content: content, options: options)
             case .window(let window):
                 guard let window = content.windows.first(where: { $0.windowID == window.id }) else { throw CaptureError.windowNotFound }
                 filter = SCContentFilter(desktopIndependentWindow: window)
                 size = MovieSize(points: filter.contentRect.size, displayScale: CGFloat(filter.pointPixelScale), options: options)
             case .display(let id):
-                filter = try await displayFilter(id, content: content)
+                filter = try await displayFilter(id, content: content, options: options)
                 size = MovieSize(points: filter.contentRect.size, displayScale: CGFloat(filter.pointPixelScale), options: options)
                 origin = .zero
             case .area(let rect, let id):
-                filter = try await displayFilter(id, content: content)
+                filter = try await displayFilter(id, content: content, options: options)
                 guard let frame = await MainActor.run(body: { displays.frame(for: id) }) else { throw CaptureError.displayNotFound }
                 let local = Geometry.displayLocalRect(fromGlobal: rect, screenFrame: frame), scale = CGFloat(filter.pointPixelScale)
                 size = MovieSize(points: local.size, displayScale: scale, options: options)
@@ -132,10 +160,39 @@ struct ScreenSources: FrameSourceMaking {
         return content
     }
 
-    func displayFilter(_ id: CGDirectDisplayID, content: SCShareableContent) async throws -> SCContentFilter {
+    /// A window with the rings, keys and camera over it: those windows of the
+    /// display and no others, cut to the window, which the cut follows.
+    private func windowWithOverlays(_ id: CGWindowID, content: SCShareableContent, options: RecordingOptions) async throws -> (FrameSource, MovieSize) {
+        guard let window = content.windows.first(where: { $0.windowID == id }) else { throw CaptureError.windowNotFound }
+        let middle = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        guard let display = content.displays.first(where: { $0.frame.contains(middle) }) ?? content.displays.first else { throw CaptureError.displayNotFound }
+        let made = await MainActor.run { CaptureVisibility.capturedWindowIDs(among: NSApp.windows.filter { $0 is MadeForRecordings }) }
+        let filter = SCContentFilter(display: display, including: [window] + content.windows.filter { made.contains($0.windowID) })
+        let size = MovieSize(points: window.frame.size, displayScale: CGFloat(filter.pointPixelScale), options: options)
+        // Both frames are measured from the top of the main display.
+        let corner = display.frame.origin
+        let configuration = StreamSource.configuration(for: size, origin: CGPoint(x: window.frame.minX - corner.x, y: window.frame.minY - corner.y),
+                                                       options: options)
+        if #available(macOS 14.2, *) { configuration.includeChildWindows = true }
+        return (StreamSource(filter: filter, configuration: configuration) {
+            Self.corner(of: id).map { CGPoint(x: $0.x - corner.x, y: $0.y - corner.y) }
+        }, size)
+    }
+
+    /// The window's upper left corner, measured from the top of the main
+    /// display; nil while it is not on the screen.
+    private static func corner(of id: CGWindowID) -> CGPoint? {
+        let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
+        guard let window = list?.first, window[kCGWindowIsOnscreen as String] as? Bool == true,
+              let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
+        return CGRect(dictionaryRepresentation: bounds)?.origin
+    }
+
+    func displayFilter(_ id: CGDirectDisplayID, content: SCShareableContent, options: RecordingOptions = RecordingOptions()) async throws -> SCContentFilter {
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.displayNotFound }
         let left = CaptureExclusions(recording: SCKScreenCapturer.listed(content), ownApp: SCKScreenCapturer.ownBundleID,
-                                     keptOwn: await SCKScreenCapturer.keptOwnWindowIDs(), hidesDesktopIcons: await hidesDesktopIcons())
+                                     keptOwn: await SCKScreenCapturer.keptOwnWindowIDs(), hidesDesktopIcons: await hidesDesktopIcons(),
+                                     hidesNotifications: options.hidesNotifications)
         return SCKScreenCapturer.filter(display, leavingOut: left, content: content)
     }
 }

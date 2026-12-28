@@ -13,22 +13,22 @@ enum EditorTools {
     /// The tool strip, in the order shown. Keys come from the
     /// shortcut store.
     static let strip: [Info] = [
-        Info(tool: .select, name: "Move", command: .toolMove, role: .move),
-        Info(tool: .rectangle, name: "Rectangle", command: .toolRectangle, role: .rectangle),
-        Info(tool: .filledRectangle, name: "Filled Rectangle", command: .toolFilledRectangle, role: .filledRectangle),
-        Info(tool: .ellipse, name: "Ellipse", command: .toolEllipse, role: .ellipse),
-        Info(tool: .line, name: "Line", command: .toolLine, role: .line),
-        Info(tool: .arrow, name: "Arrow", command: .toolArrow, role: .arrow),
-        Info(tool: .text, name: "Text", command: .toolText, role: .text),
-        Info(tool: .redaction, name: "Redaction", command: .toolRedaction, role: .redaction),
-        Info(tool: .spotlight, name: "Spotlight", command: .toolSpotlight, role: .spotlight),
-        Info(tool: .counter, name: "Counter", command: .toolCounter, role: .counter),
-        Info(tool: .pencil, name: "Draw", command: .toolDraw, role: .draw),
-        Info(tool: .highlighter, name: "Highlighter", command: .toolHighlighter, role: .highlighter),
+        Info(tool: .select, name: String(localized: .toolMove), command: .toolMove, role: .move),
+        Info(tool: .rectangle, name: String(localized: .toolRectangle), command: .toolRectangle, role: .rectangle),
+        Info(tool: .filledRectangle, name: String(localized: .toolFilledRectangle), command: .toolFilledRectangle, role: .filledRectangle),
+        Info(tool: .ellipse, name: String(localized: .toolEllipse), command: .toolEllipse, role: .ellipse),
+        Info(tool: .line, name: String(localized: .toolLine), command: .toolLine, role: .line),
+        Info(tool: .arrow, name: String(localized: .toolArrow), command: .toolArrow, role: .arrow),
+        Info(tool: .text, name: String(localized: .toolText), command: .toolText, role: .text),
+        Info(tool: .redaction, name: String(localized: .toolRedaction), command: .toolRedaction, role: .redaction),
+        Info(tool: .spotlight, name: String(localized: .toolSpotlight), command: .toolSpotlight, role: .spotlight),
+        Info(tool: .counter, name: String(localized: .toolCounter), command: .toolCounter, role: .counter),
+        Info(tool: .pencil, name: String(localized: .toolDraw), command: .toolDraw, role: .draw),
+        Info(tool: .highlighter, name: String(localized: .toolHighlighter), command: .toolHighlighter, role: .highlighter),
     ]
 
     /// Crop: a panel button beside the strip, not one of its tools.
-    static let crop = Info(tool: .crop, name: "Crop", command: .toolCrop, role: .crop)
+    static let crop = Info(tool: .crop, name: String(localized: .editorCrop), command: .toolCrop, role: .crop)
 
     /// Every tool a key can pick: the strip, then Crop.
     static let all: [Info] = strip + [crop]
@@ -43,9 +43,10 @@ enum EditorTools {
     }
 
     static let redactionStyles: [RedactionStyleInfo] = [
-        RedactionStyleInfo(style: .pixelate, name: "Pixelate", symbol: "squareshape.split.3x3", kind: .pixelate),
-        RedactionStyleInfo(style: .blur, name: "Blur", symbol: "drop", kind: .blur),
-        RedactionStyleInfo(style: .blackOut, name: "Black Out", symbol: "rectangle.inset.filled", kind: .blackOut),
+        RedactionStyleInfo(style: .pixelate, name: String(localized: .toolPixelate), symbol: "squareshape.split.3x3", kind: .pixelate),
+        RedactionStyleInfo(style: .secureBlur, name: String(localized: .toolSecureBlur), symbol: "drop.fill", kind: .secureBlur),
+        RedactionStyleInfo(style: .blur, name: String(localized: .toolBlur), symbol: "drop", kind: .blur),
+        RedactionStyleInfo(style: .blackOut, name: String(localized: .toolBlackOut), symbol: "rectangle.inset.filled", kind: .blackOut),
     ]
 
     static let otherSymbols = [
@@ -71,12 +72,12 @@ final class DragHandleView: NSView, NSDraggingSource {
 
     override init(frame: NSRect) {
         let grip = Icon.image(.grip, "")
-        parts = [grip.map { PillPart.image($0) }, .text("Drag Me"), grip.map { PillPart.image($0) }].compactMap { $0 }
+        parts = [grip.map { PillPart.image($0) }, .text(String(localized: .editorDragMe)), grip.map { PillPart.image($0) }].compactMap { $0 }
         super.init(frame: frame)
-        toolTip = "Drag the annotated image into another app"
+        toolTip = String(localized: .editorDragMeHint)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Drag the annotated image")
+        setAccessibilityLabel(String(localized: .editorDragMeLabel))
     }
 
     @available(*, unavailable)

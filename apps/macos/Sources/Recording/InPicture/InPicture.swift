@@ -36,6 +36,13 @@ final class InPicture {
     /// Returns when the camera sees something, or when it cannot be used.
     func ready() async { await filming?.start.value }
 
+    /// Presenter Overlay puts the presenter into the picture itself: ours
+    /// would be there twice.
+    func presenterOverlay(_ isOn: Bool) {
+        guard let camera else { return }
+        if isOn { camera.orderOut(nil) } else { ScreenPresence.orderFront(camera) }
+    }
+
     /// What is being recorded moved.
     func move(to area: CGRect) {
         camera?.move(to: area)
@@ -55,7 +62,7 @@ final class InPicture {
         let panel = KeystrokesPanel(area: area, style: settings.keystrokeStyle)
         guard inputs.keys.start({ [weak panel] in panel?.pressed($0) }) else {
             // Allowed a moment ago, and in force from the next launch.
-            return tell("Keystrokes", "Keystrokes are not in this recording: quit this app and open it again to see them.", .keystrokesOff)
+            return tell(String(localized: .permissionKeystrokes), String(localized: .recordingKeystrokesNeedRelaunch), .keystrokesOff)
         }
         keystrokes = panel
     }
@@ -65,14 +72,14 @@ final class InPicture {
     private func showCamera(in area: CGRect) {
         let id = UUID()
         let camera = inputs.cameras.camera(settings.cameraDeviceID) { [weak self] in
-            Task { @MainActor in self?.cameraEnded(id, "The camera was disconnected. The recording goes on without it.") }
+            Task { @MainActor in self?.cameraEnded(id, String(localized: .recordingCameraDisconnected)) }
         }
-        self.camera = CameraBubblePanel(picture: camera.picture, size: settings.cameraSize, area: area)
+        self.camera = CameraBubblePanel(picture: camera.picture, size: settings.cameraSize, shape: settings.cameraShape, area: area)
         filming = (id, camera, Task { [weak self] in
             do {
                 try await camera.start()
             } catch {
-                self?.cameraEnded(id, "The camera could not be used, and the recording goes on without it. \(error.localizedDescription)")
+                self?.cameraEnded(id, String(localized: .recordingCameraFailed(error: error.localizedDescription)))
             }
         })
     }
@@ -82,7 +89,7 @@ final class InPicture {
         guard filming?.id == id else { return }
         camera?.fadeOut()
         removeCamera()
-        tell("Camera", detail, .cameraOff)
+        tell(String(localized: .permissionCamera), detail, .cameraOff)
     }
 
     private func removeCamera() {

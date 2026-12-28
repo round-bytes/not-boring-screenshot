@@ -160,27 +160,27 @@ final class RecordChooser {
     /// What has no cell of its own.
     private func optionsMenu() -> NSMenu {
         let menu = NSMenu()
-        let window = ActionMenuItem(title: "Record a Window") { [weak self] in self?.switchToWindows() }
+        let window = ActionMenuItem(title: String(localized: .recordingRecordWindow)) { [weak self] in self?.switchToWindows() }
         if let key = shortcuts.shortcut(for: .selectWindow) {
             window.keyEquivalent = key.key
             window.keyEquivalentModifierMask = key.modifiers
         }
-        window.toolTip = "Hold ⌥ and click a window to record a GIF of it."
+        window.toolTip = String(localized: .recordingWindowHint)
         menu.addItem(window)
         menu.addItem(.separator())
-        let switches: [(String, Setting)] = [("Show Cursor", \.showCursorInRecordings), ("Dim Screen While Recording", \.dimScreenWhileRecording),
-                                             ("Show Countdown", \.showRecordingCountdown)]
+        let switches: [(String, Setting)] = [(String(localized: .recordingMenuShowCursor), \.showCursorInRecordings), (String(localized: .recordingMenuDimScreen), \.dimScreenWhileRecording),
+                                             (String(localized: .recordingMenuShowCountdown), \.showRecordingCountdown)]
         for (title, setting) in switches {
             menu.addItem(ActionMenuItem(title: title, checked: settings[keyPath: setting]) { [weak self] in self?.settings[keyPath: setting].toggle() })
         }
         menu.addItem(.separator())
-        for (title, devices) in [("Microphone", microphoneMenu()), ("Camera", cameraMenu())] {
+        for (title, devices) in [(String(localized: .settingsRecordingMicrophone), microphoneMenu()), (String(localized: .permissionCamera), cameraMenu())] {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             item.submenu = devices
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(title: "Recording Settings…") { [weak self] in self?.openSettings() })
+        menu.addItem(ActionMenuItem(title: String(localized: .recordingMenuSettings)) { [weak self] in self?.openSettings() })
         return menu
     }
 
@@ -192,7 +192,7 @@ final class RecordChooser {
 
     private func microphoneMenu() -> NSMenu {
         // Choosing one is also asking for it.
-        deviceMenu(inputs.microphones.devices(), chosen: settings.microphoneDeviceID, none: "No Microphone Connected") { [weak self] in
+        deviceMenu(inputs.microphones.devices(), chosen: settings.microphoneDeviceID, none: String(localized: .recordingNoMicrophone)) { [weak self] in
             self?.settings.microphoneDeviceID = $0
             if self?.settings.recordMicrophone == false { self?.pressed(\.recordMicrophone) }
         }
@@ -200,15 +200,20 @@ final class RecordChooser {
 
     private func cameraMenu() -> NSMenu {
         let devices = inputs.cameras.devices()
-        let menu = deviceMenu(devices, chosen: settings.cameraDeviceID, none: "No Camera Connected") { [weak self] in
+        let menu = deviceMenu(devices, chosen: settings.cameraDeviceID, none: String(localized: .recordingNoCamera)) { [weak self] in
             self?.settings.cameraDeviceID = $0
             if self?.settings.showCamera == false { self?.pressed(\.showCamera) }
         }
         guard !devices.isEmpty else { return menu }
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: "Size"))
+        menu.addItem(.sectionHeader(title: String(localized: .commonSize)))
         for size in CameraSize.allCases {
             menu.addItem(ActionMenuItem(title: size.title, checked: size == settings.cameraSize) { [weak self] in self?.settings.cameraSize = size })
+        }
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: String(localized: .recordingShape)))
+        for shape in CameraShape.allCases {
+            menu.addItem(ActionMenuItem(title: shape.title, checked: shape == settings.cameraShape) { [weak self] in self?.settings.cameraShape = shape })
         }
         return menu
     }
@@ -224,7 +229,7 @@ final class RecordChooser {
         }
         // The check is on what will be used: one that is unplugged is not.
         let chosen = devices.first { $0.id == id }
-        menu.addItem(ActionMenuItem(title: "System Default", checked: chosen == nil) { use(nil) })
+        menu.addItem(ActionMenuItem(title: String(localized: .deviceSystemDefault), checked: chosen == nil) { use(nil) })
         menu.addItem(.separator())
         for device in devices { menu.addItem(ActionMenuItem(title: device.name, checked: device == chosen) { use(device.id) }) }
         return menu

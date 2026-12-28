@@ -97,12 +97,19 @@ final class LongCaptureTests: XCTestCase {
     }
 
     func testLongCaptureCanBeSavedInEveryFormat() throws {
-        for format in ExportFormat.allCases {
+        for format in ExportFormat.allCases.map({ $0.fitting(Self.pixels) }) {
             let data = try ExportFormat.encodeFile(at: long.fileURL, scale: 2, as: format)
             let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil), format.title)
             let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil), format.title)
             XCTAssertEqual(CGSize(width: image.width, height: image.height), Self.pixels, format.title)
         }
+    }
+
+    func testACaptureTooLongForWebPLeavesAsPNG() {
+        XCTAssertGreaterThan(Self.pixels.height, ExportFormat.webPMaxSide)
+        XCTAssertEqual(ExportFormat.webp.fitting(Self.pixels), .png)
+        XCTAssertEqual(ExportFormat.webp.fitting(CGSize(width: 16_383, height: 10)), .webp)
+        XCTAssertEqual(ExportFormat.jpeg.fitting(Self.pixels), .jpeg)
     }
 
     // MARK: The card
@@ -246,7 +253,7 @@ final class LongCaptureTests: XCTestCase {
             controller.window?.contentView?.layoutSubtreeIfNeeded()
             try write(try XCTUnwrap(controller.window?.contentView), "editor-\(name)")
         }
-        let history = HistoryWindowController(history: env.history, isOff: { false }, perform: { _, _ in }, openSettings: {}, onOpen: {}, onClose: {})
+        let history = HistoryWindowController(history: env.history, isOff: { false }, perform: { _, _ in }, openSettings: {})
         defer { history.close() }
         history.show()
         for entry in env.history.entries { _ = await history.thumbnail(for: entry.id) }

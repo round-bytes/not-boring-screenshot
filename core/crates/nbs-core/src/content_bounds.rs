@@ -35,7 +35,16 @@ pub struct Measures {
 impl Default for Measures {
     /// Nothing measured: a transparent edge, no content box.
     fn default() -> Self {
-        Measures { edge: Color { r: 0, g: 0, b: 0, a: 0 }, clear: false, content: None }
+        Measures {
+            edge: Color {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0,
+            },
+            clear: false,
+            content: None,
+        }
     }
 }
 
@@ -71,16 +80,39 @@ impl Canvas<'_> {
 /// premultiplied), the canvas being `canvas_fill` past it. `hidden` are
 /// the redactions' areas. The content box is only looked for when
 /// `content` is asked for: it reads every pixel of the canvas.
-pub fn measure(capture: &Image, canvas: Rect, canvas_fill: Color, hidden: &[Rect], content: bool) -> Measures {
+pub fn measure(
+    capture: &Image,
+    canvas: Rect,
+    canvas_fill: Color,
+    hidden: &[Rect],
+    content: bool,
+) -> Measures {
     let whole = Rect::new(0.0, 0.0, capture.width as f32, capture.height as f32);
     measure_shown(capture, canvas, whole, canvas_fill, hidden, content)
 }
 
 /// `measure` where only `shown` (whole pixels) of the capture shows: the
 /// canvas is `canvas_fill` past it too.
-pub fn measure_shown(capture: &Image, canvas: Rect, shown: Rect, canvas_fill: Color, hidden: &[Rect], content: bool) -> Measures {
-    let shown = (shown.x as i64, shown.y as i64, (shown.x + shown.w.max(0.0)) as i64, (shown.y + shown.h.max(0.0)) as i64);
-    let c = Canvas { capture, fill: premultiplied(canvas_fill), hidden, shown };
+pub fn measure_shown(
+    capture: &Image,
+    canvas: Rect,
+    shown: Rect,
+    canvas_fill: Color,
+    hidden: &[Rect],
+    content: bool,
+) -> Measures {
+    let shown = (
+        shown.x as i64,
+        shown.y as i64,
+        (shown.x + shown.w.max(0.0)) as i64,
+        (shown.y + shown.h.max(0.0)) as i64,
+    );
+    let c = Canvas {
+        capture,
+        fill: premultiplied(canvas_fill),
+        hidden,
+        shown,
+    };
     let (x0, y0) = (canvas.x as i64, canvas.y as i64);
     let (x1, y1) = (x0 + canvas.w.max(1.0) as i64, y0 + canvas.h.max(1.0) as i64);
     // The ring, each pixel once.
@@ -103,7 +135,16 @@ pub fn measure_shown(capture: &Image, canvas: Rect, shown: Rect, canvas_fill: Co
         }
     }
     if ring.is_empty() {
-        return Measures { edge: Color { r: 0, g: 0, b: 0, a: 0 }, clear: false, content: None };
+        return Measures {
+            edge: Color {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0,
+            },
+            clear: false,
+            content: None,
+        };
     }
     let near = |a: &[u8; 4], b: &[u8; 4]| a.iter().zip(b).all(|(p, q)| p.abs_diff(*q) <= TOLERANCE);
     // The most common colours, each then counted with the tolerance.
@@ -129,13 +170,28 @@ pub fn measure_shown(capture: &Image, canvas: Rect, shown: Rect, canvas_fill: Co
         }
         let n = ring.len() as u64;
         let mean = sum.map(|s| ((s + n / 2) / n) as u8);
-        return Measures { edge: straight(mean), clear: false, content: None };
+        return Measures {
+            edge: straight(mean),
+            clear: false,
+            content: None,
+        };
     }
-    let content = content.then(|| content_box(&c, (x0, y0, x1, y1), best, near)).flatten();
-    Measures { edge: straight(best), clear: true, content }
+    let content = content
+        .then(|| content_box(&c, (x0, y0, x1, y1), best, near))
+        .flatten();
+    Measures {
+        edge: straight(best),
+        clear: true,
+        content,
+    }
 }
 
-fn content_box(c: &Canvas, (x0, y0, x1, y1): (i64, i64, i64, i64), edge: [u8; 4], near: impl Fn(&[u8; 4], &[u8; 4]) -> bool) -> Option<Rect> {
+fn content_box(
+    c: &Canvas,
+    (x0, y0, x1, y1): (i64, i64, i64, i64),
+    edge: [u8; 4],
+    near: impl Fn(&[u8; 4], &[u8; 4]) -> bool,
+) -> Option<Rect> {
     let (mut lx, mut ly, mut hx, mut hy) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
     for y in y0..y1 {
         for x in x0..x1 {
@@ -147,7 +203,14 @@ fn content_box(c: &Canvas, (x0, y0, x1, y1): (i64, i64, i64, i64), edge: [u8; 4]
             }
         }
     }
-    (lx <= hx).then(|| Rect::new(lx as f32, ly as f32, (hx - lx + 1) as f32, (hy - ly + 1) as f32))
+    (lx <= hx).then(|| {
+        Rect::new(
+            lx as f32,
+            ly as f32,
+            (hx - lx + 1) as f32,
+            (hy - ly + 1) as f32,
+        )
+    })
 }
 
 fn premultiplied(c: Color) -> [u8; 4] {
@@ -157,10 +220,20 @@ fn premultiplied(c: Color) -> [u8; 4] {
 
 fn straight(p: [u8; 4]) -> Color {
     if p[3] == 0 {
-        return Color { r: 0, g: 0, b: 0, a: 0 };
+        return Color {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0,
+        };
     }
     let u = |v: u8| ((v as u16 * 255 + p[3] as u16 / 2) / p[3] as u16).min(255) as u8;
-    Color { r: u(p[0]), g: u(p[1]), b: u(p[2]), a: p[3] }
+    Color {
+        r: u(p[0]),
+        g: u(p[1]),
+        b: u(p[2]),
+        a: p[3],
+    }
 }
 
 #[cfg(test)]
@@ -168,7 +241,9 @@ mod tests {
     use super::*;
 
     fn white_with_block() -> Vec<u8> {
-        let mut data: Vec<u8> = (0..400 * 300).flat_map(|_| [255u8, 255, 255, 255]).collect();
+        let mut data: Vec<u8> = (0..400 * 300)
+            .flat_map(|_| [255u8, 255, 255, 255])
+            .collect();
         for y in 40..140 {
             for x in 50..250 {
                 data[(y * 400 + x) * 4..][..4].copy_from_slice(&[20, 30, 200, 255]);
@@ -180,20 +255,54 @@ mod tests {
     #[test]
     fn edge_colour_and_content_bounds() {
         let data = white_with_block();
-        let image = Image { data: &data, width: 400, height: 300 };
-        let m = measure(&image, Rect::new(0., 0., 400., 300.), Color::BLACK, &[], true);
+        let image = Image {
+            data: &data,
+            width: 400,
+            height: 300,
+        };
+        let m = measure(
+            &image,
+            Rect::new(0., 0., 400., 300.),
+            Color::BLACK,
+            &[],
+            true,
+        );
         assert_eq!(m.edge, Color::WHITE);
         assert!(m.clear);
         assert_eq!(m.content, Some(Rect::new(50., 40., 200., 100.)));
         // A little noise within the tolerance is still the edge.
         let mut noisy = data.clone();
         noisy[..4].copy_from_slice(&[250, 252, 255, 255]);
-        let image = Image { data: &noisy, width: 400, height: 300 };
-        assert_eq!(measure(&image, Rect::new(0., 0., 400., 300.), Color::BLACK, &[], true).content, Some(Rect::new(50., 40., 200., 100.)));
+        let image = Image {
+            data: &noisy,
+            width: 400,
+            height: 300,
+        };
+        assert_eq!(
+            measure(
+                &image,
+                Rect::new(0., 0., 400., 300.),
+                Color::BLACK,
+                &[],
+                true
+            )
+            .content,
+            Some(Rect::new(50., 40., 200., 100.))
+        );
         // Past the capture the canvas is its fill: content as before, the
         // edge now the fill.
-        let image = Image { data: &data, width: 400, height: 300 };
-        let m = measure(&image, Rect::new(-20., 0., 420., 300.), Color::BLACK, &[], true);
+        let image = Image {
+            data: &data,
+            width: 400,
+            height: 300,
+        };
+        let m = measure(
+            &image,
+            Rect::new(-20., 0., 420., 300.),
+            Color::BLACK,
+            &[],
+            true,
+        );
         assert!(!m.clear || m.edge == Color::WHITE, "{m:?}");
     }
 
@@ -208,8 +317,18 @@ mod tests {
                 [v, v.wrapping_mul(3), v.wrapping_mul(7), 255]
             })
             .collect();
-        let image = Image { data: &data, width: 200, height: 150 };
-        let m = measure(&image, Rect::new(0., 0., 200., 150.), Color::BLACK, &[], true);
+        let image = Image {
+            data: &data,
+            width: 200,
+            height: 150,
+        };
+        let m = measure(
+            &image,
+            Rect::new(0., 0., 200., 150.),
+            Color::BLACK,
+            &[],
+            true,
+        );
         assert!(!m.clear);
         assert_eq!(m.content, None);
         assert_eq!(m.edge.a, 255, "the ring's mean colour");
@@ -224,10 +343,24 @@ mod tests {
                 data[(y * 400 + x) * 4..][..4].copy_from_slice(&[9, 9, 9, 255]);
             }
         }
-        let image = Image { data: &data, width: 400, height: 300 };
+        let image = Image {
+            data: &data,
+            width: 400,
+            height: 300,
+        };
         let hidden = [Rect::new(0., 0., 400., 2.)];
-        let m = measure(&image, Rect::new(0., 0., 400., 300.), Color::BLACK, &hidden, true);
+        let m = measure(
+            &image,
+            Rect::new(0., 0., 400., 300.),
+            Color::BLACK,
+            &hidden,
+            true,
+        );
         assert_eq!(m.edge, Color::WHITE);
-        assert_eq!(m.content, Some(Rect::new(0., 0., 400., 140.)), "the redaction is content");
+        assert_eq!(
+            m.content,
+            Some(Rect::new(0., 0., 400., 140.)),
+            "the redaction is content"
+        );
     }
 }

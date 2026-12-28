@@ -42,7 +42,7 @@ final class RedactionToolbarTests: XCTestCase {
         XCTAssertTrue(names.contains("Draw")); XCTAssertFalse(names.contains("Pencil"))
         let rectangle = try XCTUnwrap(tools.firstIndex(of: .rectangle))
         XCTAssertEqual(tools[rectangle + 1], .filledRectangle, "Filled Rectangle follows Rectangle")
-        XCTAssertEqual(EditorTools.redactionStyles.map(\.name), ["Pixelate", "Blur", "Black Out"])
+        XCTAssertEqual(EditorTools.redactionStyles.map(\.name), ["Pixelate", "Secure Blur", "Smooth Blur", "Black Out"])
 
         let controller = try makeController()
         XCTAssertEqual(controller.topBar.strip.tools.filter { $0 == .redaction }.count, 1)
