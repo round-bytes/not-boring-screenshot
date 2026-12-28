@@ -357,6 +357,36 @@ final class CloudSwitchTests: XCTestCase {
         XCTAssertTrue(controller.isMaking(c.id))
     }
 
+    /// While its capture uploads, the card's menu offers to stop the upload
+    /// in place of starting one, and stops it.
+    func testTheCardsMenuCancelsTheUploadInProgress() throws {
+        let hooks = FakeHooks(isCloudAvailable: true)
+        let controller = quickAccess(hooks)
+        defer { controller.closeAll() }
+        var cancelled: [UUID] = []
+        controller.onCancelUpload = { cancelled.append($0) }
+        var uploading = false
+        controller.isUploading = { _ in uploading }
+        let c = try capture()
+        controller.present(c)
+        func titles() -> [String] { controller.thumbnailMenu(c.id).items.map(\.title) }
+        XCTAssertTrue(titles().contains("Upload"))
+        XCTAssertFalse(titles().contains("Cancel Upload"))
+
+        uploading = true
+        XCTAssertFalse(titles().contains("Upload"), "\(titles())")
+        let cancel = try XCTUnwrap(controller.thumbnailMenu(c.id).items.first { $0.title == "Cancel Upload" }, "\(titles())")
+        _ = (cancel.target as AnyObject?)?.perform(cancel.action, with: cancel)
+        XCTAssertEqual(cancelled, [c.id])
+
+        // From the press, the card shows the upload before it is under way.
+        uploading = false
+        controller.setStatus(.uploading(0), for: c.id)
+        XCTAssertTrue(titles().contains("Cancel Upload"), "\(titles())")
+        controller.setStatus(.done(link: "https://example.com/s/one", isPublic: true), for: c.id)
+        XCTAssertTrue(titles().contains("Upload"), "once it is over, another can start")
+    }
+
     func testTheCardsCancelIsHandedOn() throws {
         let controller = quickAccess(FakeHooks(isCloudAvailable: true))
         var cancelled: [UUID] = []

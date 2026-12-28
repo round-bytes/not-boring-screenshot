@@ -268,6 +268,13 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         return false
     }
 
+    /// Whether the capture is uploading: under way, or shown so from the
+    /// press while the destination is asked whether it is ready.
+    private func isUploadInProgress(_ id: UUID) -> Bool {
+        if case .uploading = statuses[id] { return true }
+        return isUploading(id)
+    }
+
     /// The capture of a shown card, once its file is there.
     private func usable(_ id: UUID) -> Capture? { isMaking(id) ? nil : stack.item(id: id) }
 
@@ -586,7 +593,13 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
             add("Pin") { [weak self] in self?.thumbnailPin($0) }
         }
         if isUploadAvailable {
-            add("Upload") { [weak self] in self?.thumbnailUpload($0) }
+            // While its capture uploads, the card offers to stop that upload,
+            // as its own cancel does; another would do nothing.
+            if isUploadInProgress(id) {
+                add("Cancel Upload") { [weak self] in self?.thumbnailCancelUpload($0) }
+            } else {
+                add("Upload") { [weak self] in self?.thumbnailUpload($0) }
+            }
         }
         if let saved {
             add("Show in Finder") { _ in NSWorkspace.shared.activateFileViewerSelecting([saved]) }
