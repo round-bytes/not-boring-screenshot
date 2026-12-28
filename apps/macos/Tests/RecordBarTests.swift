@@ -99,6 +99,18 @@ final class RecordBarTests: XCTestCase {
         }
     }
 
+    /// In the grid the whole-screen glyph is a cell's, as the crop glyph
+    /// beside it is; All-In-One's own row keeps the bars' glyph.
+    func testTheWholeScreenGlyphIsACellsInTheGrid() throws {
+        for (style, place) in [(SizeControls.Style.cell, ChromeDrawing.recordCellGlyph), (.row, Icon.Place.toolbar)] {
+            guard case .image(let glyph)? = SizeControls(style: style).expand.body.parts.first else {
+                return XCTFail("\(style) has no glyph")
+            }
+            XCTAssertEqual(glyph.size, try XCTUnwrap(Icon.image(.expand, "", for: place)).size, "\(style)")
+        }
+        XCTAssertNotEqual(Icon.image(.expand, "", for: ChromeDrawing.recordCellGlyph)?.size, Icon.image(.expand, "", for: .toolbar)?.size)
+    }
+
     /// A tinted glyph is drawn in its tint and nothing else: a half-clear
     /// tint over white is lighter than the opaque colour, as an "off" toggle
     /// (`secondaryLabelColor`) is dimmer than the rest of the bar.

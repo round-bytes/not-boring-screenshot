@@ -50,7 +50,7 @@ enum EditorTools {
 
     static let otherSymbols = [
         "square", "square.fill", "textformat", "character.textbox", "arrow.uturn.backward", "arrow.uturn.forward",
-        "doc.on.doc", "square.and.arrow.down", "square.and.arrow.down.on.square", "icloud.and.arrow.up", "pin",
+        "doc.on.doc", "square.and.arrow.down", "square.and.arrow.down.on.square", "pin",
         "hand.draw", "line.diagonal",
     ]
 

@@ -20,18 +20,18 @@ enum SettingsTab: String, CaseIterable {
         }
     }
 
-    var symbolName: String {
+    var glyph: Icon.Role {
         switch self {
-        case .general: return "gearshape"
-        case .wallpaper: return "photo"
-        case .shortcuts: return "keyboard"
-        case .quickAccess: return "rectangle.on.rectangle"
-        case .recording: return "record.circle"
-        case .screenshots: return "camera.viewfinder"
-        case .annotate: return "pencil.tip.crop.circle"
-        case .cloud: return "icloud"
-        case .advanced: return "gearshape.2"
-        case .about: return "info.circle"
+        case .general: return .generalTab
+        case .wallpaper: return .wallpaperTab
+        case .shortcuts: return .shortcutsTab
+        case .quickAccess: return .quickAccessTab
+        case .recording: return .recordingTab
+        case .screenshots: return .screenshotsTab
+        case .annotate: return .annotateTab
+        case .cloud: return .cloudTab
+        case .advanced: return .advancedTab
+        case .about: return .aboutTab
         }
     }
 
@@ -71,7 +71,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             controller.title = tab.title
             let item = NSTabViewItem(viewController: controller)
             item.label = tab.title
-            item.image = Icon.image(tab.symbolName, tab.title, for: .tab)
+            item.image = Icon.image(tab.glyph, tab.title, for: .tab)
             item.identifier = tab.rawValue
             tabs.addTabViewItem(item)
         }

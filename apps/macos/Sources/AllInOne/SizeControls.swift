@@ -40,7 +40,10 @@ final class SizeControls {
         height = FieldPill(name: "Height", glass: false)
         expand = PillButton(name: "Whole Screen", parts: [], square: true, glass: false)
         aspect = MenuPill(name: "Aspect Ratio", glass: false)
-        if let image = Icon.image(.expand, "Whole Screen") { expand.body.parts = [.image(image)] }
+        // In a cell, as large as the glyphs of the cells beside it, as the crop glyph is.
+        if let image = Icon.image(.expand, "Whole Screen", for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph) {
+            expand.body.parts = [.image(image)]
+        }
         // Small and dim between the numbers.
         times.label.font = Typography.toolbarSecondary
         times.label.textColor = .secondaryLabelColor

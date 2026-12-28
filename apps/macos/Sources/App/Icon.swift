@@ -74,6 +74,23 @@ enum Icon {
         }
     }
 
+    /// How wide an SF Symbol's strokes are at `weight`, in a drawn glyph's
+    /// 18-unit square: measured on the system's symbols at 14 points, where
+    /// that square is 18 points. A drawing stroked so sits beside them.
+    static func symbolStroke(_ weight: NSFont.Weight) -> CGFloat {
+        switch weight {
+        case .ultraLight: 0.33
+        case .thin: 0.5
+        case .light: 0.86
+        case .medium: 1.35
+        case .semibold: 1.5
+        case .bold: 1.8
+        case .heavy: 2.15
+        case .black: 2.45
+        default: 1.1
+        }
+    }
+
     /// The SF Symbol `symbol` drawn for `place`. `weight` overrides the
     /// place's own only where weight carries meaning (stroke width samples).
     static func image(_ symbol: String, _ label: String, for place: Place = .toolbar, weight: NSFont.Weight? = nil) -> NSImage? {
@@ -132,9 +149,13 @@ extension Icon {
         case microphone, microphoneOff, computerAudio, computerAudioOff
         // what is put into its picture, on and off
         case camera, cameraOff, clicks, keystrokes, keystrokesOff
+        // the settings window's tabs
+        case generalTab, wallpaperTab, shortcutsTab, quickAccessTab, recordingTab, screenshotsTab, annotateTab, cloudTab,
+             advancedTab, aboutTab
 
         /// The SF Symbol for the role, where one fits; nil where the glyph
-        /// is drawn here.
+        /// is drawn here. Never one the system keeps for its own services
+        /// (its `symbol_restrictions.strings`).
         var symbol: String? {
             switch self {
             case .crop: "crop"
@@ -154,9 +175,8 @@ extension Icon {
             case .share: "square.and.arrow.up"
             case .pin: "pin"
             case .copy: "doc.on.doc"
-            case .upload: "icloud.and.arrow.up"
             case .done: "checkmark"
-            case .googleDrive: "icloud"
+            case .googleDrive, .cloudTab: "cloud"
             case .notBoringCloud: "server.rack"
             case .failure: "exclamationmark.triangle.fill"
             case .undo: "arrow.uturn.backward"
@@ -177,8 +197,7 @@ extension Icon {
             case .recognizeText: "text.viewfinder"
             case .expand: "arrow.up.left.and.arrow.down.right"
             case .play: "play.fill"
-            case .record: "record.circle"
-            case .recordVideo: "video.fill"
+            case .record, .recordingTab: "record.circle"
             case .recordGIF: "photo.stack"
             case .stop: "stop.fill"
             case .pause: "pause.fill"
@@ -190,10 +209,15 @@ extension Icon {
             case .microphoneOff: "mic.slash"
             case .computerAudio: "speaker.wave.2"
             case .computerAudioOff: "speaker.slash"
-            case .camera: "video"
-            case .cameraOff: "video.slash"
             case .clicks: "cursorarrow.rays"
-            case .keystrokes: "keyboard"
+            case .keystrokes, .shortcutsTab: "keyboard"
+            case .generalTab: "gearshape"
+            case .wallpaperTab: "photo"
+            case .quickAccessTab: "rectangle.on.rectangle"
+            case .screenshotsTab: "camera.viewfinder"
+            case .annotateTab: "pencil.and.scribble"
+            case .advancedTab: "gearshape.2"
+            case .aboutTab: "info.circle"
             default: nil
             }
         }
@@ -216,6 +240,16 @@ extension Icon {
             return image
         }
         if let symbol = role.struckSymbol { return image(symbol, label, for: place).map { struck($0, label, line: drawnSide(for: place) / 14) } }
+        switch role {
+        case .upload: return upload(label, for: place)
+        case .camera, .recordVideo, .cameraOff:
+            // Stroked as a symbol of the place's weight, as the glyphs beside it are.
+            let stroke = symbolStroke(place.weight)
+            return drawn(label, for: place, width: DrawnGlyph.cameraWidth) {
+                $0.videoCamera(filled: role == .recordVideo, struck: role == .cameraOff, stroke: stroke)
+            }
+        default: break
+        }
         return drawn(label, for: place) { glyph in
             switch role {
             case .text, .textPlain: glyph.letterA()
@@ -288,13 +322,53 @@ extension Icon {
         return struck
     }
 
-    private static func drawn(_ label: String, for place: Place, _ draw: @escaping (DrawnGlyph) -> Void) -> NSImage {
+    /// The upload glyph: the system's plain cloud, with an arrow of our own
+    /// rising through its base, at `place`'s size and weight.
+    private static func upload(_ label: String, for place: Place) -> NSImage? {
+        guard let cloud = image("cloud", label, for: place) else { return nil }
+        let points = place.pointSize > 0 ? place.pointSize : NSFont.systemFontSize
+        let line = symbolStroke(place.weight) * points / 14
+        let size = cloud.size
+        // Room under the cloud for the arrow's tail.
+        let tail = (size.height / 4).rounded()
+        let glyph = NSImage(size: NSSize(width: size.width, height: size.height + tail), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            cloud.draw(in: CGRect(x: 0, y: tail, width: size.width, height: size.height))
+            let tip = CGPoint(x: rect.midX, y: tail + size.height * 0.56), arm = size.height * 0.24
+            let arrow = CGMutablePath()
+            arrow.move(to: CGPoint(x: tip.x, y: line / 2))
+            arrow.addLine(to: tip)
+            arrow.move(to: CGPoint(x: tip.x - arm, y: tip.y - arm))
+            arrow.addLine(to: tip)
+            arrow.addLine(to: CGPoint(x: tip.x + arm, y: tip.y - arm))
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            context.setStrokeColor(NSColor.black.cgColor)
+            // A gap around the arrow, so that it is told from the cloud it crosses.
+            for (mode, width) in [(CGBlendMode.clear, line * 2.4), (.normal, line)] {
+                context.setBlendMode(mode)
+                context.setLineWidth(width)
+                context.addPath(arrow)
+                context.strokePath()
+            }
+            return true
+        }
+        glyph.isTemplate = true
+        glyph.accessibilityDescription = label
+        return glyph
+    }
+
+    /// A glyph drawn here on a square 18 units high and `width` wide,
+    /// scaled to the place.
+    private static func drawn(_ label: String, for place: Place, width: CGFloat = 18, _ draw: @escaping (DrawnGlyph) -> Void) -> NSImage {
         let side = drawnSide(for: place)
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+        let image = NSImage(size: NSSize(width: (side * width / 18).rounded(), height: side), flipped: true) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.saveGState()
-            // Drawn on an 18-point square, scaled to the place.
-            context.scaleBy(x: rect.width / 18, y: rect.height / 18)
+            // Drawn on 18 units of height, scaled to the place, and centred across.
+            let scale = rect.height / 18
+            context.translateBy(x: (rect.width - width * scale) / 2, y: 0)
+            context.scaleBy(x: scale, y: scale)
             draw(DrawnGlyph(context: context))
             context.restoreGState()
             return true
@@ -383,6 +457,34 @@ private struct DrawnGlyph {
         let letters = NSAttributedString(string: "GIF", attributes: [.font: font, .foregroundColor: NSColor.black, .kern: 0.3])
         // The capitals centred in the badge (y down: the line's top, then its baseline).
         clear { letters.draw(at: CGPoint(x: 9 - letters.size().width / 2, y: 9 - font.ascender + font.capHeight / 2)) }
+    }
+
+    /// How wide the video camera's square is: wider than tall, as a camera is.
+    static let cameraWidth: CGFloat = 22
+
+    /// A video camera, a rounded body with a lens wedge, on a square
+    /// `cameraWidth` wide and stroked `stroke` wide: outlined, or `filled`
+    /// (the wedge then stands apart from the body), and `struck` through.
+    func videoCamera(filled: Bool, struck: Bool, stroke width: CGFloat) {
+        let left = (Self.cameraWidth - 16.2) / 2, right = left + 16.2
+        let body = CGRect(x: left, y: 3.9, width: 12.2, height: 10.2)
+        let wedgeStart = body.maxX + (filled ? width * 0.9 : 0)
+        let wedge = polyline([CGPoint(x: wedgeStart, y: 7.3), CGPoint(x: right, y: 5.1), CGPoint(x: right, y: 12.9),
+                              CGPoint(x: wedgeStart, y: 10.7)], closed: true)
+        for part in [CGPath(roundedRect: body, cornerWidth: 2.6, cornerHeight: 2.6, transform: nil), wedge] {
+            if filled { fill(part) }
+            stroke(part, width: width)
+        }
+        guard struck else { return }
+        // From the upper left to the lower right, with a gap on its upper
+        // side, as the system strikes its own symbols.
+        let centre = CGPoint(x: Self.cameraWidth / 2, y: 9), reach: CGFloat = 7
+        let line = polyline([CGPoint(x: centre.x - reach, y: centre.y - reach), CGPoint(x: centre.x + reach, y: centre.y + reach)])
+        context.saveGState()
+        context.translateBy(x: width * 0.7, y: -width * 0.7)
+        clear { stroke(line, width: width) }
+        context.restoreGState()
+        stroke(line, width: width)
     }
 
     /// A 3 x 3 checker in a rounded square.

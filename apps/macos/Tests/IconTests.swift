@@ -44,7 +44,8 @@ final class IconTests: XCTestCase {
         // A drawn glyph and an SF Symbol side by side in the strip: no more
         // than a few points apart.
         let symbol = try XCTUnwrap(Icon.image(.rectangle, "Rectangle"))
-        for role in [Icon.Role.text, .redaction, .spotlight, .highlighter, .background, .flip, .arrowTapered, .formEllipse] {
+        for role in [Icon.Role.text, .redaction, .spotlight, .highlighter, .background, .flip, .arrowTapered, .formEllipse,
+                     .camera, .recordVideo, .cameraOff, .upload] {
             let drawn = try XCTUnwrap(Icon.image(role, role.rawValue))
             XCTAssertEqual(drawn.size.height, symbol.size.height, accuracy: 4, "\(role)")
         }
@@ -120,6 +121,46 @@ final class IconTests: XCTestCase {
         NSGraphicsContext.restoreGraphicsState()
         try XCTUnwrap(rep.representation(using: .png, properties: [:]))
             .write(to: URL(fileURLWithPath: dir).appendingPathComponent("roles.png"))
+    }
+
+    /// The symbols the system keeps for its own services and apps, from its
+    /// own list.
+    private static func reservedSymbols() throws -> Set<String> {
+        let path = "/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/symbol_restrictions.strings"
+        let list = try XCTUnwrap(NSDictionary(contentsOfFile: path) as? [String: Any], "the system's list of reserved symbols")
+        XCTAssertGreaterThan(list.count, 100, "the whole list is read")
+        return Set(list.keys)
+    }
+
+    /// No glyph the app can show is one the system reserves: not from a
+    /// role, a settings tab or the editor's lists, and no symbol name
+    /// written anywhere in the sources.
+    func testNoGlyphIsOneTheSystemReserves() throws {
+        let reserved = try Self.reservedSymbols()
+        var named: [(String, String)] = Icon.Role.allCases.flatMap { role in
+            [role.symbol, role.struckSymbol].compactMap { $0 }.map { ("Icon.Role.\(role)", $0) }
+        }
+        // The settings tabs ask for roles, which the line above covers.
+        XCTAssertEqual(Set(SettingsTab.allCases.map(\.glyph)).subtracting(Icon.Role.allCases), [])
+        named += EditorTools.otherSymbols.map { ("EditorTools.otherSymbols", $0) }
+        named += EditorTools.redactionStyles.map { ("EditorTools.redactionStyles", $0.symbol) }
+        for (source, symbol) in named where reserved.contains(symbol) {
+            XCTFail("\(source): \"\(symbol)\" is reserved by the system")
+        }
+
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
+        let files = (FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
+            .filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 100, "the sources are read")
+        let quoted = try NSRegularExpression(pattern: "\"([a-z0-9.]+)\"")
+        for file in files {
+            for (index, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated() {
+                for match in quoted.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
+                    let word = (line as NSString).substring(with: match.range(at: 1))
+                    if reserved.contains(word) { XCTFail("\(file.lastPathComponent):\(index + 1): \"\(word)\" is reserved by the system") }
+                }
+            }
+        }
     }
 
     func testEverySymbolResolvesInEveryPlace() {

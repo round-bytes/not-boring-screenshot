@@ -27,10 +27,11 @@ final class SettingsTabTests: XCTestCase {
         XCTAssertEqual(SettingsTab.allCases.firstIndex(of: .recording), 4)
     }
 
-    func testEveryTabSymbolResolves() {
+    func testEveryTabGlyphResolves() {
         for tab in SettingsTab.allCases {
-            XCTAssertNotNil(Icon.image(tab.symbolName, tab.title, for: .tab), "missing SF Symbol \(tab.symbolName)")
+            XCTAssertNotNil(Icon.image(tab.glyph, tab.title, for: .tab), "missing glyph \(tab.glyph)")
         }
+        XCTAssertEqual(Set(SettingsTab.allCases.map(\.glyph)).count, SettingsTab.allCases.count, "each tab has its own")
     }
 
     func testWindowHostsEveryTabWithUploadsOnOrOff() {
