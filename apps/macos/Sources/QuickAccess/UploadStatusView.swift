@@ -152,8 +152,8 @@ final class UploadStatusView: NSView {
     var font: NSFont? { words.font }
     var showsGlyph: Bool { !glyph.isHidden }
     var progress: Double { Double(fill.strokeEnd) }
-    /// The bar's coloured part moving on, while it moves.
-    var barMove: CAAnimation? { fill.animation(forKey: "strokeEnd") }
+    /// The bar's coloured part is moving on.
+    var isBarMoving: Bool { fill.animationKeys()?.contains("strokeEnd") == true }
     var textFrame: CGRect { words.convert(words.bounds, to: self) }
     /// The check mark as it is laid out: without the room its symbol keeps
     /// under its baseline.

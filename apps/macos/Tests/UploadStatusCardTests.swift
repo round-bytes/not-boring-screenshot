@@ -451,11 +451,11 @@ final class UploadStatusCardTests: XCTestCase {
         view.setStatus(.uploading(0.2))
         view.setStatus(.uploading(0.7))
         if Motion.currentDuration > 0 {
-            XCTAssertNotNil(status.barMove, "the bar moves on to 0.7")
+            XCTAssertTrue(status.isBarMoving, "the bar moves on to 0.7")
         }
         view.setStatus(.failed("Upload failed."))
         view.setStatus(.uploading(0))
-        XCTAssertNil(status.barMove, "nothing moves the new bar")
+        XCTAssertFalse(status.isBarMoving, "nothing moves the new bar")
         XCTAssertEqual(try XCTUnwrap(view.uploadProgress), 0)
     }
 
