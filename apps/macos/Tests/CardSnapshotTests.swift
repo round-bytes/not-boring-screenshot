@@ -23,8 +23,9 @@ final class CardSnapshotTests: XCTestCase {
         return image
     }
 
+    /// A card as the app shows it with uploads on.
     private func card(_ captureSize: CGSize, media: MediaType = .image, duration: TimeInterval? = nil) -> ThumbnailView {
-        let view = ThumbnailView(captureID: UUID(), image: sample(captureSize), size: OverlayLayout.cardSize, showsUpload: false, media: media,
+        let view = ThumbnailView(captureID: UUID(), image: sample(captureSize), size: OverlayLayout.cardSize, showsUpload: true, media: media,
                                  duration: duration)
         view.layoutSubtreeIfNeeded()
         return view
@@ -122,5 +123,21 @@ final class CardSnapshotTests: XCTestCase {
         }
         try (contrasts.joined(separator: "\n") + "\n").write(to: URL(fileURLWithPath: dir).appendingPathComponent("contrast.txt"),
                                                             atomically: true, encoding: .utf8)
+
+        // A recording's card: the status covers its badge.
+        for (name, media, status) in [("video-uploading", MediaType.video, CardStatus.uploading(0.4)),
+                                      ("gif-done", .gif, .done(link: "https://example.com/s/one", isPublic: true))] {
+            let view = card(size, media: media, duration: 65)
+            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: view.frame.size),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = view
+            view.setStatus(status)
+            view.layoutSubtreeIfNeeded()
+            view.displayIfNeeded()
+            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("upload-\(name).png"))
+        }
     }
 }

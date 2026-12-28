@@ -160,6 +160,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
     /// On a recording's card, shown while that is a video.
     private var trimButton: NSButton?
     /// False while there is no upload backend: no upload button, no ⌘U.
+    /// Neither is offered while a GIF is being made.
     let showsUpload: Bool
     /// A recording can be neither annotated nor pinned, and shows its badge.
     private let isRecording: Bool
@@ -273,6 +274,8 @@ final class ThumbnailView: NSView, NSDraggingSource {
     @MainActor
     private func showMedia() {
         trimButton?.isHidden = !isVideo
+        // A GIF being made is not there yet to be sent.
+        uploadButton?.isHidden = isMaking
         badgeView?.removeFromSuperview()
         badgeView = MediaBadge(media: isMaking ? .gif : media.type, duration: media.duration).map(MediaBadgeView.init)
         guard let badgeView else { return }
@@ -344,26 +347,29 @@ final class ThumbnailView: NSView, NSDraggingSource {
             save.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
         ])
 
-        let close = iconButton("xmark", "Close", "Close (⌘W)", #selector(closeClicked))
-        cornerButtons = [close]
+        // Each button has its own corner, whatever else the card offers:
+        // (right, top).
+        var corners: [(CardButton, (Bool, Bool))] = [(iconButton("xmark", "Close", "Close (⌘W)", #selector(closeClicked)), (false, true))]
         if !isRecording {
-            cornerButtons.append(iconButton("pin", "Pin", "Pin to the Screen", #selector(pinClicked)))
-            cornerButtons.append(iconButton("pencil", "Annotate", "Annotate (⌘E)", #selector(annotateClicked)))
+            corners.append((iconButton("pin", "Pin", "Pin to the Screen", #selector(pinClicked)), (true, true)))
+            corners.append((iconButton("pencil", "Annotate", "Annotate (⌘E)", #selector(annotateClicked)), (false, false)))
         } else {
             let trim = iconButton("scissors", "Trim", "Trim (⌘E)", #selector(trimClicked))
             trimButton = trim
-            cornerButtons.append(trim)
+            corners.append((trim, (true, true)))
         }
         if showsUpload {
-            let upload = iconButton("icloud.and.arrow.up", "Upload", "Upload (⌘U)", #selector(uploadClicked))
+            let upload = CardButton(image: Icon.image(.upload, "Upload", for: .card), label: "Upload", toolTip: "Upload (⌘U)",
+                                    target: self, action: #selector(uploadClicked))
             // A double click would start it and, on the cancel that takes its
             // place, call it off.
             upload.takesOnlyTheFirstClick = true
             uploadButton = upload
-            cornerButtons.append(upload)
+            corners.append((upload, (true, false)))
         }
+        cornerButtons = corners.map(\.0)
         let inset = Self.cornerInset
-        for (button, corner) in zip(cornerButtons, [(false, true), (true, true), (false, false), (true, false)]) {
+        for (button, corner) in corners {
             button.translatesAutoresizingMaskIntoConstraints = false
             hoverLayer.addSubview(button)
             let (right, top) = corner
@@ -403,7 +409,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
     /// Every button the card offers now, for tests.
     var allButtons: [NSButton] {
         if let uploadLook { return uploadLook == .uploading ? [uploadStatus.cancelButton] : [] }
-        return (isMaking ? [cancelButton].compactMap { $0 } : centerButtons) + cornerButtons.filter { $0 !== trimButton || isVideo }
+        return (isMaking ? [cancelButton].compactMap { $0 } : centerButtons) + cornerButtons.filter { !$0.isHidden }
     }
     /// The font of an upload's words.
     var statusFont: NSFont? { uploadStatus.font }
@@ -599,7 +605,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         case "c": copyClicked()
         case "s": saveClicked()
         case "w": closeClicked()
-        case "u" where showsUpload: uploadClicked()
+        case "u" where showsUpload && !isMaking: uploadClicked()
         case "e" where !isRecording: annotateClicked()
         case "e" where isVideo: trimClicked()
         default: return super.performKeyEquivalent(with: event)

@@ -100,14 +100,84 @@ final class RecordedCaptureTests: XCTestCase {
         XCTAssertEqual(calls.calls, ["trim"])
         XCTAssertEqual(card(.image, duration: nil).allButtons.count, 5, "a screenshot's card is as before")
 
-        let hooks = FakeHooks(isCloudAvailable: true)
-        let controller = makeController(hooks: hooks)
+        let controller = makeController(hooks: FakeHooks(isCloudAvailable: false))
         defer { controller.closeAll() }
         let movie = try recording()
         controller.present(movie)
         let titles = controller.thumbnailMenu(movie.id).items.map(\.title)
-        XCTAssertEqual(titles, ["Copy", "Save", "Save As…", "", "Trim…", "", "Delete", "Close", "Close All"])
+        XCTAssertEqual(titles, ["Copy", "Save", "Save As…", "", "Trim…", "", "Delete", "Close", "Close All"], "no Upload without a cloud")
         XCTAssertFalse(controller.makeThumbnail(for: movie, size: OverlayLayout.cardSize).showsUpload)
+    }
+
+    /// A video's card and a finished GIF's card upload as a screenshot's
+    /// does: the button in the same corner, ⌘U and the menu item.
+    func testARecordingsCardUploadsAsAScreenshotsDoes() throws {
+        for media in [MediaType.video, .gif] {
+            let hooks = FakeHooks(isCloudAvailable: true)
+            let controller = makeController(hooks: hooks)
+            defer { controller.closeAll() }
+            let capture = try recording(media)
+            controller.present(capture)
+            let card = try XCTUnwrap(controller.panels[capture.id]?.thumbnail)
+            card.layoutSubtreeIfNeeded()
+            XCTAssertTrue(card.showsUpload, "\(media)")
+
+            // The button, where a screenshot's card has it: the bottom-right corner.
+            let upload = try XCTUnwrap(card.allButtons.first { $0.toolTip == "Upload (⌘U)" }, "\(media)")
+            XCTAssertEqual(upload.accessibilityLabel(), "Upload")
+            let frame = upload.convert(upload.bounds, to: card)
+            XCTAssertEqual(card.bounds.maxX - frame.maxX, ThumbnailView.cornerInset, accuracy: 0.5, "\(media)")
+            XCTAssertEqual(frame.minY, ThumbnailView.cornerInset, accuracy: 0.5, "\(media): at the bottom (the card is y-up)")
+            upload.performClick(nil)
+            XCTAssertEqual(hooks.uploads, 1, "\(media): the button")
+
+            XCTAssertTrue(card.performKeyEquivalent(with: keyEvent("u", .command)), "\(media)")
+            XCTAssertEqual(hooks.uploads, 2, "\(media): ⌘U")
+
+            let item = try XCTUnwrap(controller.thumbnailMenu(capture.id).items.first { $0.title == "Upload" }, "\(media)")
+            _ = (item.target as AnyObject?)?.perform(item.action, with: item)
+            XCTAssertEqual(hooks.uploads, 3, "\(media): the menu")
+        }
+        let hooks = FakeHooks(isCloudAvailable: true)
+        let controller = makeController(hooks: hooks)
+        defer { controller.closeAll() }
+        let movie = try recording(), gif = try recording(.gif)
+        controller.present(movie)
+        controller.present(gif)
+        XCTAssertEqual(controller.thumbnailMenu(movie.id).items.map(\.title),
+                       ["Copy", "Save", "Save As…", "", "Trim…", "Upload", "", "Delete", "Close", "Close All"])
+        XCTAssertEqual(controller.thumbnailMenu(gif.id).items.map(\.title),
+                       ["Copy", "Save", "Save As…", "", "Upload", "", "Delete", "Close", "Close All"])
+    }
+
+    /// While its GIF is being made a card has none of the three, and has
+    /// them once the GIF is there.
+    func testAGifBeingMadeCannotBeUploadedFromItsCard() throws {
+        let hooks = FakeHooks(isCloudAvailable: true)
+        let controller = makeController(hooks: hooks)
+        defer { controller.closeAll() }
+        // The card comes up with the movie, and becomes the GIF's once it is made.
+        let movie = try recording()
+        controller.present(movie)
+        controller.setStatus(.making(0.3), for: movie.id)
+        let card = try XCTUnwrap(controller.panels[movie.id]?.thumbnail)
+        card.layoutSubtreeIfNeeded()
+        XCTAssertFalse(card.allButtons.contains { $0.toolTip == "Upload (⌘U)" })
+        card.showHoverForSnapshot(true)
+        let corner = CGPoint(x: card.bounds.maxX - ThumbnailView.cornerInset - ThumbnailView.cornerButtonSize / 2,
+                             y: ThumbnailView.cornerInset + ThumbnailView.cornerButtonSize / 2)
+        XCTAssertFalse(card.hitTest(corner) is NSButton, "no button in its corner")
+        XCTAssertFalse(card.performKeyEquivalent(with: keyEvent("u", .command)))
+        XCTAssertFalse(controller.thumbnailMenu(movie.id).items.contains { $0.title == "Upload" })
+        XCTAssertEqual(hooks.uploads, 0)
+
+        let gif = try recording(.gif)
+        controller.update(Capture(id: movie.id, fileURL: gif.fileURL, pixelSize: gif.pixelSize, scale: gif.scale, kind: .recording,
+                                  screenRect: nil, displayID: 1, createdAt: gif.createdAt, savedURL: nil, media: .gif, duration: gif.duration))
+        controller.setStatus(.idle, for: movie.id)
+        XCTAssertTrue(card.allButtons.contains { $0.toolTip == "Upload (⌘U)" }, "the GIF is there")
+        XCTAssertTrue(card.performKeyEquivalent(with: keyEvent("u", .command)))
+        XCTAssertEqual(hooks.uploads, 1)
     }
 
     func testDoubleClickOpensARecordingInItsApp() throws {

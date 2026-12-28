@@ -201,16 +201,24 @@ final class UploadStatusCardTests: XCTestCase {
     }
 
     func testARecordingsCardShowsTheUploadToo() throws {
-        // A recording's card has no upload button, yet one uploaded after
-        // recording shows how it goes.
-        let view = makeView(showsUpload: false, media: .gif)
-        view.setStatus(.uploading(0.25))
-        view.layoutSubtreeIfNeeded()
-        XCTAssertEqual(view.statusText, "Uploading…")
-        XCTAssertEqual(view.allButtons.compactMap(\.toolTip), ["Cancel Upload"])
-        XCTAssertTrue(view.subviews.last === view.statusCover, "the status covers the badge, which would sit under the bar")
-        view.setStatus(.idle)
-        XCTAssertEqual(view.badgeText, "GIF")
+        // From its own Upload, or from one after recording, a recording's
+        // card shows how the upload goes, as a screenshot's does.
+        for (media, badge) in [(MediaType.gif, "GIF"), (.video, "0:03")] {
+            let view = ThumbnailView(captureID: UUID(), image: nil, size: CGSize(width: 220, height: 140), showsUpload: true,
+                                     media: media, duration: 3)
+            view.scheduleStatusEnd = { _, _ in {} }
+            view.layoutSubtreeIfNeeded()
+            view.setStatus(.uploading(0.25))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(view.statusText, "Uploading…")
+            XCTAssertEqual(view.allButtons.compactMap(\.toolTip), ["Cancel Upload"])
+            XCTAssertTrue(view.subviews.last === view.statusCover, "the status covers the badge, which would sit under the bar")
+            view.setStatus(.done(link: "https://example.com/s/one", isPublic: true))
+            XCTAssertEqual(view.statusText, "Link copied")
+            view.setStatus(.idle)
+            XCTAssertEqual(view.badgeText, badge, "the badge is back")
+            XCTAssertTrue(view.allButtons.contains { $0.toolTip == "Upload (⌘U)" }, "\(media)")
+        }
     }
 
     // MARK: VoiceOver

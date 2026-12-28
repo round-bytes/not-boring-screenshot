@@ -410,7 +410,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// A thumbnail view for `capture`, wired to this controller.
     func makeThumbnail(for capture: Capture, size: CGSize) -> ThumbnailView {
         let thumbnail = ThumbnailView(captureID: capture.id, image: Self.thumbnailImage(for: capture, cardSize: size), size: size,
-                                      showsUpload: isUploadAvailable && !capture.media.isRecording, media: capture.media, duration: capture.duration)
+                                      showsUpload: isUploadAvailable, media: capture.media, duration: capture.duration)
         thumbnail.delegate = self
         return thumbnail
     }
@@ -577,16 +577,16 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         add("Save As…") { [weak self] in self?.saveAs($0) }
         let isRecording = capture?.media.isRecording ?? false, saved = capture?.savedURL
         let isVideo = capture?.media == .video
-        if !isRecording || isVideo || saved != nil { menu.addItem(.separator()) }
+        if !isRecording || isVideo || isUploadAvailable || saved != nil { menu.addItem(.separator()) }
         if isVideo {
             add("Trim…") { [weak self] in self?.thumbnailTrim($0) }
         }
         if !isRecording {
             add("Annotate") { [weak self] in self?.thumbnailAnnotate($0) }
             add("Pin") { [weak self] in self?.thumbnailPin($0) }
-            if isUploadAvailable {
-                add("Upload") { [weak self] in self?.thumbnailUpload($0) }
-            }
+        }
+        if isUploadAvailable {
+            add("Upload") { [weak self] in self?.thumbnailUpload($0) }
         }
         if let saved {
             add("Show in Finder") { _ in NSWorkspace.shared.activateFileViewerSelecting([saved]) }
