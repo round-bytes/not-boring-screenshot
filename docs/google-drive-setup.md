@@ -105,6 +105,12 @@ Again**. If the tab says "Google did not accept the client ID or secret",
 the secret does not belong to that client ID: paste both again under
 **Advanced**.
 
+If the client ID itself is wrong, belongs to a client that was deleted, or
+is not of type Desktop app, Google is likely to stop on an error page of its
+own in the browser and never come back to the app, which goes on waiting;
+**Try Again** would only repeat that. Press **Cancel** in the tab, correct
+the client ID under **Advanced**, press **Save**, and **Connect** again.
+
 ### If Google shows a warning
 
 Google may show a page saying that it has not verified the app. The app on

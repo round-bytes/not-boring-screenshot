@@ -1620,9 +1620,18 @@ asks nothing.
    the browser, with "Connected as" and your e-mail and "Anyone with the
    link can view". Close Settings while the browser waits, then allow
    access: Settings does not open again.
+   Choose another tab while the browser waits, then allow access: Settings
+   comes back on the Cloud tab, showing how the sign-in ended. Connect and
+   leave the browser for five minutes: the tab says "The sign-in took too
+   long. Try again.", and Settings stays where it is, behind what is in
+   front.
    With the right client ID and a wrong secret under Advanced, Connect and
    allow access: "Google did not accept the client ID or secret. Check
    them under Advanced.", marked as a failure, and Advanced opens.
+   With a client ID Google does not know (change one letter under
+   Advanced, Save), Connect: Google is expected to stop on an error page of
+   its own, and the tab keeps saying "Waiting for the browser…". Cancel,
+   put the right client ID back, Save and Connect: it signs in.
 3. Upload a screenshot from a thumbnail and one from the editor, a video
    and a finished GIF from their thumbnails (the upload button, ⌘U or the
    menu): each ends in "Link copied", and the link opens the capture in a
@@ -1636,6 +1645,13 @@ asks nothing.
    left in the folder. Start another and choose Cancel Upload in its
    thumbnail's menu: the same. Start another and close its thumbnail while
    it goes up: a notice tells how it ended.
+   Open a video's Trim window, then upload the video: Done is dimmed, and
+   its tooltip says "The recording is being uploaded."; Save As works. The
+   thumbnail's menu has Trim… dimmed, and ⌘E opens nothing. Once the link
+   is copied, Done and Trim… work again. Trim a long video and press Done:
+   while "Trimming…" counts up, the thumbnail's Upload button and ⌘U only
+   beep, and its menu has Upload dimmed ("The trimmed recording is being
+   saved."). Once it is saved, Upload sends the trimmed video.
 6. Tick "Upload to Cloud & copy link" in the Recording column of Settings ›
    General › After capture, then record a video and a GIF: each goes up when
    it is made (the GIF once its ring is full) and opens from its link.
