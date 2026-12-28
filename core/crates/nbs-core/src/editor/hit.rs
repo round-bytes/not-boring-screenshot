@@ -2,7 +2,7 @@
 //! shapes, rect-based effects, text and counters anywhere inside.
 
 use crate::document::{Annotation, Shape, metrics};
-use crate::geometry::{Point, Rect};
+use crate::geometry::{Point, Rect, curve_points};
 
 /// True when `p` hits `a`. `bounds` is its measured bounds; `tolerance` is
 /// in image pixels.
@@ -11,13 +11,21 @@ pub(crate) fn hits(a: &Annotation, bounds: Rect, p: Point, scale: f32, tolerance
     let reach = half + tolerance;
     match &a.shape {
         Shape::Line { from, to } => segment_distance(p, *from, *to) <= reach,
-        Shape::Arrow { from, to } => {
-            segment_distance(p, *from, *to) <= metrics::arrow_reach_px(&a.style, scale) + tolerance
+        Shape::Arrow { from, to, via } => {
+            let reach = metrics::arrow_reach_px(&a.style, scale) + tolerance;
+            match via {
+                Some(via) => curve_points(*from, *via, *to)
+                    .windows(2)
+                    .any(|w| segment_distance(p, w[0], w[1]) <= reach),
+                None => segment_distance(p, *from, *to) <= reach,
+            }
         }
         Shape::Pencil { points } => match points.as_slice() {
             [] => false,
             [only] => only.distance(p) <= reach,
-            _ => points.windows(2).any(|w| segment_distance(p, w[0], w[1]) <= reach),
+            _ => points
+                .windows(2)
+                .any(|w| segment_distance(p, w[0], w[1]) <= reach),
         },
         Shape::Rectangle { rect } => {
             let r = rect.normalised();
@@ -50,7 +58,10 @@ pub(crate) fn hits(a: &Annotation, bounds: Rect, p: Point, scale: f32, tolerance
             // A circle, or a capsule for a long label.
             let r = bounds.h / 2.0;
             let half_length = (bounds.w / 2.0 - r).max(0.0);
-            let ends = (Point::new(center.x - half_length, center.y), Point::new(center.x + half_length, center.y));
+            let ends = (
+                Point::new(center.x - half_length, center.y),
+                Point::new(center.x + half_length, center.y),
+            );
             segment_distance(p, ends.0, ends.1) <= r + tolerance
         }
     }
@@ -77,7 +88,11 @@ pub(crate) fn segment_distance(p: Point, a: Point, b: Point) -> f32 {
 fn ellipse_distance(p: Point, c: Point, rx: f32, ry: f32) -> f32 {
     let (dx, dy) = (p.x - c.x, p.y - c.y);
     if rx <= f32::EPSILON || ry <= f32::EPSILON {
-        return segment_distance(p, Point::new(c.x - rx, c.y - ry), Point::new(c.x + rx, c.y + ry));
+        return segment_distance(
+            p,
+            Point::new(c.x - rx, c.y - ry),
+            Point::new(c.x + rx, c.y + ry),
+        );
     }
     let d = dx.hypot(dy);
     if d <= f32::EPSILON {
@@ -95,24 +110,50 @@ mod tests {
     use crate::document::Style;
 
     fn ann(shape: Shape, filled: bool) -> Annotation {
-        Annotation { id: 1, shape, style: Style { filled, ..Style::default() } }
+        Annotation {
+            id: 1,
+            shape,
+            style: Style {
+                filled,
+                ..Style::default()
+            },
+        }
     }
 
     #[test]
     fn ellipse_outline_is_hit_and_its_centre_is_not() {
-        let a = ann(Shape::Ellipse { rect: Rect::new(0., 0., 200., 100.) }, false);
+        let a = ann(
+            Shape::Ellipse {
+                rect: Rect::new(0., 0., 200., 100.),
+            },
+            false,
+        );
         let b = Rect::new(0., 0., 200., 100.);
         assert!(hits(&a, b, Point::new(200., 50.), 1.0, 6.0));
         assert!(hits(&a, b, Point::new(100., 2.), 1.0, 6.0));
         assert!(!hits(&a, b, Point::new(100., 50.), 1.0, 6.0));
-        let f = ann(Shape::Ellipse { rect: Rect::new(0., 0., 200., 100.) }, true);
+        let f = ann(
+            Shape::Ellipse {
+                rect: Rect::new(0., 0., 200., 100.),
+            },
+            true,
+        );
         assert!(hits(&f, b, Point::new(100., 50.), 1.0, 6.0));
         assert!(!hits(&f, b, Point::new(5., 5.), 1.0, 6.0));
     }
 
     #[test]
     fn pencil_is_hit_along_its_segments() {
-        let a = ann(Shape::Pencil { points: vec![Point::new(0., 0.), Point::new(100., 0.), Point::new(100., 100.)] }, false);
+        let a = ann(
+            Shape::Pencil {
+                points: vec![
+                    Point::new(0., 0.),
+                    Point::new(100., 0.),
+                    Point::new(100., 100.),
+                ],
+            },
+            false,
+        );
         let b = Rect::new(0., 0., 100., 100.);
         assert!(hits(&a, b, Point::new(50., 4.), 1.0, 6.0));
         assert!(hits(&a, b, Point::new(96., 60.), 1.0, 6.0));

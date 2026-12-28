@@ -29,8 +29,3 @@ final class FakeSystemShortcuts: SystemShortcutReading {
         return state
     }
 }
-
-/// A clock the test moves by hand.
-final class FakeClock {
-    var now = Date(timeIntervalSince1970: 1_800_000_000)
-}

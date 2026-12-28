@@ -145,9 +145,9 @@ final class RecordedCaptureTests: XCTestCase {
         controller.present(movie)
         controller.present(gif)
         XCTAssertEqual(controller.thumbnailMenu(movie.id).items.map(\.title),
-                       ["Copy", "Save", "Save As…", "", "Trim…", "Upload", "", "Delete", "Close", "Close All"])
+                       ["Copy", "Save", "Save As…", "Save All", "", "Trim…", "Upload", "", "Delete", "Close", "Close All"])
         XCTAssertEqual(controller.thumbnailMenu(gif.id).items.map(\.title),
-                       ["Copy", "Save", "Save As…", "", "Upload", "", "Delete", "Close", "Close All"])
+                       ["Copy", "Save", "Save As…", "Save All", "", "Upload", "", "Delete", "Close", "Close All"])
     }
 
     /// While its GIF is being made a card has none of the three, and has

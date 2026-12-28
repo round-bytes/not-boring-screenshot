@@ -25,6 +25,22 @@ final class CaptureExclusionTests: XCTestCase {
         XCTAssertEqual(left(windows, hidesIcons: true), [3, 4, 5, 6], "Finder's own windows stay, on every display")
     }
 
+    func testDesktopWidgetsGoWithTheIconsAndBannersStay() {
+        let nc = "com.apple.notificationcenterui"
+        let all = windows + [ListedWindow(id: 8, owner: nc, layer: icons + 2), ListedWindow(id: 9, owner: nc, layer: 23)]
+        XCTAssertFalse(left(all, hidesIcons: true).contains(8), "the widget is left out")
+        XCTAssertTrue(left(all, hidesIcons: true).contains(9), "a banner stays")
+        XCTAssertTrue(left(all, hidesIcons: false).contains(8), "with the setting off widgets stay")
+        let recording = CaptureExclusions(recording: all, ownApp: own, keptOwn: [], hidesDesktopIcons: true)
+        XCTAssertEqual(recording.remaining(of: all).map(\.id).filter { $0 >= 8 }, [9])
+    }
+
+    func testWidgetsGoEvenWhenFinderHasNoIconWindow() {
+        let all = [ListedWindow(id: 8, owner: "com.apple.notificationcenterui", layer: -1),
+                   ListedWindow(id: 4, owner: "com.example.other", layer: 0)]
+        XCTAssertEqual(left(all, hidesIcons: true), [4])
+    }
+
     func testIconWindowsStayWhenTheSettingIsOff() {
         XCTAssertEqual(left(windows, hidesIcons: false), [1, 2, 3, 4, 5, 6])
     }

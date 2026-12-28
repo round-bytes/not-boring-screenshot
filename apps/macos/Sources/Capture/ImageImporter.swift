@@ -13,7 +13,7 @@ enum ImageImporter {
     static func importImage(at url: URL, into store: CaptureStore, displayID: CGDirectDisplayID) throws -> Capture {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else {
-            throw CaptureError.failed("\(url.lastPathComponent) could not be read as an image.")
+            throw CaptureError.failed(String(localized: .errorImageUnreadable(name: url.lastPathComponent)))
         }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let dpi = (properties?[kCGImagePropertyDPIWidth] as? Double) ?? 72
@@ -45,9 +45,9 @@ enum ImageImporter {
 
     /// The standard Open panel for PNG and JPEG. nil when cancelled.
     @MainActor
-    static func chooseFile(prompt: String) -> URL? {
+    static func chooseFile(prompt: String, also types: [UTType] = []) -> URL? {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = contentTypes
+        panel.allowedContentTypes = contentTypes + types
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.prompt = prompt

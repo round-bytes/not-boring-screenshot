@@ -28,6 +28,15 @@ final class RecordingFlow: RecordingFlowing {
     /// The display a window is on, and where a window is now.
     private let windowDisplay: (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)?
     private let windowFrame: (CGWindowID) -> CGRect?
+    /// Hears clicks for the video editor; nil hears none.
+    private let tracker: ClickListening?
+    private let focus: FocusControlling?
+    /// Where the pointer is now, in global coordinates; nil follows none.
+    private let pointer: (() -> CGPoint)?
+    private var following: Task<Void, Never>?
+    /// Set from the moment a recording asks for Do Not Disturb until it ends;
+    /// true when it was turned on.
+    private var quieting: Task<Bool, Never>?
     private var isCountingDown = false
     /// While a recording that was chosen waits for the camera; false again
     /// when it is called off.
@@ -42,14 +51,17 @@ final class RecordingFlow: RecordingFlowing {
          openSettings: @escaping (RecordingPermission) -> Void = { $0.openSettings() },
          countdown: CountingDown? = nil, displays: DisplayIdentifying = SystemDisplays(), stage: RecordingStage? = nil,
          windowDisplay: @escaping (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)? = CaptureCoordinator.displayContaining,
-         windowFrame: @escaping (CGWindowID) -> CGRect? = RecordingWatch.frame(of:)) {
+         windowFrame: @escaping (CGWindowID) -> CGRect? = RecordingWatch.frame(of:), tracker: ClickListening? = nil, focus: FocusControlling? = nil, pointer: (() -> CGPoint)? = nil) {
+        self.pointer = pointer
+        self.tracker = tracker
+        self.focus = focus
         self.session = session
         self.overlay = overlay
         self.settings = settings
         self.notices = notices
         self.openSettings = openSettings
         inPicture = InPicture(inputs: inputs, settings: settings, notices: notices)
-        self.countdown = countdown ?? SelfTimerController(name: "Recording")
+        self.countdown = countdown ?? SelfTimerController(name: String(localized: .cardRecording))
         self.stage = stage ?? RecordingStage()
         self.windowDisplay = windowDisplay
         self.windowFrame = windowFrame
@@ -58,6 +70,8 @@ final class RecordingFlow: RecordingFlowing {
         selections = LastSelectionStore(settings: settings, displays: displays, slot: \.lastRecordingSelections)
         self.stage.onControl = { [weak self] in self?.perform($0) }
         chooser.onRefused = { [weak self] in self?.tell($0, $1) }
+        session.onPresenterOverlay = { [weak self] in self?.inPicture.presenterOverlay($0) }
+        session.onMicrophoneLevel = { [weak self] in self?.stage.controls?.showMicrophone(level: $0) }
         // `@Published` sends each value before the session has it.
         sessionObserver = session.$state.combineLatest(session.$elapsed).dropFirst().sink { [weak self] state, elapsed in
             MainActor.assumeIsolated { self?.follow(state, elapsed: elapsed) }
@@ -88,7 +102,7 @@ final class RecordingFlow: RecordingFlowing {
         let isWholeDisplay = choice.target == .display(choice.area.displayID)
         // Up before the overlay goes, so the screen does not flash.
         if settings.dimScreenWhileRecording && !isWholeDisplay { stage.dim(around: choice.area) }
-        if case .window = choice.target { tellWhatAWindowLacks() } else { inPicture.show(in: choice.area.rect) }
+        inPicture.show(in: choice.area.rect)
         overlay.dismiss()
         guard await countDownIfWanted(), await prepare() else {
             inPicture.clear()
@@ -99,7 +113,10 @@ final class RecordingFlow: RecordingFlowing {
         if case .window = target {} else {
             selections.remember(self.area.rect, display: self.area.displayID, screenFrame: self.area.screenFrame)
         }
-        await session.start(target, options(for: choice.media), as: choice.media)
+        var options = options(for: choice.media)
+        options.includesOverlays = !inPicture.panels.isEmpty
+        options.hidesNotifications = settings.hideNotificationsInRecordings
+        await session.start(target, options, as: choice.media)
     }
 
     /// What goes into the picture is there before the first one is taken.
@@ -114,30 +131,26 @@ final class RecordingFlow: RecordingFlowing {
     private func options(for media: MediaType) -> RecordingOptions {
         // Without sound, which a GIF does not have.
         guard media != .gif else { return RecordingOptions(fps: settings.gifFPS, showsCursor: settings.showCursorInRecordings) }
+        let later = settings.editPointerLater && settings.showCursorInRecordings && pointer != nil
         return RecordingOptions(fps: settings.videoFPS.framesPerSecond, maxHeight: settings.maxVideoResolution.maxHeight,
-                                scaleTo1x: settings.scaleRetinaVideosTo1x, showsCursor: settings.showCursorInRecordings,
+                                scaleTo1x: settings.scaleRetinaVideosTo1x, showsCursor: settings.showCursorInRecordings && !later,
                                 recordsComputerAudio: settings.recordComputerAudio, recordsMicrophone: settings.recordMicrophone,
-                                microphoneID: settings.microphoneDeviceID, isMono: settings.recordAudioInMono)
+                                microphoneID: settings.microphoneDeviceID, isMono: settings.recordAudioInMono,
+                                mergesSound: settings.recordAudioOnOneTrack,
+                                addsPointerAfter: later)
     }
 
     /// A part of the recording stays off.
     private func tell(_ permission: RecordingPermission, _ refusal: PermissionRefusal) {
-        let open = Notice.Action(title: "Open Settings", name: "Open the \(permission.settingsName) Settings") { [weak self] in
+        let open = Notice.Action(title: String(localized: .settingsRecordingOpenSystemSettings), name: String(localized: .settingsRecordingOpenNamedSettings(name: permission.settingsName))) { [weak self] in
             // The overlay would cover them.
             self?.overlay.cancel()
             self?.openSettings(permission)
         }
         // The system's question has a button of its own, and this app is not
         // listed in the settings before it has asked.
-        notices.show(Notice(title: "\(permission.toggle) Off", detail: permission.explanation(refusal), role: permission.role,
+        notices.show(Notice(title: String(localized: .recordingPartOff(part: permission.toggle)), detail: permission.explanation(refusal), role: permission.role,
                             action: refusal == .refused ? open : nil, seconds: 8))
-    }
-
-    /// A window is recorded by itself, without what lies over it.
-    private func tellWhatAWindowLacks() {
-        guard settings.highlightClicks || settings.showKeystrokes || settings.showCamera else { return }
-        notices.show(Notice(title: "Recording a Window", detail: "Clicks, keystrokes and the camera show only when an area or the whole screen is recorded.",
-                            role: .captureWindow, seconds: 5))
     }
 
     /// Stops what is being recorded, or ends the countdown to it; false when
@@ -186,13 +199,71 @@ final class RecordingFlow: RecordingFlowing {
         case .idle, .finishing:
             stage.clear()
             inPicture.clear()
+            tracker?.stop()
+            endQuiet()
+            following?.cancel()
+            following = nil
         case .recording:
+            tracker?.start { [weak self] in self?.note(click: $0) }
+            beginQuiet()
+            followPointer()
             if settings.showRecordingControls && stage.controls == nil { stage.showControls(beside: area) }
             followWindow()
         case .paused: followWindow()
         case .starting: break
         }
         stage.show(state, elapsed: elapsed)
+    }
+
+    private func beginQuiet() {
+        guard quieting == nil, settings.hideNotificationsInRecordings, let focus else { return }
+        quieting = Task { [weak self] in
+            let done = await focus.setDoNotDisturb(true)
+            if !done { self?.tellNotQuiet() }
+            return done
+        }
+    }
+
+    /// Off again, but only what was turned on here.
+    private func endQuiet() {
+        guard let quieting, let focus else { return }
+        self.quieting = nil
+        Task { if await quieting.value { _ = await focus.setDoNotDisturb(false) } }
+    }
+
+    private func tellNotQuiet() {
+        let open = Notice.Action(title: String(localized: .recordingOpenShortcuts), name: String(localized: .recordingOpenShortcuts)) {
+            ShortcutsFocus.openShortcuts()
+        }
+        notices.show(Notice(title: String(localized: .recordingFocusFailed),
+                            detail: String(localized: .recordingFocusSetUp(on: ShortcutsFocus.onName, off: ShortcutsFocus.offName)),
+                            role: .failure, action: open, seconds: 10))
+    }
+
+    /// Where in the picture a click at `point` (global) was.
+    private func note(click point: CGPoint) {
+        guard let (at, _) = inPicture(point) else { return }
+        session.noteClick(at: at)
+    }
+
+    /// `point` as a share of the recorded picture, and how many points wide
+    /// that picture is.
+    private func inPicture(_ point: CGPoint) -> (CGPoint, CGFloat)? {
+        let shown: CGRect
+        if case .display = session.target { shown = area.screenFrame } else { shown = area.rect }
+        guard shown.width > 0, shown.height > 0 else { return nil }
+        return (CGPoint(x: (point.x - shown.minX) / shown.width, y: (point.y - shown.minY) / shown.height), shown.width)
+    }
+
+    /// Thirty times a second, for as long as it records.
+    private func followPointer() {
+        guard following == nil, let pointer else { return }
+        following = Task { [weak self] in
+            while !Task.isCancelled {
+                if let self, let (at, wide) = self.inPicture(pointer()) { self.session.notePointer(at: at, pointsWide: wide) }
+                try? await Task.sleep(for: .milliseconds(33))
+            }
+        }
     }
 
     /// The displays were rearranged.
@@ -210,5 +281,6 @@ final class RecordingFlow: RecordingFlowing {
         let display = windowDisplay(frame) ?? (area.displayID, area.screenFrame)
         area = (frame, display.id, display.frame)
         stage.move(to: area)
+        inPicture.move(to: frame)
     }
 }

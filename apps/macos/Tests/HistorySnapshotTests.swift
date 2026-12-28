@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import XCTest
 @testable import NotBoringScreenshot
 
@@ -44,23 +45,23 @@ final class HistorySnapshotTests: XCTestCase {
                     let size = sizes[i % sizes.count], id = UUID(), file = tmp.appendingPathComponent("\(id).png")
                     try ImageFileWriter.writePNG(picture(size, tone: CGFloat(i % 7) / 7), scale: 2, to: file)
                     history.record(Capture(id: id, fileURL: file, pixelSize: size, scale: 2, kind: .area, screenRect: nil, displayID: 1,
-                                           createdAt: Date(timeIntervalSinceNow: -Double(i) * 9000), savedURL: nil))
+                                           createdAt: Date(timeIntervalSinceNow: -Double(i) * 9000), savedURL: nil), sourceApp: "com.apple.finder")
                 }
-                let controller = HistoryWindowController(history: history, isOff: { retention == .never }, perform: { _, _ in }, openSettings: {},
-                                                         onOpen: {}, onClose: {})
+                Glass.usesSystemMaterials = false
+                defer { Glass.usesSystemMaterials = true }
+                let controller = HistoryWindowController(history: history, isOff: { retention == .never }, perform: { _, _ in }, openSettings: {})
+                controller.appIcon = { _ in NSWorkspace.shared.icon(for: .application) }
                 defer { controller.close() }
                 let window = try XCTUnwrap(controller.window)
                 window.appearance = NSAppearance(named: appearance)
                 controller.show()
-                controller.select(history.entries.first?.id)
-                let view = try XCTUnwrap(window.contentView?.superview)
+                window.setFrame(CGRect(x: 0, y: 0, width: 1200, height: 300), display: false)
+                let view = try XCTUnwrap(window.contentView)
                 view.layoutSubtreeIfNeeded()
                 for entry in history.entries { _ = await controller.thumbnail(for: entry.id) }
                 try await Task.sleep(for: .milliseconds(100))
                 controller.reload()
                 view.layoutSubtreeIfNeeded()
-                let clear = window.toolbar?.items.first { $0.itemIdentifier.rawValue == "clear" }
-                XCTAssertEqual(clear?.isEnabled, count > 0, name)
                 let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
                 view.cacheDisplay(in: view.bounds, to: rep)
                 try XCTUnwrap(rep.representation(using: .png, properties: [:]))

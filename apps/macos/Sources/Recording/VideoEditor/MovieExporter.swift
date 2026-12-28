@@ -11,7 +11,9 @@ enum MovieExporter {
     /// `destination` must not exist. Cancelling the task ends it with a
     /// `CancellationError`; no file is left then, nor after a failure.
     /// `progress` goes from 0 to 1, on any thread.
+    /// With a `composition` the pictures are drawn through it.
     static func export(_ source: URL, range: CMTimeRange, muteAudio: Bool, to destination: URL,
+                       options: ExportOptions = ExportOptions(), composition: AVVideoComposition? = nil,
                        progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
         let asset = AVURLAsset(url: source)
         let range = range.intersection(CMTimeRange(start: .zero, duration: try await asset.load(.duration)))
@@ -22,8 +24,12 @@ enum MovieExporter {
         let reader = try AVAssetReader(asset: asset), writer = try AVAssetWriter(outputURL: destination, fileType: .mp4)
         reader.timeRange = range
         writer.movieTimeScale = MovieWriter.timescale
-        var strands = [try await strand(ofPictures: pictures, in: range, from: reader, to: writer)]
-        for sound in sounds { strands.append(try await strand(copying: sound, from: reader, to: writer)) }
+        var strands = [try await strand(ofPictures: pictures, in: range, options: options, composition: composition, from: reader, to: writer)]
+        if options.changesSound, !sounds.isEmpty {
+            strands.append(try strand(mixing: sounds, options: options, from: reader, to: writer))
+        } else {
+            for sound in sounds { strands.append(try await strand(copying: sound, from: reader, to: writer)) }
+        }
 
         guard writer.startWriting() else { throw writer.error ?? MovieWriter.Failure.unsupported }
         do {
@@ -41,30 +47,81 @@ enum MovieExporter {
         }
     }
 
+    /// Puts every sound of `movie` on one track, in place; the pictures are
+    /// copied. A failure leaves the movie as it was.
+    static func mergeSound(in movie: URL, isMono: Bool) async throws {
+        let made = movie.appendingPathExtension("merged.mp4")
+        let length = try await AVURLAsset(url: movie).load(.duration)
+        try await export(movie, range: CMTimeRange(start: .zero, duration: length), muteAudio: false, to: made,
+                         options: ExportOptions(isMono: isMono, mergesSound: true))
+        do {
+            _ = try FileManager.default.replaceItemAt(movie, withItemAt: made)
+        } catch {
+            try? FileManager.default.removeItem(at: made)
+            throw error
+        }
+    }
+
     /// One track on its way from the recording to the new file.
     private struct Strand {
         let output: AVAssetReaderOutput
         let input: AVAssetWriterInput
     }
 
-    private static func strand(ofPictures track: AVAssetTrack, in range: CMTimeRange, from reader: AVAssetReader,
-                               to writer: AVAssetWriter) async throws -> Strand {
+    private static func strand(ofPictures track: AVAssetTrack, in range: CMTimeRange, options: ExportOptions,
+                               composition: AVVideoComposition?, from reader: AVAssetReader, to writer: AVAssetWriter) async throws -> Strand {
         let first = track.makeSampleCursor(presentationTimeStamp: range.start)
-        if first?.currentSampleSyncInfo.sampleIsFullSync.boolValue == true { return try await strand(copying: track, from: reader, to: writer) }
+        if composition == nil, !options.changesPictures, first?.currentSampleSyncInfo.sampleIsFullSync.boolValue == true {
+            return try await strand(copying: track, from: reader, to: writer)
+        }
         let (formats, transform, shortest) = try await track.load(.formatDescriptions, .preferredTransform, .minFrameDuration)
         guard let format = formats.first else { throw MovieWriter.Failure.nothingRecorded }
-        let size = CMVideoFormatDescriptionGetDimensions(format)
+        let own = CMVideoFormatDescriptionGetDimensions(format)
+        let size = composition?.renderSize ?? CGSize(width: Int(own.width), height: Int(own.height))
         // As fast as it gets anywhere: over a still screen the average says
         // little about the rest.
-        let fps = shortest.isNumeric && shortest > .zero ? Int((1 / shortest.seconds).rounded()) : 60
-        let settings = MovieWriter.pictureSettings(size: CGSize(width: Int(size.width), height: Int(size.height)), fps: min(max(fps, 1), 60))
+        let shortestShown = composition?.frameDuration ?? shortest
+        let fps = shortestShown.isNumeric && shortestShown > .zero ? Int((1 / shortestShown.seconds).rounded()) : 60
+        var settings = MovieWriter.pictureSettings(size: options.size(for: size), fps: min(max(fps, 1), 60))
+        if options.quality != .high, var compression = settings[AVVideoCompressionPropertiesKey] as? [String: Any],
+           let rate = compression[AVVideoAverageBitRateKey] as? Double {
+            compression[AVVideoAverageBitRateKey] = rate * options.quality.rate
+            settings[AVVideoCompressionPropertiesKey] = compression
+        }
+        settings[AVVideoScalingModeKey] = AVVideoScalingModeResizeAspect
         guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw MovieWriter.Failure.unsupported }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.transform = transform
         input.mediaTimeScale = MovieWriter.timescale
-        return try strand(AVAssetReaderTrackOutput(track: track, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-        ]), input, from: reader, to: writer)
+        let pixels = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
+        guard let composition else {
+            return try strand(AVAssetReaderTrackOutput(track: track, outputSettings: pixels), input, from: reader, to: writer)
+        }
+        let drawn = AVAssetReaderVideoCompositionOutput(videoTracks: [track], videoSettings: pixels)
+        drawn.videoComposition = composition
+        return try strand(drawn, input, from: reader, to: writer)
+    }
+
+    /// All the sounds as one, at the chosen volume.
+    private static func strand(mixing tracks: [AVAssetTrack], options: ExportOptions, from reader: AVAssetReader,
+                               to writer: AVAssetWriter) throws -> Strand {
+        let channels = options.isMono ? 1 : 2, rate = 48_000
+        let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: channels, AVSampleRateKey: rate, AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+        ])
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = tracks.map {
+            let parameters = AVMutableAudioMixInputParameters(track: $0)
+            parameters.setVolume(Float(options.volume), at: .zero)
+            return parameters
+        }
+        output.audioMix = mix
+        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: channels, AVSampleRateKey: rate,
+            AVEncoderBitRateKey: channels == 1 ? 96_000 : 160_000,
+        ])
+        return try strand(output, input, from: reader, to: writer)
     }
 
     private static func strand(copying track: AVAssetTrack, from reader: AVAssetReader, to writer: AVAssetWriter) async throws -> Strand {
@@ -77,7 +134,7 @@ enum MovieExporter {
         return try strand(AVAssetReaderTrackOutput(track: track, outputSettings: nil), input, from: reader, to: writer)
     }
 
-    private static func strand(_ output: AVAssetReaderTrackOutput, _ input: AVAssetWriterInput, from reader: AVAssetReader,
+    private static func strand(_ output: AVAssetReaderOutput, _ input: AVAssetWriterInput, from reader: AVAssetReader,
                                to writer: AVAssetWriter) throws -> Strand {
         output.alwaysCopiesSampleData = false
         input.expectsMediaDataInRealTime = false

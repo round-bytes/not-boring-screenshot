@@ -6,7 +6,7 @@ extension View {
     /// shortcut takes no space and is not shown or read out.
     func closesOnEscape(_ action: @escaping () -> Void) -> some View {
         background {
-            Button("Close", action: action)
+            Button(String(localized: .commonClose), action: action)
                 .keyboardShortcut(.cancelAction)
                 .frame(width: 0, height: 0)
                 .opacity(0)

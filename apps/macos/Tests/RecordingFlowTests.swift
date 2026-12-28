@@ -62,6 +62,8 @@ final class RecordingFlowTests: XCTestCase {
     private var cameras: FakeCameras!
     private var keys: FakeKeys!
     private var clicks: FakeClicks!
+    private var focus: FakeFocus!
+    private var pointerAt = CGPoint(x: 720, y: 450)
     private var notices: FakeNotices!
     private var settingsOpened: [RecordingPermission] = []
     private var clock: TestClock!
@@ -95,7 +97,7 @@ final class RecordingFlowTests: XCTestCase {
         settings.saveFolder = tmp
         shortcuts = RecordingShortcutStore(defaults: settings.userDefaults, isCloudAvailable: false)
         maker = FakeSourceMaker(); microphones = FakeMicrophones(); notices = FakeNotices(); settingsOpened = [];
-        cameras = FakeCameras(); keys = FakeKeys(); clicks = FakeClicks(); clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
+        cameras = FakeCameras(); keys = FakeKeys(); clicks = FakeClicks(); focus = FakeFocus(); clock = TestClock(); capturer = FakeCapturer(); displays = FakeDisplays()
         key = FakeCancelKey(); timerKey = FakeCancelKey(); seconds = FakeTicker(); beat = FakeTicker()
         finished = []; purposes = []; windowFrames = [w1.id: w1.frame]; looks = 0
         screens = [StageScreen(id: 1, frame: screen, visibleFrame: CGRect(x: 0, y: 70, width: 1440, height: 805)),
@@ -116,7 +118,7 @@ final class RecordingFlowTests: XCTestCase {
                              windowFrame: { [unowned self] in
                                  looks += 1
                                  return windowFrames[$0]
-                             })
+                             }, focus: focus, pointer: { [unowned self] in pointerAt })
         let permission = FakePermission(); permission.isGranted = true
         coordinator = CaptureCoordinator(
             capturer: capturer, permission: permission, permissionUI: FakePermissionUI(), selection: overlay, presenter: FakePresenter(),
@@ -174,6 +176,70 @@ final class RecordingFlowTests: XCTestCase {
     private func until(_ state: RecordingState) async throws {
         for _ in 0..<3000 where session.state != state { try await Task.sleep(for: .milliseconds(1)) }
         XCTAssertEqual(session.state, state)
+    }
+
+    // MARK: The pointer
+
+    func testThePointerIsFollowedWhileRecording() async throws {
+        try await record()
+        try film(seconds: 0.5)
+        try await Task.sleep(for: .milliseconds(100))
+        await session.stop()
+        let movie = try XCTUnwrap(finished.first).fileURL
+        let track = ClickTrack.read(beside: movie)
+        XCTAssertEqual(track.pointsWide, Double(half.width))
+        XCTAssertEqual(track.pointer.first?.x, 0.5)
+        XCTAssertEqual(track.pointer.first?.y, 0.5)
+        XCTAssertFalse(PointerTake.exists(beside: movie))
+    }
+
+    func testARecordingWhosePointerIsEditedLaterIsTakenWithoutIt() async throws {
+        settings.editPointerLater = true
+        try await record()
+        XCTAssertEqual(maker.requests.last?.1.showsCursor, false)
+        try film(seconds: 0.5)
+        try await Task.sleep(for: .milliseconds(100))
+        await session.stop()
+        let movie = try XCTUnwrap(finished.first).fileURL
+        XCTAssertTrue(PointerTake.exists(beside: movie))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: movie.path))
+    }
+
+    // MARK: Do Not Disturb
+
+    private func asked(_ expected: [Bool]) async throws {
+        for _ in 0..<1000 where focus.asked != expected { try await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertEqual(focus.asked, expected)
+    }
+
+    func testDoNotDisturbIsOnForTheRecordingOnly() async throws {
+        settings.hideNotificationsInRecordings = true
+        try await record()
+        try await asked([true])
+        await session.restart()
+        try await until(.recording)
+        try film(seconds: 0.5)
+        await session.stop()
+        try await asked([true, false])
+    }
+
+    func testDoNotDisturbIsLeftAloneUnlessChosen() async throws {
+        try await record()
+        await session.discard()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(focus.asked, [])
+    }
+
+    func testWithoutTheShortcutsTheUserIsToldAndNothingIsTurnedOff() async throws {
+        settings.hideNotificationsInRecordings = true
+        focus.works = false
+        try await record()
+        try await asked([true])
+        for _ in 0..<100 where notices.shown.isEmpty { await Task.yield() }
+        XCTAssertEqual(notices.shown.map(\.title), ["Do Not Disturb was not turned on"])
+        await session.discard()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(focus.asked, [true])
     }
 
     // MARK: Choosing
@@ -274,6 +340,12 @@ final class RecordingFlowTests: XCTestCase {
         await session.restart()
         XCTAssertEqual(asked, RecordingOptions(fps: 12, showsCursor: false)); XCTAssertEqual(microphones.opened.count, 0)
         XCTAssertTrue(settings.recordComputerAudio); XCTAssertTrue(settings.recordMicrophone)
+    }
+
+    func testOneTrackForTheSoundReachesTheSession() async throws {
+        settings.recordComputerAudio = true; settings.recordAudioOnOneTrack = true
+        try await open { press("\r", keyCode: 36) }
+        XCTAssertEqual(asked?.mergesSound, true)
     }
 
     func testOptionsReachTheSession() async throws {
@@ -789,16 +861,16 @@ final class RecordingFlowTests: XCTestCase {
         XCTAssertTrue(inPicture.panels.isEmpty)
     }
 
-    func testAWindowIsRecordedWithoutThemAndTheUserIsTold() async throws {
+    func testAWindowIsRecordedWithThemToo() async throws {
         try await recordWindow()
-        XCTAssertEqual(notices.shown.count, 0, "nothing is missing")
+        XCTAssertEqual(asked?.includesOverlays, false, "nothing to put over it")
         await session.discard()
-        (settings.highlightClicks, settings.showCamera, settings.showCursorInRecordings) = (true, true, false)
+        (settings.highlightClicks, settings.showCamera, settings.hideNotificationsInRecordings) = (true, true, true)
         try await recordWindow()
-        XCTAssertTrue(inPicture.panels.isEmpty); XCTAssertEqual(cameras.opened.count, 0); XCTAssertNil(clicks.onClick)
-        XCTAssertEqual(asked?.showsCursor, false, "the pointer is another matter")
-        XCTAssertEqual(notices.shown.count, 1); XCTAssertEqual(notices.shown.first?.detail.filter { $0 == "." }.count, 1)
-        XCTAssertTrue(settings.highlightClicks); XCTAssertTrue(settings.showCamera, "for the next area")
+        XCTAssertEqual(inPicture.panels.count, 2)
+        XCTAssertEqual(asked?.includesOverlays, true)
+        XCTAssertEqual(asked?.hidesNotifications, true)
+        XCTAssertEqual(notices.shown.count, 0)
     }
 
     func testCameraRefusedTurnsItOff() async throws {
@@ -948,15 +1020,16 @@ final class RecordingFlowTests: XCTestCase {
     func testTheCameraMenu() async throws {
         try await open {
             var menu = devices("Camera")
-            XCTAssertEqual(menu.items.map(\.title), ["System Default", "", "Built-in Camera", "USB Camera", "", "Size", "Small", "Medium", "Large"])
-            XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["System Default", "Medium"])
-            (menu.items.last as? ActionMenuItem)?.fire()
+            XCTAssertEqual(menu.items.map(\.title), ["System Default", "", "Built-in Camera", "USB Camera", "", "Size", "Small", "Medium", "Large",
+                                                     "", "Shape", "Circle", "Square", "Wide (16:9)"])
+            XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["System Default", "Medium", "Circle"])
+            (menu.items.first { $0.title == "Large" } as? ActionMenuItem)?.fire()
             XCTAssertEqual(settings.cameraSize, .large); XCTAssertFalse(grid.camera.isOn)
             (menu.items[3] as? ActionMenuItem)?.fire()
             await settle()
             XCTAssertEqual(settings.cameraDeviceID, "usb"); XCTAssertTrue(grid.camera.isOn, "choosing one turns it on")
             menu = devices("Camera")
-            XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["USB Camera", "Large"])
+            XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["USB Camera", "Large", "Circle"])
             pressReturn()
         }
         XCTAssertEqual(cameras.opened.last?.deviceID, "usb"); XCTAssertEqual(inPicture.camera?.frame.width, CameraSize.large.side)

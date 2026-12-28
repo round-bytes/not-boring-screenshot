@@ -31,28 +31,28 @@ struct AboutPane: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(MainMenu.appName).font(.title3.weight(.semibold))
-                        Text("Version \(AboutInfo.version())")
+                        Text(String(localized: .settingsAboutVersion(version: AboutInfo.version())))
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     }
                 }
             }
-            PaneRow("Core:") { Text(CoreBridge.version).textSelection(.enabled) }
-            PaneRow("Licence:") { Text("MIT") }
+            PaneRow(String(localized: .settingsAboutCore)) { Text(CoreBridge.version).textSelection(.enabled) }
+            PaneRow(String(localized: .settingsAboutLicence)) { Text("MIT") }
             PaneGap()
-            PaneRow("Source code:") { Link("GitHub", destination: AppEnvironment.repositoryURL) }
-            PaneRow("Feedback:") { Link("Report an Issue", destination: AppEnvironment.issuesURL) }
+            PaneRow(String(localized: .settingsAboutSourceCode)) { Link("GitHub", destination: AppEnvironment.repositoryURL) }
+            PaneRow(String(localized: .settingsAboutFeedback)) { Link(String(localized: .settingsAboutReportIssue), destination: AppEnvironment.issuesURL) }
             if acknowledgments != nil {
-                PaneRow("Third-party software:") {
-                    Button("Acknowledgments…") { showsAcknowledgments = true }
+                PaneRow(String(localized: .settingsAboutThirdParty)) {
+                    Button(String(localized: .settingsAboutAcknowledgments)) { showsAcknowledgments = true }
                 }
             }
             PaneGap()
-            PaneRow("Permission and keys:") {
-                Button("Welcome Guide…") { actions?.showWelcomeGuide() }
+            PaneRow(String(localized: .settingsAboutPermissionAndKeys)) {
+                Button(String(localized: .menuWelcomeGuide)) { actions?.showWelcomeGuide() }
             }
-            PaneRow("Screen Recording:") {
-                Button("Open Permissions…") { actions?.showPermissions() }
+            PaneRow(String(localized: .settingsAboutScreenRecording)) {
+                Button(String(localized: .settingsAboutOpenPermissions)) { actions?.showPermissions() }
             }
         }
         .sheet(isPresented: $showsAcknowledgments) {
@@ -77,7 +77,7 @@ struct AcknowledgmentsView: View {
             }
             .background(.background)
             .clipShape(RoundedRectangle(cornerRadius: 6))
-            Button("Done") { dismiss() }
+            Button(String(localized: .commonDone)) { dismiss() }
                 .keyboardShortcut(.defaultAction)
         }
         .padding(16)

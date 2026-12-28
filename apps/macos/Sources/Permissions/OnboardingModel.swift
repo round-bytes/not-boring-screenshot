@@ -4,30 +4,7 @@ import KeyboardShortcuts
 
 /// The welcome guide's steps, in order.
 enum OnboardingStep: String, CaseIterable {
-    case welcome, permission, shortcuts, tryIt, finish
-
-    var next: OnboardingStep? {
-        let all = Self.allCases
-        let i = all.firstIndex(of: self)!
-        return i + 1 < all.count ? all[i + 1] : nil
-    }
-
-    var previous: OnboardingStep? {
-        let all = Self.allCases
-        let i = all.firstIndex(of: self)!
-        return i > 0 ? all[i - 1] : nil
-    }
-
-    /// The SF Symbol at the top of the step (Welcome shows the app icon).
-    var symbol: String {
-        switch self {
-        case .welcome: return "hand.wave"
-        case .permission: return "rectangle.dashed.badge.record"
-        case .shortcuts: return "keyboard"
-        case .tryIt: return "viewfinder"
-        case .finish: return "menubar.rectangle"
-        }
-    }
+    case welcome, permission, defaultTool, systemKeys, launchAtLogin, desktopIcons, cloud, tweak, ready
 }
 
 /// The welcome guide: a resumable sequence of steps, one on screen at a
@@ -40,14 +17,11 @@ final class OnboardingModel: ObservableObject {
     @Published private(set) var step: OnboardingStep = .welcome {
         didSet {
             if isActive { storeProgress() }
-            if step != oldValue { enteredStep() }
         }
     }
     @Published private(set) var isGranted: Bool
     /// True while the guide is open and in progress.
     @Published private(set) var isActive = false
-    /// Reopened from the menu or Settings: every step can be passed freely.
-    @Published private(set) var isFreelyNavigable = false
     private(set) var hasRequestedOnce = false
     /// Whether the permission was already granted when this process started.
     /// macOS applies a grant to new processes only, so a grant that arrives
@@ -55,34 +29,38 @@ final class OnboardingModel: ObservableObject {
     let wasGrantedAtLaunch: Bool
 
     @Published private(set) var shortcutChoice: ShortcutChoice?
-    /// A capture arrived while the Try it step was showing.
-    @Published private(set) var tryItDone = false
-    /// The system screenshot keys, read while the shortcuts step is showing.
+    /// The system screenshot keys, read while a shortcut step is showing or
+    /// the app is waiting for them.
     @Published private(set) var systemState = SystemShortcutState.held
-    /// When the shortcuts step last appeared, for "Continue anyway".
-    private var shortcutsShownAt: Date?
+    /// Whether this walk asks to be the default screenshot tool, which also
+    /// asks about opening at login. Fixed when the walk starts, so that
+    /// taking the keys does not bring the login question back.
+    private var asksForDefaultTool = false
 
     private let permission: ScreenCapturePermission
     let settings: AppSettings
+    /// Whether this build can upload, and so asks where to.
+    private let offersCloud: Bool
     private let shortcuts: ShortcutStoring
     private let systemShortcuts: SystemShortcutReading
-    private let now: () -> Date
     private let pollInterval: TimeInterval
     private var timer: Timer?
+    /// Whether the guide's window is open and being kept up to date.
+    private var isWindowOpen = false
 
-    /// "Continue anyway" appears this long after the shortcuts step shows.
-    static let continueAnywayDelay: TimeInterval = 30
+    /// How often the system keys are read once the window is closed.
+    private static let idlePollInterval: TimeInterval = 5
 
     init(permission: ScreenCapturePermission, settings: AppSettings,
          shortcuts: ShortcutStoring? = nil,
          systemShortcuts: SystemShortcutReading? = nil,
-         now: @escaping () -> Date = Date.init,
+         offersCloud: Bool = true,
          pollInterval: TimeInterval = 1) {
         self.permission = permission
         self.settings = settings
+        self.offersCloud = offersCloud
         self.shortcuts = shortcuts ?? KeyboardShortcutsStore()
         self.systemShortcuts = systemShortcuts ?? CarbonSystemShortcuts()
-        self.now = now
         self.pollInterval = pollInterval
         let granted = permission.isGranted
         isGranted = granted
@@ -102,25 +80,20 @@ final class OnboardingModel: ObservableObject {
     // MARK: Navigation
 
     /// Opens the guide. `nil` resumes the stored step, else Welcome.
-    /// `freelyNavigable` (a reopened guide) lets every step be passed
-    /// without doing it.
-    func start(at requested: OnboardingStep?, freelyNavigable: Bool = false) {
-        if !isActive {
-            // A new walk through the guide starts without the last one's
-            // choice and capture.
-            shortcutChoice = nil
-            tryItDone = false
-        }
-        isFreelyNavigable = freelyNavigable
+    func start(at requested: OnboardingStep?) {
+        let isNewWalk = !isActive
+        // A new walk starts without the last one's choice.
+        if isNewWalk { shortcutChoice = nil }
         isActive = true
         var resumed = requested ?? settings.onboardingStep ?? .welcome
         // Resuming at the permission step in a process that already has the
         // permission: the app was restarted some other way than Relaunch to
         // Continue (macOS's own prompt, or the user quit and reopened it).
-        // The step is done; go on to the shortcuts.
+        // The step is done; go on.
         if requested == nil && resumed == .permission && wasGrantedAtLaunch {
-            resumed = .shortcuts
+            resumed = stepAfterPermission
         }
+        if isNewWalk { asksForDefaultTool = hasKeyToTake }
         step = resumed
         settings.onboardingRelaunching = false
         if settings.hasCompletedOnboarding {
@@ -134,6 +107,8 @@ final class OnboardingModel: ObservableObject {
         refresh()
     }
 
+    private var stepAfterPermission: OnboardingStep { hasKeyToTake ? .defaultTool : .launchAtLogin }
+
     /// Progress is kept only while the first run is unfinished.
     private func storeProgress() {
         guard !settings.hasCompletedOnboarding else { return }
@@ -142,38 +117,41 @@ final class OnboardingModel: ObservableObject {
 
     /// The guide opened again from the status menu or Settings › About.
     func reopen() {
-        start(at: .welcome, freelyNavigable: true)
+        start(at: .welcome)
     }
 
     /// Whether the relaunch is the way on from the permission step: granted,
     /// but only since this process started.
     var needsRelaunch: Bool { isGranted && !wasGrantedAtLaunch }
 
-    var canContinue: Bool {
-        switch step {
-        case .welcome, .tryIt, .finish: return true
-        case .permission: return isGranted && !needsRelaunch
-        case .shortcuts: return isFreelyNavigable || shortcutsSatisfied
+    /// The steps of this walk. Screen Recording is asked for only when the
+    /// app does not have it, the instructions for System Settings only when
+    /// macOS still holds a key the user said the app should take, and opening
+    /// at login on its own only when the default tool question did not ask.
+    var steps: [OnboardingStep] {
+        OnboardingStep.allCases.filter {
+            if $0 == step { return true }
+            switch $0 {
+            case .permission: return !wasGrantedAtLaunch || !isGranted
+            case .defaultTool: return asksForDefaultTool
+            case .systemKeys: return shortcutChoice == .replaceSystem && hasKeyToTake
+            case .launchAtLogin: return !asksForDefaultTool
+            case .cloud: return offersCloud
+            case .welcome, .desktopIcons, .tweak, .ready: return true
+            }
         }
     }
 
-    var canGoBack: Bool { step != .welcome }
+    /// Only the permission holds the guide up.
+    var canContinue: Bool {
+        step != .permission || (isGranted && !needsRelaunch)
+    }
 
     func advance() {
         guard canContinue else { return }
-        forceAdvance()
-    }
-
-    func back() {
-        guard let previous = step.previous else { return }
-        step = previous
-        refresh()
-    }
-
-    /// Moves on without the step's own condition ("Continue anyway").
-    func forceAdvance() {
-        if let next = step.next {
-            step = next
+        let all = steps
+        if let at = all.firstIndex(of: step), at + 1 < all.count {
+            step = all[at + 1]
             refresh()
         } else {
             finish()
@@ -187,27 +165,27 @@ final class OnboardingModel: ObservableObject {
         settings.onboardingStep = nil
     }
 
-    /// Done: the guide is complete and no step is stored.
+    /// The last step's button: the guide is complete and no step is stored.
     func finish() {
         isActive = false
         settings.hasCompletedOnboarding = true
         settings.onboardingStep = nil
     }
 
-    /// The window closed without Done. Progress is kept, except on the last
-    /// step, where closing counts as Done.
+    /// The window closed without finishing. Progress is kept, except on the
+    /// last step, where closing counts as finishing.
     func windowClosed() {
-        if step == .finish && isActive {
+        if step == .ready && isActive {
             finish()
         } else {
             isActive = false
         }
     }
 
-    /// Before relaunching for the permission: the guide resumes at the
-    /// shortcuts step in the new process (once, even after the first run).
+    /// Before relaunching for the permission: the guide resumes after that
+    /// step in the new process (once, even after the first run).
     func willRelaunch() {
-        settings.onboardingStep = .shortcuts
+        settings.onboardingStep = stepAfterPermission
         settings.onboardingRelaunching = true
     }
 
@@ -216,46 +194,44 @@ final class OnboardingModel: ObservableObject {
         start(at: .permission)
     }
 
-    // MARK: Try it
-
-    /// Any capture presented while Try it is showing completes it, whether
-    /// it came from the key or the menu.
-    func captureWasPresented() {
-        guard isActive, step == .tryIt else { return }
-        tryItDone = true
+    /// The key the user has for an action now, for the last step's picture.
+    func shortcutText(for name: KeyboardShortcuts.Name) -> String? {
+        shortcuts.shortcut(for: name)?.description
     }
 
-    /// The area-capture key the user actually has, read live; nil when none
-    /// is set (the step then points to the menu bar icon).
-    var tryItShortcut: String? {
-        shortcuts.shortcut(for: .captureArea)?.description
-    }
-
-    /// The footer's main button.
-    var continueTitle: String {
-        switch step {
-        case .tryIt: return tryItDone ? "Continue" : "Skip"
-        case .finish: return "Done"
-        case .welcome: return "Get Started"
-        case .permission, .shortcuts: return "Continue"
-        }
-    }
-
-    private func enteredStep() {
-        if step == .shortcuts {
-            shortcutsShownAt = now()
-        }
-    }
-
-    // MARK: Shortcuts step
+    // MARK: Shortcuts
 
     func choose(_ choice: ShortcutChoice) {
         shortcutChoice = choice
         switch choice {
-        case .replaceSystem: readSystemShortcuts(force: true)
-        case .alongside: giveBackClaimedKeys()
+        case .replaceSystem:
+            settings.wantsSystemShortcuts = true
+            readSystemShortcuts(force: true)
+        case .alongside:
+            settings.wantsSystemShortcuts = false
+            giveBackClaimedKeys()
         }
     }
+
+    /// Settings › Shortcuts › Use System Default Shortcuts: takes the keys
+    /// macOS has let go of and waits for the rest. False while it holds one.
+    @discardableResult
+    func takeSystemKeys() -> Bool {
+        choose(.replaceSystem)
+        resumeWaitingForSystemKeys()
+        return areSystemKeysTaken
+    }
+
+    /// The system keys whose action still has its factory default, so the key
+    /// is still to be taken. A shortcut the user recorded is left alone.
+    private var keysToTake: [SystemScreenshotKey] {
+        SystemScreenshotKey.allCases.filter { shortcuts.shortcut(for: $0.action) == $0.action.initialShortcut }
+    }
+
+    private var hasKeyToTake: Bool { !keysToTake.isEmpty }
+
+    /// Whether nothing is left to take.
+    var areSystemKeysTaken: Bool { keysToTake.isEmpty }
 
     /// Assigns ⇧⌘3 to Capture Fullscreen, ⇧⌘4 to Capture Area and ⇧⌘5 to
     /// All-In-One, each only if macOS no longer uses it and the action still has its factory
@@ -296,16 +272,6 @@ final class OnboardingModel: ObservableObject {
         objectWillChange.send()
     }
 
-    func status(of key: SystemScreenshotKey) -> SystemKeyStatus {
-        guard isFree(key) else { return .heldBySystem }
-        let current = shortcuts.shortcut(for: key.action)
-        if current == key.shortcut { return .yours }
-        if current != key.action.initialShortcut {
-            return .keptCustom(current.map { $0.description } ?? "none")
-        }
-        return .free
-    }
-
     private func isFree(_ key: SystemScreenshotKey) -> Bool {
         switch key {
         case .fullscreen: return systemState.fullscreenFree
@@ -314,40 +280,23 @@ final class OnboardingModel: ObservableObject {
         }
     }
 
-    /// Replace: the keys are the app's, or freed while the user keeps their
-    /// own shortcut for that action. Alongside: nothing to do.
-    var shortcutsSatisfied: Bool {
-        switch shortcutChoice {
-        case nil: return false
-        case .alongside: return true
-        case .replaceSystem:
-            return SystemScreenshotKey.allCases.allSatisfy { key in
-                switch status(of: key) {
-                case .yours, .keptCustom: return true
-                case .heldBySystem, .free: return false
-                }
-            }
-        }
-    }
-
-    /// Shown on the shortcuts step once one key is the app's, or after
-    /// `continueAnywayDelay`, when replacing is chosen but not finished.
-    var showsContinueAnyway: Bool {
-        guard step == .shortcuts, shortcutChoice == .replaceSystem, !canContinue else { return false }
-        if SystemScreenshotKey.allCases.contains(where: { status(of: $0) == .yours }) { return true }
-        guard let shown = shortcutsShownAt else { return false }
-        return now().timeIntervalSince(shown) >= Self.continueAnywayDelay
-    }
-
-    /// Reads the system table (shortcuts step only) and, when replacing is
-    /// chosen and the table changed, takes the keys that are free.
+    /// Reads the system table and takes the keys that are free, if the app is
+    /// meant to have them. Once none is left to take, the app stops waiting.
     private func readSystemShortcuts(force: Bool = false) {
         let state = systemShortcuts.screenshotState()
         let changed = state != systemState
         if changed { systemState = state }
-        if shortcutChoice == .replaceSystem && (changed || force) {
-            claimFreeSystemKeys()
-        }
+        guard settings.wantsSystemShortcuts else { return }
+        if changed || force { claimFreeSystemKeys() }
+        if keysToTake.isEmpty { settings.wantsSystemShortcuts = false }
+    }
+
+    /// At launch: the user asked for the keys and macOS had not let go of
+    /// them yet, so take any that are free now and keep watching.
+    func resumeWaitingForSystemKeys() {
+        guard settings.wantsSystemShortcuts else { return }
+        readSystemShortcuts(force: true)
+        if settings.wantsSystemShortcuts && timer == nil { schedule(every: Self.idlePollInterval) }
     }
 
     // MARK: Permission
@@ -370,25 +319,37 @@ final class OnboardingModel: ObservableObject {
         if granted != isGranted {
             isGranted = granted
         }
-        if isActive && step == .shortcuts {
+        if settings.wantsSystemShortcuts || (isActive && (step == .defaultTool || step == .systemKeys)) {
             readSystemShortcuts()
-            // "Continue anyway" depends on the time on the step.
-            objectWillChange.send()
         }
+        if !isWindowOpen && !settings.wantsSystemShortcuts { cancelTimer() }
     }
 
     /// Polls while the window is open, so the status updates when the user
     /// flips the switch in System Settings.
     func startPolling() {
-        guard timer == nil else { return }
-        let timer = Timer(timeInterval: pollInterval, repeats: true) { [weak self] _ in
+        isWindowOpen = true
+        schedule(every: pollInterval)
+    }
+
+    /// The window closed. Polling goes on, slowly, only while the app is
+    /// still waiting for macOS to let go of a key.
+    func stopPolling() {
+        isWindowOpen = false
+        cancelTimer()
+        if settings.wantsSystemShortcuts { schedule(every: Self.idlePollInterval) }
+    }
+
+    private func schedule(every interval: TimeInterval) {
+        cancelTimer()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
-    func stopPolling() {
+    private func cancelTimer() {
         timer?.invalidate()
         timer = nil
     }

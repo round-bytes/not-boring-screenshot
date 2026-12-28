@@ -96,7 +96,7 @@ struct PaneFailure: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Error: \(text)")
+        .accessibilityLabel(String(localized: .settingsErrorLabel(message: text)))
     }
 }
 

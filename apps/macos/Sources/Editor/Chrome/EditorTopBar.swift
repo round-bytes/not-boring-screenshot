@@ -27,41 +27,43 @@ final class EditorTopBar: NSView {
     let strip = ToolStripView()
     private(set) var panelButtons: [EditorPanel: PillButton] = [:]
     let colorPill = ColorPill()
-    let strokePill = MenuPill(name: "Stroke Width")
-    let fontSizePill = MenuPill(name: "Font Size")
-    let textStylePill = MenuPill(name: "Text Style")
-    let arrowStylePill = MenuPill(name: "Arrow Style")
-    let counterStylePill = MenuPill(name: "Numbering")
-    let redactionStylePill = MenuPill(name: "Redaction Style")
-    let spotlightFormPill = MenuPill(name: "Spotlight Shape")
-    let fillPill = PillButton(name: "Fill", parts: [])
-    let redactionStrengthPill = SliderPill(name: "Strength", range: 0...1, defaultValue: 0)
-    let spotlightStrengthPill = SliderPill(name: "Dimming", range: EditorTopBar.spotlightRange,
+    let strokePill = MenuPill(name: String(localized: .editorStrokeWidth))
+    let fontSizePill = MenuPill(name: String(localized: .editorFontSize))
+    /// Where the colours the user keeps are stored; none, no "My Colors".
+    weak var favorites: FavoriteColorKeeping?
+    let textStylePill = MenuPill(name: String(localized: .editorTextStyle))
+    let arrowStylePill = MenuPill(name: String(localized: .editorArrowStyle))
+    let counterStylePill = MenuPill(name: String(localized: .editorNumbering))
+    let redactionStylePill = MenuPill(name: String(localized: .editorRedactionStyle))
+    let spotlightFormPill = MenuPill(name: String(localized: .editorSpotlightShape))
+    let fillPill = PillButton(name: String(localized: .editorFill), parts: [])
+    let redactionStrengthPill = SliderPill(name: String(localized: .editorStrength), range: 0...1, defaultValue: 0)
+    let spotlightStrengthPill = SliderPill(name: String(localized: .editorDimming), range: EditorTopBar.spotlightRange,
                                            defaultValue: Double(spotlightDefaultStrength()))
-    let saveAsButton = PillButton(name: "Save As…", parts: [.text("Save As…")])
-    let doneButton = PillButton(name: "Done", parts: [.text("Done")], accent: true)
+    let saveAsButton = PillButton(name: String(localized: .commonSaveAs), parts: [.text(String(localized: .commonSaveAs))])
+    let doneButton = PillButton(name: String(localized: .commonDone), parts: [.text(String(localized: .commonDone))], accent: true)
 
     // Crop mode, in place of the strip and the options.
-    let aspectPill = MenuPill(name: "Aspect Ratio")
-    let widthField = FieldPill(name: "Width")
-    let swapButton = PillButton(name: "Swap Width and Height",
-                                parts: Icon.image(.swap, "Swap Width and Height").map { [.image($0)] } ?? [], square: true)
-    let heightField = FieldPill(name: "Height")
-    let canvasFillPill = ColorPill(name: "Canvas Fill")
-    let rotateButton = PillButton(name: "Rotate Left", parts: Icon.image(.rotate, "Rotate Left").map { [.image($0)] } ?? [],
+    let aspectPill = MenuPill(name: String(localized: .editorAspectRatio))
+    let widthField = FieldPill(name: String(localized: .editorWidth))
+    let swapButton = PillButton(name: String(localized: .editorSwapSides),
+                                parts: Icon.image(.swap, String(localized: .editorSwapSides)).map { [.image($0)] } ?? [], square: true)
+    let heightField = FieldPill(name: String(localized: .editorHeight))
+    let canvasFillPill = ColorPill(name: String(localized: .editorCanvasFill))
+    let rotateButton = PillButton(name: String(localized: .editorRotateLeft), parts: Icon.image(.rotate, String(localized: .editorRotateLeft)).map { [.image($0)] } ?? [],
                                   square: true)
-    let flipButton = PillButton(name: "Flip", parts: Icon.image(.flip, "Flip").map { [.image($0)] } ?? [], square: true)
-    let imageSizeLabel = LabelPill(text: "Image size:")
-    let imageSizePill = MenuPill(name: "Image Size")
+    let flipButton = PillButton(name: String(localized: .editorFlip), parts: Icon.image(.flip, String(localized: .editorFlip)).map { [.image($0)] } ?? [], square: true)
+    let imageSizeLabel = LabelPill(text: String(localized: .editorImageSizeLabel))
+    let imageSizePill = MenuPill(name: String(localized: .editorImageSize))
     /// Between the size fields and fill, and Rotate and Flip; between those
     /// and Image size.
     let cropDividers = [BarDivider(), BarDivider()]
-    let cancelButton = PillButton(name: "Cancel", parts: [.text("Cancel")])
-    let cropButton = PillButton(name: "Crop", parts: [.text("Crop")], accent: true)
+    let cancelButton = PillButton(name: String(localized: .commonCancel), parts: [.text(String(localized: .commonCancel))])
+    let cropButton = PillButton(name: String(localized: .editorCrop), parts: [.text(String(localized: .editorCrop))], accent: true)
     static let imageScales: [(title: String, scale: Float)] = [("100%", 1), ("75%", 0.75), ("50%", 0.5), ("25%", 0.25)]
     static let cropAspects: [(title: String, choice: CropAspectChoice)] = [
-        ("Freeform", .freeform), ("Original", .original), ("1:1", .ratio(1, 1)), ("4:3", .ratio(4, 3)), ("3:2", .ratio(3, 2)),
-        ("16:9", .ratio(16, 9)), ("9:16", .ratio(9, 16)), ("Custom Ratio…", .custom),
+        (String(localized: .editorFreeform), .freeform), (String(localized: .settingsOptionOriginal), .original), ("1:1", .ratio(1, 1)), ("4:3", .ratio(4, 3)), ("5:4", .ratio(5, 4)), ("3:2", .ratio(3, 2)),
+        ("16:9", .ratio(16, 9)), ("9:16", .ratio(9, 16)), (String(localized: .editorCustomRatio), .custom),
     ]
     private let background = Glass.barBackground()
     private let separator = SeparatorLine()
@@ -79,8 +81,8 @@ final class EditorTopBar: NSView {
         super.init(frame: frame)
         addSubview(background)
         addSubview(separator)
-        let panels: [(EditorPanel, Icon.Role, String)] = [(.crop, .crop, "Crop"), (.addScreenshot, .addScreenshot, "Add Screenshot"),
-                                                          (.background, .background, "Background")]
+        let panels: [(EditorPanel, Icon.Role, String)] = [(.crop, .crop, String(localized: .editorCrop)), (.addScreenshot, .addScreenshot, String(localized: .editorAddScreenshot)),
+                                                          (.background, .background, String(localized: .backgroundTitle))]
         for (panel, role, name) in panels {
             let button = PillButton(name: name, parts: Icon.image(role, name).map { [.image($0)] } ?? [], square: true)
             button.onPress = { [weak self] in self?.delegate?.topBarTogglePanel(panel) }
@@ -96,14 +98,14 @@ final class EditorTopBar: NSView {
         addSubview(doneButton)
         doneButton.body.keyEquivalent = "\r"
         doneButton.body.keyEquivalentModifierMask = [.command]
-        doneButton.body.toolTip = "Done (⌘↩)"
+        doneButton.body.toolTip = String(localized: .editorDoneHint)
         saveAsButton.onPress = { [weak self] in self?.delegate?.topBarSaveAs() }
         doneButton.onPress = { [weak self] in self?.delegate?.topBarDone() }
         wireOptions()
         wireCrop()
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
-        setAccessibilityLabel("Annotate")
+        setAccessibilityLabel(String(localized: .editorAnnotate))
     }
 
     @available(*, unavailable)
@@ -153,14 +155,14 @@ final class EditorTopBar: NSView {
         colorPill.showsName = state.colorNames
         strokePill.shown = [.image(Icon.strokeSample(width: CGFloat(style.strokeWidth), Self.points(style.strokeWidth)))]
         fontSizePill.shown = [.text(Self.points(style.fontSize))]
-        textStylePill.shown = Self.image(Self.textStyles.first { $0.style == style.textStyle }?.role ?? .textPlain, "Text Style")
-        arrowStylePill.shown = Self.image(Self.arrowStyles.first { $0.style == style.arrowStyle }?.role ?? .arrowTapered, "Arrow Style")
+        textStylePill.shown = Self.image(Self.textStyles.first { $0.style == style.textStyle }?.role ?? .textPlain, String(localized: .editorTextStyle))
+        arrowStylePill.shown = Self.image(Self.arrowStyles.first { $0.style == style.arrowStyle }?.role ?? .arrowTapered, String(localized: .editorArrowStyle))
         counterStylePill.shown = [.text(Self.counterStyles.first { $0.style == style.counterStyle }?.title ?? "123")]
-        redactionStylePill.shown = [.text(EditorTools.redactionStyles.first { $0.style == state.redaction }?.name ?? "Pixelate")]
+        redactionStylePill.shown = [.text(EditorTools.redactionStyles.first { $0.style == state.redaction }?.name ?? String(localized: .toolPixelate))]
         spotlightFormPill.shown = Self.image(Self.spotlightForms.first { $0.form == state.spotlightForm }?.role ?? .formRoundedRect,
-                                             "Spotlight Shape")
-        fillPill.body.parts = Self.image(style.filled ? .filledEllipse : .ellipse, style.filled ? "Filled" : "Outline")
-        fillPill.body.setAccessibilityValue(style.filled ? "Filled" : "Outline")
+                                             String(localized: .editorSpotlightShape))
+        fillPill.body.parts = Self.image(style.filled ? .filledEllipse : .ellipse, style.filled ? String(localized: .editorFilled) : String(localized: .editorOutline))
+        fillPill.body.setAccessibilityValue(style.filled ? String(localized: .editorFilled) : String(localized: .editorOutline))
         redactionStrengthPill.value = style.effectStrength
         spotlightStrengthPill.value = state.spotlightStrength
         saveAsButton.isEnabled = state.canFinish
@@ -181,10 +183,10 @@ final class EditorTopBar: NSView {
 
     /// What the aspect popup reads.
     static func title(of crop: CropChromeState) -> String {
-        if crop.isCustom { return "Custom" }
+        if crop.isCustom { return String(localized: .editorCustom) }
         switch crop.aspect {
-        case .freeform: return "Freeform"
-        case .original: return "Original"
+        case .freeform: return String(localized: .editorFreeform)
+        case .original: return String(localized: .settingsOptionOriginal)
         case .ratio(let w, let h): return "\(w):\(h)"
         }
     }
@@ -209,7 +211,7 @@ final class EditorTopBar: NSView {
             })
         }
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(title: "Custom…", checked: !matched) { [weak self] in self?.cropDelegate?.cropCustomImageSize() })
+        menu.addItem(ActionMenuItem(title: String(localized: .editorCustomEllipsis), checked: !matched) { [weak self] in self?.cropDelegate?.cropCustomImageSize() })
         return menu
     }
 
@@ -272,11 +274,13 @@ final class EditorTopBar: NSView {
         widthField.field.nextKeyView = heightField.field
         canvasFillPill.onPress = { [weak self] in
             guard let self else { return }
-            ScreenPresence.show(ColorPopover.make(self.makeCanvasFillPalette()), below: self.canvasFillPill)
+            ScreenPresence.show(ColorPopover.make(self.makeCanvasFillPalette()) { [weak self] in
+                self?.makeCanvasFillPicker() ?? ColorPickerView(current: EditorPalette.presets[0].ffi, store: nil)
+            }, below: self.canvasFillPill)
         }
-        rotateButton.body.toolTip = "Rotate Left"
+        rotateButton.body.toolTip = String(localized: .editorRotateLeft)
         rotateButton.onPress = { [weak self] in self?.cropDelegate?.cropRotate() }
-        flipButton.body.toolTip = "Flip (Option-click flips top to bottom)"
+        flipButton.body.toolTip = String(localized: .editorFlipHint)
         flipButton.onPress = { [weak self] in
             let vertical = NSApp.currentEvent?.modifierFlags.contains(.option) ?? false
             self?.cropDelegate?.cropFlip(vertical: vertical)
@@ -289,19 +293,14 @@ final class EditorTopBar: NSView {
         let palette = ColorPaletteView(current: state?.crop?.fill ?? FfiColor(r: 0, g: 0, b: 0, a: 255),
                                        showsNames: state?.colorNames ?? false)
         palette.onChoose = { [weak self] color in self?.cropDelegate?.cropSetFill(color) }
-        palette.onOther = { [weak self] in
-            guard let self else { return }
-            let panel = NSColorPanel.shared
-            panel.setTarget(self)
-            panel.setAction(#selector(self.canvasFillPanelChanged(_:)))
-            if let fill = self.state?.crop?.fill { panel.color = EditorPalette.color(fill) }
-            ScreenPresence.showColorPanel()
-        }
         return palette
     }
 
-    @objc private func canvasFillPanelChanged(_ sender: NSColorPanel) {
-        cropDelegate?.cropSetFill(EditorPalette.ffi(sender.color))
+    /// The picker the canvas fill palette grows into.
+    func makeCanvasFillPicker() -> ColorPickerView {
+        let picker = ColorPickerView(current: state?.crop?.fill ?? FfiColor(r: 0, g: 0, b: 0, a: 255), store: favorites)
+        picker.onChoose = { [weak self] color in self?.cropDelegate?.cropSetFill(color) }
+        return picker
     }
 
     private static func isChosen(_ choice: CropAspectChoice, in crop: CropChromeState) -> Bool {
@@ -330,17 +329,21 @@ final class EditorTopBar: NSView {
     }
 
     static let textStyles: [(style: TextStyle, title: String, role: Icon.Role)] = [
-        (.plain, "Plain", .textPlain), (.outlined, "Outlined", .textOutlined), (.boxed, "Filled Label", .textBoxed),
+        (.plain, String(localized: .editorTextPlain), .textPlain), (.rounded, String(localized: .editorTextRounded), .textRounded),
+        (.monospaced, String(localized: .editorTextMonospaced), .textMonospaced), (.outlined, String(localized: .editorTextOutlined), .textOutlined),
+        (.boxed, String(localized: .editorTextBoxed), .textBoxed), (.roundedBoxed, String(localized: .editorTextRoundedBoxed), .textRoundedBoxed),
+        (.monospacedBoxed, String(localized: .editorTextMonospacedBoxed), .textMonospacedBoxed),
     ]
     static let arrowStyles: [(style: ArrowStyle, title: String, role: Icon.Role)] = [
-        (.tapered, "Tapered", .arrowTapered), (.straight, "Straight", .arrowStraight), (.double, "Double-Headed", .arrowDouble),
+        (.tapered, String(localized: .editorArrowTapered), .arrowTapered), (.curved, String(localized: .editorArrowCurved), .arrowCurved),
+        (.straight, String(localized: .editorArrowStraight), .arrowStraight), (.double, String(localized: .editorArrowDouble), .arrowDouble),
     ]
     static let counterStyles: [(style: CounterStyle, title: String, name: String)] = [
-        (.numbers, "123", "Numbers"), (.upperLetters, "ABC", "Capital Letters"), (.lowerLetters, "abc", "Small Letters"),
-        (.roman, "I II III", "Roman Numerals"),
+        (.numbers, "123", String(localized: .editorNumbers)), (.upperLetters, "ABC", String(localized: .editorCapitalLetters)), (.lowerLetters, "abc", String(localized: .editorSmallLetters)),
+        (.roman, "I II III", String(localized: .editorRomanNumerals)),
     ]
     static let spotlightForms: [(form: SpotlightForm, title: String, role: Icon.Role)] = [
-        (.roundedRect, "Rounded Rectangle", .formRoundedRect), (.rect, "Rectangle", .formRect), (.ellipse, "Ellipse", .formEllipse),
+        (.roundedRect, String(localized: .editorRoundedRectangle), .formRoundedRect), (.rect, String(localized: .toolRectangle), .formRect), (.ellipse, String(localized: .toolEllipse), .formEllipse),
     ]
 
     private func changed(_ change: StyleChange) { delegate?.topBarChanged(change) }
@@ -348,7 +351,9 @@ final class EditorTopBar: NSView {
     private func wireOptions() {
         colorPill.onPress = { [weak self] in
             guard let self else { return }
-            ScreenPresence.show(ColorPopover.make(self.makeColorPalette()), below: self.colorPill)
+            ScreenPresence.show(ColorPopover.make(self.makeColorPalette()) { [weak self] in
+                self?.makeColorPicker() ?? ColorPickerView(current: EditorPalette.presets[0].ffi, store: nil)
+            }, below: self.colorPill)
         }
         strokePill.makeMenu = { [weak self] in
             self?.menu(strokeWidths().map { width in
@@ -380,7 +385,7 @@ final class EditorTopBar: NSView {
             })
             for (item, entry) in zip(menu.items, Self.counterStyles) { item.setAccessibilityLabel(entry.name) }
             menu.addItem(.separator())
-            menu.addItem(ActionMenuItem(title: "Restart Numbering") { [weak self] in self?.changed(.restartNumbering) })
+            menu.addItem(ActionMenuItem(title: String(localized: .editorRestartNumbering)) { [weak self] in self?.changed(.restartNumbering) })
             return menu
         }
         redactionStylePill.makeMenu = { [weak self] in
@@ -416,20 +421,14 @@ final class EditorTopBar: NSView {
         let palette = ColorPaletteView(current: state?.style.color ?? EditorPalette.presets[0].ffi,
                                        showsNames: state?.colorNames ?? false)
         palette.onChoose = { [weak self] color in self?.changed(.color(color)) }
-        palette.onOther = { [weak self] in self?.showColorPanel() }
         return palette
     }
 
-    private func showColorPanel() {
-        let panel = NSColorPanel.shared
-        panel.setTarget(self)
-        panel.setAction(#selector(colorPanelChanged(_:)))
-        if let color = state?.style.color { panel.color = EditorPalette.color(color) }
-        ScreenPresence.showColorPanel()
-    }
-
-    @objc private func colorPanelChanged(_ sender: NSColorPanel) {
-        changed(.color(EditorPalette.ffi(sender.color)))
+    /// The picker the colour palette grows into.
+    func makeColorPicker() -> ColorPickerView {
+        let picker = ColorPickerView(current: state?.style.color ?? EditorPalette.presets[0].ffi, store: favorites)
+        picker.onChoose = { [weak self] color in self?.changed(.color(color)) }
+        return picker
     }
 
     /// "Arrow (A)" on a tool's segment; Crop's on its panel button.
@@ -506,7 +505,7 @@ final class EditorTopBar: NSView {
         // The right edge: Done, then Save As; these and the strip always stay.
         let right = bounds.width - Self.edgeInset
         let doneWidth = doneButton.naturalWidth
-        let wordsWidth = saveAsButton.body.padding * 2 + ChromeDrawing.width(of: [.text("Save As…")])
+        let wordsWidth = saveAsButton.body.padding * 2 + ChromeDrawing.width(of: [.text(String(localized: .commonSaveAs))])
         func fixedWidth(segment: CGFloat, icon: Bool) -> CGFloat {
             segment * CGFloat(strip.segments.count) + 12 + (icon ? ChromeDrawing.glyphButtonWidth : wordsWidth) + 8 + doneWidth
         }
@@ -612,7 +611,7 @@ final class EditorTopBar: NSView {
     }
 
     private func updateSaveAsFace() {
-        let parts: [PillPart] = savesAsIcon ? (Icon.image(.save, "Save As…").map { [.image($0)] } ?? []) : [.text("Save As…")]
+        let parts: [PillPart] = savesAsIcon ? (Icon.image(.save, String(localized: .commonSaveAs)).map { [.image($0)] } ?? []) : [.text(String(localized: .commonSaveAs))]
         saveAsButton.fixedWidth = savesAsIcon ? ChromeDrawing.glyphButtonWidth : nil
         saveAsButton.body.parts = parts
     }

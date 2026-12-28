@@ -26,6 +26,15 @@ protocol ThumbnailViewDelegate: AnyObject {
     /// Esc after a click: close the thumbnail (Restore Recently Closed
     /// brings it back) and give the keyboard back to the app that had it.
     func thumbnailEscape(_ id: UUID)
+    /// Two fingers on the card have gone `travel` (x right, y down).
+    func thumbnailSwiping(_ id: UUID, travel: CGVector)
+    /// They lifted; nil when the swipe was called off.
+    func thumbnailSwipeEnded(_ id: UUID, travel: CGVector?)
+}
+
+extension ThumbnailViewDelegate {
+    func thumbnailSwiping(_ id: UUID, travel: CGVector) {}
+    func thumbnailSwipeEnded(_ id: UUID, travel: CGVector?) {}
 }
 
 /// A button that works on the first click in a non-key panel.
@@ -170,6 +179,8 @@ final class ThumbnailView: NSView, NSDraggingSource {
     private(set) var isMaking = false
     private var mouseDownEvent: NSEvent?
     private var isHovering = false
+    /// Where the fingers of a swipe under way have gone.
+    private var swipeTravel: CGVector?
 
     /// What an upload shows: under way (the words, the bar and cancel), or
     /// over (the words alone, for a while). nil from the moment it ends, while
@@ -235,7 +246,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         // VoiceOver reads what the card shows (`setStatus` sets its value).
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel(isRecording ? "Recording" : "Screenshot")
+        setAccessibilityLabel(isRecording ? String(localized: .cardRecording) : String(localized: .editorScreenshot))
         announce = { [weak self] text in
             guard let self else { return }
             NSAccessibility.post(element: self, notification: .announcementRequested,
@@ -291,6 +302,35 @@ final class ThumbnailView: NSView, NSDraggingSource {
         imageView.frame = OverlayLayout.imageFrame(for: imageView.image?.size ?? .zero, in: bounds.size)
     }
 
+    // MARK: Swipe
+
+    override func scrollWheel(with event: NSEvent) {
+        // A mouse wheel has no phase, and gliding on after a lift is not a swipe.
+        guard !event.phase.isEmpty, event.momentumPhase.isEmpty else { return super.scrollWheel(with: event) }
+        swipe(phase: event.phase, deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
+              inverted: event.isDirectionInvertedFromDevice)
+    }
+
+    /// The deltas are the event's; `inverted` is natural scrolling, under
+    /// which they point the way the fingers go.
+    func swipe(phase: NSEvent.Phase, deltaX: CGFloat, deltaY: CGFloat, inverted: Bool) {
+        if phase.contains(.began) { swipeTravel = .zero }
+        guard var travel = swipeTravel else { return }
+        let sign: CGFloat = inverted ? 1 : -1
+        travel.dx += deltaX * sign
+        travel.dy += deltaY * sign
+        swipeTravel = travel
+        let over = !phase.intersection([.ended, .cancelled]).isEmpty
+        if over { swipeTravel = nil }
+        MainActor.assumeIsolated {
+            if over {
+                delegate?.thumbnailSwipeEnded(captureID, travel: phase.contains(.cancelled) ? nil : travel)
+            } else {
+                delegate?.thumbnailSwiping(captureID, travel: travel)
+            }
+        }
+    }
+
     // MARK: Hover
 
     override func updateTrackingAreas() {
@@ -323,15 +363,15 @@ final class ThumbnailView: NSView, NSDraggingSource {
         hoverLayer.alphaValue = 0
         addSubview(hoverLayer)
 
-        let copy = textButton("Copy", "Copy (⌘C)", #selector(copyClicked))
-        let save = textButton("Save", "Save (⌘S)", #selector(saveClicked))
+        let copy = textButton(String(localized: .commonCopy), String(localized: .cardCopyTip), #selector(copyClicked))
+        let save = textButton(String(localized: .commonSaveShort), String(localized: .cardSaveTip), #selector(saveClicked))
         centerButtons = [copy, save]
         centerStack.setViews(centerButtons, in: .center)
         centerStack.orientation = .vertical
         centerStack.spacing = Self.centerSpacing
         centerStack.translatesAutoresizingMaskIntoConstraints = false
         hoverLayer.addSubview(centerStack)
-        let cancel = textButton("Cancel", "Cancel the GIF", #selector(cancelClicked))
+        let cancel = textButton(String(localized: .commonCancel), String(localized: .cardCancelGifTip), #selector(cancelClicked))
         cancel.isHidden = true
         cancel.translatesAutoresizingMaskIntoConstraints = false
         hoverLayer.addSubview(cancel)
@@ -349,17 +389,17 @@ final class ThumbnailView: NSView, NSDraggingSource {
 
         // Each button has its own corner, whatever else the card offers:
         // (right, top).
-        var corners: [(CardButton, (Bool, Bool))] = [(iconButton("xmark", "Close", "Close (⌘W)", #selector(closeClicked)), (false, true))]
+        var corners: [(CardButton, (Bool, Bool))] = [(iconButton("xmark", String(localized: .commonClose), String(localized: .cardCloseTip), #selector(closeClicked)), (false, true))]
         if !isRecording {
-            corners.append((iconButton("pin", "Pin", "Pin to the Screen", #selector(pinClicked)), (true, true)))
-            corners.append((iconButton("pencil", "Annotate", "Annotate (⌘E)", #selector(annotateClicked)), (false, false)))
+            corners.append((iconButton("pin", String(localized: .commonPin), String(localized: .commonPinToScreen), #selector(pinClicked)), (true, true)))
+            corners.append((iconButton("pencil", String(localized: .cardAnnotate), String(localized: .cardAnnotateTip), #selector(annotateClicked)), (false, false)))
         } else {
-            let trim = iconButton("scissors", "Trim", "Trim (⌘E)", #selector(trimClicked))
+            let trim = iconButton("scissors", String(localized: .cardTrim), String(localized: .cardTrimTip), #selector(trimClicked))
             trimButton = trim
             corners.append((trim, (true, true)))
         }
         if showsUpload {
-            let upload = CardButton(image: Icon.image(.upload, "Upload", for: .card), label: "Upload", toolTip: "Upload (⌘U)",
+            let upload = CardButton(image: Icon.image(.upload, String(localized: .commonUpload), for: .card), label: String(localized: .commonUpload), toolTip: String(localized: .cardUploadTip),
                                     target: self, action: #selector(uploadClicked))
             // A double click would start it and, on the cancel that takes its
             // place, call it off.
@@ -494,10 +534,10 @@ final class ThumbnailView: NSView, NSDraggingSource {
         case .uploading(let fraction):
             // A new upload's bar starts empty; it never runs back.
             let wasUploading = uploadLook == .uploading
-            showUpload(.uploading, text: "Uploading…")
+            showUpload(.uploading, text: String(localized: .cardUploading))
             uploadStatus.setProgress(fraction, animated: wasUploading && isOnScreen && Motion.currentDuration > 0)
         case .done(_, let isPublic):
-            showUpload(.outcome, text: isPublic ? "Link copied" : "Link copied (private)", glyph: true)
+            showUpload(.outcome, text: isPublic ? String(localized: .noticeLinkCopied) : String(localized: .cardLinkCopiedPrivate), glyph: true)
             endStatusLater()
         case .failed(let message):
             showUpload(.outcome, text: message)

@@ -101,7 +101,7 @@ final class EditorChromeTests: XCTestCase {
         XCTAssertEqual(recorder.changes.last, .fontSize(24))
         choose("Outlined", in: bar.textStylePill)
         XCTAssertEqual(recorder.changes.last, .textStyle(.outlined))
-        XCTAssertEqual(checked(in: bar.textStylePill), ["Plain"])
+        XCTAssertEqual(checked(in: bar.textStylePill), ["Standard"])
 
         // Colour: the palette.
         let palette = bar.makeColorPalette()
@@ -137,8 +137,8 @@ final class EditorChromeTests: XCTestCase {
         bar.update(Self.state(.redaction))
         bar.layoutSubtreeIfNeeded()
         XCTAssertEqual(bar.visiblePills, [.redactionStyle, .redactionStrength])
-        XCTAssertEqual(bar.redactionStylePill.menu().items.map(\.title), ["Pixelate", "Blur", "Black Out"])
-        choose("Blur", in: bar.redactionStylePill)
+        XCTAssertEqual(bar.redactionStylePill.menu().items.map(\.title), ["Pixelate", "Secure Blur", "Smooth Blur", "Black Out"])
+        choose("Smooth Blur", in: bar.redactionStylePill)
         XCTAssertEqual(recorder.changes.last, .redactionStyle(.blur))
         XCTAssertEqual(bar.redactionStrengthPill.defaultValue, 0, "the tick is at the left end")
         bar.redactionStrengthPill.slider.doubleValue = 0.6
@@ -306,7 +306,7 @@ final class EditorChromeTests: XCTestCase {
         XCTAssertEqual(controller.editor.style().arrowStyle, .double)
         XCTAssertEqual(controller.editor.style().strokeWidth, 8)
         XCTAssertEqual(controller.editor.style().color, EditorPalette.presets[4].ffi)
-        XCTAssertEqual(controller.topBar.colorPill.nameLabel.stringValue, "Blue", "the bar follows")
+        XCTAssertEqual(controller.topBar.colorPill.nameLabel.stringValue, "Teal", "the bar follows")
 
         controller.topBarChanged(.fontSize(24))
         controller.topBarChanged(.textStyle(.outlined))

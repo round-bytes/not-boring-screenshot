@@ -49,14 +49,22 @@ impl Color {
     pub fn relative_luminance(self) -> f32 {
         fn channel(c: u8) -> f32 {
             let c = c as f32 / 255.0;
-            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
         }
         0.2126 * channel(self.r) + 0.7152 * channel(self.g) + 0.0722 * channel(self.b)
     }
 
     /// Black on light colours, white on dark ones (threshold 0.6).
     pub fn contrasting_text(self) -> Color {
-        if self.relative_luminance() > 0.6 { Color::BLACK } else { Color::WHITE }
+        if self.relative_luminance() > 0.6 {
+            Color::BLACK
+        } else {
+            Color::WHITE
+        }
     }
 }
 
@@ -64,7 +72,9 @@ impl Color {
 pub const STROKE_WIDTHS: [f32; 6] = [2.0, 3.0, 4.0, 6.0, 8.0, 12.0];
 pub const DEFAULT_STROKE_WIDTH: f32 = 4.0;
 /// Font sizes a style may have, in points.
-pub const FONT_SIZES: [f32; 11] = [10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 24.0, 32.0, 48.0, 64.0];
+pub const FONT_SIZES: [f32; 11] = [
+    10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 24.0, 32.0, 48.0, 64.0,
+];
 pub const DEFAULT_FONT_SIZE: f32 = 18.0;
 
 /// Format 1's three stroke sizes. Read from old documents only.
@@ -87,14 +97,71 @@ impl StrokeSize {
     }
 }
 
+/// The widest column a stored text may wrap in, far past any image.
+pub(crate) const MAX_WRAP: f32 = 1_000_000.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TextStyle {
+    /// The bundled font on its own, shown as "Standard".
     Plain,
+    /// The rounded system font.
+    Rounded,
+    /// The fixed-width system font.
+    Monospaced,
     /// The text with a contrasting outline under it.
     Outlined,
     /// On a rounded block of the colour.
     Boxed,
+    /// The rounded font on a pill.
+    RoundedBoxed,
+    /// The fixed-width font on a square-cornered block.
+    MonospacedBoxed,
+}
+
+/// The font a text style is set in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum TextFace {
+    #[default]
+    Standard,
+    Rounded,
+    Monospaced,
+}
+
+impl TextStyle {
+    pub(crate) fn face(self) -> TextFace {
+        match self {
+            TextStyle::Rounded | TextStyle::RoundedBoxed => TextFace::Rounded,
+            TextStyle::Monospaced | TextStyle::MonospacedBoxed => TextFace::Monospaced,
+            TextStyle::Plain | TextStyle::Outlined | TextStyle::Boxed => TextFace::Standard,
+        }
+    }
+
+    /// The padding, across and down, of the block behind the text, in
+    /// points; None for a style without one.
+    pub(crate) fn box_padding(self) -> Option<(f32, f32)> {
+        match self {
+            TextStyle::Boxed | TextStyle::MonospacedBoxed => {
+                Some((metrics::BOX_PADDING_X, metrics::BOX_PADDING_Y))
+            }
+            TextStyle::RoundedBoxed => Some((metrics::PILL_PADDING_X, metrics::BOX_PADDING_Y)),
+            TextStyle::Plain | TextStyle::Rounded | TextStyle::Monospaced | TextStyle::Outlined => {
+                None
+            }
+        }
+    }
+
+    /// The radius of the block's corners, in points.
+    pub(crate) fn box_radius(self, font_size: f32) -> f32 {
+        match self {
+            // Half the height of one line with its padding: a pill.
+            TextStyle::RoundedBoxed => {
+                font_size * metrics::LINE_HEIGHT / 2.0 + metrics::BOX_PADDING_Y
+            }
+            TextStyle::MonospacedBoxed => 0.0,
+            _ => metrics::BOX_RADIUS,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -107,6 +174,8 @@ pub enum ArrowStyle {
     Straight,
     /// `Straight` with a head at both ends.
     Double,
+    /// `Tapered` along a curve through the arrow's middle point.
+    Curved,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -198,7 +267,11 @@ impl LegacyStyle {
     /// counter's size never followed format 1's stroke, so it gets the
     /// standard width, which keeps it the size it was.
     pub(crate) fn migrate(self, shape: &Shape) -> Style {
-        let stroke_width = if matches!(shape, Shape::Counter { .. }) { DEFAULT_STROKE_WIDTH } else { self.stroke.points() };
+        let stroke_width = if matches!(shape, Shape::Counter { .. }) {
+            DEFAULT_STROKE_WIDTH
+        } else {
+            self.stroke.points()
+        };
         Style {
             color: self.color,
             stroke_width,
@@ -254,8 +327,19 @@ pub fn counter_label(index: u32, style: CounterStyle) -> String {
     }
     fn roman(mut n: u32) -> String {
         const TABLE: [(u32, &str); 13] = [
-            (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
-            (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"),
+            (1000, "M"),
+            (900, "CM"),
+            (500, "D"),
+            (400, "CD"),
+            (100, "C"),
+            (90, "XC"),
+            (50, "L"),
+            (40, "XL"),
+            (10, "X"),
+            (9, "IX"),
+            (5, "V"),
+            (4, "IV"),
+            (1, "I"),
         ];
         let mut out = String::new();
         for (value, glyph) in TABLE {
@@ -281,13 +365,38 @@ pub type AnnotationId = u64;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Shape {
-    Arrow { from: Point, to: Point },
-    Line { from: Point, to: Point },
-    Rectangle { rect: Rect },
-    Ellipse { rect: Rect },
-    Pencil { points: Vec<Point> },
-    Highlighter { rect: Rect },
-    Text { origin: Point, text: String },
+    /// `via` is the point a curved arrow passes through halfway; arrows in
+    /// every other style have none.
+    Arrow {
+        from: Point,
+        to: Point,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        via: Option<Point>,
+    },
+    Line {
+        from: Point,
+        to: Point,
+    },
+    Rectangle {
+        rect: Rect,
+    },
+    Ellipse {
+        rect: Rect,
+    },
+    Pencil {
+        points: Vec<Point>,
+    },
+    Highlighter {
+        rect: Rect,
+    },
+    /// Lines longer than `wrap` pixels break between words; None keeps
+    /// only the breaks typed.
+    Text {
+        origin: Point,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wrap: Option<f32>,
+    },
     /// The number is derived from the z-order, not stored. `restart` begins
     /// a new run at 1.
     Counter {
@@ -295,14 +404,29 @@ pub enum Shape {
         #[serde(default)]
         restart: bool,
     },
-    Blur { rect: Rect },
-    Pixelate { rect: Rect, seed: u64 },
+    /// Smooth without a `seed`: a Gaussian blur of what lies beneath. With
+    /// one it is secure: a blur of the area's own block averages, jittered.
+    Blur {
+        rect: Rect,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seed: Option<u64>,
+    },
+    Pixelate {
+        rect: Rect,
+        seed: u64,
+    },
     /// Opaque black over the rectangle.
-    BlackOut { rect: Rect },
+    BlackOut {
+        rect: Rect,
+    },
     /// Dims everything outside `rect` (in `form`) by `strength`. However
     /// many there are, the document has one dim layer: see
     /// `Document::spotlight_layer`.
-    Spotlight { rect: Rect, form: SpotlightForm, strength: f32 },
+    Spotlight {
+        rect: Rect,
+        form: SpotlightForm,
+        strength: f32,
+    },
     /// Another screenshot on the canvas: pixels the session holds under
     /// `image`, drawn into `rect` turned `quarter_turns` times anticlockwise
     /// and then flipped left to right when `flipped`, as the stage is, so
@@ -332,11 +456,13 @@ impl Shape {
     /// than 2 points, text that is empty after trimming. Counters never are.
     pub fn is_degenerate(&self) -> bool {
         match self {
-            Shape::Arrow { from, to } | Shape::Line { from, to } => from.distance(*to) < MIN_EXTENT,
+            Shape::Arrow { from, to, .. } | Shape::Line { from, to } => {
+                from.distance(*to) < MIN_EXTENT
+            }
             Shape::Rectangle { rect }
             | Shape::Ellipse { rect }
             | Shape::Highlighter { rect }
-            | Shape::Blur { rect }
+            | Shape::Blur { rect, .. }
             | Shape::Pixelate { rect, .. }
             | Shape::BlackOut { rect }
             | Shape::Spotlight { rect, .. }
@@ -356,14 +482,19 @@ impl Shape {
             p.y += dy;
         };
         match self {
-            Shape::Arrow { from, to } | Shape::Line { from, to } => {
+            Shape::Arrow { from, to, via } => {
+                mv(from);
+                mv(to);
+                via.iter_mut().for_each(mv);
+            }
+            Shape::Line { from, to } => {
                 mv(from);
                 mv(to);
             }
             Shape::Rectangle { rect }
             | Shape::Ellipse { rect }
             | Shape::Highlighter { rect }
-            | Shape::Blur { rect }
+            | Shape::Blur { rect, .. }
             | Shape::Pixelate { rect, .. }
             | Shape::BlackOut { rect }
             | Shape::Spotlight { rect, .. }
@@ -383,7 +514,7 @@ impl Shape {
             Shape::Rectangle { rect }
             | Shape::Ellipse { rect }
             | Shape::Highlighter { rect }
-            | Shape::Blur { rect }
+            | Shape::Blur { rect, .. }
             | Shape::Pixelate { rect, .. }
             | Shape::BlackOut { rect }
             | Shape::Spotlight { rect, .. }
@@ -395,7 +526,10 @@ impl Shape {
     /// True for blur, pixelate and black-out: shapes that replace what lies
     /// beneath them, so the original never shows through.
     pub fn is_redaction(&self) -> bool {
-        matches!(self, Shape::Blur { .. } | Shape::Pixelate { .. } | Shape::BlackOut { .. })
+        matches!(
+            self,
+            Shape::Blur { .. } | Shape::Pixelate { .. } | Shape::BlackOut { .. }
+        )
     }
 
     /// True for shapes that draw a stroke with the style's stroke width.
@@ -420,15 +554,23 @@ pub mod metrics {
     pub fn arrow_head_px(style: &Style, scale: f32) -> (f32, f32) {
         let s = style.stroke_width;
         match style.arrow_style {
-            ArrowStyle::Tapered => (TAPER_HEAD_LENGTH * s * scale, TAPER_HEAD_WIDTH * s * scale),
-            ArrowStyle::Straight | ArrowStyle::Double => ((4.0 * s + 6.0) * scale, (3.0 * s + 4.0) * scale),
+            ArrowStyle::Tapered | ArrowStyle::Curved => {
+                (TAPER_HEAD_LENGTH * s * scale, TAPER_HEAD_WIDTH * s * scale)
+            }
+            ArrowStyle::Straight | ArrowStyle::Double => {
+                ((4.0 * s + 6.0) * scale, (3.0 * s + 4.0) * scale)
+            }
         }
     }
 
     /// How far an arrow reaches from its centre line, in pixels.
     pub fn arrow_reach_px(style: &Style, scale: f32) -> f32 {
         let (_, head_w) = arrow_head_px(style, scale);
-        let joins = if style.arrow_style == ArrowStyle::Tapered { TAPER_JOIN * style.stroke_width * scale / 2.0 } else { 0.0 };
+        let joins = if matches!(style.arrow_style, ArrowStyle::Tapered | ArrowStyle::Curved) {
+            TAPER_JOIN * style.stroke_width * scale / 2.0
+        } else {
+            0.0
+        };
         (stroke_px(style, scale) / 2.0).max(head_w / 2.0) + joins
     }
 
@@ -460,7 +602,8 @@ pub mod metrics {
     /// the rest.
     pub fn counter_size_px(style: &Style, scale: f32, chars: usize) -> (f32, f32) {
         let d = counter_diameter_px(style, scale);
-        let extra = chars.saturating_sub(2) as f32 * counter_font_px(style, scale) * COUNTER_CHAR_WIDTH;
+        let extra =
+            chars.saturating_sub(2) as f32 * counter_font_px(style, scale) * COUNTER_CHAR_WIDTH;
         (d + extra, d)
     }
 
@@ -473,6 +616,10 @@ pub mod metrics {
     pub const BOX_PADDING_X: f32 = 8.0;
     pub const BOX_PADDING_Y: f32 = 4.0;
     pub const BOX_RADIUS: f32 = 6.0;
+    /// A pill needs more room at its round ends.
+    pub const PILL_PADDING_X: f32 = 12.0;
+    /// Wrapped text is never narrower than this many ems.
+    pub const MIN_COLUMN_EMS: f32 = 8.0;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -516,7 +663,14 @@ impl Document {
     /// An empty document. A scale outside `SCALE_RANGE` is refused.
     pub fn new(image_size: Size, scale: f32) -> Result<Self, DocumentError> {
         check_scale(scale)?;
-        Ok(Document { format: DOCUMENT_FORMAT, image_size, scale, annotations: Vec::new(), stage: Stage::default(), next_id: 1 })
+        Ok(Document {
+            format: DOCUMENT_FORMAT,
+            image_size,
+            scale,
+            annotations: Vec::new(),
+            stage: Stage::default(),
+            next_id: 1,
+        })
     }
 
     /// Adds on top of the z-order. Ids are never reused within a document.
@@ -549,7 +703,11 @@ impl Document {
         let mut shape = source.shape;
         shape.translate(offset.x, offset.y);
         let new_id = self.next_id;
-        if let Shape::Pixelate { seed, .. } = &mut shape {
+        if let Shape::Pixelate { seed, .. }
+        | Shape::Blur {
+            seed: Some(seed), ..
+        } = &mut shape
+        {
             *seed = splitmix64(*seed ^ new_id.rotate_left(32));
         }
         Some(self.add(shape, source.style))
@@ -585,17 +743,29 @@ impl Document {
     /// across) do not count.
     pub fn spotlight_layer(&self) -> Option<(usize, f32)> {
         let spotlight = |a: &Annotation| match a.shape {
-            Shape::Spotlight { strength, .. } if !a.shape.is_degenerate() => Some(clamp_spotlight_strength(strength)),
+            Shape::Spotlight { strength, .. } if !a.shape.is_degenerate() => {
+                Some(clamp_spotlight_strength(strength))
+            }
             _ => None,
         };
-        let lowest = self.annotations.iter().position(|a| spotlight(a).is_some())?;
-        let strength = self.annotations.iter().filter_map(spotlight).fold(0.0, f32::max);
+        let lowest = self
+            .annotations
+            .iter()
+            .position(|a| spotlight(a).is_some())?;
+        let strength = self
+            .annotations
+            .iter()
+            .filter_map(spotlight)
+            .fold(0.0, f32::max);
         Some((lowest, strength))
     }
 
     /// How many image objects the document holds.
     pub fn image_object_count(&self) -> usize {
-        self.annotations.iter().filter(|a| matches!(a.shape, Shape::Image { .. })).count()
+        self.annotations
+            .iter()
+            .filter(|a| matches!(a.shape, Shape::Image { .. }))
+            .count()
     }
 
     /// The characters in a counter's label (0 for anything else).
@@ -607,7 +777,13 @@ impl Document {
     /// the character count; the editor measures text with the renderer.
     pub fn bounds(&self, id: AnnotationId) -> Option<Rect> {
         let a = self.get(id)?;
-        Some(shape_bounds(&a.shape, &a.style, self.scale, None, self.label_chars(id)))
+        Some(shape_bounds(
+            &a.shape,
+            &a.style,
+            self.scale,
+            None,
+            self.label_chars(id),
+        ))
     }
 
     pub fn to_json(&self) -> String {
@@ -654,7 +830,10 @@ impl Document {
             DOCUMENT_FORMAT => serde_json::from_str::<Document>(s).map_err(invalid)?,
             CROP_FORMAT => {
                 let old: CropDocument = serde_json::from_str(s).map_err(invalid)?;
-                let stage = Stage { canvas: crop_as_canvas(old.crop, old.image_size), ..Stage::default() };
+                let stage = Stage {
+                    canvas: crop_as_canvas(old.crop, old.image_size),
+                    ..Stage::default()
+                };
                 Document {
                     format: DOCUMENT_FORMAT,
                     image_size: old.image_size,
@@ -671,7 +850,11 @@ impl Document {
                     .into_iter()
                     .map(|a| {
                         let style = a.style.migrate(&a.shape);
-                        Annotation { id: a.id, shape: a.shape, style }
+                        Annotation {
+                            id: a.id,
+                            shape: a.shape,
+                            style,
+                        }
                     })
                     .collect();
                 Document {
@@ -679,7 +862,10 @@ impl Document {
                     image_size: old.image_size,
                     scale: old.scale,
                     annotations,
-                    stage: Stage { canvas: crop_as_canvas(old.crop, old.image_size), ..Stage::default() },
+                    stage: Stage {
+                        canvas: crop_as_canvas(old.crop, old.image_size),
+                        ..Stage::default()
+                    },
                     next_id: old.next_id,
                 }
             }
@@ -707,10 +893,19 @@ impl Document {
             return bad("too many image objects");
         }
         if let Err(what) = self.stage.validate(size) {
-            return Err(DocumentError::Invalid(format!("the stage is out of range: {what}")));
+            return Err(DocumentError::Invalid(format!(
+                "the stage is out of range: {what}"
+            )));
         }
-        if let Some(a) = self.annotations.iter().find(|a| !limits::fields_in_range(&a.shape, &a.style, size)) {
-            return Err(DocumentError::Invalid(format!("annotation {} is out of range", a.id)));
+        if let Some(a) = self
+            .annotations
+            .iter()
+            .find(|a| !limits::fields_in_range(&a.shape, &a.style, size))
+        {
+            return Err(DocumentError::Invalid(format!(
+                "annotation {} is out of range",
+                a.id
+            )));
         }
         Ok(())
     }
@@ -735,7 +930,8 @@ pub mod limits {
     /// Font sizes, in points. The editor's own table is 10...64.
     pub const FONT_SIZE_POINTS: RangeInclusive<f32> = 1.0..=1000.0;
     /// Stroke widths, in points: the table's range.
-    pub const STROKE_WIDTH_POINTS: RangeInclusive<f32> = STROKE_WIDTHS[0]..=STROKE_WIDTHS[STROKE_WIDTHS.len() - 1];
+    pub const STROKE_WIDTH_POINTS: RangeInclusive<f32> =
+        STROKE_WIDTHS[0]..=STROKE_WIDTHS[STROKE_WIDTHS.len() - 1];
     pub const EFFECT_STRENGTH: RangeInclusive<f32> = 0.0..=1.0;
     /// How far past the image a shape may reach, in multiples of the
     /// image's longer side: it may hang off the edge, but not be
@@ -757,16 +953,31 @@ pub mod limits {
     pub fn fields_in_range(shape: &Shape, style: &Style, image: Size) -> bool {
         let reach = reach(image);
         let near = |p: &Point| reach.contains(&p.x) && reach.contains(&p.y);
-        let rect_near = |r: &Rect| near(&Point::new(r.x, r.y)) && near(&Point::new(r.right(), r.bottom()));
+        let rect_near =
+            |r: &Rect| near(&Point::new(r.x, r.y)) && near(&Point::new(r.right(), r.bottom()));
         let geometry = match shape {
-            Shape::Arrow { from, to } | Shape::Line { from, to } => near(from) && near(to),
-            Shape::Pencil { points } => points.len() <= MAX_PENCIL_POINTS && points.iter().all(near),
-            Shape::Text { origin, text } => near(origin) && text.chars().count() <= MAX_TEXT_CHARS,
-            Shape::Counter { center, .. } => near(center),
-            Shape::Spotlight { rect, strength, .. } => rect_near(rect) && SPOTLIGHT_STRENGTH.contains(strength),
-            Shape::Image { rect, image, quarter_turns, .. } => {
-                rect_near(rect) && crate::stage::is_valid_image_id(image) && *quarter_turns <= 3
+            Shape::Arrow { from, to, via } => {
+                near(from) && near(to) && via.as_ref().is_none_or(near)
             }
+            Shape::Line { from, to } => near(from) && near(to),
+            Shape::Pencil { points } => {
+                points.len() <= MAX_PENCIL_POINTS && points.iter().all(near)
+            }
+            Shape::Text { origin, text, wrap } => {
+                near(origin)
+                    && text.chars().count() <= MAX_TEXT_CHARS
+                    && wrap.is_none_or(|w| w > 0.0 && w <= super::MAX_WRAP)
+            }
+            Shape::Counter { center, .. } => near(center),
+            Shape::Spotlight { rect, strength, .. } => {
+                rect_near(rect) && SPOTLIGHT_STRENGTH.contains(strength)
+            }
+            Shape::Image {
+                rect,
+                image,
+                quarter_turns,
+                ..
+            } => rect_near(rect) && crate::stage::is_valid_image_id(image) && *quarter_turns <= 3,
             _ => shape.rect().is_some_and(|r| rect_near(&r)),
         };
         // A range never contains NaN, so these also refuse non-finite values.
@@ -782,54 +993,82 @@ pub mod limits {
 /// image or was not finite.
 fn crop_as_canvas(crop: Option<Rect>, image: Size) -> Option<Rect> {
     let crop = crop.filter(|c| c.is_finite())?;
-    crop.normalised().intersect(Rect::new(0.0, 0.0, image.w, image.h))
+    crop.normalised()
+        .intersect(Rect::new(0.0, 0.0, image.w, image.h))
 }
 
 fn check_scale(scale: f32) -> Result<(), DocumentError> {
     if is_valid_scale(scale) {
         Ok(())
     } else {
-        Err(DocumentError::Invalid(format!("scale {scale} is outside {}...{}", SCALE_RANGE.start(), SCALE_RANGE.end())))
+        Err(DocumentError::Invalid(format!(
+            "scale {scale} is outside {}...{}",
+            SCALE_RANGE.start(),
+            SCALE_RANGE.end()
+        )))
     }
 }
 
 /// Bounds of a shape. `text_size` is the measured size of a text block in
 /// pixels (box padding not included); estimated when None. `label_chars` is
 /// the length of a counter's label (see `Document::label_chars`).
-pub fn shape_bounds(shape: &Shape, style: &Style, scale: f32, text_size: Option<Size>, label_chars: usize) -> Rect {
+pub fn shape_bounds(
+    shape: &Shape,
+    style: &Style,
+    scale: f32,
+    text_size: Option<Size>,
+    label_chars: usize,
+) -> Rect {
     let half = metrics::stroke_px(style, scale) / 2.0;
     match shape {
-        Shape::Arrow { from, to } => Rect::from_points(*from, *to).inset(-metrics::arrow_reach_px(style, scale)),
+        Shape::Arrow { from, to, via } => {
+            let ends = Rect::from_points(*from, *to);
+            via.map_or(ends, |via| {
+                crate::geometry::curve_points(*from, via, *to)
+                    .into_iter()
+                    .fold(ends, |r, p| r.union(Rect::new(p.x, p.y, 0.0, 0.0)))
+            })
+            .inset(-metrics::arrow_reach_px(style, scale))
+        }
         Shape::Line { from, to } => Rect::from_points(*from, *to).inset(-half),
         Shape::Rectangle { rect } | Shape::Ellipse { rect } => {
             let r = rect.normalised();
             if style.filled { r } else { r.inset(-half) }
         }
         Shape::Highlighter { rect }
-        | Shape::Blur { rect }
+        | Shape::Blur { rect, .. }
         | Shape::Pixelate { rect, .. }
         | Shape::BlackOut { rect }
         | Shape::Spotlight { rect, .. }
         | Shape::Image { rect, .. } => rect.normalised(),
         Shape::Pencil { points } => Rect::bounding(points).unwrap_or_default().inset(-half),
-        Shape::Text { origin, text } => {
-            let size = text_size.unwrap_or_else(|| estimate_text_size(text, style.font_size * scale));
+        Shape::Text { origin, text, .. } => {
+            let size =
+                text_size.unwrap_or_else(|| estimate_text_size(text, style.font_size * scale));
             let r = Rect::new(origin.x, origin.y, size.w, size.h);
             match style.text_style {
-                TextStyle::Plain => r,
-                TextStyle::Outlined => r.inset(-metrics::TEXT_OUTLINE * style.font_size * scale / 2.0),
-                TextStyle::Boxed => Rect::new(
-                    r.x - metrics::BOX_PADDING_X * scale,
-                    r.y - metrics::BOX_PADDING_Y * scale,
-                    r.w + 2.0 * metrics::BOX_PADDING_X * scale,
-                    r.h + 2.0 * metrics::BOX_PADDING_Y * scale,
-                ),
+                TextStyle::Outlined => {
+                    r.inset(-metrics::TEXT_OUTLINE * style.font_size * scale / 2.0)
+                }
+                other => other.box_padding().map_or(r, |(x, y)| {
+                    Rect::new(
+                        r.x - x * scale,
+                        r.y - y * scale,
+                        r.w + 2.0 * x * scale,
+                        r.h + 2.0 * y * scale,
+                    )
+                }),
             }
         }
         Shape::Counter { center, .. } => {
             let (w, h) = metrics::counter_size_px(style, scale, label_chars);
             let ring = metrics::COUNTER_RING_POINTS * scale;
-            Rect::new(center.x - w / 2.0 - ring, center.y - h / 2.0 - ring, w + 2.0 * ring, h + 2.0 * ring)
+            Rect::new(
+                center.x - w / 2.0 - ring,
+                center.y - h / 2.0 - ring,
+                w + 2.0 * ring,
+                h + 2.0 * ring,
+            )
         }
     }
 }
@@ -837,7 +1076,10 @@ pub fn shape_bounds(shape: &Shape, style: &Style, scale: f32, text_size: Option<
 fn estimate_text_size(text: &str, font_px: f32) -> Size {
     let lines: Vec<&str> = text.split('\n').collect();
     let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
-    Size::new(widest * font_px * 0.6, lines.len() as f32 * font_px * metrics::LINE_HEIGHT)
+    Size::new(
+        widest * font_px * 0.6,
+        lines.len() as f32 * font_px * metrics::LINE_HEIGHT,
+    )
 }
 
 /// A small, well-mixed hash for deriving seeds.
@@ -858,7 +1100,9 @@ mod tests {
     }
 
     fn rect_shape() -> Shape {
-        Shape::Rectangle { rect: Rect::new(10., 10., 50., 40.) }
+        Shape::Rectangle {
+            rect: Rect::new(10., 10., 50., 40.),
+        }
     }
 
     #[test]
@@ -877,10 +1121,28 @@ mod tests {
     fn counters_number_in_z_order_and_renumber_on_delete() {
         let mut doc = doc();
         let s = Style::default();
-        let a = doc.add(Shape::Counter { center: Point::new(10., 10.), restart: false }, s);
+        let a = doc.add(
+            Shape::Counter {
+                center: Point::new(10., 10.),
+                restart: false,
+            },
+            s,
+        );
         let rect_id = doc.add(rect_shape(), s);
-        let b = doc.add(Shape::Counter { center: Point::new(20., 10.), restart: false }, s);
-        let c = doc.add(Shape::Counter { center: Point::new(30., 10.), restart: false }, s);
+        let b = doc.add(
+            Shape::Counter {
+                center: Point::new(20., 10.),
+                restart: false,
+            },
+            s,
+        );
+        let c = doc.add(
+            Shape::Counter {
+                center: Point::new(30., 10.),
+                restart: false,
+            },
+            s,
+        );
         assert_eq!(doc.counter_number(a), Some(1));
         assert_eq!(doc.counter_number(b), Some(2));
         assert_eq!(doc.counter_number(c), Some(3));
@@ -894,7 +1156,13 @@ mod tests {
     #[test]
     fn duplicate_offsets_and_gets_new_seed_for_pixelate() {
         let mut d = doc();
-        let id = d.add(Shape::Pixelate { rect: Rect::new(10., 10., 50., 40.), seed: 42 }, Style::default());
+        let id = d.add(
+            Shape::Pixelate {
+                rect: Rect::new(10., 10., 50., 40.),
+                seed: 42,
+            },
+            Style::default(),
+        );
         let copy = d.duplicate(id, Point::new(10., 10.)).unwrap();
         assert_ne!(copy, id);
         assert_eq!(d.annotations.last().unwrap().id, copy);
@@ -907,7 +1175,12 @@ mod tests {
         }
         let r = d.add(rect_shape(), Style::default());
         let r2 = d.duplicate(r, Point::new(-5., 5.)).unwrap();
-        assert_eq!(d.get(r2).unwrap().shape, Shape::Rectangle { rect: Rect::new(5., 15., 50., 40.) });
+        assert_eq!(
+            d.get(r2).unwrap().shape,
+            Shape::Rectangle {
+                rect: Rect::new(5., 15., 50., 40.)
+            }
+        );
         assert_eq!(d.duplicate(12345, Point::default()), None);
     }
 
@@ -915,7 +1188,12 @@ mod tests {
     fn json_round_trips() {
         let mut doc = doc();
         let s = Style {
-            color: Color { r: 1, g: 2, b: 3, a: 200 },
+            color: Color {
+                r: 1,
+                g: 2,
+                b: 3,
+                a: 200,
+            },
             stroke_width: 8.0,
             filled: true,
             text_style: TextStyle::Boxed,
@@ -924,19 +1202,87 @@ mod tests {
             counter_style: CounterStyle::LowerLetters,
             effect_strength: 0.75,
         };
-        doc.add(Shape::Arrow { from: Point::new(1.5, 2.25), to: Point::new(100.1, 3.3) }, s);
-        doc.add(Shape::Line { from: Point::new(0., 0.), to: Point::new(10., 10.) }, Style::default());
-        doc.add(Shape::Rectangle { rect: Rect::new(1., 2., 3., 4.) }, s);
-        doc.add(Shape::Ellipse { rect: Rect::new(1., 2., 3., 4.) }, s);
-        doc.add(Shape::Pencil { points: vec![Point::new(0.1, 0.2), Point::new(3.3, 4.4)] }, s);
-        doc.add(Shape::Highlighter { rect: Rect::new(1., 2., 3., 4.) }, s);
-        doc.add(Shape::Text { origin: Point::new(5., 5.), text: "Hi \"there\"\nnext".into() }, s);
-        doc.add(Shape::Counter { center: Point::new(7., 7.), restart: true }, s);
-        doc.add(Shape::Blur { rect: Rect::new(1., 2., 3., 4.) }, s);
-        doc.add(Shape::Pixelate { rect: Rect::new(1., 2., 3., 4.), seed: u64::MAX - 3 }, s);
-        doc.add(Shape::BlackOut { rect: Rect::new(5., 6., 7., 8.) }, s);
+        doc.add(
+            Shape::Arrow {
+                from: Point::new(1.5, 2.25),
+                to: Point::new(100.1, 3.3),
+                via: None,
+            },
+            s,
+        );
+        doc.add(
+            Shape::Line {
+                from: Point::new(0., 0.),
+                to: Point::new(10., 10.),
+            },
+            Style::default(),
+        );
+        doc.add(
+            Shape::Rectangle {
+                rect: Rect::new(1., 2., 3., 4.),
+            },
+            s,
+        );
+        doc.add(
+            Shape::Ellipse {
+                rect: Rect::new(1., 2., 3., 4.),
+            },
+            s,
+        );
+        doc.add(
+            Shape::Pencil {
+                points: vec![Point::new(0.1, 0.2), Point::new(3.3, 4.4)],
+            },
+            s,
+        );
+        doc.add(
+            Shape::Highlighter {
+                rect: Rect::new(1., 2., 3., 4.),
+            },
+            s,
+        );
+        doc.add(
+            Shape::Text {
+                origin: Point::new(5., 5.),
+                text: "Hi \"there\"\nnext".into(),
+                wrap: None,
+            },
+            s,
+        );
+        doc.add(
+            Shape::Counter {
+                center: Point::new(7., 7.),
+                restart: true,
+            },
+            s,
+        );
+        doc.add(
+            Shape::Blur {
+                rect: Rect::new(1., 2., 3., 4.),
+                seed: None,
+            },
+            s,
+        );
+        doc.add(
+            Shape::Pixelate {
+                rect: Rect::new(1., 2., 3., 4.),
+                seed: u64::MAX - 3,
+            },
+            s,
+        );
+        doc.add(
+            Shape::BlackOut {
+                rect: Rect::new(5., 6., 7., 8.),
+            },
+            s,
+        );
         doc.stage.canvas = Some(Rect::new(-20.5, 0.5, 500., 80.));
-        doc.stage.canvas_fill = Color { r: 9, g: 8, b: 7, a: 6 };
+        doc.stage.canvas_fill = Color {
+            r: 9,
+            g: 8,
+            b: 7,
+            a: 6,
+        };
         doc.stage.quarter_turns = 3;
         doc.stage.flipped = true;
         doc.stage.output_scale = 0.5;
@@ -944,10 +1290,17 @@ mod tests {
         assert_eq!(Document::from_json(&doc.to_json()).unwrap(), doc);
         for fill in [
             Fill::Gradient { id: 19 },
-            Fill::Color(Color { r: 1, g: 2, b: 3, a: 4 }),
+            Fill::Color(Color {
+                r: 1,
+                g: 2,
+                b: 3,
+                a: 4,
+            }),
             Fill::Transparent,
             Fill::Blurred { tone: Tone::Dark },
-            Fill::Image { id: "desktop-1.png".into() },
+            Fill::Image {
+                id: "desktop-1.png".into(),
+            },
         ] {
             doc.stage.background = Some(Background {
                 fill,
@@ -956,7 +1309,10 @@ mod tests {
                 auto_balance: true,
                 shadow: 1.0,
                 corners: 48.0,
-                alignment: Alignment { h: Place::End, v: Place::Start },
+                alignment: Alignment {
+                    h: Place::End,
+                    v: Place::Start,
+                },
                 ratio: FrameRatio::Ratio { w: 9, h: 16 },
             });
             assert_eq!(Document::from_json(&doc.to_json()).unwrap(), doc);
@@ -969,35 +1325,68 @@ mod tests {
             "crop":{"x":10.0,"y":20.0,"w":100.0,"h":50.0},"next_id":1}"#;
         let doc = Document::from_json(json).unwrap();
         assert_eq!(doc.format, DOCUMENT_FORMAT);
-        assert_eq!(doc.stage, Stage { canvas: Some(Rect::new(10., 20., 100., 50.)), ..Stage::default() });
+        assert_eq!(
+            doc.stage,
+            Stage {
+                canvas: Some(Rect::new(10., 20., 100., 50.)),
+                ..Stage::default()
+            }
+        );
         // Format 2 clamped its crop to the image when exporting; the canvas
         // keeps that, so an old document exports as it did.
         let past = json.replace(r#""x":10.0"#, r#""x":350.0"#);
-        assert_eq!(Document::from_json(&past).unwrap().stage.canvas, Some(Rect::new(350., 20., 50., 50.)));
+        assert_eq!(
+            Document::from_json(&past).unwrap().stage.canvas,
+            Some(Rect::new(350., 20., 50., 50.))
+        );
         let clear = json.replace(r#""x":10.0"#, r#""x":900.0"#);
         assert_eq!(Document::from_json(&clear).unwrap().stage.canvas, None);
-        let none = json.replace(r#""crop":{"x":10.0,"y":20.0,"w":100.0,"h":50.0}"#, "\"crop\":null");
+        let none = json.replace(
+            r#""crop":{"x":10.0,"y":20.0,"w":100.0,"h":50.0}"#,
+            "\"crop\":null",
+        );
         assert_eq!(Document::from_json(&none).unwrap().stage, Stage::default());
         // Format 1 carries its crop the same way.
         let legacy = r#"{"format":1,"image_size":{"w":400.0,"h":300.0},"scale":1.0,"annotations":[],
             "crop":{"x":1.0,"y":2.0,"w":30.0,"h":40.0},"next_id":1}"#;
-        assert_eq!(Document::from_json(legacy).unwrap().stage.canvas, Some(Rect::new(1., 2., 30., 40.)));
+        assert_eq!(
+            Document::from_json(legacy).unwrap().stage.canvas,
+            Some(Rect::new(1., 2., 30., 40.))
+        );
     }
 
     #[test]
     fn a_stored_image_object_is_validated() {
-        let image = |rect: Rect, id: &str| Shape::Image { rect, image: id.into(), quarter_turns: 0, flipped: false };
+        let image = |rect: Rect, id: &str| Shape::Image {
+            rect,
+            image: id.into(),
+            quarter_turns: 0,
+            flipped: false,
+        };
         let mut d = doc();
         for _ in 0..MAX_IMAGE_OBJECTS {
-            d.add(image(Rect::new(424., 0., 40., 20.), "shot-1"), Style::default());
+            d.add(
+                image(Rect::new(424., 0., 40., 20.), "shot-1"),
+                Style::default(),
+            );
         }
         d.stage.canvas = Some(Rect::new(0., 0., 464., 300.));
         d.stage.capture_clip = Some(Rect::new(0., 0., 250., 300.));
         let json = d.to_json();
-        assert_eq!(Document::from_json(&json).unwrap(), d, "up to the cap round-trips");
+        assert_eq!(
+            Document::from_json(&json).unwrap(),
+            d,
+            "up to the cap round-trips"
+        );
         let mut more = d.clone();
         more.add(image(Rect::new(0., 0., 4., 4.), "x"), Style::default());
-        assert!(matches!(Document::from_json(&more.to_json()), Err(DocumentError::Invalid(_))), "one past the cap");
+        assert!(
+            matches!(
+                Document::from_json(&more.to_json()),
+                Err(DocumentError::Invalid(_))
+            ),
+            "one past the cap"
+        );
         for (from, to) in [
             (r#""image":"shot-1""#, r#""image":"../shot""#),
             (r#""image":"shot-1""#, r#""image":"""#),
@@ -1006,7 +1395,10 @@ mod tests {
             (r#""x":424.0"#, r#""x":1e39"#),
             (r#""w":40.0"#, r#""w":null"#),
             (r#""capture_clip":{"x":0.0"#, r#""capture_clip":{"x":-1.0"#),
-            (r#""capture_clip":{"x":0.0,"y":0.0,"w":250.0"#, r#""capture_clip":{"x":0.0,"y":0.0,"w":1e39"#),
+            (
+                r#""capture_clip":{"x":0.0,"y":0.0,"w":250.0"#,
+                r#""capture_clip":{"x":0.0,"y":0.0,"w":1e39"#,
+            ),
         ] {
             let bad = json.replacen(from, to, 1);
             assert_ne!(bad, json, "{from}");
@@ -1031,7 +1423,10 @@ mod tests {
             // the JSON keeps it.
             let text = v.to_string().replace("1e300", "1e39");
             let loaded = Document::from_json(&text);
-            assert!(matches!(loaded, Err(DocumentError::Invalid(_))), "{path:?} = {value}: {loaded:?}");
+            assert!(
+                matches!(loaded, Err(DocumentError::Invalid(_))),
+                "{path:?} = {value}: {loaded:?}"
+            );
         };
         for (path, value) in [
             (&["background", "padding"][..], "1e300"),
@@ -1045,9 +1440,15 @@ mod tests {
             (&["background", "fill"], r#"{"type":"gradient","id":20}"#),
             (&["background", "fill"], r#"{"type":"marble"}"#),
             (&["background", "fill"], r#"{"type":"image","id":""}"#),
-            (&["background", "fill"], r#"{"type":"image","id":"../../etc/passwd"}"#),
+            (
+                &["background", "fill"],
+                r#"{"type":"image","id":"../../etc/passwd"}"#,
+            ),
             (&["background", "ratio"], r#"{"type":"ratio","w":0,"h":9}"#),
-            (&["background", "ratio"], r#"{"type":"ratio","w":16,"h":100000}"#),
+            (
+                &["background", "ratio"],
+                r#"{"type":"ratio","w":16,"h":100000}"#,
+            ),
             (&["background", "alignment"], r#"{"h":"left","v":"center"}"#),
             (&["canvas"], r#"{"x":0,"y":0,"w":1e30,"h":10}"#),
             (&["canvas"], r#"{"x":-1e30,"y":0,"w":10,"h":10}"#),
@@ -1060,7 +1461,10 @@ mod tests {
         ] {
             refused(path, value);
         }
-        let long = format!(r#"{{"type":"image","id":"{}"}}"#, "a".repeat(MAX_IMAGE_ID_CHARS + 1));
+        let long = format!(
+            r#"{{"type":"image","id":"{}"}}"#,
+            "a".repeat(MAX_IMAGE_ID_CHARS + 1)
+        );
         refused(&["background", "fill"], &long);
     }
 
@@ -1068,8 +1472,14 @@ mod tests {
     fn from_json_rejects_unknown_format() {
         let mut v: serde_json::Value = serde_json::from_str(&doc().to_json()).unwrap();
         v["format"] = 99.into();
-        assert_eq!(Document::from_json(&v.to_string()), Err(DocumentError::UnsupportedFormat(99)));
-        assert!(matches!(Document::from_json("not json"), Err(DocumentError::Invalid(_))));
+        assert_eq!(
+            Document::from_json(&v.to_string()),
+            Err(DocumentError::UnsupportedFormat(99))
+        );
+        assert!(matches!(
+            Document::from_json("not json"),
+            Err(DocumentError::Invalid(_))
+        ));
     }
 
     #[test]
@@ -1077,15 +1487,37 @@ mod tests {
         for scale in [1.0, 2.0, 0.25, 8.0, 3.0] {
             assert!(Document::new(Size::new(10., 10.), scale).is_ok(), "{scale}");
         }
-        for scale in [1e30, f32::INFINITY, f32::NEG_INFINITY, f32::NAN, 0.0, -1.0, 0.24, 8.01] {
-            assert!(matches!(Document::new(Size::new(10., 10.), scale), Err(DocumentError::Invalid(_))), "{scale}");
+        for scale in [
+            1e30,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NAN,
+            0.0,
+            -1.0,
+            0.24,
+            8.01,
+        ] {
+            assert!(
+                matches!(
+                    Document::new(Size::new(10., 10.), scale),
+                    Err(DocumentError::Invalid(_))
+                ),
+                "{scale}"
+            );
         }
     }
 
     #[test]
     fn a_stored_document_with_a_scale_outside_the_range_is_refused() {
         let json = doc().to_json();
-        for (scale, fine) in [("1.0", true), ("2.0", true), ("1e30", false), ("0", false), ("-2", false), ("9", false)] {
+        for (scale, fine) in [
+            ("1.0", true),
+            ("2.0", true),
+            ("1e30", false),
+            ("0", false),
+            ("-2", false),
+            ("9", false),
+        ] {
             let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
             v["scale"] = serde_json::from_str(scale).unwrap();
             let loaded = Document::from_json(&v.to_string());
@@ -1098,35 +1530,179 @@ mod tests {
     #[test]
     fn degenerate_shapes() {
         let p = Point::new;
-        assert!(Shape::Arrow { from: p(0., 0.), to: p(1.9, 0.) }.is_degenerate());
-        assert!(!Shape::Arrow { from: p(0., 0.), to: p(2., 0.) }.is_degenerate());
-        assert!(Shape::Line { from: p(5., 5.), to: p(5., 5.) }.is_degenerate());
-        assert!(!Shape::Line { from: p(0., 0.), to: p(0., 3.) }.is_degenerate());
-        assert!(Shape::Rectangle { rect: Rect::new(0., 0., 100., 1.) }.is_degenerate());
-        assert!(Shape::Rectangle { rect: Rect::new(0., 0., -1.5, 100.) }.is_degenerate());
-        assert!(!Shape::Rectangle { rect: Rect::new(0., 0., -2., -2.) }.is_degenerate());
-        assert!(Shape::Ellipse { rect: Rect::new(0., 0., 0., 0.) }.is_degenerate());
-        assert!(!Shape::Ellipse { rect: Rect::new(0., 0., 10., 10.) }.is_degenerate());
-        assert!(Shape::Highlighter { rect: Rect::new(0., 0., 1., 50.) }.is_degenerate());
-        assert!(!Shape::Highlighter { rect: Rect::new(0., 0., 3., 50.) }.is_degenerate());
-        assert!(Shape::Blur { rect: Rect::new(0., 0., 50., 0.5) }.is_degenerate());
-        assert!(!Shape::Blur { rect: Rect::new(0., 0., 50., 5.) }.is_degenerate());
-        assert!(Shape::Pixelate { rect: Rect::new(0., 0., 1., 1.), seed: 1 }.is_degenerate());
-        assert!(!Shape::Pixelate { rect: Rect::new(0., 0., 10., 10.), seed: 1 }.is_degenerate());
-        assert!(Shape::BlackOut { rect: Rect::new(0., 0., 1.5, 10.) }.is_degenerate());
-        assert!(!Shape::BlackOut { rect: Rect::new(0., 0., 10., 10.) }.is_degenerate());
+        assert!(
+            Shape::Arrow {
+                from: p(0., 0.),
+                to: p(1.9, 0.),
+                via: None
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Arrow {
+                from: p(0., 0.),
+                to: p(2., 0.),
+                via: None
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Line {
+                from: p(5., 5.),
+                to: p(5., 5.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Line {
+                from: p(0., 0.),
+                to: p(0., 3.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Rectangle {
+                rect: Rect::new(0., 0., 100., 1.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Rectangle {
+                rect: Rect::new(0., 0., -1.5, 100.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Rectangle {
+                rect: Rect::new(0., 0., -2., -2.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Ellipse {
+                rect: Rect::new(0., 0., 0., 0.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Ellipse {
+                rect: Rect::new(0., 0., 10., 10.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Highlighter {
+                rect: Rect::new(0., 0., 1., 50.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Highlighter {
+                rect: Rect::new(0., 0., 3., 50.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Blur {
+                rect: Rect::new(0., 0., 50., 0.5),
+                seed: None
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Blur {
+                rect: Rect::new(0., 0., 50., 5.),
+                seed: None
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Pixelate {
+                rect: Rect::new(0., 0., 1., 1.),
+                seed: 1
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Pixelate {
+                rect: Rect::new(0., 0., 10., 10.),
+                seed: 1
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::BlackOut {
+                rect: Rect::new(0., 0., 1.5, 10.)
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::BlackOut {
+                rect: Rect::new(0., 0., 10., 10.)
+            }
+            .is_degenerate()
+        );
         assert!(Shape::Pencil { points: vec![] }.is_degenerate());
-        assert!(Shape::Pencil { points: vec![p(1., 1.)] }.is_degenerate());
-        assert!(!Shape::Pencil { points: vec![p(1., 1.), p(2., 2.)] }.is_degenerate());
-        assert!(Shape::Text { origin: p(0., 0.), text: " \n\t ".into() }.is_degenerate());
-        assert!(!Shape::Text { origin: p(0., 0.), text: " a ".into() }.is_degenerate());
-        assert!(!Shape::Counter { center: p(0., 0.), restart: false }.is_degenerate());
-        assert!(Shape::Rectangle { rect: Rect::new(0., 0., f32::NAN, 10.) }.is_degenerate());
+        assert!(
+            Shape::Pencil {
+                points: vec![p(1., 1.)]
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Pencil {
+                points: vec![p(1., 1.), p(2., 2.)]
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Text {
+                origin: p(0., 0.),
+                text: " \n\t ".into(),
+                wrap: None
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Text {
+                origin: p(0., 0.),
+                text: " a ".into(),
+                wrap: None
+            }
+            .is_degenerate()
+        );
+        assert!(
+            !Shape::Counter {
+                center: p(0., 0.),
+                restart: false
+            }
+            .is_degenerate()
+        );
+        assert!(
+            Shape::Rectangle {
+                rect: Rect::new(0., 0., f32::NAN, 10.)
+            }
+            .is_degenerate()
+        );
     }
 
     #[test]
     fn rect_normalised_handles_negative_size() {
-        assert_eq!(Rect { x: 10., y: 10., w: -4., h: -6. }.normalised(), Rect { x: 6., y: 4., w: 4., h: 6. });
+        assert_eq!(
+            Rect {
+                x: 10.,
+                y: 10.,
+                w: -4.,
+                h: -6.
+            }
+            .normalised(),
+            Rect {
+                x: 6.,
+                y: 4.,
+                w: 4.,
+                h: 6.
+            }
+        );
     }
 
     #[test]
@@ -1134,7 +1710,13 @@ mod tests {
         let mut d = doc();
         let id = d.add(rect_shape(), Style::default()); // medium = 4 px at scale 1
         assert_eq!(d.bounds(id), Some(Rect::new(8., 8., 54., 44.)));
-        let filled = d.add(rect_shape(), Style { filled: true, ..Style::default() });
+        let filled = d.add(
+            rect_shape(),
+            Style {
+                filled: true,
+                ..Style::default()
+            },
+        );
         assert_eq!(d.bounds(filled), Some(Rect::new(10., 10., 50., 40.)));
     }
 

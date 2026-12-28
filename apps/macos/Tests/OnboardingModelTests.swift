@@ -59,25 +59,57 @@ final class OnboardingModelTests: XCTestCase {
         model.start(at: nil)
         XCTAssertEqual(model.step, .welcome)
         XCTAssertEqual(settings.onboardingStep, .welcome)
-        XCTAssertFalse(model.canGoBack)
     }
 
-    func testStepsAdvanceInOrderAndBackReturns() {
+    func testAFirstRunWalksEveryScreenInOrder() {
+        model.start(at: nil)                             // no permission yet
+        XCTAssertEqual(model.steps, [.welcome, .permission, .defaultTool, .desktopIcons, .cloud, .tweak, .ready])
+        model.advance()
+        XCTAssertEqual(model.step, .permission)
+        XCTAssertEqual(model.settings.onboardingStep, .permission, "every change is stored")
+    }
+
+    func testAGrantedPermissionIsNotAskedFor() {
         fake.isGranted = true
-        model = relaunchedModel()                        // granted before launch: no relaunch needed
+        model = relaunchedModel()                        // granted before launch
+        model.start(at: nil)
+        var seen: [OnboardingStep] = [model.step]
+        model.advance()
+        seen.append(model.step)
+        model.choose(.alongside)
+        while model.step != .ready {
+            model.advance()
+            seen.append(model.step)
+        }
+        XCTAssertEqual(seen, [.welcome, .defaultTool, .desktopIcons, .cloud, .tweak, .ready])
+    }
+
+    func testSomeoneWithTheKeysAlreadyIsAskedOnlyAboutLogin() {
+        fake.isGranted = true
+        for key in SystemScreenshotKey.allCases { shortcutStore.setShortcut(key.shortcut, for: key.action) }
+        model = relaunchedModel()
         model.start(at: nil)
         model.advance()
-        XCTAssertEqual(model.step, .permission)
-        XCTAssertTrue(model.canGoBack)
+        XCTAssertEqual(model.step, .launchAtLogin)
+        XCTAssertFalse(model.steps.contains(.defaultTool))
+    }
+
+    func testABuildThatCannotUploadAsksNothingAboutIt() {
+        fake.isGranted = true
+        model = OnboardingModel(permission: fake, settings: settings, shortcuts: shortcutStore, systemShortcuts: system,
+                                offersCloud: false)
+        model.start(at: .desktopIcons)
         model.advance()
-        XCTAssertEqual(model.step, .shortcuts)
-        XCTAssertEqual(model.settings.onboardingStep, .shortcuts, "every change is stored")
-        model.back()
+        XCTAssertEqual(model.step, .tweak)
+    }
+
+    func testThePermissionScreenOpensWhenAskedForEvenIfGranted() {
+        fake.isGranted = true
+        model = relaunchedModel()
+        model.permissionNeeded()
         XCTAssertEqual(model.step, .permission)
-        model.back()
-        XCTAssertEqual(model.step, .welcome)
-        model.back()
-        XCTAssertEqual(model.step, .welcome, "nothing before Welcome")
+        model.advance()
+        XCTAssertEqual(model.step, .defaultTool)
     }
 
     func testContinueIsBlockedUntilPermissionIsGranted() {
@@ -91,7 +123,7 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertFalse(model.canContinue, "the way on is Relaunch to Continue")
     }
 
-    func testRelaunchResumesAtShortcuts() {
+    func testRelaunchResumesAfterThePermission() {
         model.start(at: .permission)
         fake.isGranted = true
         model.refresh()
@@ -99,16 +131,16 @@ final class OnboardingModelTests: XCTestCase {
         let next = relaunchedModel()
         XCTAssertTrue(OnboardingModel.shouldShowAtLaunch(settings: next.settings))
         next.start(at: nil)
-        XCTAssertEqual(next.step, .shortcuts)
+        XCTAssertEqual(next.step, .defaultTool)
         XCTAssertFalse(next.needsRelaunch)
     }
 
-    func testRestartWithoutTheRelaunchButtonAlsoResumesAtShortcuts() {
+    func testRestartWithoutTheRelaunchButtonAlsoResumesAfterIt() {
         model.start(at: .permission)
         fake.isGranted = true                           // granted, then macOS (or the user) restarts the app
         let next = relaunchedModel()
         next.start(at: nil)
-        XCTAssertEqual(next.step, .shortcuts)
+        XCTAssertEqual(next.step, .defaultTool)
         next.permissionNeeded()
         XCTAssertEqual(next.step, .permission, "an explicit request still lands on the permission step")
     }
@@ -145,18 +177,8 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertFalse(OnboardingModel.shouldShowAtLaunch(settings: settings))
     }
 
-    func testGrantedAlreadySkipsNothingButAllowsContinue() {
-        fake.isGranted = true
-        model = relaunchedModel()
-        model.start(at: nil)
-        model.advance()
-        XCTAssertEqual(model.step, .permission, "the step is still shown")
-        XCTAssertFalse(model.needsRelaunch)
-        XCTAssertTrue(model.canContinue)
-    }
-
     func testClosingOnTheLastStepCountsAsDone() {
-        model.start(at: .finish)
+        model.start(at: .ready)
         model.windowClosed()
         XCTAssertTrue(settings.hasCompletedOnboarding)
         XCTAssertNil(settings.onboardingStep)
@@ -168,8 +190,7 @@ final class OnboardingModelTests: XCTestCase {
         model = relaunchedModel()                        // granted before this launch
         model.reopen()
         model.advance()
-        model.advance()
-        XCTAssertEqual(model.step, .shortcuts)
+        XCTAssertEqual(model.step, .defaultTool)
         model.windowClosed()
         XCTAssertNil(model.settings.onboardingStep, "no progress is stored after the first run")
         XCTAssertFalse(OnboardingModel.shouldShowAtLaunch(settings: relaunchedModel().settings))
@@ -177,7 +198,7 @@ final class OnboardingModelTests: XCTestCase {
 
     func testAStepLeftByAnOlderBuildDoesNotReopenTheGuide() {
         settings.hasCompletedOnboarding = true
-        settings.onboardingStep = .shortcuts             // stored by a reopened guide before this fix
+        settings.onboardingStep = .defaultTool             // stored by a reopened guide before this fix
         XCTAssertFalse(OnboardingModel.shouldShowAtLaunch(settings: relaunchedModel().settings))
         model.reopen()
         XCTAssertNil(settings.onboardingStep, "cleared the next time the guide opens")
@@ -195,7 +216,7 @@ final class OnboardingModelTests: XCTestCase {
         let next = relaunchedModel()
         XCTAssertTrue(OnboardingModel.shouldShowAtLaunch(settings: next.settings))
         next.start(at: nil)
-        XCTAssertEqual(next.step, .shortcuts)
+        XCTAssertEqual(next.step, .defaultTool)
         next.windowClosed()
         XCTAssertFalse(OnboardingModel.shouldShowAtLaunch(settings: relaunchedModel().settings), "once only")
     }

@@ -3,8 +3,8 @@ import AppKit
 /// The record bar's lower panel: the two ways to record, one row each.
 @MainActor
 final class RecordListPanel: CapturePanel {
-    let recordGIF = RecordRow(title: "Record GIF", role: .gifBadge)
-    let record = RecordRow(title: "Record Video", role: .recordVideo)
+    let recordGIF = RecordRow(title: String(localized: .recordingRecordGif), role: .gifBadge)
+    let record = RecordRow(title: String(localized: .recordingRecordVideo), role: .recordVideo)
 
     init() {
         let list = RecordList()

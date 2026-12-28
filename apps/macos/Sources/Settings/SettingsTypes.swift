@@ -6,8 +6,8 @@ enum OverlaySide: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .left: return "Bottom left"
-        case .right: return "Bottom right"
+        case .left: return String(localized: .settingsOptionBottomLeft)
+        case .right: return String(localized: .settingsOptionBottomRight)
         }
     }
 }
@@ -20,7 +20,7 @@ enum ShutterSound: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .standard: return "Default"
+        case .standard: return String(localized: .commonDefaultValue)
         default: return rawValue.prefix(1).uppercased() + rawValue.dropFirst()
         }
     }
@@ -32,8 +32,8 @@ enum WindowBackground: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .wallpaper: return "With wallpaper"
-        case .transparent: return "Transparent"
+        case .wallpaper: return String(localized: .settingsOptionWithWallpaper)
+        case .transparent: return String(localized: .settingsOptionTransparent)
         }
     }
 }
@@ -44,8 +44,8 @@ enum AutoCloseAction: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .saveAndClose: return "Save and Close"
-        case .close: return "Close"
+        case .saveAndClose: return String(localized: .settingsOptionSaveAndClose)
+        case .close: return String(localized: .commonClose)
         }
     }
 }
@@ -66,11 +66,11 @@ enum AutoCloseInterval: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .s10: return "10 seconds"
-        case .s30: return "30 seconds"
-        case .m1: return "1 minute"
-        case .m5: return "5 minutes"
-        case .m10: return "10 minutes"
+        case .s10: return String(localized: .settingsOptionTenSeconds)
+        case .s30: return String(localized: .settingsOptionThirtySeconds)
+        case .m1: return String(localized: .settingsOptionOneMinute)
+        case .m5: return String(localized: .settingsOptionFiveMinutes)
+        case .m10: return String(localized: .settingsOptionTenMinutes)
         }
     }
 }
@@ -87,7 +87,7 @@ enum SelfTimerInterval: String, CaseIterable {
         }
     }
 
-    var title: String { "\(seconds) seconds" }
+    var title: String { String(localized: .settingsOptionSeconds(count: seconds)) }
 }
 
 /// What a thumbnail's Save button does (Option-click does the other).
@@ -96,44 +96,38 @@ enum SaveButtonBehavior: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .exportLocation: return "Save to “Export location”"
-        case .askEveryTime: return "Ask every time"
+        case .exportLocation: return String(localized: .settingsOptionSaveToExport)
+        case .askEveryTime: return String(localized: .settingsOptionAskEveryTime)
         }
     }
 }
 
 /// Full-length guide lines through the pointer while choosing an area.
 enum CrosshairMode: String, CaseIterable {
-    case disabled, enabled
+    case enabled, command, disabled
 
     var title: String {
         switch self {
-        case .disabled: return "Disabled"
-        case .enabled: return "Enabled"
+        case .command: return String(localized: .settingsOptionWhenCommandHeld)
+        case .disabled: return String(localized: .settingsOptionDisabled)
+        case .enabled: return String(localized: .settingsOptionEnabled)
         }
     }
 }
 
 /// The most a video is high.
 enum VideoResolution: String, CaseIterable {
-    case original, p2160, p1440, p1080, p720
+    case original, p2160, p1440, p1080, p720, p480
 
     /// In pixels; nil keeps the recorded screen's own.
     var maxHeight: Int? { Int(rawValue.dropFirst()) }
-    var title: String { maxHeight.map { "\($0)p" } ?? "Original" }
+    var title: String { maxHeight.map { "\($0)p" } ?? String(localized: .settingsOptionOriginal) }
 }
 
 enum VideoFPS: String, CaseIterable {
-    case f60, f30, f24
+    case f60, f50, f48, f30, f25, f24, f15, f10
 
-    var framesPerSecond: Int {
-        switch self {
-        case .f60: return 60
-        case .f30: return 30
-        case .f24: return 24
-        }
-    }
-
+    var framesPerSecond: Int { Int(rawValue.dropFirst()) ?? 60 }
     var title: String { "\(framesPerSecond)" }
 }
 
@@ -143,12 +137,35 @@ enum ClipboardMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .fileAndImage: return "File & Image"
-        case .imageOnly: return "Image only"
-        case .fileOnly: return "File only"
+        case .fileAndImage: return String(localized: .settingsOptionFileAndImage)
+        case .imageOnly: return String(localized: .settingsOptionImageOnly)
+        case .fileOnly: return String(localized: .settingsOptionFileOnly)
         }
     }
 
     var includesImage: Bool { self != .fileOnly }
     var includesFile: Bool { self != .imageOnly }
+}
+
+/// How long a new Not Boring Cloud link works.
+enum LinkExpiry: String, CaseIterable {
+    case never, day, week, month
+
+    var seconds: UInt64? {
+        switch self {
+        case .never: nil
+        case .day: 24 * 60 * 60
+        case .week: 7 * 24 * 60 * 60
+        case .month: 30 * 24 * 60 * 60
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .never: String(localized: .settingsCloudExpiryNever)
+        case .day: String(localized: .settingsCloudExpiryDay)
+        case .week: String(localized: .settingsCloudExpiryWeek)
+        case .month: String(localized: .settingsCloudExpiryMonth)
+        }
+    }
 }

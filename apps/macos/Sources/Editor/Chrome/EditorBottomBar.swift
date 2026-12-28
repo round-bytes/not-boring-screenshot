@@ -25,15 +25,15 @@ final class EditorBottomBar: NSView {
     static let height: CGFloat = 52
     static let zoomPercents = [50, 100, 200, 400]
 
-    let zoomPill = MenuPill(name: "Zoom")
+    let zoomPill = MenuPill(name: String(localized: .editorZoom))
     let dragPill = DragMePill()
-    let shareButton = EditorBottomBar.action("Share", .share)
-    let pinButton = EditorBottomBar.action("Pin", .pin)
-    let copyButton = EditorBottomBar.action("Copy", .copy)
-    let uploadButton = EditorBottomBar.action("Upload", .upload)
-    let snapCheckbox = NSButton(checkboxWithTitle: "Snap to edges", target: nil, action: nil)
-    let snapHint = PassThroughLabel(labelWithString: "Hold Command ⌘ to disable snapping.")
-    let revertButton = PillButton(name: "Revert to Original", parts: [.text("Revert to Original")])
+    let shareButton = EditorBottomBar.action(String(localized: .editorShare), .share)
+    let pinButton = EditorBottomBar.action(String(localized: .commonPin), .pin)
+    let copyButton = EditorBottomBar.action(String(localized: .commonCopy), .copy)
+    let uploadButton = EditorBottomBar.action(String(localized: .commonUpload), .upload)
+    let snapCheckbox = NSButton(checkboxWithTitle: String(localized: .editorSnapToEdges), target: nil, action: nil)
+    let snapHint = PassThroughLabel(labelWithString: String(localized: .editorSnapHint))
+    let revertButton = PillButton(name: String(localized: .editorRevert), parts: [.text(String(localized: .editorRevert))])
     private let background = Glass.barBackground()
     private let separator = BarSeparator()
     private(set) var zoomPercent = 100
@@ -72,7 +72,7 @@ final class EditorBottomBar: NSView {
         update(zoomPercent: 100, showsUpload: false)
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
-        setAccessibilityLabel("Export")
+        setAccessibilityLabel(String(localized: .editorExport))
     }
 
     @available(*, unavailable)
@@ -116,15 +116,15 @@ final class EditorBottomBar: NSView {
     private func zoomMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ActionMenuItem(title: "Zoom to Fit") { [weak self] in self?.delegate?.bottomBarZoom(.fit) })
+        menu.addItem(ActionMenuItem(title: String(localized: .mainMenuZoomToFit)) { [weak self] in self?.delegate?.bottomBarZoom(.fit) })
         for percent in Self.zoomPercents {
             menu.addItem(ActionMenuItem(title: "\(percent)%", checked: percent == zoomPercent) { [weak self] in
                 self?.delegate?.bottomBarZoom(.percent(percent))
             })
         }
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(title: "Zoom In") { [weak self] in self?.delegate?.bottomBarZoom(.zoomIn) })
-        menu.addItem(ActionMenuItem(title: "Zoom Out") { [weak self] in self?.delegate?.bottomBarZoom(.zoomOut) })
+        menu.addItem(ActionMenuItem(title: String(localized: .mainMenuZoomIn)) { [weak self] in self?.delegate?.bottomBarZoom(.zoomIn) })
+        menu.addItem(ActionMenuItem(title: String(localized: .mainMenuZoomOut)) { [weak self] in self?.delegate?.bottomBarZoom(.zoomOut) })
         return menu
     }
 

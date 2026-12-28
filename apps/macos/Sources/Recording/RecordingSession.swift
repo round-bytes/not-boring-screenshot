@@ -9,16 +9,26 @@ enum RecordingEnd: Equatable {
     case displayGone, windowClosed, sleep
     case failed(String)
 
-    /// What to tell the user, whose recording was kept.
-    var notice: String? { notice(of: "recording") }
+    /// What was being taken when it ended.
+    enum Subject { case recording, scrollingCapture }
 
-    func notice(of what: String) -> String? {
+    /// What to tell the user, whose recording was kept.
+    var notice: String? { notice(of: .recording) }
+
+    /// Each subject has whole sentences of its own, so they can be translated.
+    func notice(of subject: Subject) -> String? {
+        let scrolling = subject == .scrollingCapture
         switch self {
-        case .stopped: return nil
-        case .displayGone: return "The \(what) ended because its display was disconnected."
-        case .windowClosed: return "The \(what) ended because its window was closed."
-        case .sleep: return "The \(what) ended because the Mac went to sleep."
-        case .failed(let reason): return "The \(what) ended early. \(reason)"
+        case .stopped:
+            return nil
+        case .displayGone:
+            return String(localized: scrolling ? .endedDisplayGoneScrolling : .endedDisplayGoneRecording)
+        case .windowClosed:
+            return String(localized: scrolling ? .endedWindowClosedScrolling : .endedWindowClosedRecording)
+        case .sleep:
+            return String(localized: scrolling ? .endedSleepScrolling : .endedSleepRecording)
+        case .failed(let reason):
+            return String(localized: scrolling ? .endedEarlyScrolling(reason: reason) : .endedEarlyRecording(reason: reason))
         }
     }
 }
@@ -31,6 +41,8 @@ protocol FrameSource: AnyObject {
     /// The source ended by itself; nil when the user ended it in the
     /// system's menu.
     var onStopped: ((Error?) -> Void)? { get set }
+    /// The system's Presenter Overlay went on or off.
+    var onPresenterOverlay: ((Bool) -> Void)? { get set }
     func start() async throws
     func stop() async
 }
@@ -61,6 +73,9 @@ final class RecordingSession: ObservableObject {
     var onFinished: ((Capture, MediaType) -> Void)?
     /// One sentence for the user.
     var onNotice: ((String) -> Void)?
+    var onPresenterOverlay: ((Bool) -> Void)?
+    /// How loud the microphone is, 0 to 1, a few times a second.
+    var onMicrophoneLevel: ((Float) -> Void)?
 
     /// What is being recorded now.
     var target: RecordingTarget? { run?.target }
@@ -76,6 +91,7 @@ final class RecordingSession: ObservableObject {
         let source: FrameSource, writer: MovieWriter, size: MovieSize, url: URL
         /// While it listens.
         var microphone: MicrophoneListening?
+        var clicks = ClickTrack()
 
         init(_ recording: UUID, target: RecordingTarget, options: RecordingOptions, media: MediaType, source: FrameSource, size: MovieSize,
              store: CaptureStore, now: @escaping () -> CMTime) throws {
@@ -186,7 +202,7 @@ final class RecordingSession: ObservableObject {
             // It goes on through a restart.
             watch.stop()
             state = .idle
-            onNotice?("The recording could not start. \(error.localizedDescription)")
+            onNotice?(String(localized: .errorRecordingNotStarted(error: error.localizedDescription)))
         }
     }
 
@@ -194,6 +210,9 @@ final class RecordingSession: ObservableObject {
         let writer = run.writer, id = run.id, recording = run.recording
         run.source.onVideo = { writer.append(video: $0) }
         run.source.onAudio = { writer.append(audio: $0, from: .computer) }
+        run.source.onPresenterOverlay = { [weak self] isOn in
+            Task { @MainActor in self?.onPresenterOverlay?(isOn) }
+        }
         run.source.onStopped = { [weak self] error in
             Task { @MainActor in
                 // An error is this stream's own; the user means the recording.
@@ -214,7 +233,12 @@ final class RecordingSession: ObservableObject {
     private func listen(for run: Run) async {
         guard run.options.recordsMicrophone else { return }
         let writer = run.writer, id = run.id
-        let microphone = microphones.microphone(run.options.microphoneID, onAudio: { writer.append(audio: $0, from: .microphone) }, onLost: { [weak self] in
+        let meter = MicrophoneMeter()
+        let microphone = microphones.microphone(run.options.microphoneID, onAudio: { [weak self] sample in
+            writer.append(audio: sample, from: .microphone)
+            guard let reading = meter.take(sample) else { return }
+            Task { @MainActor in self?.heard(reading, run: id) }
+        }, onLost: { [weak self] in
             Task { @MainActor in await self?.lostMicrophone(run: id) }
         })
         do {
@@ -222,8 +246,14 @@ final class RecordingSession: ObservableObject {
             run.microphone = microphone
         } catch {
             writer.endSound(from: .microphone)
-            onNotice?("The microphone could not be used, and the recording goes on without it. \(error.localizedDescription)")
+            onNotice?(String(localized: .recordingMicrophoneFailed(error: error.localizedDescription)))
         }
+    }
+
+    private func heard(_ reading: MicrophoneMeter.Reading, run id: UUID) {
+        guard run?.id == id, state == .recording || state == .paused else { return }
+        onMicrophoneLevel?(reading.level)
+        if reading.isSilentFromTheStart { onNotice?(String(localized: .recordingMicrophoneSilent)) }
     }
 
     /// The microphone of the recording `id` was disconnected or gave up.
@@ -232,8 +262,22 @@ final class RecordingSession: ObservableObject {
         guard let run, run.id == id, let microphone = run.microphone else { return }
         run.microphone = nil
         run.writer.endSound(from: .microphone)
-        onNotice?("The microphone was disconnected. The recording goes on without it.")
+        onNotice?(String(localized: .recordingMicrophoneDisconnected))
         await microphone.stop()
+    }
+
+    /// A click at `point` of the picture (0 to 1 from its lower left
+    /// corner), for the video editor.
+    func noteClick(at point: CGPoint) {
+        guard state == .recording, let run, (0...1).contains(point.x), (0...1).contains(point.y) else { return }
+        run.clicks.clicks.append(ClickTrack.Click(time: run.writer.recordedTime, x: point.x, y: point.y))
+    }
+
+    /// Where the pointer is, as `noteClick`; outside the picture too.
+    func notePointer(at point: CGPoint, pointsWide: CGFloat) {
+        guard state == .recording, let run else { return }
+        run.clicks.pointsWide = pointsWide
+        run.clicks.pointer.append(ClickTrack.Click(time: run.writer.recordedTime, x: point.x, y: point.y))
     }
 
     private func showTime() {
@@ -282,12 +326,25 @@ final class RecordingSession: ObservableObject {
         await halt(run)
         do {
             let duration = try await run.writer.finish()
+            run.clicks.write(beside: run.url)
+            // Without it the recording keeps a track for each sound.
+            var notMerged: Error?
+            if run.options.mergesSound && run.options.sounds.count > 1 {
+                do { try await MovieExporter.mergeSound(in: run.url, isMono: run.options.isMono) } catch { notMerged = error }
+            }
+            // Without it the recording is kept all the same, without a pointer.
+            var lacksPointer: Error?
+            if run.options.addsPointerAfter {
+                do { try await PointerTake.draw(into: run.url, track: run.clicks) } catch { lacksPointer = error }
+            }
             close()
             onFinished?(capture(of: run, duration: duration), run.media)
+            if let notMerged { onNotice?(String(localized: .recordingSoundNotMerged(error: notMerged.localizedDescription))) }
+            if let lacksPointer { onNotice?(String(localized: .recordingPointerNotDrawn(error: lacksPointer.localizedDescription))) }
             if let notice = end.notice { onNotice?(notice) }
         } catch {
             close()
-            onNotice?("The recording could not be kept. \(error.localizedDescription)")
+            onNotice?(String(localized: .errorRecordingNotKept(error: error.localizedDescription)))
         }
     }
 

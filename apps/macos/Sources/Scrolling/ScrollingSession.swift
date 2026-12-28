@@ -138,7 +138,7 @@ final class ScrollingSession: ObservableObject {
         do {
             return try makeStitcher(UInt32(source.width), UInt32(source.height), Self.longest)
         } catch {
-            throw CaptureError.failed("The area is too large for a scrolling capture.")
+            throw CaptureError.failed(String(localized: .errorScrollingAreaTooLarge))
         }
     }
 
@@ -169,7 +169,7 @@ final class ScrollingSession: ObservableObject {
         if self.length != length { self.length = length }
         let hint = hint(after: push)
         if self.hint != hint { self.hint = hint }
-        if push == .full { onNotice?("This is the longest capture the app can keep. Press Done to keep it.") }
+        if push == .full { onNotice?(String(localized: .scrollingLongestReachedKeep)) }
         onPush?(push)
     }
 
@@ -215,13 +215,13 @@ final class ScrollingSession: ObservableObject {
     private func result(_ outcome: FramePump.Outcome) -> CGImage? {
         switch outcome {
         case .picture(let image):
-            if case .interrupted(let reason) = end, let notice = reason.notice(of: "scrolling capture") { onNotice?(notice) }
+            if case .interrupted(let reason) = end, let notice = reason.notice(of: .scrollingCapture) { onNotice?(notice) }
             return image
         case .firstFrame(let image):
-            onNotice?("The scrolling capture failed. Only the area as it was at the start could be kept.")
+            onNotice?(String(localized: .scrollingFailed))
             return image
         case .nothing:
-            onNotice?("Nothing was captured. No picture of the area arrived.")
+            onNotice?(String(localized: .scrollingNothingCaptured))
             return nil
         }
     }

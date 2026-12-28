@@ -8,8 +8,8 @@ struct RecordingPane: View {
 
         var title: String {
             switch self {
-            case .general: "General"
-            case .video: "Video"
+            case .general: String(localized: .settingsRecordingGeneral)
+            case .video: String(localized: .settingsRecordingVideo)
             case .gif: "GIF"
             }
         }
@@ -35,7 +35,7 @@ struct RecordingPane: View {
 
     var body: some View {
         Pane {
-            Picker("Recording settings", selection: $segment) {
+            Picker(String(localized: .settingsRecordingPicker), selection: $segment) {
                 ForEach(Segment.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -59,58 +59,65 @@ struct RecordingPane: View {
 
     @ViewBuilder
     private var general: some View {
-        PaneRow("Controls:") {
-            Toggle("Show controls while recording", isOn: $settings.showRecordingControls)
+        PaneRow(String(localized: .settingsRecordingControls)) {
+            Toggle(String(localized: .settingsRecordingShowControls), isOn: $settings.showRecordingControls)
         }
-        PaneRow("Menu bar:") {
-            Toggle("Display recording time", isOn: $settings.showRecordingTimeInMenuBar)
+        PaneRow(String(localized: .settingsMenuBar)) {
+            Toggle(String(localized: .settingsRecordingShowTime), isOn: $settings.showRecordingTimeInMenuBar)
         }
-        PaneRow("Retina:") {
-            Toggle("Scale Retina videos to 1x", isOn: $settings.scaleRetinaVideosTo1x)
+        PaneRow(String(localized: .settingsRetina)) {
+            Toggle(String(localized: .settingsRecordingScaleRetina), isOn: $settings.scaleRetinaVideosTo1x)
+        }
+        PaneRow(String(localized: .settingsRecordingNotificationsLabel)) {
+            Toggle(String(localized: .settingsRecordingHideNotifications), isOn: $settings.hideNotificationsInRecordings)
+            PaneNote(String(localized: .settingsRecordingHideNotificationsNote))
         }
         PaneGap()
-        PaneRow("Cursor:") {
-            Toggle("Show cursor", isOn: $settings.showCursorInRecordings)
+        PaneRow(String(localized: .settingsCursor)) {
+            Toggle(String(localized: .settingsRecordingShowCursor), isOn: $settings.showCursorInRecordings)
+            Toggle(String(localized: .settingsRecordingEditPointer), isOn: $settings.editPointerLater)
+                .disabled(!settings.showCursorInRecordings)
+            PaneNote(String(localized: .settingsRecordingEditPointerNote))
             HStack {
-                Toggle("Highlight clicks", isOn: $settings.highlightClicks)
-                Button("Options…") { sheet = .clicks }.accessibilityLabel("Click options")
+                Toggle(String(localized: .settingsRecordingHighlightClicks), isOn: $settings.highlightClicks)
+                Button(String(localized: .commonOptions)) { sheet = .clicks }.accessibilityLabel(String(localized: .settingsRecordingClickOptions))
             }
         }
-        PaneRow("Keyboard:") {
+        PaneRow(String(localized: .settingsRecordingKeyboard)) {
             HStack {
-                Toggle("Show keystrokes", isOn: Binding(get: { settings.showKeystrokes }, set: { switches.set(.inputMonitoring, $0) }))
-                Button("Options…") { sheet = .keystrokes }.accessibilityLabel("Keystroke options")
+                Toggle(String(localized: .settingsRecordingShowKeystrokes), isOn: Binding(get: { settings.showKeystrokes }, set: { switches.set(.inputMonitoring, $0) }))
+                Button(String(localized: .commonOptions)) { sheet = .keystrokes }.accessibilityLabel(String(localized: .settingsRecordingKeystrokeOptions))
             }
             RefusalNote(part: .inputMonitoring, switches: switches)
         }
         PaneGap()
-        PaneRow("Recording area:") {
-            Toggle("Remember last selection", isOn: $settings.rememberRecordingSelection)
-            Toggle("Dim screen while recording", isOn: $settings.dimScreenWhileRecording)
-            Toggle("Show countdown", isOn: $settings.showRecordingCountdown)
+        PaneRow(String(localized: .settingsRecordingArea)) {
+            Toggle(String(localized: .settingsRememberLastSelection), isOn: $settings.rememberRecordingSelection)
+            Toggle(String(localized: .settingsRecordingDimScreen), isOn: $settings.dimScreenWhileRecording)
+            Toggle(String(localized: .settingsRecordingShowCountdown), isOn: $settings.showRecordingCountdown)
         }
     }
 
     @ViewBuilder
     private var gif: some View {
         let range = AppSettings.gifFPSRange
-        PaneRow("GIF FPS:") {
+        PaneRow(String(localized: .settingsRecordingGifFpsLabel)) {
             HStack(alignment: .top, spacing: 8) {
-                PaneSlider("GIF FPS", value: Binding(get: { Double(settings.gifFPS) }, set: { settings.gifFPS = Int($0.rounded()) }),
+                PaneSlider(String(localized: .settingsRecordingGifFps), value: Binding(get: { Double(settings.gifFPS) }, set: { settings.gifFPS = Int($0.rounded()) }),
                            in: Double(range.lowerBound)...Double(range.upperBound), captions: ["\(range.lowerBound)", "\(range.upperBound)"])
-                PaneNumberField("GIF FPS", value: $settings.gifFPS, in: range)
+                PaneNumberField(String(localized: .settingsRecordingGifFps), value: $settings.gifFPS, in: range)
             }
         }
-        PaneRow("GIF quality:") {
-            PaneSlider("GIF quality", value: $settings.gifQuality, in: 0...1, captions: ["Low", "High"])
+        PaneRow(String(localized: .settingsRecordingGifQualityLabel)) {
+            PaneSlider(String(localized: .settingsRecordingGifQuality), value: $settings.gifQuality, in: 0...1, captions: [String(localized: .commonLow), String(localized: .commonHigh)])
         }
-        PaneRow("File size:") {
-            Toggle("Optimize GIFs", isOn: $settings.optimizeGIFs)
-            PaneNote("Stores only what changes from one picture to the next.")
+        PaneRow(String(localized: .settingsRecordingFileSize)) {
+            Toggle(String(localized: .settingsRecordingOptimizeGifs), isOn: $settings.optimizeGIFs)
+            PaneNote(String(localized: .settingsRecordingOptimizeGifsNote))
         }
-        PaneRow("GIF size:") {
+        PaneRow(String(localized: .settingsRecordingGifSize)) {
             PanePopUp(selection: $settings.gifSize, title: \.title)
-            PaneNote("A smaller recording keeps its own size.")
+            PaneNote(String(localized: .settingsRecordingGifSizeNote))
         }
     }
 }
@@ -123,26 +130,33 @@ private struct VideoRows: View {
     @State private var devices: [InputDevice] = []
 
     var body: some View {
-        PaneRow("Max resolution:") {
+        PaneRow(String(localized: .settingsRecordingMaxResolution)) {
             PanePopUp(selection: $settings.maxVideoResolution, title: \.title)
         }
-        PaneRow("Video FPS:") {
+        PaneRow(String(localized: .settingsRecordingVideoFps)) {
             PanePopUp(selection: $settings.videoFPS, title: \.title)
         }
         PaneGap()
-        PaneRow("Audio:") {
-            Toggle("Record computer audio", isOn: $settings.recordComputerAudio)
+        PaneRow(String(localized: .settingsRecordingAudio)) {
+            Toggle(String(localized: .settingsRecordingComputerAudio), isOn: $settings.recordComputerAudio)
         }
-        PaneRow("Microphone:") {
+        PaneRow(String(localized: .settingsRecordingMicrophoneLabel)) {
             PanePopUp(selection: Binding(get: { switches.microphone(among: devices) }, set: { switches.use($0) }),
                       options: MicrophoneChoice.options(devices))
-                .accessibilityLabel("Microphone")
+                .accessibilityLabel(String(localized: .settingsRecordingMicrophone))
             RefusalNote(part: .microphone, switches: switches)
-            Toggle("Record audio in mono", isOn: $settings.recordAudioInMono)
+            Toggle(String(localized: .settingsRecordingMono), isOn: $settings.recordAudioInMono)
+            Picker(String(localized: .settingsRecordingTracks), selection: $settings.recordAudioOnOneTrack) {
+                Text(String(localized: .settingsRecordingTracksSeparate)).tag(false)
+                Text(String(localized: .settingsRecordingTracksSingle)).tag(true)
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            PaneNote(String(localized: .settingsRecordingTracksNote))
         }
         PaneGap()
-        PaneRow("After recording:") {
-            Toggle("Open Video Editor", isOn: $settings.openVideoEditorAfterRecording)
+        PaneRow(String(localized: .settingsRecordingAfterRecording)) {
+            Toggle(String(localized: .settingsRecordingOpenVideoEditor), isOn: $settings.openVideoEditorAfterRecording)
         }
         .onAppear { devices = microphones.devices() }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in devices = microphones.devices() }
@@ -160,9 +174,9 @@ private struct RefusalNote: View {
             PaneNote(part.explanation(refused.refusal))
             // While macOS is asking, its own window has the button.
             if refused.refusal != .asking {
-                Button("Open Settings") { part.openSettings() }
+                Button(String(localized: .settingsRecordingOpenSystemSettings)) { part.openSettings() }
                     .buttonStyle(.link)
-                    .accessibilityLabel("Open the \(part.settingsName) Settings")
+                    .accessibilityLabel(String(localized: .settingsRecordingOpenNamedSettings(name: part.settingsName)))
             }
         }
     }

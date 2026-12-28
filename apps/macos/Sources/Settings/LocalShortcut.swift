@@ -38,7 +38,7 @@ struct LocalShortcut: Codable, Equatable, Hashable {
 
     private static func keyName(_ key: String) -> String {
         switch key {
-        case " ": return "Space"
+        case " ": return String(localized: .keySpace)
         case "\r": return "↩"
         case "\t": return "⇥"
         default: return key.uppercased()
@@ -109,9 +109,9 @@ enum RecordingCommand: String, LocalCommand {
 
     var title: String {
         switch self {
-        case .selectWindow: return "Select Window"
-        case .startVideo: return "Start Video Recording"
-        case .startGIF: return "Start GIF Recording"
+        case .selectWindow: return String(localized: .commandSelectWindow)
+        case .startVideo: return String(localized: .commandStartVideo)
+        case .startGIF: return String(localized: .commandStartGif)
         }
     }
 
@@ -131,7 +131,7 @@ enum ScrollingCommand: String, LocalCommand {
     static let defaultsKey = "scrollingShortcuts"
     static let takesSpaceAndReturn = true
 
-    var title: String { "Start/Stop Capturing" }
+    var title: String { String(localized: .commandStartStopCapturing) }
     var defaultShortcut: LocalShortcut? { LocalShortcut(key: "\r") }
 }
 
@@ -145,31 +145,31 @@ enum EditorCommand: String, LocalCommand {
 
     var title: String {
         switch self {
-        case .copyObject: return "Copy Object to Clipboard"
-        case .duplicateObject: return "Duplicate Object"
-        case .save: return "Save"
-        case .saveAs: return "Save as"
-        case .copyScreenshot: return "Copy Screenshot to Clipboard"
-        case .upload: return "Upload to Cloud"
-        case .print: return "Print"
-        case .pin: return "Pin to the Screen"
-        case .addScreenshot: return "Add New Screenshot"
-        case .increaseToolSize: return "Increase Tool Size"
-        case .decreaseToolSize: return "Decrease Tool Size"
-        case .backgroundTool: return "Background Tool"
-        case .toolMove: return "Move Tool"
-        case .toolCrop: return "Crop Tool"
-        case .toolDraw: return "Draw Tool"
-        case .toolHighlighter: return "Highlighter Tool"
-        case .toolLine: return "Line Tool"
-        case .toolText: return "Text Tool"
-        case .toolArrow: return "Arrow Tool"
-        case .toolCounter: return "Counter Tool"
-        case .toolEllipse: return "Ellipse Tool"
-        case .toolRedaction: return "Redaction Tool"
-        case .toolSpotlight: return "Spotlight Tool"
-        case .toolRectangle: return "Rectangle Tool"
-        case .toolFilledRectangle: return "Filled Rectangle Tool"
+        case .copyObject: return String(localized: .commandCopyObject)
+        case .duplicateObject: return String(localized: .commandDuplicateObject)
+        case .save: return String(localized: .commonSaveShort)
+        case .saveAs: return String(localized: .commandSaveAs)
+        case .copyScreenshot: return String(localized: .commandCopyScreenshot)
+        case .upload: return String(localized: .afterCaptureUploadToCloud)
+        case .print: return String(localized: .commandPrint)
+        case .pin: return String(localized: .commonPinToScreen)
+        case .addScreenshot: return String(localized: .commandAddScreenshot)
+        case .increaseToolSize: return String(localized: .commandIncreaseToolSize)
+        case .decreaseToolSize: return String(localized: .commandDecreaseToolSize)
+        case .backgroundTool: return String(localized: .commandBackgroundTool)
+        case .toolMove: return String(localized: .commandToolMove)
+        case .toolCrop: return String(localized: .commandToolCrop)
+        case .toolDraw: return String(localized: .commandToolDraw)
+        case .toolHighlighter: return String(localized: .commandToolHighlighter)
+        case .toolLine: return String(localized: .commandToolLine)
+        case .toolText: return String(localized: .commandToolText)
+        case .toolArrow: return String(localized: .commandToolArrow)
+        case .toolCounter: return String(localized: .commandToolCounter)
+        case .toolEllipse: return String(localized: .commandToolEllipse)
+        case .toolRedaction: return String(localized: .commandToolRedaction)
+        case .toolSpotlight: return String(localized: .commandToolSpotlight)
+        case .toolRectangle: return String(localized: .commandToolRectangle)
+        case .toolFilledRectangle: return String(localized: .commandToolFilledRectangle)
         }
     }
 

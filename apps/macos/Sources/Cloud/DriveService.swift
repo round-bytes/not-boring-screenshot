@@ -107,7 +107,7 @@ final class DriveService: UploadDestination {
             }
             guard await openURL(url) else {
                 end()
-                throw CloudError.Io("the browser could not be opened")
+                throw CloudError.Io(String(localized: .cloudBrowserNotOpened))
             }
             return try await BlockingCall.run { try client.finishSignIn(timeoutSecs: Self.signInTimeoutSeconds) }
         } onCancel: {

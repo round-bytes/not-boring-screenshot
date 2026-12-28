@@ -19,7 +19,14 @@ export interface UploadRow {
   r2_upload_id: string | null;
   created_at: number;
   completed_at: number | null;
+  expires_at: number | null;
+  password_hash: string | null;
+  password_salt: string | null;
 }
+
+/** The longest a link may be asked to live, and the longest password taken. */
+export const MAX_EXPIRES_IN = 365 * 24 * 60 * 60;
+export const MAX_PASSWORD = 200;
 
 export const PART_SIZE = 8 * 1024 * 1024;
 /** The most parts R2 takes for one object. */
@@ -30,6 +37,7 @@ export const ACCEPTED_TYPES: ReadonlySet<string> = new Set([
   "image/png",
   "image/jpeg",
   "image/heic",
+  "image/webp",
   "image/gif",
   "video/mp4",
   "video/quicktime",

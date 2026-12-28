@@ -14,6 +14,7 @@ protocol TextRecognizing: Sendable {
 }
 
 /// The system's recogniser. It runs on this Mac; nothing is sent anywhere.
+/// A QR code in the picture is read in place of the text around it.
 final class VisionTextRecognizer: TextRecognizing {
     /// The languages this version of macOS reads.
     static let languages: [String] = (try? request().supportedRecognitionLanguages()) ?? []
@@ -39,7 +40,11 @@ final class VisionTextRecognizer: TextRecognizing {
             } else {
                 request.automaticallyDetectsLanguage = true
             }
-            try VNImageRequestHandler(cgImage: image).perform([request])
+            let codes = VNDetectBarcodesRequest()
+            codes.symbologies = [.qr]
+            try VNImageRequestHandler(cgImage: image).perform([request, codes])
+            let payloads = (codes.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }.compactMap(\.payloadStringValue)
+            if !payloads.isEmpty { return payloads.joined(separator: "\n") }
             let lines = (request.results ?? []).compactMap { line in
                 line.topCandidates(1).first.map { (text: $0.string, box: line.boundingBox) }
             }

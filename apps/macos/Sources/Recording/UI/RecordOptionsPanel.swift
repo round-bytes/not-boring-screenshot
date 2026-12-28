@@ -6,14 +6,14 @@ import AppKit
 @MainActor
 final class RecordOptionsPanel: CapturePanel {
     /// Opens the menu with what has no cell of its own.
-    let options = MenuPill(name: "Options", glass: false)
+    let options = MenuPill(name: String(localized: .recordingOptions), glass: false)
     /// The selection's size: the fields, the whole-screen button and the aspect menu.
     let sizeControls: SizeControls
-    let microphone = GridToggle(name: "Microphone", role: .microphone)
-    let computerAudio = GridToggle(name: "Computer Audio", role: .computerAudio)
-    let camera = GridToggle(name: "Camera", role: .camera)
-    let clicks = GridToggle(name: "Clicks", role: .clicks)
-    let keystrokes = GridToggle(name: "Keystrokes", role: .keystrokes)
+    let microphone = GridToggle(name: String(localized: .settingsRecordingMicrophone), role: .microphone)
+    let computerAudio = GridToggle(name: String(localized: .recordingComputerAudio), role: .computerAudio)
+    let camera = GridToggle(name: String(localized: .permissionCamera), role: .camera)
+    let clicks = GridToggle(name: String(localized: .recordingClicks), role: .clicks)
+    let keystrokes = GridToggle(name: String(localized: .permissionKeystrokes), role: .keystrokes)
 
     /// Left to right.
     var toggles: [GridToggle] { [microphone, computerAudio, camera, clicks, keystrokes] }
@@ -31,7 +31,7 @@ final class RecordOptionsPanel: CapturePanel {
             pill.body.fillShape = { ChromeDrawing.cellShape($0, corners: corner) }
         }
         options.showsChevron = false
-        options.shown = Icon.image(.recordingOptions, "Options", for: ChromeDrawing.recordCellGlyph).map { [.image($0)] } ?? []
+        options.shown = Icon.image(.recordingOptions, String(localized: .recordingOptions), for: ChromeDrawing.recordCellGlyph).map { [.image($0)] } ?? []
         options.body.worksWhileInactive = true
         for (index, toggle) in toggles.enumerated() {
             toggle.frame = CGRect(x: CGFloat(index) * cell, y: 0, width: cell, height: row)
@@ -112,7 +112,7 @@ final class GridToggle: RecordCell {
     }
 
     private func show() {
-        toolTip = "\(name): \(isOn ? "On" : "Off")"
+        toolTip = String(localized: .recordingToggleState(name: name, state: isOn ? String(localized: .commonOn) : String(localized: .commonOff)))
         setAccessibilityValue(isOn ? 1 : 0)
     }
 

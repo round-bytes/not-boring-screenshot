@@ -40,7 +40,7 @@ enum PosterFrame {
             if let maxPixels { options[kCGImageSourceThumbnailMaxPixelSize] = max(maxPixels, 1) }
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-                throw CaptureError.failed("The capture file could not be read.")
+                throw CaptureError.failed(String(localized: .errorCaptureFileUnreadable))
             }
             return image
         }

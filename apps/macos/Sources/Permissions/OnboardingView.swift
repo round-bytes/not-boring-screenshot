@@ -1,20 +1,27 @@
 import AppKit
 import SwiftUI
 
-/// What the guide's views ask the window to do.
+/// What the guide's views ask the window and the app to do.
 struct OnboardingActions {
     /// Starts a fresh process (the permission applies to new processes).
     let relaunch: () -> Void
     let openKeyboardSettings: () -> Void
-    /// Closes the window (Done, or Skip for now).
+    /// Opens the Cloud settings with this destination chosen.
+    let setUpCloud: (UploadDestinationKind) -> Void
+    let learnAboutCloud: () -> Void
+    /// Closes the window (the last step, or Skip for now).
     let close: () -> Void
 }
 
-/// The welcome guide: one step at a time, Back, step dots and Continue at
-/// the bottom.
+/// The welcome guide: one screen at a time in a window of one size, with what
+/// moves on at the bottom.
 struct OnboardingView: View {
+    static let size = CGSize(width: 500, height: 530)
+    private static let footerHeight: CGFloat = 77
+
     @ObservedObject var model: OnboardingModel
     let actions: OnboardingActions
+    @StateObject private var launchAtLogin = LaunchAtLogin()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,116 +29,162 @@ struct OnboardingView: View {
                 switch model.step {
                 case .welcome: WelcomeStep()
                 case .permission: PermissionStep(model: model, actions: actions)
-                case .shortcuts: ShortcutsStep(model: model, actions: actions)
-                case .tryIt: TryItStep(model: model)
-                case .finish: FinishStep(settings: model.settings)
+                case .defaultTool: DefaultToolStep(launchAtLogin: launchAtLogin)
+                case .systemKeys: SystemKeysStep(model: model, actions: actions)
+                case .launchAtLogin: LaunchAtLoginStep(launchAtLogin: launchAtLogin)
+                case .desktopIcons: DesktopIconsStep(settings: model.settings)
+                case .cloud: CloudStep(actions: actions)
+                case .tweak: TweakStep()
+                case .ready: ReadyStep(model: model)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .top)
-            .padding(.horizontal, 32)
-            .padding(.top, 28)
-            .padding(.bottom, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             Divider()
-            footer
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
+            HStack(spacing: 20) { footer }
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.footerHeight)
         }
-        .frame(width: 560)
+        .frame(width: Self.size.width, height: Self.size.height)
+        // The window's buttons lie over the content; there is no title bar.
+        .ignoresSafeArea()
         // Esc closes the window; the step is kept as with the close button.
         .closesOnEscape { actions.close() }
     }
 
-    private var footer: some View {
-        HStack {
-            Button("Back") { model.back() }
-                .opacity(model.canGoBack ? 1 : 0)
-                .disabled(!model.canGoBack)
-            Spacer()
-            StepDots(current: model.step)
-            Spacer()
-            if model.showsContinueAnyway {
-                Button("Continue Anyway") { model.forceAdvance() }
-            }
-            primaryButton
-        }
-    }
-
     @ViewBuilder
-    private var primaryButton: some View {
-        if model.step == .permission && model.needsRelaunch {
-            Button("Relaunch to Continue") {
-                model.willRelaunch()
-                actions.relaunch()
-            }
-            .keyboardShortcut(.defaultAction)
-        } else {
-            Button(model.continueTitle) {
-                if model.step == .finish {
-                    model.finish()
-                    actions.close()
-                } else {
-                    model.advance()
+    private var footer: some View {
+        switch model.step {
+        case .welcome:
+            primary(String(localized: .onboardingWelcomeStart)) { model.advance() }
+        case .permission:
+            if model.needsRelaunch {
+                primary(String(localized: .onboardingRelaunch)) {
+                    model.willRelaunch()
+                    actions.relaunch()
                 }
+            } else {
+                primary(String(localized: .onboardingContinue)) { model.advance() }
+                    .disabled(!model.canContinue)
             }
+        case .defaultTool:
+            secondary(String(localized: .onboardingDefaultNo)) {
+                model.choose(.alongside)
+                model.advance()
+            }
+            primary(String(localized: .commonYes)) {
+                let wasRefused = launchAtLogin.errorMessage != nil
+                model.choose(.replaceSystem)
+                if !launchAtLogin.isEnabled { launchAtLogin.set(true) }
+                // A refusal to open at login is shown once, then passed.
+                if launchAtLogin.errorMessage == nil || wasRefused { model.advance() }
+            }
+        case .systemKeys:
+            secondary(String(localized: .commonLater)) { model.advance() }
+            primary(String(localized: .commonDone)) { model.advance() }
+        case .launchAtLogin:
+            secondary(String(localized: .commonNo)) {
+                if launchAtLogin.isEnabled { launchAtLogin.set(false) }
+                model.advance()
+            }
+            primary(String(localized: .commonYes)) {
+                if !launchAtLogin.isEnabled { launchAtLogin.set(true) }
+                // A refusal stays on screen to be read; No moves on.
+                if launchAtLogin.errorMessage == nil { model.advance() }
+            }
+        case .desktopIcons:
+            primary(String(localized: .onboardingNext)) { model.advance() }
+        case .cloud:
+            secondary(String(localized: .commonLater)) { model.advance() }
+        case .tweak:
+            primary(String(localized: .onboardingTweakGotIt)) { model.advance() }
+        case .ready:
+            primary(String(localized: .onboardingReadyDone)) {
+                model.finish()
+                actions.close()
+            }
+        }
+    }
+
+    private func primary(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(GuideButtonStyle(isPrimary: true))
             .keyboardShortcut(.defaultAction)
-            .disabled(!model.canContinue)
+    }
+
+    private func secondary(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(GuideButtonStyle())
+    }
+}
+
+/// The guide's pill buttons; a longer title makes a wider pill.
+struct GuideButtonStyle: ButtonStyle {
+    var isPrimary = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Pill(configuration: configuration, isPrimary: isPrimary)
+    }
+
+    private struct Pill: View {
+        @Environment(\.isEnabled) private var isEnabled
+        let configuration: Configuration
+        let isPrimary: Bool
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 13, weight: .medium))
+                .lineLimit(1)
+                .padding(.horizontal, 18)
+                .frame(minWidth: 120, minHeight: 33)
+                .foregroundStyle(isPrimary ? Color.white : Color.primary)
+                .background(Capsule().fill(isPrimary ? Color.accentColor : Color.primary.opacity(0.1)))
+                .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+                .contentShape(Capsule())
         }
     }
 }
 
-/// One dot per step; the current one in the accent colour.
-struct StepDots: View {
-    let current: OnboardingStep
-
-    var body: some View {
-        HStack(spacing: 7) {
-            ForEach(OnboardingStep.allCases, id: \.self) { step in
-                Circle()
-                    .fill(step == current ? Color.accentColor : Color.secondary.opacity(0.35))
-                    .frame(width: 7, height: 7)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \((OnboardingStep.allCases.firstIndex(of: current) ?? 0) + 1) of \(OnboardingStep.allCases.count)")
-    }
-}
-
-/// The top of every step: a symbol, a title and a sentence or two.
-struct StepHeader: View {
-    let symbol: String
+/// A screen of the guide: a picture, a title, a sentence or two, and what
+/// else the step asks.
+struct GuidePage<Art: View, Extra: View>: View {
     let title: String
     let message: String
+    /// From the window's top edge to the picture, and from there to the title.
+    var top: CGFloat = 117
+    var gap: CGFloat = 38
+    @ViewBuilder var art: Art
+    @ViewBuilder var extra: Extra
 
     var body: some View {
-        VStack(spacing: 10) {
-            IconImage(symbol, weight: .semibold)
-                .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(Color(nsColor: Brand.accent))
-                .frame(height: 48)
+        VStack(spacing: 0) {
+            art
             Text(title)
-                .font(.title2.weight(.semibold))
-                .multilineTextAlignment(.center)
-            Text(message)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 26, weight: .bold))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, gap)
+            Text(message)
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 340)
+                .padding(.top, 14)
+            extra
         }
-        .frame(maxWidth: .infinity)
+        .padding(.top, top)
+        .padding(.horizontal, 32)
     }
 }
 
-/// Text drawn like a key on a keyboard.
-struct Keycap: View {
-    let text: String
-    var large = false
-
+/// The app's own icon at the size the guide shows it.
+struct GuideAppIcon: View {
     var body: some View {
-        Text(text)
-            .font(large ? .system(size: 28, weight: .medium, design: .rounded) : .system(.body, design: .rounded).weight(.medium))
-            .padding(.horizontal, large ? 14 : 7)
-            .padding(.vertical, large ? 8 : 2)
-            .background(RoundedRectangle(cornerRadius: large ? 10 : 5).fill(.quaternary))
-            .overlay(RoundedRectangle(cornerRadius: large ? 10 : 5).strokeBorder(.separator))
+        Image(nsImage: NSApp.applicationIconImage)
+            .resizable()
+            .frame(width: 104, height: 104)
+            .accessibilityHidden(true)
     }
 }

@@ -6,13 +6,13 @@ enum HistoryAction: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .restore: return "Restore"
-        case .copy: return "Copy"
-        case .save: return "Save"
-        case .annotate: return "Annotate"
-        case .pin: return "Pin"
-        case .showInFinder: return "Show in Finder"
-        case .delete: return "Delete"
+        case .restore: return String(localized: .historyRestore)
+        case .copy: return String(localized: .commonCopy)
+        case .save: return String(localized: .commonSaveShort)
+        case .annotate: return String(localized: .cardAnnotate)
+        case .pin: return String(localized: .commonPin)
+        case .showInFinder: return String(localized: .cardShowInFinder)
+        case .delete: return String(localized: .commonDelete)
         }
     }
 
@@ -37,70 +37,116 @@ enum HistoryAction: String, CaseIterable {
     }
 }
 
-/// The Capture History window: a grid of past captures, newest first.
+/// The chips over the strip: which kind of capture it lists.
+enum HistoryFilter: CaseIterable {
+    case all, screenshots, videos, gifs
+
+    var title: String {
+        switch self {
+        case .all: return String(localized: .historyFilterAll)
+        case .screenshots: return String(localized: .historyFilterScreenshots)
+        case .videos: return String(localized: .historyFilterVideos)
+        case .gifs: return String(localized: .historyFilterGifs)
+        }
+    }
+
+    func includes(_ entry: HistoryEntry) -> Bool {
+        switch self {
+        case .all: return true
+        case .screenshots: return entry.media == .image
+        case .videos: return entry.media == .video
+        case .gifs: return entry.media == .gif
+        }
+    }
+}
+
+/// The strip's window: borderless, over other windows, and it takes the
+/// keyboard. Being borderless it stays out of captures.
+final class HistoryPanel: NSPanel {
+    var onEscape: (() -> Void)?
+
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { onEscape?() }
+}
+
+/// Capture History: a strip across the top of the screen with past captures,
+/// newest first. It goes away when it loses the keyboard.
 @MainActor
-final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCollectionViewDataSource, NSToolbarDelegate, NSToolbarItemValidation,
-    NSMenuItemValidation {
+final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCollectionViewDataSource, NSMenuItemValidation {
     let grid = HistoryGrid()
     /// Asks before clearing; tests answer.
     var confirmClear: ((@escaping (Bool) -> Void) -> Void)?
+    /// The icon of the app with a bundle identifier; tests give their own.
+    var appIcon: (String) -> NSImage? = { id in
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+    /// The filter chips, in `HistoryFilter`'s order.
+    private(set) var chips: [NSButton] = []
+    private(set) var filter = HistoryFilter.all
     private let history: HistoryStore
     private let isOff: () -> Bool
     private let performAction: (HistoryAction, HistoryEntry) -> Void
     private let openSettings: () -> Void
-    private let onOpen: () -> Void
-    private let onClose: () -> Void
-    private let scroll = NSScrollView()
+    private let scroll = HistoryScrollView()
+    private let moreButton = NSButton()
     private let empty = NSStackView()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let emptyNote = NSTextField(wrappingLabelWithString: "")
-    private let emptyButton = NSButton(title: "Open Settings", target: nil, action: nil)
-    /// What the grid shows now.
+    private let emptyButton = NSButton(title: String(localized: .settingsRecordingOpenSystemSettings), target: nil, action: nil)
+    /// What the strip shows now.
     private(set) var shown: [HistoryEntry] = []
-    /// Small pictures of the captures looked at, while the window is open.
+    /// Small pictures of the captures looked at, while the strip is open.
     private var pictures: [UUID: NSImage] = [:]
     /// Changes when an entry's pixels do, so a slower, older read is dropped.
     private var versions: [UUID: Int] = [:]
-    /// Between `show` and the window closing.
+    /// Between `show` and the strip closing.
     private(set) var isOpen = false
-
-    private static let clearIdentifier = NSToolbarItem.Identifier("clear")
+    /// While the question before clearing is up the strip stays.
+    private var isAsking = false
 
     init(history: HistoryStore, isOff: @escaping () -> Bool, perform: @escaping (HistoryAction, HistoryEntry) -> Void,
-         openSettings: @escaping () -> Void, onOpen: @escaping () -> Void, onClose: @escaping () -> Void) {
+         openSettings: @escaping () -> Void) {
         self.history = history
         self.isOff = isOff
         performAction = perform
         self.openSettings = openSettings
-        self.onOpen = onOpen
-        self.onClose = onClose
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: ChromeDrawing.historyWindowSize),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-        window.title = "Capture History"
-        window.isReleasedWhenClosed = false
-        window.contentMinSize = ChromeDrawing.historyWindowMinSize
-        super.init(window: window)
-        window.delegate = self
-        buildContent(in: window)
-        let toolbar = NSToolbar(identifier: "CaptureHistory")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        toolbar.allowsUserCustomization = false
-        window.toolbar = toolbar
-        window.toolbarStyle = .unified
+        let panel = HistoryPanel(contentRect: CGRect(x: 0, y: 0, width: 900, height: ChromeDrawing.historyStripHeight),
+                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.title = String(localized: .historyTitle)
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.animationBehavior = .none
+        panel.allowsToolTipsWhenApplicationIsInactive = true
+        super.init(window: panel)
+        panel.delegate = self
+        panel.onEscape = { [weak self] in self?.close() }
+        buildContent(in: panel)
         history.onChange = { [weak self] in self?.historyChanged($0) }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// Across the top of `visibleFrame`.
+    static func frame(in visibleFrame: CGRect) -> CGRect {
+        let inset = ChromeDrawing.historyStripInset, height = ChromeDrawing.historyStripHeight
+        return CGRect(x: visibleFrame.minX + inset, y: visibleFrame.maxY - height - inset,
+                      width: visibleFrame.width - 2 * inset, height: height)
+    }
+
     private func buildContent(in window: NSWindow) {
         let layout = NSCollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
         layout.itemSize = ChromeDrawing.historyTileSize
         layout.minimumInteritemSpacing = ChromeDrawing.historySpacing
         layout.minimumLineSpacing = ChromeDrawing.historySpacing
         let inset = ChromeDrawing.historyInset
-        layout.sectionInset = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
+        layout.sectionInset = NSEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
         grid.collectionViewLayout = layout
         grid.register(HistoryItem.self, forItemWithIdentifier: HistoryItem.identifier)
         grid.dataSource = self
@@ -108,13 +154,34 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
         grid.backgroundColors = [.clear]
         grid.onRestore = { [weak self] in self?.perform(.restore) }
         grid.onDelete = { [weak self] in self?.perform(.delete) }
+        grid.onCopy = { [weak self] in self?.perform(.copy) }
+        // A recording cannot be annotated: it comes back as a card.
+        grid.onOpen = { [weak self] in self?.perform(self?.selection?.media.isRecording == true ? .restore : .annotate) }
         grid.menuForItem = { [weak self] in
             guard let self, self.shown.indices.contains($0) else { return NSMenu() }
             return self.menu(for: self.shown[$0].id)
         }
         scroll.documentView = grid
-        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.scrollerStyle = .overlay
         scroll.drawsBackground = false
+
+        chips = HistoryFilter.allCases.map { filter in
+            let chip = NSButton(title: filter.title, target: self, action: #selector(chipPressed(_:)))
+            chip.setButtonType(.pushOnPushOff)
+            chip.bezelStyle = .recessed
+            chip.state = filter == self.filter ? .on : .off
+            return chip
+        }
+        let chipRow = NSStackView(views: chips)
+        chipRow.spacing = ChromeDrawing.capturePanelSpacing
+        moreButton.image = Icon.image("ellipsis.circle", String(localized: .historyMore), for: .mode)
+        moreButton.imagePosition = .imageOnly
+        moreButton.isBordered = false
+        moreButton.toolTip = String(localized: .historyMore)
+        moreButton.setAccessibilityLabel(String(localized: .historyMore))
+        moreButton.target = self
+        moreButton.action = #selector(morePressed)
 
         emptyLabel.font = Typography.toolbarEmphasized
         emptyNote.font = Typography.toolbarSecondary
@@ -129,16 +196,23 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
         empty.spacing = ChromeDrawing.capturePanelSpacing
         [icon, emptyLabel, emptyNote, emptyButton].forEach(empty.addArrangedSubview)
 
-        guard let content = window.contentView else { return }
-        for view in [scroll, empty] {
+        let content = NSView(frame: CGRect(origin: .zero, size: window.frame.size))
+        for view in [chipRow, moreButton, scroll, empty] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
+        let header = ChromeDrawing.historyHeaderHeight
         NSLayoutConstraint.activate([
+            chipRow.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            chipRow.centerYAnchor.constraint(equalTo: content.topAnchor, constant: header / 2),
+            moreButton.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -inset),
+            moreButton.centerYAnchor.constraint(equalTo: chipRow.centerYAnchor),
             scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: content.topAnchor), scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            empty.centerXAnchor.constraint(equalTo: content.centerXAnchor), empty.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            scroll.topAnchor.constraint(equalTo: content.topAnchor, constant: header),
+            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -inset),
+            empty.centerXAnchor.constraint(equalTo: content.centerXAnchor), empty.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
         ])
+        window.contentView = Glass.panel(cornerRadius: CornerRadius.floating, content: content)
     }
 
     // MARK: Showing
@@ -146,25 +220,38 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
     func show() {
         guard let window else { return }
         history.purge()
-        if !isOpen {
+        let opening = !isOpen
+        if opening {
             isOpen = true
-            onOpen()
-            window.center()
+            if let screen = NSScreen.underPointer ?? NSScreen.main {
+                window.setFrame(Self.frame(in: screen.visibleFrame), display: false)
+            }
         }
         reload()
+        if opening {
+            select(shown.first?.id)
+            grid.scroll(.zero)
+            if ScreenPresence.isEnabled { window.alphaValue = 0 }
+        }
+        // Key, but the app in use stays active: activating this one would
+        // move the keyboard to another of its windows and close the strip.
         ScreenPresence.show(self)
-        ScreenPresence.activateApp()
         window.makeFirstResponder(grid)
+        if opening, ScreenPresence.isEnabled { Motion.animate { window.animator().alphaValue = 1 } }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard isOpen, !isAsking, window?.attachedSheet == nil else { return }
+        close()
     }
 
     func windowWillClose(_ notification: Notification) {
         guard isOpen else { return }
         isOpen = false
-        // Nothing of the captures stays behind the closed window.
+        // Nothing of the captures stays behind the closed strip.
         shown = []
         pictures = [:]
         grid.reloadData()
-        onClose()
     }
 
     private func historyChanged(_ rewritten: Set<UUID>) {
@@ -175,21 +262,29 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
         reload()
     }
 
-    /// Shows the history as it is; the selection stays on its capture.
+    /// Shows the history as it is; the selection stays on its capture, or in
+    /// its place when that one is gone.
     func reload() {
         guard isOpen else { return }
-        let selected = selection?.id
-        shown = history.entries
-        pictures = pictures.filter { picture in shown.contains { $0.id == picture.key } }
+        let selected = selection?.id, place = grid.selectionIndexPaths.first?.item
+        shown = history.entries.filter(filter.includes)
+        pictures = pictures.filter { picture in history.contains(picture.key) }
         grid.reloadData()
-        select(selected)
-        let off = isOff()
+        if let selected, shown.contains(where: { $0.id == selected }) {
+            select(selected)
+        } else if let place, !shown.isEmpty {
+            select(shown[min(place, shown.count - 1)].id)
+        } else {
+            select(nil)
+        }
+        let off = isOff(), nothing = history.entries.isEmpty
         empty.isHidden = !shown.isEmpty
         scroll.isHidden = shown.isEmpty
-        emptyLabel.stringValue = off ? "Capture history is off" : "No captures yet"
-        emptyNote.stringValue = off ? "Choose how long to keep captures in Settings › Advanced." : "The captures you take are kept here for a while, on this Mac only."
+        emptyLabel.stringValue = off ? String(localized: .historyOff)
+            : nothing ? String(localized: .historyEmpty) : String(localized: .historyEmptyFiltered)
+        emptyNote.stringValue = off ? String(localized: .historyOffNote) : String(localized: .historyEmptyNote)
+        emptyNote.isHidden = !off && !nothing
         emptyButton.isHidden = !off
-        window?.toolbar?.validateVisibleItems()
     }
 
     var emptyTitle: String? { empty.isHidden ? nil : emptyLabel.stringValue }
@@ -197,11 +292,42 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
     func pressEmptyButton() { emptyButton.performClick(nil) }
     @objc private func emptyPressed() { openSettings() }
 
+    // MARK: Filters and the menu
+
+    func show(_ filter: HistoryFilter) {
+        self.filter = filter
+        for (chip, of) in zip(chips, HistoryFilter.allCases) { chip.state = of == filter ? .on : .off }
+        reload()
+        if selection == nil { select(shown.first?.id) }
+    }
+
+    @objc private func chipPressed(_ sender: NSButton) {
+        guard let index = chips.firstIndex(of: sender) else { return }
+        show(HistoryFilter.allCases[index])
+        window?.makeFirstResponder(grid)
+    }
+
+    /// The "…" menu.
+    func moreMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(ActionMenuItem(title: String(localized: .historySettings), image: nil) { [weak self] in self?.openSettings() })
+        let clear = ActionMenuItem(title: String(localized: .historyClearEllipsis), image: nil) { [weak self] in self?.clearHistory(nil) }
+        clear.isEnabled = !history.entries.isEmpty
+        menu.addItem(clear)
+        return menu
+    }
+
+    @objc private func morePressed() { ScreenPresence.popUp(moreMenu(), below: moreButton) }
+
     // MARK: Selection and actions
 
-    private var selection: HistoryEntry? {
-        guard let index = grid.selectionIndexPaths.first?.item, shown.indices.contains(index) else { return nil }
-        return shown[index]
+    private(set) var selection: HistoryEntry? {
+        get {
+            guard let index = grid.selectionIndexPaths.first?.item, shown.indices.contains(index) else { return nil }
+            return shown[index]
+        }
+        set { select(newValue?.id) }
     }
 
     func select(_ id: UUID?) {
@@ -242,49 +368,18 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
     private func askToClear(_ answer: @escaping (Bool) -> Void) {
         guard let window else { return }
         let alert = NSAlert()
-        alert.messageText = "Clear the capture history?"
-        alert.informativeText = "Every capture in it is deleted from this Mac. Files you saved elsewhere are kept."
-        alert.addButton(withTitle: "Clear History").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
-        ScreenPresence.beginSheet(alert, for: window) { answer($0 == .alertFirstButtonReturn) }
-    }
-
-    // MARK: Toolbar
-
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        HistoryAction.allCases.map { NSToolbarItem.Identifier($0.rawValue) } + [.flexibleSpace, Self.clearIdentifier]
-    }
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
-
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
-                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        item.target = self
-        item.isBordered = true
-        if let action = HistoryAction(rawValue: identifier.rawValue) {
-            item.label = action.title
-            item.image = Icon.image(action.symbol, action.title, for: .tab)
-            item.action = #selector(toolbarPressed(_:))
-        } else {
-            item.label = "Clear History…"
-            item.title = item.label
-            item.action = #selector(clearHistory(_:))
+        alert.messageText = String(localized: .historyClearQuestion)
+        alert.informativeText = String(localized: .historyClearDetail)
+        alert.addButton(withTitle: String(localized: .historyClear)).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: .commonCancel))
+        isAsking = true
+        ScreenPresence.beginSheet(alert, for: window) { [weak self] in
+            self?.isAsking = false
+            answer($0 == .alertFirstButtonReturn)
         }
-        item.toolTip = item.label
-        return item
     }
 
-    @objc private func toolbarPressed(_ sender: NSToolbarItem) {
-        if let action = HistoryAction(rawValue: sender.itemIdentifier.rawValue) { perform(action) }
-    }
-
-    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
-        guard let action = HistoryAction(rawValue: item.itemIdentifier.rawValue) else { return !shown.isEmpty }
-        return selection.map(action.isAvailable(for:)) ?? false
-    }
-
-    // MARK: Grid
+    // MARK: Row
 
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int { shown.count }
 
@@ -292,7 +387,10 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSCol
         let item = collectionView.makeItem(withIdentifier: HistoryItem.identifier, for: indexPath)
         guard let item = item as? HistoryItem, shown.indices.contains(indexPath.item) else { return item }
         let entry = shown[indexPath.item]
-        item.show(entry, picture: pictures[entry.id])
+        item.show(entry, picture: pictures[entry.id], appIcon: entry.sourceApp.flatMap(appIcon)) { [weak self] in
+            self?.select(entry.id)
+            self?.perform(.restore)
+        }
         if pictures[entry.id] == nil {
             Task { [weak self, weak item] in
                 let picture = await self?.thumbnail(for: entry.id)

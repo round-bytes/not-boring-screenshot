@@ -50,8 +50,14 @@ pub struct GifWriterHandle {
 
 impl GifWriterHandle {
     /// Runs `f` on the slot; a panic or a poisoned lock is `Internal`.
-    fn with<T>(&self, f: impl FnOnce(&mut Option<GifWriter>) -> Result<T, GifError>) -> Result<T, GifError> {
-        catch_unwind(AssertUnwindSafe(|| f(&mut *self.inner.lock().map_err(|_| GifError::Internal)?))).unwrap_or(Err(GifError::Internal))
+    fn with<T>(
+        &self,
+        f: impl FnOnce(&mut Option<GifWriter>) -> Result<T, GifError>,
+    ) -> Result<T, GifError> {
+        catch_unwind(AssertUnwindSafe(|| {
+            f(&mut *self.inner.lock().map_err(|_| GifError::Internal)?)
+        }))
+        .unwrap_or(Err(GifError::Internal))
     }
 }
 
@@ -62,9 +68,27 @@ impl GifWriterHandle {
     /// mixes them for those that are missing; `optimizes` writes only what
     /// changed.
     #[uniffi::constructor]
-    pub fn new(width: u32, height: u32, fps: u32, colors: u32, dithers: bool, optimizes: bool) -> Result<Arc<Self>, GifError> {
-        let writer = GifWriter::new(width, height, core::GifOptions { fps, colors, dithers, optimizes })?;
-        Ok(Arc::new(GifWriterHandle { inner: Mutex::new(Some(writer)) }))
+    pub fn new(
+        width: u32,
+        height: u32,
+        fps: u32,
+        colors: u32,
+        dithers: bool,
+        optimizes: bool,
+    ) -> Result<Arc<Self>, GifError> {
+        let writer = GifWriter::new(
+            width,
+            height,
+            core::GifOptions {
+                fps,
+                colors,
+                dithers,
+                optimizes,
+            },
+        )?;
+        Ok(Arc::new(GifWriterHandle {
+            inner: Mutex::new(Some(writer)),
+        }))
     }
 
     /// Adds the frame that is on from `time`, in seconds: BGRA, rows without
@@ -97,7 +121,10 @@ mod tests {
 
     #[test]
     fn errors_reach_the_app() {
-        assert_eq!(GifWriterHandle::new(0, 2, 15, 256, false, true).err(), Some(GifError::BadSize));
+        assert_eq!(
+            GifWriterHandle::new(0, 2, 15, 256, false, true).err(),
+            Some(GifError::BadSize)
+        );
         let gif = GifWriterHandle::new(2, 2, 15, 256, false, true).unwrap();
         assert_eq!(gif.push(&[0; 3], 0.0), Err(GifError::BadBuffer));
         assert_eq!(gif.finish(1.0), Err(GifError::Empty));

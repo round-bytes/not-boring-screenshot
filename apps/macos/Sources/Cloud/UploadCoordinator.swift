@@ -29,13 +29,13 @@ struct UploadDestinations {
 /// file are awaited off it, and the core is never called on it.
 @MainActor
 final class UploadCoordinator {
-    static let notReadyMessage = "Connect a cloud in Settings"
-    static let noConnectionMessage = "No connection. Try again."
-    static let driveFullMessage = "Google Drive is full."
-    static let tooLargeMessage = "Too large for this server."
-    static let unsupportedTypeMessage = "This server does not take this kind of file."
-    static let failedMessage = "Upload failed."
-    static func reconnectMessage(for kind: UploadDestinationKind) -> String { "\(kind.title) needs to be reconnected" }
+    static let notReadyMessage = String(localized: .uploadNotReady)
+    static let noConnectionMessage = String(localized: .uploadNoConnection)
+    static let driveFullMessage = String(localized: .uploadDriveFull)
+    static let tooLargeMessage = String(localized: .uploadTooLarge)
+    static let unsupportedTypeMessage = String(localized: .uploadUnsupportedType)
+    static let failedMessage = String(localized: .uploadFailed)
+    static func reconnectMessage(for kind: UploadDestinationKind) -> String { String(localized: .uploadReconnect(service: kind.title)) }
 
     private let destination: () -> UploadDestination
     private let settings: AppSettings

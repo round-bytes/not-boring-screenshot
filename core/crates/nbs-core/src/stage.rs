@@ -111,14 +111,20 @@ impl Default for Background {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Fill {
     /// One of the `GRADIENT_COUNT` built-in gradients.
-    Gradient { id: u8 },
+    Gradient {
+        id: u8,
+    },
     Color(Color),
     Transparent,
     /// The capture itself, blurred beyond reading and toned.
-    Blurred { tone: Tone },
+    Blurred {
+        tone: Tone,
+    },
     /// Pixels the session holds under `id`; drawn as `Transparent` when it
     /// holds none.
-    Image { id: String },
+    Image {
+        id: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -231,7 +237,9 @@ pub fn is_valid_image_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_IMAGE_ID_CHARS
         && !id.starts_with('.')
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
 }
 
 impl Stage {
@@ -241,14 +249,23 @@ impl Stage {
     pub fn validate(&self, capture: Size) -> Result<(), &'static str> {
         if let Some(c) = self.canvas {
             let reach = crate::document::limits::reach(capture);
-            let ok = c.is_finite() && [c.x, c.y, c.right(), c.bottom()].iter().all(|v| reach.contains(v));
+            let ok = c.is_finite()
+                && [c.x, c.y, c.right(), c.bottom()]
+                    .iter()
+                    .all(|v| reach.contains(v));
             if !ok {
                 return Err("canvas");
             }
         }
         if let Some(c) = self.capture_clip {
             // A part of the capture, so it turns with it and stays inside.
-            let ok = c.is_finite() && c.x >= 0.0 && c.y >= 0.0 && c.w >= 0.0 && c.h >= 0.0 && c.right() <= capture.w && c.bottom() <= capture.h;
+            let ok = c.is_finite()
+                && c.x >= 0.0
+                && c.y >= 0.0
+                && c.w >= 0.0
+                && c.h >= 0.0
+                && c.right() <= capture.w
+                && c.bottom() <= capture.h;
             if !ok {
                 return Err("capture clip");
             }
@@ -272,16 +289,36 @@ impl Stage {
         let whole = Rect::new(0.0, 0.0, capture.w.max(0.0), capture.h.max(0.0));
         let canvas = self.canvas_rect(capture);
         let Some(b) = &self.background else {
-            return StageGeometry { capture: whole, canvas, card: canvas, frame: canvas, insets: EdgeInsets::default() };
+            return StageGeometry {
+                capture: whole,
+                canvas,
+                card: canvas,
+                frame: canvas,
+                insets: EdgeInsets::default(),
+            };
         };
-        let px = |points: f32| if points.is_finite() { (points.max(0.0) * scale).round() } else { 0.0 };
+        let px = |points: f32| {
+            if points.is_finite() {
+                (points.max(0.0) * scale).round()
+            } else {
+                0.0
+            }
+        };
         let inset = px(b.inset);
-        let mut insets = EdgeInsets { left: inset, top: inset, right: inset, bottom: inset };
+        let mut insets = EdgeInsets {
+            left: inset,
+            top: inset,
+            right: inset,
+            bottom: inset,
+        };
         if b.auto_balance
             && let Some(c) = content.and_then(|c| c.intersect(canvas))
         {
             let (l, t) = ((c.x - canvas.x).round(), (c.y - canvas.y).round());
-            let (r, bm) = ((canvas.right() - c.right()).round(), (canvas.bottom() - c.bottom()).round());
+            let (r, bm) = (
+                (canvas.right() - c.right()).round(),
+                (canvas.bottom() - c.bottom()).round(),
+            );
             insets.left += (r - l).max(0.0);
             insets.right += (l - r).max(0.0);
             insets.top += (bm - t).max(0.0);
@@ -316,7 +353,13 @@ impl Stage {
             fw,
             fh,
         );
-        StageGeometry { capture: whole, canvas, card, frame, insets }
+        StageGeometry {
+            capture: whole,
+            canvas,
+            card,
+            frame,
+            insets,
+        }
     }
 
     /// No background, no turn, no flip, scale 1, and the canvas the whole
@@ -338,16 +381,28 @@ impl Stage {
     fn canvas_within_capture(&self, capture: Size) -> bool {
         let c = self.canvas_rect(capture);
         let shown = self.clip_rect(capture);
-        c.x >= shown.x && c.y >= shown.y && c.right() <= shown.right() && c.bottom() <= shown.bottom()
+        c.x >= shown.x
+            && c.y >= shown.y
+            && c.right() <= shown.right()
+            && c.bottom() <= shown.bottom()
     }
 
     /// The part of the capture that may show, on whole pixels rounded
     /// inward: the whole capture without a clip.
     pub(crate) fn clip_rect(&self, capture: Size) -> Rect {
         let whole = Rect::new(0.0, 0.0, capture.w.max(0.0), capture.h.max(0.0));
-        let Some(c) = self.capture_clip.filter(|c| c.is_finite()).map(Rect::normalised) else { return whole };
+        let Some(c) = self
+            .capture_clip
+            .filter(|c| c.is_finite())
+            .map(Rect::normalised)
+        else {
+            return whole;
+        };
         let (x0, y0) = (c.x.ceil().max(0.0), c.y.ceil().max(0.0));
-        let (x1, y1) = (c.right().floor().min(whole.w), c.bottom().floor().min(whole.h));
+        let (x1, y1) = (
+            c.right().floor().min(whole.w),
+            c.bottom().floor().min(whole.h),
+        );
         Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0))
     }
 
@@ -356,7 +411,10 @@ impl Stage {
     /// they have none.
     pub fn shown_capture(&self, g: &StageGeometry) -> Option<Rect> {
         let clip = self.clip_rect(Size::new(g.capture.w, g.capture.h));
-        g.canvas.intersect(g.capture)?.intersect(clip).filter(|r| r.w > 0.0 && r.h > 0.0)
+        g.canvas
+            .intersect(g.capture)?
+            .intersect(clip)
+            .filter(|r| r.w > 0.0 && r.h > 0.0)
     }
 
     /// The canvas rounded outward to whole pixels; the capture when there
@@ -365,8 +423,15 @@ impl Stage {
     /// its centre to `MAX_FRAME_SIDE`.
     fn canvas_rect(&self, capture: Size) -> Rect {
         let whole = Rect::new(0.0, 0.0, capture.w.max(0.0), capture.h.max(0.0));
-        let Some(c) = self.canvas.filter(|c| c.is_finite()).map(Rect::normalised) else { return self.capped(whole, whole) };
-        let (x0, y0, x1, y1) = (c.x.floor(), c.y.floor(), c.right().ceil(), c.bottom().ceil());
+        let Some(c) = self.canvas.filter(|c| c.is_finite()).map(Rect::normalised) else {
+            return self.capped(whole, whole);
+        };
+        let (x0, y0, x1, y1) = (
+            c.x.floor(),
+            c.y.floor(),
+            c.right().ceil(),
+            c.bottom().ceil(),
+        );
         let rounded = Rect::new(x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0));
         if rounded.intersect(whole).is_none() {
             return self.capped(whole, whole);
@@ -375,7 +440,10 @@ impl Stage {
     }
 
     fn capped(&self, canvas: Rect, whole: Rect) -> Rect {
-        let inside = canvas.x >= 0.0 && canvas.y >= 0.0 && canvas.right() <= whole.w && canvas.bottom() <= whole.h;
+        let inside = canvas.x >= 0.0
+            && canvas.y >= 0.0
+            && canvas.right() <= whole.w
+            && canvas.bottom() <= whole.h;
         if inside && self.background.is_none() {
             return canvas;
         }
@@ -383,7 +451,10 @@ impl Stage {
             if len <= MAX_FRAME_SIDE {
                 (start, len)
             } else {
-                ((start + len / 2.0 - MAX_FRAME_SIDE / 2.0).floor(), MAX_FRAME_SIDE)
+                (
+                    (start + len / 2.0 - MAX_FRAME_SIDE / 2.0).floor(),
+                    MAX_FRAME_SIDE,
+                )
             }
         };
         let (x, w) = clamp(canvas.x, canvas.w);
@@ -413,7 +484,9 @@ fn frame_size(card: Rect, padding: f32, ratio: FrameRatio) -> (f32, f32) {
     };
     let fits = |(w, h): (f32, f32)| w <= MAX_FRAME_SIDE && h <= MAX_FRAME_SIDE;
     // The most padding that fits without the ratio.
-    let room = ((MAX_FRAME_SIDE - card.w.max(card.h)) / 2.0).floor().max(0.0);
+    let room = ((MAX_FRAME_SIDE - card.w.max(card.h)) / 2.0)
+        .floor()
+        .max(0.0);
     let most = padding.min(room).max(0.0);
     if fits(with(most)) {
         return with(most);
@@ -444,18 +517,37 @@ mod tests {
     }
 
     fn with_background(b: Background) -> Stage {
-        Stage { background: Some(b), ..Stage::default() }
+        Stage {
+            background: Some(b),
+            ..Stage::default()
+        }
     }
 
     #[test]
     fn a_capture_clip_hides_the_capture_outside_it() {
         let clip = Rect::new(0., 0., 800., 600.);
-        let st = Stage { canvas: Some(Rect::new(0., 0., 900., 600.)), capture_clip: Some(clip), ..Stage::default() };
+        let st = Stage {
+            canvas: Some(Rect::new(0., 0., 900., 600.)),
+            capture_clip: Some(clip),
+            ..Stage::default()
+        };
         assert!(st.validate(capture()).is_ok());
-        assert!(!st.is_cut_from_capture(capture()) && !st.is_trivial(capture()), "a canvas past the clip is drawn");
-        assert_eq!(st.shown_capture(&st.geometry(capture(), 1.0, None)), Some(clip));
-        let inside = Stage { canvas: Some(Rect::new(0., 0., 500., 600.)), ..st.clone() };
-        assert!(inside.is_trivial(capture()), "a canvas inside the clip is cut as before");
+        assert!(
+            !st.is_cut_from_capture(capture()) && !st.is_trivial(capture()),
+            "a canvas past the clip is drawn"
+        );
+        assert_eq!(
+            st.shown_capture(&st.geometry(capture(), 1.0, None)),
+            Some(clip)
+        );
+        let inside = Stage {
+            canvas: Some(Rect::new(0., 0., 500., 600.)),
+            ..st.clone()
+        };
+        assert!(
+            inside.is_trivial(capture()),
+            "a canvas inside the clip is cut as before"
+        );
         for bad in [
             Rect::new(f32::NAN, 0., 10., 10.),
             Rect::new(0., 0., 1e30, 10.),
@@ -463,11 +555,18 @@ mod tests {
             Rect::new(0., 0., 1001., 10.),
             Rect::new(0., 0., -5., 10.),
         ] {
-            let hostile = Stage { capture_clip: Some(bad), ..st.clone() };
+            let hostile = Stage {
+                capture_clip: Some(bad),
+                ..st.clone()
+            };
             assert!(hostile.validate(capture()).is_err(), "{bad:?}");
         }
         // A stage without one is stored as before.
-        assert!(!serde_json::to_string(&Stage::default()).unwrap().contains("capture_clip"));
+        assert!(
+            !serde_json::to_string(&Stage::default())
+                .unwrap()
+                .contains("capture_clip")
+        );
     }
 
     #[test]
@@ -476,10 +575,16 @@ mod tests {
         assert!(stage.is_trivial(capture()));
         let g = stage.geometry(capture(), 2.0, None);
         let whole = Rect::new(0.0, 0.0, 1000.0, 600.0);
-        assert_eq!((g.capture, g.canvas, g.card, g.frame), (whole, whole, whole, whole));
+        assert_eq!(
+            (g.capture, g.canvas, g.card, g.frame),
+            (whole, whole, whole, whole)
+        );
         assert_eq!(g.insets, EdgeInsets::default());
         // A canvas inside the capture is still trivial; it is the frame.
-        let cropped = Stage { canvas: Some(Rect::new(10.4, 20.0, 100.2, 50.0)), ..Stage::default() };
+        let cropped = Stage {
+            canvas: Some(Rect::new(10.4, 20.0, 100.2, 50.0)),
+            ..Stage::default()
+        };
         assert!(cropped.is_trivial(capture()));
         let g = cropped.geometry(capture(), 2.0, None);
         assert_eq!(g.canvas, Rect::new(10.0, 20.0, 101.0, 50.0));
@@ -487,10 +592,22 @@ mod tests {
         // Anything else is not.
         for stage in [
             with_background(Background::default()),
-            Stage { canvas: Some(Rect::new(-10.0, 0.0, 100.0, 100.0)), ..Stage::default() },
-            Stage { quarter_turns: 1, ..Stage::default() },
-            Stage { flipped: true, ..Stage::default() },
-            Stage { output_scale: 0.5, ..Stage::default() },
+            Stage {
+                canvas: Some(Rect::new(-10.0, 0.0, 100.0, 100.0)),
+                ..Stage::default()
+            },
+            Stage {
+                quarter_turns: 1,
+                ..Stage::default()
+            },
+            Stage {
+                flipped: true,
+                ..Stage::default()
+            },
+            Stage {
+                output_scale: 0.5,
+                ..Stage::default()
+            },
         ] {
             assert!(!stage.is_trivial(capture()), "{stage:?}");
         }
@@ -498,7 +615,11 @@ mod tests {
 
     #[test]
     fn padding_grows_the_frame_evenly() {
-        let g = with_background(Background { padding: 64.0, ..Background::default() }).geometry(capture(), 2.0, None);
+        let g = with_background(Background {
+            padding: 64.0,
+            ..Background::default()
+        })
+        .geometry(capture(), 2.0, None);
         assert_eq!(g.canvas, Rect::new(0.0, 0.0, 1000.0, 600.0));
         assert_eq!(g.card, g.canvas);
         assert_eq!(g.frame, Rect::new(-128.0, -128.0, 1256.0, 856.0));
@@ -508,16 +629,28 @@ mod tests {
     fn ratio_grows_one_axis_only() {
         let padded = Rect::new(-128.0, -128.0, 1256.0, 856.0);
         for (w, h) in [(16, 9), (9, 16), (1, 1), (4, 3), (3, 2)] {
-            let b = Background { ratio: FrameRatio::Ratio { w, h }, ..Background::default() };
+            let b = Background {
+                ratio: FrameRatio::Ratio { w, h },
+                ..Background::default()
+            };
             let f = with_background(b).geometry(capture(), 2.0, None).frame;
             assert!(f.w >= padded.w && f.h >= padded.h, "{w}:{h} {f:?}");
-            assert!(f.w == padded.w || f.h == padded.h, "only one axis grows: {w}:{h} {f:?}");
+            assert!(
+                f.w == padded.w || f.h == padded.h,
+                "only one axis grows: {w}:{h} {f:?}"
+            );
             let want = w as f32 / h as f32;
-            assert!((f.w / f.h - want).abs() < 1.0 / f.h.min(f.w), "{w}:{h} {f:?}");
+            assert!(
+                (f.w / f.h - want).abs() < 1.0 / f.h.min(f.w),
+                "{w}:{h} {f:?}"
+            );
         }
-        let wide = with_background(Background { ratio: FrameRatio::Ratio { w: 16, h: 9 }, ..Background::default() })
-            .geometry(capture(), 2.0, None)
-            .frame;
+        let wide = with_background(Background {
+            ratio: FrameRatio::Ratio { w: 16, h: 9 },
+            ..Background::default()
+        })
+        .geometry(capture(), 2.0, None)
+        .frame;
         assert_eq!(wide.h, 856.0);
         assert_eq!(wide.w, 1522.0);
     }
@@ -525,16 +658,29 @@ mod tests {
     #[test]
     fn alignment_places_the_card_in_the_free_space() {
         let at = |h, v| {
-            let b = Background { alignment: Alignment { h, v }, ratio: FrameRatio::Ratio { w: 1, h: 1 }, ..Background::default() };
+            let b = Background {
+                alignment: Alignment { h, v },
+                ratio: FrameRatio::Ratio { w: 1, h: 1 },
+                ..Background::default()
+            };
             with_background(b).geometry(capture(), 2.0, None)
         };
         let g = at(Place::End, Place::End);
-        assert_eq!((g.card.right(), g.card.bottom()), (g.frame.right(), g.frame.bottom()));
+        assert_eq!(
+            (g.card.right(), g.card.bottom()),
+            (g.frame.right(), g.frame.bottom())
+        );
         let g = at(Place::Start, Place::Start);
         assert_eq!((g.card.x, g.card.y), (g.frame.x, g.frame.y));
         let g = at(Place::Center, Place::Center);
-        assert!(((g.card.x - g.frame.x) - (g.frame.right() - g.card.right())).abs() <= 1.0, "{g:?}");
-        assert!(((g.card.y - g.frame.y) - (g.frame.bottom() - g.card.bottom())).abs() <= 1.0, "{g:?}");
+        assert!(
+            ((g.card.x - g.frame.x) - (g.frame.right() - g.card.right())).abs() <= 1.0,
+            "{g:?}"
+        );
+        assert!(
+            ((g.card.y - g.frame.y) - (g.frame.bottom() - g.card.bottom())).abs() <= 1.0,
+            "{g:?}"
+        );
         let g = at(Place::Start, Place::End);
         assert_eq!((g.card.x, g.card.bottom()), (g.frame.x, g.frame.bottom()));
         // The card never moves: the frame moves round it.
@@ -543,29 +689,62 @@ mod tests {
 
     #[test]
     fn inset_grows_the_card_not_the_canvas() {
-        let g = with_background(Background { inset: 20.0, padding: 10.0, ..Background::default() }).geometry(capture(), 2.0, None);
+        let g = with_background(Background {
+            inset: 20.0,
+            padding: 10.0,
+            ..Background::default()
+        })
+        .geometry(capture(), 2.0, None);
         assert_eq!(g.canvas, Rect::new(0.0, 0.0, 1000.0, 600.0));
         assert_eq!(g.card, Rect::new(-40.0, -40.0, 1080.0, 680.0));
-        assert_eq!(g.insets, EdgeInsets { left: 40.0, top: 40.0, right: 40.0, bottom: 40.0 });
+        assert_eq!(
+            g.insets,
+            EdgeInsets {
+                left: 40.0,
+                top: 40.0,
+                right: 40.0,
+                bottom: 40.0
+            }
+        );
         assert_eq!(g.frame, Rect::new(-60.0, -60.0, 1120.0, 720.0));
     }
 
     #[test]
     fn frame_is_capped() {
-        let tall = Background { padding: 240.0, ratio: FrameRatio::Ratio { w: 9, h: 16 }, ..Background::default() };
+        let tall = Background {
+            padding: 240.0,
+            ratio: FrameRatio::Ratio { w: 9, h: 16 },
+            ..Background::default()
+        };
         let g = with_background(tall.clone()).geometry(Size::new(6000.0, 3000.0), 2.0, None);
-        assert!(g.frame.w <= MAX_FRAME_SIDE && g.frame.h <= MAX_FRAME_SIDE, "{g:?}");
+        assert!(
+            g.frame.w <= MAX_FRAME_SIDE && g.frame.h <= MAX_FRAME_SIDE,
+            "{g:?}"
+        );
         // The padding gives way first ...
-        let g = with_background(Background { padding: 240.0, inset: 96.0, ..Background::default() })
-            .geometry(Size::new(16000.0, 100.0), 2.0, None);
-        assert!(g.frame.w <= MAX_FRAME_SIDE && g.frame.h <= MAX_FRAME_SIDE, "{g:?}");
+        let g = with_background(Background {
+            padding: 240.0,
+            inset: 96.0,
+            ..Background::default()
+        })
+        .geometry(Size::new(16000.0, 100.0), 2.0, None);
+        assert!(
+            g.frame.w <= MAX_FRAME_SIDE && g.frame.h <= MAX_FRAME_SIDE,
+            "{g:?}"
+        );
         assert!(g.card.w <= MAX_FRAME_SIDE && g.canvas.w == 16000.0, "{g:?}");
         // ... then the ratio, which cannot be met under the cap.
         let g = with_background(tall).geometry(Size::new(16000.0, 100.0), 2.0, None);
-        assert!(g.frame.w <= MAX_FRAME_SIDE && g.frame.h <= MAX_FRAME_SIDE, "{g:?}");
+        assert!(
+            g.frame.w <= MAX_FRAME_SIDE && g.frame.h <= MAX_FRAME_SIDE,
+            "{g:?}"
+        );
         assert!(g.frame.w >= g.card.w && g.frame.h >= g.card.h, "{g:?}");
         // A canvas over the cap on its own is clamped about its centre.
-        let wide = Stage { canvas: Some(Rect::new(-10000.0, 0.0, 30000.0, 600.0)), ..Stage::default() };
+        let wide = Stage {
+            canvas: Some(Rect::new(-10000.0, 0.0, 30000.0, 600.0)),
+            ..Stage::default()
+        };
         let g = wide.geometry(Size::new(10000.0, 600.0), 1.0, None);
         assert_eq!(g.canvas.w, MAX_FRAME_SIDE);
         assert_eq!(g.canvas.center().x, 5000.0);
@@ -574,14 +753,23 @@ mod tests {
 
     #[test]
     fn a_canvas_clear_of_the_capture_is_the_capture() {
-        let stage = Stage { canvas: Some(Rect::new(1200.0, 900.0, 10.0, 10.0)), ..Stage::default() };
+        let stage = Stage {
+            canvas: Some(Rect::new(1200.0, 900.0, 10.0, 10.0)),
+            ..Stage::default()
+        };
         assert!(stage.is_trivial(capture()));
-        assert_eq!(stage.geometry(capture(), 1.0, None).canvas, Rect::new(0.0, 0.0, 1000.0, 600.0));
+        assert_eq!(
+            stage.geometry(capture(), 1.0, None).canvas,
+            Rect::new(0.0, 0.0, 1000.0, 600.0)
+        );
     }
 
     #[test]
     fn a_canvas_past_the_capture_extends_the_frame() {
-        let stage = Stage { canvas: Some(Rect::new(-50.5, 0.0, 1100.0, 600.0)), ..Stage::default() };
+        let stage = Stage {
+            canvas: Some(Rect::new(-50.5, 0.0, 1100.0, 600.0)),
+            ..Stage::default()
+        };
         let g = stage.geometry(capture(), 1.0, None);
         assert_eq!(g.canvas, Rect::new(-51.0, 0.0, 1101.0, 600.0));
         assert_eq!((g.card, g.frame), (g.canvas, g.canvas));
@@ -589,9 +777,18 @@ mod tests {
 
     #[test]
     fn a_stored_background_round_trips_and_hostile_ones_are_refused() {
-        let b = Background { fill: Fill::Image { id: "a1.png".into() }, ratio: FrameRatio::Ratio { w: 16, h: 9 }, ..Background::default() };
+        let b = Background {
+            fill: Fill::Image {
+                id: "a1.png".into(),
+            },
+            ratio: FrameRatio::Ratio { w: 16, h: 9 },
+            ..Background::default()
+        };
         assert_eq!(Background::from_json(&b.to_json()), Some(b));
-        assert_eq!(Background::from_json(&Background::default().to_json()), Some(Background::default()));
+        assert_eq!(
+            Background::from_json(&Background::default().to_json()),
+            Some(Background::default())
+        );
         let hostile = [
             r#"{"fill":{"type":"gradient","id":200}}"#.to_string(),
             r#"{"fill":{"type":"image","id":"../x"}}"#.to_string(),
@@ -605,7 +802,10 @@ mod tests {
             r#"{"ratio":{"type":"ratio","w":0,"h":9}}"#.to_string(),
             "not json".to_string(),
             "[]".to_string(),
-            format!(r#"{{"fill":{{"type":"image","id":"{}"}}}}"#, "a".repeat(129)),
+            format!(
+                r#"{{"fill":{{"type":"image","id":"{}"}}}}"#,
+                "a".repeat(129)
+            ),
             format!(r#"{{"padding":1{}}}"#, " ".repeat(MAX_BACKGROUND_JSON)),
         ];
         for json in hostile {

@@ -5,45 +5,50 @@ struct AdvancedPane: View {
     @State private var editsName = false
 
     /// Automatic, then every language this version of macOS reads, by name.
-    private static let languages: [(title: String, value: String?)] = [("Detect Automatically", nil)]
+    private static let languages: [(title: String, value: String?)] = [(String(localized: .settingsAdvancedDetectAutomatically), nil)]
         + VisionTextRecognizer.languages.map { (Locale.current.localizedString(forIdentifier: $0) ?? $0, $0) }
         .sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
 
     var body: some View {
         Pane {
-            PaneRow("File name:") {
-                Button("Edit…") { editsName = true }
-                    .accessibilityLabel("Edit file name")
-                Toggle("Ask for name after every capture", isOn: $settings.askForNameAfterCapture)
-                Toggle("Add “@2x” suffix to Retina screenshots", isOn: $settings.retinaSuffix)
+            PaneRow(String(localized: .settingsAdvancedFileName)) {
+                Button(String(localized: .commonEdit)) { editsName = true }
+                    .accessibilityLabel(String(localized: .settingsAdvancedEditFileName))
+                Toggle(String(localized: .settingsAdvancedAskForName), isOn: $settings.askForNameAfterCapture)
+                Toggle(String(localized: .settingsAdvancedRetinaSuffix), isOn: $settings.retinaSuffix)
             }
-            PaneRow("Copy to clipboard:") {
+            PaneRow(String(localized: .settingsAdvancedCopyToClipboard)) {
                 PanePopUp(selection: $settings.clipboardMode, title: \.title)
-                PaneNote("What Copy puts on the clipboard: the picture, the file, or both.")
+                PaneNote(String(localized: .settingsAdvancedCopyToClipboardNote))
             }
             PaneGap()
-            PaneRow("Pinned screenshots:") {
-                Toggle("Rounded corners", isOn: $settings.pinRoundedCorners)
-                Toggle("Shadow", isOn: $settings.pinShadow)
-                Toggle("Border", isOn: $settings.pinBorder)
+            PaneRow(String(localized: .settingsAdvancedPinned)) {
+                Toggle(String(localized: .settingsAdvancedRoundedCorners), isOn: $settings.pinRoundedCorners)
+                Toggle(String(localized: .commonShadow), isOn: $settings.pinShadow)
+                Toggle(String(localized: .settingsAdvancedBorder), isOn: $settings.pinBorder)
             }
             PaneGap()
-            PaneRow("Keep history:") {
+            PaneRow(String(localized: .settingsAdvancedKeepHistory)) {
                 PaneStops(selection: $settings.historyRetention, title: \.title)
-                PaneNote("Captures stay in Capture History on this Mac only, for this long. A shorter time deletes older ones at once; Never deletes them all.")
+                PaneNote(String(localized: .settingsAdvancedKeepHistoryNote))
             }
             PaneGap()
-            PaneRow("All-In-One:") {
-                Toggle("Remember last selection", isOn: $settings.rememberAllInOneSelection)
+            PaneRow(String(localized: .settingsAdvancedApiLabel)) {
+                Toggle(String(localized: .settingsAdvancedApi), isOn: $settings.urlAPIEnabled)
+                PaneNote(String(localized: .settingsAdvancedApiNote))
             }
             PaneGap()
-            PaneRow("Text recognition:") {
+            PaneRow(String(localized: .settingsAdvancedAllInOneLabel)) {
+                Toggle(String(localized: .settingsRememberLastSelection), isOn: $settings.rememberAllInOneSelection)
+            }
+            PaneGap()
+            PaneRow(String(localized: .settingsAdvancedTextRecognition)) {
                 PanePopUp(selection: Binding(get: { VisionTextRecognizer.usable(settings.ocrLanguage) }, set: { settings.ocrLanguage = $0 }),
                           options: Self.languages)
-                    .accessibilityLabel("Language")
-                Toggle("Keep line breaks", isOn: $settings.ocrKeepLineBreaks)
-                Toggle("Detect links", isOn: $settings.ocrDetectLinks)
-                PaneNote("Text is read on this Mac. When it is a single link, the notice offers to open it.")
+                    .accessibilityLabel(String(localized: .settingsAdvancedLanguage))
+                Toggle(String(localized: .settingsAdvancedKeepLineBreaks), isOn: $settings.ocrKeepLineBreaks)
+                Toggle(String(localized: .settingsAdvancedDetectLinks), isOn: $settings.ocrDetectLinks)
+                PaneNote(String(localized: .settingsAdvancedTextRecognitionNote))
             }
         }
         .sheet(isPresented: $editsName) { NameTemplateSheet(settings: settings) }

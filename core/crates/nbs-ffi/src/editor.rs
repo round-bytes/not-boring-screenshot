@@ -5,12 +5,15 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 
+use nbs_core::document::SpotlightForm as CoreSpotlight;
 use nbs_core::editor::{self as core, EditorSession};
 use nbs_core::render::{FontFallback, RenderError, RenderOptions, Viewport};
-use nbs_core::document::SpotlightForm as CoreSpotlight;
-use nbs_core::stage::{self as stage, Alignment, Background, EdgeInsets, Fill, Place, Stage, StageGeometry, Tone};
+use nbs_core::stage::{
+    self as stage, Alignment, Background, EdgeInsets, Fill, Place, Stage, StageGeometry, Tone,
+};
 use nbs_core::{
-    AnnotationId, ArrowStyle as CoreArrow, Color, CounterStyle as CoreCounter, Point, Rect, Style, TextStyle as CoreText,
+    AnnotationId, ArrowStyle as CoreArrow, Color, CounterStyle as CoreCounter, Point, Rect, Style,
+    TextStyle as CoreText,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Error)]
@@ -25,6 +28,8 @@ pub enum EditorError {
     ImageTooLarge,
     /// The frame cap leaves no room beside the canvas for another image.
     NoRoomForImage,
+    /// A stored document that does not read, or is of another picture.
+    InvalidDocument,
 }
 
 impl std::fmt::Display for EditorError {
@@ -37,6 +42,9 @@ impl std::fmt::Display for EditorError {
             EditorError::TooManyImages => "the document already holds the most images it may",
             EditorError::ImageTooLarge => "the image is over 8192 pixels a side",
             EditorError::NoRoomForImage => "there is no room beside the canvas for another image",
+            EditorError::InvalidDocument => {
+                "the document cannot be read, or belongs to another image"
+            }
         };
         f.write_str(text)
     }
@@ -61,11 +69,20 @@ impl From<core::EditorError> for EditorError {
             core::EditorError::TooManyImages => EditorError::TooManyImages,
             core::EditorError::ImageTooLarge => EditorError::ImageTooLarge,
             core::EditorError::NoRoomForImage => EditorError::NoRoomForImage,
+            core::EditorError::InvalidDocument => EditorError::InvalidDocument,
         }
     }
 }
 
 // ---- records and enums ----
+
+/// Premultiplied RGBA8 of a whole picture.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiPixels {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct FfiPoint {
@@ -105,8 +122,12 @@ pub struct FfiColor {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum TextStyle {
     Plain,
+    Rounded,
+    Monospaced,
     Outlined,
     Boxed,
+    RoundedBoxed,
+    MonospacedBoxed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -114,6 +135,7 @@ pub enum ArrowStyle {
     Tapered,
     Straight,
     Double,
+    Curved,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -198,6 +220,7 @@ pub enum SpotlightForm {
 pub enum RedactionStyle {
     Pixelate,
     Blur,
+    SecureBlur,
     BlackOut,
 }
 
@@ -213,6 +236,7 @@ pub enum ShapeKind {
     Text,
     Counter,
     Blur,
+    SecureBlur,
     Pixelate,
     BlackOut,
     Spotlight,
@@ -254,6 +278,8 @@ pub struct TextEditRequest {
     pub origin: FfiPoint,
     pub text: String,
     pub style: FfiStyle,
+    /// The width in image pixels at which a line being typed breaks.
+    pub wrap_width: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -285,32 +311,51 @@ impl From<FfiRect> for Rect {
 
 impl From<Rect> for FfiRect {
     fn from(r: Rect) -> Self {
-        FfiRect { x: r.x, y: r.y, w: r.w, h: r.h }
+        FfiRect {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+        }
     }
 }
 
 impl From<FfiViewport> for Viewport {
     fn from(v: FfiViewport) -> Self {
-        Viewport { source: v.source.into(), out_width: v.out_width, out_height: v.out_height }
+        Viewport {
+            source: v.source.into(),
+            out_width: v.out_width,
+            out_height: v.out_height,
+        }
     }
 }
 
 impl From<FfiStyle> for Style {
     fn from(s: FfiStyle) -> Self {
         Style {
-            color: Color { r: s.color.r, g: s.color.g, b: s.color.b, a: s.color.a },
+            color: Color {
+                r: s.color.r,
+                g: s.color.g,
+                b: s.color.b,
+                a: s.color.a,
+            },
             stroke_width: s.stroke_width,
             filled: s.filled,
             text_style: match s.text_style {
                 TextStyle::Plain => CoreText::Plain,
                 TextStyle::Outlined => CoreText::Outlined,
                 TextStyle::Boxed => CoreText::Boxed,
+                TextStyle::Rounded => CoreText::Rounded,
+                TextStyle::Monospaced => CoreText::Monospaced,
+                TextStyle::RoundedBoxed => CoreText::RoundedBoxed,
+                TextStyle::MonospacedBoxed => CoreText::MonospacedBoxed,
             },
             font_size: s.font_size,
             arrow_style: match s.arrow_style {
                 ArrowStyle::Tapered => CoreArrow::Tapered,
                 ArrowStyle::Straight => CoreArrow::Straight,
                 ArrowStyle::Double => CoreArrow::Double,
+                ArrowStyle::Curved => CoreArrow::Curved,
             },
             counter_style: s.counter_style.into(),
             effect_strength: s.effect_strength,
@@ -321,19 +366,29 @@ impl From<FfiStyle> for Style {
 impl From<Style> for FfiStyle {
     fn from(s: Style) -> Self {
         FfiStyle {
-            color: FfiColor { r: s.color.r, g: s.color.g, b: s.color.b, a: s.color.a },
+            color: FfiColor {
+                r: s.color.r,
+                g: s.color.g,
+                b: s.color.b,
+                a: s.color.a,
+            },
             stroke_width: s.stroke_width,
             filled: s.filled,
             text_style: match s.text_style {
                 CoreText::Plain => TextStyle::Plain,
                 CoreText::Outlined => TextStyle::Outlined,
                 CoreText::Boxed => TextStyle::Boxed,
+                CoreText::Rounded => TextStyle::Rounded,
+                CoreText::Monospaced => TextStyle::Monospaced,
+                CoreText::RoundedBoxed => TextStyle::RoundedBoxed,
+                CoreText::MonospacedBoxed => TextStyle::MonospacedBoxed,
             },
             font_size: s.font_size,
             arrow_style: match s.arrow_style {
                 CoreArrow::Tapered => ArrowStyle::Tapered,
                 CoreArrow::Straight => ArrowStyle::Straight,
                 CoreArrow::Double => ArrowStyle::Double,
+                CoreArrow::Curved => ArrowStyle::Curved,
             },
             counter_style: match s.counter_style {
                 CoreCounter::Numbers => CounterStyle::Numbers,
@@ -422,6 +477,7 @@ impl From<RedactionStyle> for core::RedactionStyle {
         match s {
             RedactionStyle::Pixelate => core::RedactionStyle::Pixelate,
             RedactionStyle::Blur => core::RedactionStyle::Blur,
+            RedactionStyle::SecureBlur => core::RedactionStyle::SecureBlur,
             RedactionStyle::BlackOut => core::RedactionStyle::BlackOut,
         }
     }
@@ -432,6 +488,7 @@ impl From<core::RedactionStyle> for RedactionStyle {
         match s {
             core::RedactionStyle::Pixelate => RedactionStyle::Pixelate,
             core::RedactionStyle::Blur => RedactionStyle::Blur,
+            core::RedactionStyle::SecureBlur => RedactionStyle::SecureBlur,
             core::RedactionStyle::BlackOut => RedactionStyle::BlackOut,
         }
     }
@@ -449,6 +506,7 @@ impl From<core::ShapeKind> for ShapeKind {
             core::ShapeKind::Text => ShapeKind::Text,
             core::ShapeKind::Counter => ShapeKind::Counter,
             core::ShapeKind::Blur => ShapeKind::Blur,
+            core::ShapeKind::SecureBlur => ShapeKind::SecureBlur,
             core::ShapeKind::Pixelate => ShapeKind::Pixelate,
             core::ShapeKind::BlackOut => ShapeKind::BlackOut,
             core::ShapeKind::Spotlight => ShapeKind::Spotlight,
@@ -459,13 +517,20 @@ impl From<core::ShapeKind> for ShapeKind {
 
 impl From<FfiRenderOptions> for RenderOptions {
     fn from(o: FfiRenderOptions) -> Self {
-        RenderOptions { object_shadow: o.object_shadow, smooth_pencil: o.smooth_pencil }
+        RenderOptions {
+            object_shadow: o.object_shadow,
+            smooth_pencil: o.smooth_pencil,
+        }
     }
 }
 
 impl From<Modifiers> for core::Modifiers {
     fn from(m: Modifiers) -> Self {
-        core::Modifiers { shift: m.shift, option: m.option, command: m.command }
+        core::Modifiers {
+            shift: m.shift,
+            option: m.option,
+            command: m.command,
+        }
     }
 }
 
@@ -490,7 +555,13 @@ impl From<core::EditorEvent> for EditorEvent {
             core::EditorEvent::None => EditorEvent::None,
             core::EditorEvent::Changed => EditorEvent::Changed,
             core::EditorEvent::BeginTextEdit(r) => EditorEvent::BeginTextEdit {
-                request: TextEditRequest { id: r.id, origin: r.origin.into(), text: r.text, style: r.style.into() },
+                request: TextEditRequest {
+                    id: r.id,
+                    origin: r.origin.into(),
+                    text: r.text,
+                    style: r.style.into(),
+                    wrap_width: r.wrap_width,
+                },
             },
         }
     }
@@ -528,12 +599,20 @@ pub enum FrameRatio {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum FfiFill {
     /// One of the built-in gradients, 0...`gradient_count() - 1`.
-    Gradient { id: u8 },
-    Color { color: FfiColor },
+    Gradient {
+        id: u8,
+    },
+    Color {
+        color: FfiColor,
+    },
     Transparent,
-    Blurred { tone: BackgroundTone },
+    Blurred {
+        tone: BackgroundTone,
+    },
     /// Pixels the session holds under `id`; transparent when it holds none.
-    Image { id: String },
+    Image {
+        id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -584,13 +663,23 @@ pub struct FfiStageGeometry {
 
 impl From<Color> for FfiColor {
     fn from(c: Color) -> Self {
-        FfiColor { r: c.r, g: c.g, b: c.b, a: c.a }
+        FfiColor {
+            r: c.r,
+            g: c.g,
+            b: c.b,
+            a: c.a,
+        }
     }
 }
 
 impl From<FfiColor> for Color {
     fn from(c: FfiColor) -> Self {
-        Color { r: c.r, g: c.g, b: c.b, a: c.a }
+        Color {
+            r: c.r,
+            g: c.g,
+            b: c.b,
+            a: c.a,
+        }
     }
 }
 
@@ -667,7 +756,10 @@ impl From<Background> for FfiBackground {
             auto_balance: b.auto_balance,
             shadow: b.shadow,
             corners: b.corners,
-            alignment: FfiAlignment { h: b.alignment.h.into(), v: b.alignment.v.into() },
+            alignment: FfiAlignment {
+                h: b.alignment.h.into(),
+                v: b.alignment.v.into(),
+            },
             ratio: match b.ratio {
                 stage::FrameRatio::Auto => FrameRatio::Auto,
                 stage::FrameRatio::Ratio { w, h } => FrameRatio::Ratio { w, h },
@@ -685,7 +777,10 @@ impl From<FfiBackground> for Background {
             auto_balance: b.auto_balance,
             shadow: b.shadow,
             corners: b.corners,
-            alignment: Alignment { h: b.alignment.h.into(), v: b.alignment.v.into() },
+            alignment: Alignment {
+                h: b.alignment.h.into(),
+                v: b.alignment.v.into(),
+            },
             ratio: match b.ratio {
                 FrameRatio::Auto => stage::FrameRatio::Auto,
                 FrameRatio::Ratio { w, h } => stage::FrameRatio::Ratio { w, h },
@@ -709,7 +804,12 @@ impl From<Stage> for FfiStage {
 
 impl From<EdgeInsets> for FfiEdgeInsets {
     fn from(i: EdgeInsets) -> Self {
-        FfiEdgeInsets { left: i.left, top: i.top, right: i.right, bottom: i.bottom }
+        FfiEdgeInsets {
+            left: i.left,
+            top: i.top,
+            right: i.right,
+            bottom: i.bottom,
+        }
     }
 }
 
@@ -757,14 +857,29 @@ impl Editor {
     /// `base_rgba` is premultiplied RGBA8 of exactly `width * height * 4`
     /// bytes. Text falls back to system fonts for characters Inter lacks.
     #[uniffi::constructor]
-    pub fn new(base_rgba: &[u8], width: u32, height: u32, scale: f32) -> Result<Arc<Self>, EditorError> {
+    pub fn new(
+        base_rgba: &[u8],
+        width: u32,
+        height: u32,
+        scale: f32,
+    ) -> Result<Arc<Self>, EditorError> {
         let expected = (width as u64) * (height as u64) * 4;
         if width == 0 || height == 0 || base_rgba.len() as u64 != expected {
             return Err(EditorError::InvalidImage);
         }
-        let session = catch_unwind(|| EditorSession::new(base_rgba.to_vec(), width, height, scale, FontFallback::System))
-            .map_err(|_| EditorError::Internal)??;
-        Ok(Arc::new(Editor { inner: Mutex::new(session) }))
+        let session = catch_unwind(|| {
+            EditorSession::new(
+                base_rgba.to_vec(),
+                width,
+                height,
+                scale,
+                FontFallback::System,
+            )
+        })
+        .map_err(|_| EditorError::Internal)??;
+        Ok(Arc::new(Editor {
+            inner: Mutex::new(session),
+        }))
     }
 
     pub fn tool(&self) -> Tool {
@@ -811,7 +926,9 @@ impl Editor {
 
     /// How dark a spotlight makes the rest, 0.2...0.9.
     pub fn spotlight_strength(&self) -> f32 {
-        self.get(nbs_core::document::SPOTLIGHT_DEFAULT_STRENGTH, |s| s.spotlight_strength())
+        self.get(nbs_core::document::SPOTLIGHT_DEFAULT_STRENGTH, |s| {
+            s.spotlight_strength()
+        })
     }
 
     /// Sets the strength, clamped; a selected spotlight takes it, as one
@@ -848,7 +965,13 @@ impl Editor {
         self.event(|s| s.clear_selection())
     }
 
-    pub fn pointer_down(&self, p: FfiPoint, m: Modifiers, zoom: f32, click_count: u32) -> EditorEvent {
+    pub fn pointer_down(
+        &self,
+        p: FfiPoint,
+        m: Modifiers,
+        zoom: f32,
+        click_count: u32,
+    ) -> EditorEvent {
         self.event(|s| s.pointer_down(p.into(), m.into(), zoom, click_count))
     }
 
@@ -864,7 +987,12 @@ impl Editor {
         self.get(CursorKind::Arrow, |s| s.cursor_at(p.into(), zoom).into())
     }
 
-    pub fn commit_text(&self, id: Option<AnnotationId>, origin: FfiPoint, text: String) -> EditorEvent {
+    pub fn commit_text(
+        &self,
+        id: Option<AnnotationId>,
+        origin: FfiPoint,
+        text: String,
+    ) -> EditorEvent {
         self.event(|s| s.commit_text(id, origin.into(), text))
     }
 
@@ -1004,10 +1132,16 @@ impl Editor {
     }
 
     pub fn final_size(&self) -> FfiSize {
-        self.get(FfiSize { width: 0, height: 0 }, |s| {
-            let (width, height) = s.final_size();
-            FfiSize { width, height }
-        })
+        self.get(
+            FfiSize {
+                width: 0,
+                height: 0,
+            },
+            |s| {
+                let (width, height) = s.final_size();
+                FfiSize { width, height }
+            },
+        )
     }
 
     /// Overlay pixels per view point (the window's backing scale), so
@@ -1020,10 +1154,51 @@ impl Editor {
         self.get(String::new(), |s| s.document_json())
     }
 
+    /// Takes a stored document of this same picture (a project file's).
+    pub fn load_document(&self, json: String) -> Result<(), EditorError> {
+        self.with(|s| s.load_document(&json))?.map_err(Into::into)
+    }
+
+    /// The ids of the document's image objects.
+    pub fn image_ids(&self) -> Vec<String> {
+        self.get(Vec::new(), |s| s.image_ids())
+    }
+
+    /// A background picture's pixels, when the session holds them.
+    pub fn background_pixels(&self, id: String) -> Option<FfiPixels> {
+        self.get(None, |s| {
+            s.background_pixels(&id)
+                .map(|(width, height, rgba)| FfiPixels {
+                    rgba: rgba.to_vec(),
+                    width,
+                    height,
+                })
+        })
+    }
+
+    /// An image object's pixels, when the session holds them.
+    pub fn image_pixels(&self, id: String) -> Option<FfiPixels> {
+        self.get(None, |s| {
+            s.image_pixels(&id).map(|(width, height, rgba)| FfiPixels {
+                rgba: rgba.to_vec(),
+                width,
+                height,
+            })
+        })
+    }
+
     /// Shadows and smooth pencil strokes, for the overlay and the export
     /// alike. Not an undo step.
     pub fn set_render_options(&self, options: FfiRenderOptions) {
         self.get((), |s| s.set_render_options(options.into()))
+    }
+
+    /// Where the capture's text is, one rectangle a line, in the pixels of
+    /// the decoded image; for the highlighter.
+    pub fn set_text_lines(&self, lines: Vec<FfiRect>) {
+        self.get((), |s| {
+            s.set_text_lines(lines.into_iter().map(Into::into).collect())
+        })
     }
 
     /// On, an arrow's head is at the start of the drag; Option held while
@@ -1035,7 +1210,9 @@ impl Editor {
     /// Image areas where the canvas must hide its base layer, because a blur,
     /// pixelate or black-out replaces them.
     pub fn base_mask_rects(&self) -> Vec<FfiRect> {
-        self.get(Vec::new(), |s| s.base_mask_rects().into_iter().map(Into::into).collect())
+        self.get(Vec::new(), |s| {
+            s.base_mask_rects().into_iter().map(Into::into).collect()
+        })
     }
 
     /// The text annotation hidden while it is edited in place.
@@ -1056,13 +1233,23 @@ impl Editor {
 
     /// The stage's rectangles as exported, in oriented-capture pixels.
     pub fn stage_geometry(&self) -> FfiStageGeometry {
-        let zero = FfiRect { x: 0., y: 0., w: 0., h: 0. };
+        let zero = FfiRect {
+            x: 0.,
+            y: 0.,
+            w: 0.,
+            h: 0.,
+        };
         let none = FfiStageGeometry {
             capture: zero,
             canvas: zero,
             card: zero,
             frame: zero,
-            insets: FfiEdgeInsets { left: 0., top: 0., right: 0., bottom: 0. },
+            insets: FfiEdgeInsets {
+                left: 0.,
+                top: 0.,
+                right: 0.,
+                bottom: 0.,
+            },
         };
         self.get(none, |s| s.stage_geometry().into())
     }
@@ -1076,7 +1263,15 @@ impl Editor {
     /// The rectangle the view shows, in oriented-capture pixels (its origin
     /// may be negative): the capture, or the stage's frame.
     pub fn frame_rect(&self) -> FfiRect {
-        self.get(FfiRect { x: 0., y: 0., w: 0., h: 0. }, |s| s.frame_rect().into())
+        self.get(
+            FfiRect {
+                x: 0.,
+                y: 0.,
+                w: 0.,
+                h: 0.,
+            },
+            |s| s.frame_rect().into(),
+        )
     }
 
     /// The rectangle `editor_render_stage` covers, in oriented-capture
@@ -1084,15 +1279,29 @@ impl Editor {
     /// The view fills any part of `frame_rect` outside it with the canvas
     /// fill (crop mode, a frame reaching past the capture).
     pub fn stage_rect(&self) -> FfiRect {
-        self.get(FfiRect { x: 0., y: 0., w: 0., h: 0. }, |s| s.stage_rect().into())
+        self.get(
+            FfiRect {
+                x: 0.,
+                y: 0.,
+                w: 0.,
+                h: 0.,
+            },
+            |s| s.stage_rect().into(),
+        )
     }
 
     /// The size `editor_render_stage` draws: `stage_rect`'s.
     pub fn stage_size(&self) -> FfiSize {
-        self.get(FfiSize { width: 0, height: 0 }, |s| {
-            let (width, height) = s.stage_size();
-            FfiSize { width, height }
-        })
+        self.get(
+            FfiSize {
+                width: 0,
+                height: 0,
+            },
+            |s| {
+                let (width, height) = s.stage_size();
+                FfiSize { width, height }
+            },
+        )
     }
 
     /// Changes when, and only when, what `editor_render_stage` draws does.
@@ -1123,9 +1332,16 @@ impl Editor {
 
     /// Holds an image's pixels (premultiplied RGBA8, at most 8192 a side)
     /// for an `FfiFill::Image` with `id`.
-    pub fn set_background_image(&self, id: String, rgba: &[u8], width: u32, height: u32) -> Result<(), EditorError> {
+    pub fn set_background_image(
+        &self,
+        id: String,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<(), EditorError> {
         let rgba = rgba.to_vec();
-        self.with(|s| s.set_background_image(id, rgba, width, height))?.map_err(Into::into)
+        self.with(|s| s.set_background_image(id, rgba, width, height))?
+            .map_err(Into::into)
     }
 
     /// Whether the session holds the pixels for `id`; after an undo the
@@ -1139,16 +1355,50 @@ impl Editor {
     /// growing the canvas, as one undo step; it becomes the selection.
     /// Repeats of `id` with the same pixels share them; changed pixels are
     /// held under another id (`selected_image`).
-    pub fn add_image(&self, id: String, rgba: &[u8], width: u32, height: u32, scale: f32) -> Result<EditorEvent, EditorError> {
+    pub fn add_image(
+        &self,
+        id: String,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        scale: f32,
+    ) -> Result<EditorEvent, EditorError> {
         let rgba = rgba.to_vec();
-        Ok(self.with(|s| s.add_image(id, rgba, width, height, scale))??.into())
+        Ok(self
+            .with(|s| s.add_image(id, rgba, width, height, scale))??
+            .into())
+    }
+
+    /// `add_image` with the image centred on `at`, in image pixels: where it
+    /// was dropped.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_image_at(
+        &self,
+        id: String,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        scale: f32,
+        at: FfiPoint,
+    ) -> Result<EditorEvent, EditorError> {
+        let rgba = rgba.to_vec();
+        Ok(self
+            .with(|s| s.add_image_at(id, rgba, width, height, scale, Some(at.into())))??
+            .into())
     }
 
     /// Supplies pixels for an image object the session let go (see
     /// `missing_images`); refused when they are not the ones it had.
-    pub fn set_image_pixels(&self, id: String, rgba: &[u8], width: u32, height: u32) -> Result<(), EditorError> {
+    pub fn set_image_pixels(
+        &self,
+        id: String,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<(), EditorError> {
         let rgba = rgba.to_vec();
-        self.with(|s| s.set_image_pixels(id, rgba, width, height))?.map_err(Into::into)
+        self.with(|s| s.set_image_pixels(id, rgba, width, height))?
+            .map_err(Into::into)
     }
 
     /// The ids image objects in the document name whose pixels the session
@@ -1174,7 +1424,15 @@ impl Editor {
 
     /// The colour of the canvas's outer ring of pixels; it fills the inset.
     pub fn edge_color(&self) -> FfiColor {
-        self.get(FfiColor { r: 0, g: 0, b: 0, a: 0 }, |s| s.edge_color().into())
+        self.get(
+            FfiColor {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0,
+            },
+            |s| s.edge_color().into(),
+        )
     }
 }
 
@@ -1187,8 +1445,14 @@ impl Editor {
 /// Fills `out` (`out_width * out_height * 4` bytes) with annotations and
 /// editor chrome. A wrong size is an error and nothing is written.
 #[uniffi::export]
-pub fn editor_render_overlay(editor: Arc<Editor>, viewport: FfiViewport, out: &mut [u8]) -> Result<(), EditorError> {
-    editor.with(|s| s.render_overlay(&viewport.into(), out))?.map_err(Into::into)
+pub fn editor_render_overlay(
+    editor: Arc<Editor>,
+    viewport: FfiViewport,
+    out: &mut [u8],
+) -> Result<(), EditorError> {
+    editor
+        .with(|s| s.render_overlay(&viewport.into(), out))?
+        .map_err(Into::into)
 }
 
 /// Fills `out` (`final_size` pixels) with the flattened, cropped image.
@@ -1207,8 +1471,16 @@ pub fn editor_render_stage(editor: Arc<Editor>, out: &mut [u8]) -> Result<(), Ed
 /// Fills `out` (`width * height * 4` bytes) with the Blurred fill in
 /// `tone`, made from the capture, for the panel's swatches.
 #[uniffi::export]
-pub fn editor_render_blurred_swatch(editor: Arc<Editor>, tone: BackgroundTone, width: u32, height: u32, out: &mut [u8]) -> Result<(), EditorError> {
-    editor.with(|s| s.render_blurred_swatch(tone.into(), width, height, out))?.map_err(Into::into)
+pub fn editor_render_blurred_swatch(
+    editor: Arc<Editor>,
+    tone: BackgroundTone,
+    width: u32,
+    height: u32,
+    out: &mut [u8],
+) -> Result<(), EditorError> {
+    editor
+        .with(|s| s.render_blurred_swatch(tone.into(), width, height, out))?
+        .map_err(Into::into)
 }
 
 /// The number of built-in gradients.

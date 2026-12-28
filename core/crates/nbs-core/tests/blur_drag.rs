@@ -8,7 +8,11 @@ use nbs_core::editor::{EditorSession, Modifiers, RedactionStyle, Tool};
 use nbs_core::render::{FontFallback, Viewport};
 use nbs_core::{Point, Rect};
 
-const NONE: Modifiers = Modifiers { shift: false, option: false, command: false };
+const NONE: Modifiers = Modifiers {
+    shift: false,
+    option: false,
+    command: false,
+};
 const STEP_BUDGET: Duration = Duration::from_millis(50);
 
 struct Timings {
@@ -22,7 +26,12 @@ struct Timings {
 /// rendering `viewport` after each, as the canvas does.
 fn drag_blur(viewport: Viewport, steps: usize) -> Timings {
     let (w, h) = (6016u32, 3384u32);
-    let base: Vec<u8> = (0..w * h).flat_map(|i| { let v = (i % 251) as u8; [v, v, v, 255] }).collect();
+    let base: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            let v = (i % 251) as u8;
+            [v, v, v, 255]
+        })
+        .collect();
     let mut s = EditorSession::new(base, w, h, 2.0, FontFallback::BundledOnly).unwrap();
     // Something beneath the blur, so the effect has lower annotations to read.
     s.set_tool(Tool::Arrow);
@@ -65,7 +74,11 @@ fn check(label: &str, viewport: Viewport) {
         "6K blur drag, {label}: first step {:?}, later steps mean {:?} worst {:?}, release {:?}",
         t.first, t.mean_step, t.worst_step, t.release
     );
-    assert!(t.worst_step < STEP_BUDGET, "{label}: a drag step took {:?}", t.worst_step);
+    assert!(
+        t.worst_step < STEP_BUDGET,
+        "{label}: a drag step took {:?}",
+        t.worst_step
+    );
 }
 
 #[test]
@@ -77,7 +90,21 @@ fn blur_drag_on_a_6k_image_stays_responsive() {
     // Fit to window: the whole image in 1200x800 output pixels.
     let zoom = 1200.0 / 6016.0;
     let fit_h = 800.0 / zoom;
-    check("fit", Viewport { source: Rect::new(0., (3384. - fit_h) / 2., 6016., fit_h), out_width: 1200, out_height: 800 });
+    check(
+        "fit",
+        Viewport {
+            source: Rect::new(0., (3384. - fit_h) / 2., 6016., fit_h),
+            out_width: 1200,
+            out_height: 800,
+        },
+    );
     // 100%: a 1200x800 part of the blur.
-    check("100%", Viewport { source: Rect::new(1600., 1000., 1200., 800.), out_width: 1200, out_height: 800 });
+    check(
+        "100%",
+        Viewport {
+            source: Rect::new(1600., 1000., 1200., 800.),
+            out_width: 1200,
+            out_height: 800,
+        },
+    );
 }

@@ -11,7 +11,10 @@ pub struct History {
 
 impl History {
     pub fn new(initial: &Document) -> Self {
-        History { snapshots: vec![initial.clone()], current: 0 }
+        History {
+            snapshots: vec![initial.clone()],
+            current: 0,
+        }
     }
 
     /// Records `doc` as a new step. A no-op when it equals the current
@@ -63,7 +66,13 @@ mod tests {
 
     fn with_counter(doc: &Document, x: f32) -> Document {
         let mut d = doc.clone();
-        d.add(Shape::Counter { center: Point::new(x, 0.), restart: false }, Style::default());
+        d.add(
+            Shape::Counter {
+                center: Point::new(x, 0.),
+                restart: false,
+            },
+            Style::default(),
+        );
         d
     }
 

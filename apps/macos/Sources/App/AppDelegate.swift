@@ -3,6 +3,9 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var environment: AppEnvironment?
     private var statusMenu: StatusMenuController?
+    /// Files opened before launching finished, as a double-click that starts
+    /// the app does.
+    private var filesToOpen: [URL] = []
 
     /// True when the process is hosting the unit-test bundle.
     static var isRunningTests: Bool { NSClassFromString("XCTestCase") != nil }
@@ -27,6 +30,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu = StatusMenuController(actions: environment, settings: environment.settings, recorder: environment.recorder)
         NSApp.mainMenu = MainMenu.build(actions: environment, shortcuts: environment.editorShortcuts)
         environment.start()
+        environment.open(files: filesToOpen)
+        filesToOpen = []
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let environment {
+            environment.open(files: urls)
+        } else {
+            filesToOpen += urls
+        }
     }
 
     /// A recording in progress is completed first.

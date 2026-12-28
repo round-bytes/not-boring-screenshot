@@ -14,7 +14,7 @@ final class CountdownPanel: CapturePanel {
         set { digits.text = newValue }
     }
 
-    init(name: String = "Self-Timer") {
+    init(name: String = String(localized: .menuSelfTimer)) {
         digits = DigitsView(name: name)
         super.init(content: digits, cornerRadius: ChromeDrawing.countdownCornerRadius)
     }
@@ -39,14 +39,14 @@ private final class DigitsView: NSView {
             guard text != oldValue else { return }
             Motion.fadeNextDrawing(of: self)
             needsDisplay = true
-            setAccessibilityLabel("\(name): \(text) seconds. Click to cancel.")
+            setAccessibilityLabel(String(localized: .timerCountdownLabel(name: name, seconds: text)))
         }
     }
 
     init(name: String) {
         self.name = name
         super.init(frame: CGRect(origin: .zero, size: ChromeDrawing.countdownSize))
-        toolTip = "Click or press Esc to cancel"
+        toolTip = String(localized: .timerCancelHint)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
     }

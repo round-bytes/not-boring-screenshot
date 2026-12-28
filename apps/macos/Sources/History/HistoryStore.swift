@@ -21,11 +21,11 @@ enum HistoryRetention: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .never: return "Never"
-        case .day1: return "1 day"
-        case .day3: return "3 days"
-        case .week1: return "1 week"
-        case .month1: return "1 month"
+        case .never: return String(localized: .settingsOptionNever)
+        case .day1: return String(localized: .settingsOptionOneDay)
+        case .day3: return String(localized: .settingsOptionThreeDays)
+        case .week1: return String(localized: .settingsOptionOneWeek)
+        case .month1: return String(localized: .settingsOptionOneMonth)
         }
     }
 }
@@ -49,6 +49,8 @@ struct HistoryEntry: Codable, Identifiable, Equatable {
     var media = MediaType.image
     /// How long a recording plays.
     var duration: TimeInterval?
+    /// The bundle identifier of the app that was in front when it was taken.
+    var sourceApp: String?
 
     var pointSize: CGSize { scale > 0 ? CGSize(width: pixelSize.width / scale, height: pixelSize.height / scale) : pixelSize }
 
@@ -75,6 +77,7 @@ extension HistoryEntry {
         staleSavedPath = try values.decodeIfPresent(String.self, forKey: .staleSavedPath)
         media = try values.decodeIfPresent(MediaType.self, forKey: .media) ?? .image
         duration = try values.decodeIfPresent(TimeInterval.self, forKey: .duration)
+        sourceApp = try values.decodeIfPresent(String.self, forKey: .sourceApp)
     }
 }
 
@@ -124,7 +127,8 @@ final class HistoryStore {
     /// Adds the capture as its session file is now, or replaces its entry
     /// and pixels. When the new pixels cannot be kept the entry goes: it
     /// must not be left with older ones. Without `name` it keeps the one it has.
-    func record(_ capture: Capture, name: String? = nil) {
+    /// `sourceApp` counts only the first time: an edit is made in this app.
+    func record(_ capture: Capture, name: String? = nil, sourceApp: String? = nil) {
         guard retention() != .never else { return }
         do {
             try prepareFolder()
@@ -143,7 +147,8 @@ final class HistoryStore {
         entries.removeAll { $0.id == capture.id }
         entries.append(HistoryEntry(id: capture.id, createdAt: capture.createdAt, kind: capture.kind, pixelSize: capture.pixelSize,
                                     scale: capture.scale, name: name, savedPath: capture.savedURL?.path, staleSavedPath: capture.staleSavedURL?.path,
-                                    media: capture.media, duration: capture.duration))
+                                    media: capture.media, duration: capture.duration,
+                                    sourceApp: old == nil ? sourceApp : old?.sourceApp))
         entries.sort { $0.createdAt > $1.createdAt }
         changed([capture.id])
     }
@@ -205,7 +210,7 @@ final class HistoryStore {
 
     /// The entry as a capture of this session, on a copy of its file.
     func capture(for id: UUID, into store: CaptureStore, displayID: CGDirectDisplayID = CGMainDisplayID()) throws -> Capture {
-        guard let entry = entries.first(where: { $0.id == id }) else { throw CaptureError.failed("This capture is no longer in the history.") }
+        guard let entry = entries.first(where: { $0.id == id }) else { throw CaptureError.failed(String(localized: .errorHistoryGone)) }
         let url = store.newFileURL(id: id, media: entry.media)
         if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
         try files.copyItem(at: fileURL(for: id, media: entry.media), to: url)

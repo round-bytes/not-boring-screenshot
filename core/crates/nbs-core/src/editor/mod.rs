@@ -18,19 +18,20 @@ use std::collections::HashMap;
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 
+use crate::content_bounds::Measures;
+use crate::document::Color;
 use crate::document::{
-    Annotation, AnnotationId, DEFAULT_FONT_SIZE, DEFAULT_STROKE_WIDTH, Document, FONT_SIZES, MAX_IMAGE_OBJECT_SIDE, MAX_IMAGE_OBJECTS,
-    SPOTLIGHT_DEFAULT_STRENGTH, STROKE_WIDTHS, Shape, SpotlightForm, Style, clamp_spotlight_strength, nearest_in, shape_bounds, step_in,
+    Annotation, AnnotationId, DEFAULT_FONT_SIZE, DEFAULT_STROKE_WIDTH, Document, FONT_SIZES,
+    MAX_IMAGE_OBJECT_SIDE, MAX_IMAGE_OBJECTS, SPOTLIGHT_DEFAULT_STRENGTH, STROKE_WIDTHS, Shape,
+    SpotlightForm, Style, clamp_spotlight_strength, metrics, nearest_in, shape_bounds, step_in,
 };
 use crate::geometry::{Point, Rect, Size};
 use crate::history::History;
 use crate::render::chrome::{self, Chrome};
-use crate::content_bounds::Measures;
-use crate::document::Color;
 use crate::render::stage::{Extras, stage_key, staged_document};
 use crate::render::{
-    FontFallback, Image, ImageStore, MAX_BACKGROUND_IMAGE_SIDE, OverlayOptions, RenderError, RenderOptions, Renderer, StageInputs, Viewport,
-    redaction_rects,
+    FontFallback, Image, ImageStore, MAX_BACKGROUND_IMAGE_SIDE, OverlayOptions, RenderError,
+    RenderOptions, Renderer, StageInputs, Viewport, redaction_rects,
 };
 use crate::stage::{Background, Fill, MAX_FRAME_SIDE, Stage, StageGeometry, Tone};
 use crop::CropGrip;
@@ -77,16 +78,25 @@ pub enum Tool {
 pub enum RedactionStyle {
     #[default]
     Pixelate,
+    /// The smooth blur.
     Blur,
+    /// A blur that cannot be undone from what it shows.
+    SecureBlur,
     BlackOut,
 }
 
 impl RedactionStyle {
+    /// Whether its shape is jittered, and so takes a seed.
+    fn is_seeded(self) -> bool {
+        matches!(self, RedactionStyle::Pixelate | RedactionStyle::SecureBlur)
+    }
+
     /// The style of a redaction shape; None for anything else.
     pub fn of(shape: &Shape) -> Option<RedactionStyle> {
         match shape {
             Shape::Pixelate { .. } => Some(RedactionStyle::Pixelate),
-            Shape::Blur { .. } => Some(RedactionStyle::Blur),
+            Shape::Blur { seed: None, .. } => Some(RedactionStyle::Blur),
+            Shape::Blur { seed: Some(_), .. } => Some(RedactionStyle::SecureBlur),
             Shape::BlackOut { .. } => Some(RedactionStyle::BlackOut),
             _ => None,
         }
@@ -105,6 +115,7 @@ pub enum ShapeKind {
     Text,
     Counter,
     Blur,
+    SecureBlur,
     Pixelate,
     BlackOut,
     Spotlight,
@@ -123,7 +134,8 @@ impl ShapeKind {
             Shape::Highlighter { .. } => ShapeKind::Highlighter,
             Shape::Text { .. } => ShapeKind::Text,
             Shape::Counter { .. } => ShapeKind::Counter,
-            Shape::Blur { .. } => ShapeKind::Blur,
+            Shape::Blur { seed: None, .. } => ShapeKind::Blur,
+            Shape::Blur { seed: Some(_), .. } => ShapeKind::SecureBlur,
             Shape::Pixelate { .. } => ShapeKind::Pixelate,
             Shape::BlackOut { .. } => ShapeKind::BlackOut,
             Shape::Spotlight { .. } => ShapeKind::Spotlight,
@@ -159,6 +171,8 @@ pub struct TextEditRequest {
     pub origin: Point,
     pub text: String,
     pub style: Style,
+    /// The width in pixels at which a line being typed breaks.
+    pub wrap_width: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -184,16 +198,33 @@ pub enum EditorError {
     ImageTooLarge,
     /// The frame cap leaves no room beside the canvas for another image.
     NoRoomForImage,
+    /// A stored document that does not read, or is of another picture.
+    InvalidDocument,
 }
 
 impl std::fmt::Display for EditorError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            EditorError::InvalidImage => write!(f, "the image is empty or its buffer does not match its size"),
-            EditorError::EntropyUnavailable => write!(f, "the system random number source is unavailable"),
-            EditorError::TooManyImages => write!(f, "the document already holds {MAX_IMAGE_OBJECTS} images"),
-            EditorError::ImageTooLarge => write!(f, "the image is over {MAX_IMAGE_OBJECT_SIDE} pixels a side"),
-            EditorError::NoRoomForImage => write!(f, "there is no room beside the canvas for another image"),
+            EditorError::InvalidImage => write!(
+                f,
+                "the image is empty or its buffer does not match its size"
+            ),
+            EditorError::EntropyUnavailable => {
+                write!(f, "the system random number source is unavailable")
+            }
+            EditorError::TooManyImages => {
+                write!(f, "the document already holds {MAX_IMAGE_OBJECTS} images")
+            }
+            EditorError::ImageTooLarge => {
+                write!(f, "the image is over {MAX_IMAGE_OBJECT_SIDE} pixels a side")
+            }
+            EditorError::NoRoomForImage => {
+                write!(f, "there is no room beside the canvas for another image")
+            }
+            EditorError::InvalidDocument => write!(
+                f,
+                "the document cannot be read, or belongs to another image"
+            ),
         }
     }
 }
@@ -205,12 +236,36 @@ impl std::error::Error for EditorError {}
 enum Gesture {
     Idle,
     /// A drag tool's draft, live in the document as `id`.
-    Draft { id: AnnotationId, start: Point },
-    Move { id: AnnotationId, start: Point, original: Shape },
-    Resize { id: AnnotationId, handle: Handle, start: Point, original: Shape },
-    CropNew { start: Point },
-    CropResize { handle: Handle, start: Point, original: Rect },
-    CropMove { start: Point, original: Rect },
+    Draft {
+        id: AnnotationId,
+        start: Point,
+    },
+    /// `copy`: a duplicate is made, and dragged instead, on the first
+    /// movement.
+    Move {
+        id: AnnotationId,
+        start: Point,
+        original: Shape,
+        copy: bool,
+    },
+    Resize {
+        id: AnnotationId,
+        handle: Handle,
+        start: Point,
+        original: Shape,
+    },
+    CropNew {
+        start: Point,
+    },
+    CropResize {
+        handle: Handle,
+        start: Point,
+        original: Rect,
+    },
+    CropMove {
+        start: Point,
+        original: Rect,
+    },
 }
 
 pub struct EditorSession {
@@ -251,6 +306,8 @@ pub struct EditorSession {
     chrome_scale: Option<f32>,
     /// Arrows get their head at the start of the drag instead of the end.
     inverse_arrows: bool,
+    /// The lines of text on the capture, in decoded pixels.
+    text_lines: Vec<Rect>,
     /// The next counter placed begins a new run at 1.
     restart_next: bool,
     /// What the Spotlight tool draws.
@@ -290,7 +347,14 @@ struct ShownStage {
 }
 
 /// What the capture's measures depend on.
-fn measures_key(orientation: (u8, bool), canvas: Rect, shown: Rect, fill: Color, hidden: &[Rect], content: bool) -> u64 {
+fn measures_key(
+    orientation: (u8, bool),
+    canvas: Rect,
+    shown: Rect,
+    fill: Color,
+    hidden: &[Rect],
+    content: bool,
+) -> u64 {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
     orientation.hash(&mut h);
@@ -311,7 +375,13 @@ fn measures_key(orientation: (u8, bool), canvas: Rect, shown: Rect, fill: Color,
 fn sanitized(mut b: Background) -> Option<Background> {
     use crate::stage::ranges;
     let d = Background::default();
-    let fit = |v: f32, r: std::ops::RangeInclusive<f32>, default: f32| if v.is_nan() { default } else { v.clamp(*r.start(), *r.end()) };
+    let fit = |v: f32, r: std::ops::RangeInclusive<f32>, default: f32| {
+        if v.is_nan() {
+            default
+        } else {
+            v.clamp(*r.start(), *r.end())
+        }
+    };
     b.padding = fit(b.padding, ranges::PADDING, d.padding);
     b.inset = fit(b.inset, ranges::INSET, d.inset);
     b.shadow = fit(b.shadow, ranges::SHADOW, d.shadow);
@@ -338,7 +408,13 @@ struct ClippedBase {
 impl EditorSession {
     /// Pixelate jitter is seeded from the operating system's random source,
     /// so nobody holding an exported image can reproduce and subtract it.
-    pub fn new(base_rgba: Vec<u8>, width: u32, height: u32, scale: f32, fallback: FontFallback) -> Result<Self, EditorError> {
+    pub fn new(
+        base_rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+        scale: f32,
+        fallback: FontFallback,
+    ) -> Result<Self, EditorError> {
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).map_err(|_| EditorError::EntropyUnavailable)?;
         Self::with_seed(base_rgba, width, height, scale, fallback, seed)
@@ -354,12 +430,15 @@ impl EditorSession {
         fallback: FontFallback,
         seed: [u8; 32],
     ) -> Result<Self, EditorError> {
-        let expected = (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4));
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|n| n.checked_mul(4));
         if width == 0 || height == 0 || expected != Some(base_rgba.len()) {
             return Err(EditorError::InvalidImage);
         }
         // The scale must be one a document may have (`SCALE_RANGE`).
-        let doc = Document::new(Size::new(width as f32, height as f32), scale).map_err(|_| EditorError::InvalidImage)?;
+        let doc = Document::new(Size::new(width as f32, height as f32), scale)
+            .map_err(|_| EditorError::InvalidImage)?;
         Ok(EditorSession {
             base: base_rgba,
             width,
@@ -384,6 +463,7 @@ impl EditorSession {
             rng: ChaCha8Rng::from_seed(seed),
             chrome_scale: None,
             inverse_arrows: false,
+            text_lines: Vec::new(),
             restart_next: false,
             spotlight_form: SpotlightForm::default(),
             spotlight_strength: SPOTLIGHT_DEFAULT_STRENGTH,
@@ -436,12 +516,15 @@ impl EditorSession {
     pub fn set_style(&mut self, style: Style) -> EditorEvent {
         let style = settle(self.style, style);
         let before = std::mem::replace(&mut self.style, style);
-        let Some(a) = self.selection.and_then(|id| self.doc.get_mut(id)) else { return EditorEvent::None };
+        let Some(a) = self.selection.and_then(|id| self.doc.get_mut(id)) else {
+            return EditorEvent::None;
+        };
         let restyled = restyle(a.style, before, style);
         if a.style == restyled {
             return EditorEvent::None;
         }
         a.style = restyled;
+        tools::sync_bend(&mut a.shape, &restyled);
         self.commit();
         EditorEvent::Changed
     }
@@ -457,7 +540,11 @@ impl EditorSession {
             None => self.tool == Tool::Text,
         };
         fn size(style: &mut Style, text: bool) -> &mut f32 {
-            if text { &mut style.font_size } else { &mut style.stroke_width }
+            if text {
+                &mut style.font_size
+            } else {
+                &mut style.stroke_width
+            }
         }
         let table: &[f32] = if text { &FONT_SIZES } else { &STROKE_WIDTHS };
         let current = *size(&mut self.style, text);
@@ -471,7 +558,11 @@ impl EditorSession {
             self.commit();
             changed = true;
         }
-        if changed { EditorEvent::Changed } else { EditorEvent::None }
+        if changed {
+            EditorEvent::Changed
+        } else {
+            EditorEvent::None
+        }
     }
 
     /// Makes the next counter placed begin a new run at 1 (`on`), or
@@ -514,9 +605,16 @@ impl EditorSession {
         self.edit_selected_spotlight(|_, s| *s = strength)
     }
 
-    fn edit_selected_spotlight(&mut self, change: impl FnOnce(&mut SpotlightForm, &mut f32)) -> EditorEvent {
-        let Some(a) = self.selection.and_then(|id| self.doc.get_mut(id)) else { return EditorEvent::None };
-        let Shape::Spotlight { form, strength, .. } = &mut a.shape else { return EditorEvent::None };
+    fn edit_selected_spotlight(
+        &mut self,
+        change: impl FnOnce(&mut SpotlightForm, &mut f32),
+    ) -> EditorEvent {
+        let Some(a) = self.selection.and_then(|id| self.doc.get_mut(id)) else {
+            return EditorEvent::None;
+        };
+        let Shape::Spotlight { form, strength, .. } = &mut a.shape else {
+            return EditorEvent::None;
+        };
         let before = (*form, *strength);
         change(form, strength);
         if (*form, *strength) == before {
@@ -560,12 +658,20 @@ impl EditorSession {
     pub fn set_redaction_style(&mut self, style: RedactionStyle) -> EditorEvent {
         self.abandon_gesture();
         self.redaction_style = style;
-        let Some(a) = self.selection.and_then(|id| self.doc.get(id)) else { return EditorEvent::None };
-        let (Some(current), Some(rect)) = (RedactionStyle::of(&a.shape), a.shape.rect()) else { return EditorEvent::None };
+        let Some(a) = self.selection.and_then(|id| self.doc.get(id)) else {
+            return EditorEvent::None;
+        };
+        let (Some(current), Some(rect)) = (RedactionStyle::of(&a.shape), a.shape.rect()) else {
+            return EditorEvent::None;
+        };
         if current == style {
             return EditorEvent::None;
         }
-        let seed = if style == RedactionStyle::Pixelate { self.rng.next_u64() } else { 0 };
+        let seed = if style.is_seeded() {
+            self.rng.next_u64()
+        } else {
+            0
+        };
         if let Some(a) = self.selection.and_then(|id| self.doc.get_mut(id)) {
             a.shape = tools::redaction_shape(style, rect, seed);
         }
@@ -579,13 +685,19 @@ impl EditorSession {
 
     /// The kind of the selected annotation, for the toolbar.
     pub fn selected_shape_kind(&self) -> Option<ShapeKind> {
-        self.selection.and_then(|id| self.doc.get(id)).map(|a| ShapeKind::of(&a.shape))
+        self.selection
+            .and_then(|id| self.doc.get(id))
+            .map(|a| ShapeKind::of(&a.shape))
     }
 
     /// Deselects (Esc outside the crop tool).
     pub fn clear_selection(&mut self) -> EditorEvent {
         self.abandon_gesture();
-        if self.selection.take().is_some() { EditorEvent::Changed } else { EditorEvent::None }
+        if self.selection.take().is_some() {
+            EditorEvent::Changed
+        } else {
+            EditorEvent::None
+        }
     }
 
     /// The text annotation hidden while it is edited in place.
@@ -615,10 +727,18 @@ impl EditorSession {
         let before = (self.crop_aspect, self.crop_draft);
         self.crop_aspect = aspect;
         if let (Some(draft), Some(ratio)) = (self.crop_draft, self.crop_ratio()) {
-            let room = self.image_rect().union(draft).intersect(self.crop_limit()).unwrap_or(self.image_rect());
+            let room = self
+                .image_rect()
+                .union(draft)
+                .intersect(self.crop_limit())
+                .unwrap_or(self.image_rect());
             self.crop_draft = Some(self.on_capture(crop::reshaped(draft, ratio, room)));
         }
-        if (self.crop_aspect, self.crop_draft) != before { EditorEvent::Changed } else { EditorEvent::None }
+        if (self.crop_aspect, self.crop_draft) != before {
+            EditorEvent::Changed
+        } else {
+            EditorEvent::None
+        }
     }
 
     /// Sets the crop frame's size in pixels, each side clamped to 1...the
@@ -628,19 +748,43 @@ impl EditorSession {
     /// only.
     pub fn set_crop_size(&mut self, width: u32, height: u32) -> EditorEvent {
         self.abandon_gesture();
-        let Some(draft) = self.crop_draft else { return EditorEvent::None };
+        let Some(draft) = self.crop_draft else {
+            return EditorEvent::None;
+        };
         // A size the capture holds stays inside it; a larger one reaches
         // past it, up to the limit. A fixed shape reaches past it on both
         // axes or neither.
         let (image, limit) = (self.image_rect(), self.crop_limit());
         let ratio = self.crop_ratio();
         let (past_x, past_y) = (width as f32 > image.w, height as f32 > image.h);
-        let (past_x, past_y) = if ratio.is_some() { (past_x || past_y, past_x || past_y) } else { (past_x, past_y) };
-        let (x, w) = if past_x { (limit.x, limit.w) } else { (image.x, image.w) };
-        let (y, h) = if past_y { (limit.y, limit.h) } else { (image.y, image.h) };
-        let sized = self.on_capture(crop::sized(draft, width, height, ratio, Rect::new(x, y, w, h)));
+        let (past_x, past_y) = if ratio.is_some() {
+            (past_x || past_y, past_x || past_y)
+        } else {
+            (past_x, past_y)
+        };
+        let (x, w) = if past_x {
+            (limit.x, limit.w)
+        } else {
+            (image.x, image.w)
+        };
+        let (y, h) = if past_y {
+            (limit.y, limit.h)
+        } else {
+            (image.y, image.h)
+        };
+        let sized = self.on_capture(crop::sized(
+            draft,
+            width,
+            height,
+            ratio,
+            Rect::new(x, y, w, h),
+        ));
         self.crop_draft = Some(sized);
-        if sized != draft { EditorEvent::Changed } else { EditorEvent::None }
+        if sized != draft {
+            EditorEvent::Changed
+        } else {
+            EditorEvent::None
+        }
     }
 
     /// On (the default), crop edges snap to the image's edges and centre
@@ -663,7 +807,11 @@ impl EditorSession {
     /// A background is not a change to the capture.
     pub fn is_modified_from_original(&self) -> bool {
         let st = &self.doc.stage;
-        st.canvas.is_some() || st.capture_clip.is_some() || !st.quarter_turns.is_multiple_of(4) || st.flipped || st.output_scale != 1.0
+        st.canvas.is_some()
+            || st.capture_clip.is_some()
+            || !st.quarter_turns.is_multiple_of(4)
+            || st.flipped
+            || st.output_scale != 1.0
     }
 
     /// Back to the capture as taken, as one undo step: no canvas, turn,
@@ -700,7 +848,11 @@ impl EditorSession {
     /// Flips the capture and everything on it left to right, or top to
     /// bottom, as one undo step. Text keeps reading upright.
     pub fn flip(&mut self, vertical: bool) -> EditorEvent {
-        self.reorient(if vertical { orient::Turn::FlipV } else { orient::Turn::FlipH })
+        self.reorient(if vertical {
+            orient::Turn::FlipV
+        } else {
+            orient::Turn::FlipH
+        })
     }
 
     /// The exported image's size relative to the frame, clamped to
@@ -746,20 +898,51 @@ impl EditorSession {
 
     /// Modifiers matter from the first drag step on, except that Command
     /// at the pointer-down keeps a new crop frame's corner where it is.
-    pub fn pointer_down(&mut self, p: Point, m: Modifiers, zoom: f32, click_count: u32) -> EditorEvent {
+    pub fn pointer_down(
+        &mut self,
+        p: Point,
+        m: Modifiers,
+        zoom: f32,
+        click_count: u32,
+    ) -> EditorEvent {
         self.abandon_gesture();
         let zoom = sane_zoom(zoom);
+        // The arrow just drawn is bent by its middle handle without leaving
+        // the Arrow tool. Its ends are left alone, so that the next arrow
+        // can start where this one stops.
+        if self.tool == Tool::Arrow
+            && let Some(id) = self.selection
+            && self.selected_handle_at(p, zoom) == Some(Handle::Bend)
+            && let Some(a) = self.doc.get(id)
+        {
+            self.gesture = Gesture::Resize {
+                id,
+                handle: Handle::Bend,
+                start: p,
+                original: a.shape.clone(),
+            };
+            return EditorEvent::None;
+        }
         match self.tool {
-            Tool::Select => self.select_down(p, zoom, click_count),
+            Tool::Select => self.select_down(p, m.option, zoom, click_count),
             Tool::Text => {
                 if let Some(id) = self.hit(p, zoom).filter(|id| self.is_text(*id)) {
                     return self.begin_text_edit(id);
                 }
-                EditorEvent::BeginTextEdit(TextEditRequest { id: None, origin: p, text: String::new(), style: self.style })
+                let wrap_width = self.column(p, &self.style);
+                EditorEvent::BeginTextEdit(TextEditRequest {
+                    id: None,
+                    origin: p,
+                    text: String::new(),
+                    style: self.style,
+                    wrap_width,
+                })
             }
             Tool::Counter => {
                 let restart = std::mem::take(&mut self.restart_next);
-                let id = self.doc.add(Shape::Counter { center: p, restart }, self.style);
+                let id = self
+                    .doc
+                    .add(Shape::Counter { center: p, restart }, self.style);
                 self.selection = Some(id);
                 self.expand_for(id);
                 self.commit();
@@ -771,15 +954,27 @@ impl EditorSession {
                 let frame = self.crop_draft.unwrap_or(image);
                 self.crop_before = self.crop_draft;
                 self.gesture = match crop::grip_at(frame, image, p, zoom) {
-                    CropGrip::Resize(handle) => Gesture::CropResize { handle, start: p, original: frame },
-                    CropGrip::Move => Gesture::CropMove { start: p, original: frame },
+                    CropGrip::Resize(handle) => Gesture::CropResize {
+                        handle,
+                        start: p,
+                        original: frame,
+                    },
+                    CropGrip::Move => Gesture::CropMove {
+                        start: p,
+                        original: frame,
+                    },
                     CropGrip::New => {
                         let guides = self.crop_guides();
                         let mut start = p;
                         if let Some((guides, threshold)) = self.snapping(&guides, m, zoom) {
-                            start = Point::new(snap(p.x, &guides.xs, threshold), snap(p.y, &guides.ys, threshold));
+                            start = Point::new(
+                                snap(p.x, &guides.xs, threshold),
+                                snap(p.y, &guides.ys, threshold),
+                            );
                         }
-                        Gesture::CropNew { start: crop::clamp_point(start, limit) }
+                        Gesture::CropNew {
+                            start: crop::clamp_point(start, limit),
+                        }
                     }
                 };
                 EditorEvent::None
@@ -789,17 +984,24 @@ impl EditorSession {
                 let shape = if tool == Tool::Pencil {
                     Shape::Pencil { points: vec![p] }
                 } else {
-                    let pixelate = tool == Tool::Redaction && self.redaction_style == RedactionStyle::Pixelate;
-                    let seed = if pixelate { self.rng.next_u64() } else { 0 };
+                    let seeded = tool == Tool::Redaction && self.redaction_style.is_seeded();
+                    let seed = if seeded { self.rng.next_u64() } else { 0 };
                     let spotlight = (self.spotlight_form, self.spotlight_strength);
                     match tools::new_draft(tool, self.redaction_style, spotlight, p, seed) {
                         Some(s) => s,
                         None => return EditorEvent::None,
                     }
                 };
-                let id = self.doc.add(shape, self.draft_style(tool));
+                let style = self.draft_style(tool);
+                let mut shape = shape;
+                tools::sync_bend(&mut shape, &style);
+                let id = self.doc.add(shape, style);
                 self.gesture = Gesture::Draft { id, start: p };
-                if had_selection { EditorEvent::Changed } else { EditorEvent::None }
+                if had_selection {
+                    EditorEvent::Changed
+                } else {
+                    EditorEvent::None
+                }
             }
         }
     }
@@ -811,48 +1013,112 @@ impl EditorSession {
             Gesture::Draft { id, start } => {
                 // Option turns the arrow setting round for this arrow alone.
                 let reverse = self.inverse_arrows != m.option;
-                let Some(a) = self.doc.get_mut(id) else { return EditorEvent::None };
+                // Command leaves the highlighter as dragged.
+                let line = (!m.command
+                    && matches!(
+                        self.doc.get(id).map(|a| &a.shape),
+                        Some(Shape::Highlighter { .. })
+                    ))
+                .then(|| tools::snap_to_lines(&self.upright_lines(), start, p))
+                .flatten();
+                let Some(a) = self.doc.get_mut(id) else {
+                    return EditorEvent::None;
+                };
                 if let Shape::Pencil { points } = &mut a.shape {
                     if points.last().is_some_and(|last| last.distance(p) < 0.5) {
                         return EditorEvent::None;
                     }
                     points.push(p);
+                } else if let Some(rect) = line {
+                    a.shape = Shape::Highlighter { rect };
                 } else if let Some(s) = tools::drag_shape(&a.shape, start, p, m.shift) {
                     a.shape = if reverse { tools::reversed(s) } else { s };
+                    tools::sync_bend(&mut a.shape, &a.style);
                 }
                 EditorEvent::Changed
             }
-            Gesture::Move { id, start, original } => {
+            Gesture::Move {
+                mut id,
+                start,
+                mut original,
+                copy,
+            } => {
                 let (mut dx, mut dy) = (p.x - start.x, p.y - start.y);
                 if m.shift {
                     (dx, dy) = tools::lock_axis(dx, dy);
                 }
-                let Some(a) = self.doc.get_mut(id) else { return EditorEvent::None };
+                if copy && (dx, dy) != (0.0, 0.0) && self.may_duplicate(id) {
+                    if let Some((copied, shape)) = self
+                        .doc
+                        .duplicate(id, Point::new(0.0, 0.0))
+                        .and_then(|new| self.doc.get(new).map(|a| (new, a.shape.clone())))
+                    {
+                        (id, original) = (copied, shape);
+                        self.selection = Some(id);
+                        self.gesture = Gesture::Move {
+                            id,
+                            start,
+                            original: original.clone(),
+                            copy: false,
+                        };
+                    }
+                }
+                let Some(a) = self.doc.get_mut(id) else {
+                    return EditorEvent::None;
+                };
                 let mut shape = original;
                 shape.translate(dx, dy);
                 a.shape = shape;
                 EditorEvent::Changed
             }
-            Gesture::Resize { id, handle, start, original } => {
+            Gesture::Resize {
+                id,
+                handle,
+                start,
+                original,
+            } => {
                 let delta = Point::new(p.x - start.x, p.y - start.y);
-                let Some(shape) = resize_shape(&original, handle, delta, m.shift) else { return EditorEvent::None };
-                let Some(a) = self.doc.get_mut(id) else { return EditorEvent::None };
+                let Some(shape) = resize_shape(&original, handle, delta, m.shift) else {
+                    return EditorEvent::None;
+                };
+                let Some(a) = self.doc.get_mut(id) else {
+                    return EditorEvent::None;
+                };
                 a.shape = shape;
                 EditorEvent::Changed
             }
             Gesture::CropNew { start } => {
                 let guides = self.crop_guides();
                 let ratio = self.crop_ratio();
-                let frame = crop::drawn(start, p, ratio, self.crop_limit(), self.snapping(&guides, m, zoom));
+                let frame = crop::drawn(
+                    start,
+                    p,
+                    ratio,
+                    self.crop_limit(),
+                    self.snapping(&guides, m, zoom),
+                );
                 self.crop_draft = Some(frame);
                 EditorEvent::Changed
             }
-            Gesture::CropResize { handle, start, original } => {
+            Gesture::CropResize {
+                handle,
+                start,
+                original,
+            } => {
                 let guides = self.crop_guides();
                 let delta = Point::new(p.x - start.x, p.y - start.y);
                 // Shift keeps a freeform frame's shape.
-                let ratio = self.crop_ratio().or_else(|| (m.shift && original.h > 0.0).then(|| original.w / original.h));
-                let frame = crop::resized(original, handle, delta, ratio, self.crop_limit(), self.snapping(&guides, m, zoom));
+                let ratio = self
+                    .crop_ratio()
+                    .or_else(|| (m.shift && original.h > 0.0).then(|| original.w / original.h));
+                let frame = crop::resized(
+                    original,
+                    handle,
+                    delta,
+                    ratio,
+                    self.crop_limit(),
+                    self.snapping(&guides, m, zoom),
+                );
                 self.crop_draft = Some(frame);
                 EditorEvent::Changed
             }
@@ -862,14 +1128,20 @@ impl EditorSession {
                 // A frame moves within the capture and where it already
                 // reached, so moving never pushes it off the capture.
                 let room = self.image_rect().union(original);
-                self.crop_draft = Some(crop::moved(original, delta, room, self.snapping(&guides, m, zoom)));
+                self.crop_draft = Some(crop::moved(
+                    original,
+                    delta,
+                    room,
+                    self.snapping(&guides, m, zoom),
+                ));
                 EditorEvent::Changed
             }
         }
     }
 
     pub fn pointer_up(&mut self, p: Point, m: Modifiers, zoom: f32) -> EditorEvent {
-        let moved = !matches!(self.gesture, Gesture::Idle) && self.pointer_drag(p, m, zoom) == EditorEvent::Changed;
+        let moved = !matches!(self.gesture, Gesture::Idle)
+            && self.pointer_drag(p, m, zoom) == EditorEvent::Changed;
         let gesture = std::mem::replace(&mut self.gesture, Gesture::Idle);
         match gesture {
             Gesture::Idle => EditorEvent::None,
@@ -901,10 +1173,11 @@ impl EditorSession {
             Gesture::CropNew { .. } | Gesture::CropResize { .. } | Gesture::CropMove { .. } => {
                 // Large enough, and keeping some of the capture.
                 let image = self.image_rect();
-                let ok = self
-                    .crop_draft
-                    .map(|d| d.normalised())
-                    .is_some_and(|d| d.w >= MIN_CROP && d.h >= MIN_CROP && d.intersect(image).is_some_and(|i| i.w >= 1.0 && i.h >= 1.0));
+                let ok = self.crop_draft.map(|d| d.normalised()).is_some_and(|d| {
+                    d.w >= MIN_CROP
+                        && d.h >= MIN_CROP
+                        && d.intersect(image).is_some_and(|i| i.w >= 1.0 && i.h >= 1.0)
+                });
                 if ok {
                     self.crop_draft = self.crop_draft.map(crop::whole_pixels);
                 } else {
@@ -922,7 +1195,11 @@ impl EditorSession {
                 if let Some(h) = self.selected_handle_at(p, zoom) {
                     return h.cursor();
                 }
-                if self.hit(p, zoom).is_some() { CursorKind::Move } else { CursorKind::Arrow }
+                if self.hit(p, zoom).is_some() {
+                    CursorKind::Move
+                } else {
+                    CursorKind::Arrow
+                }
             }
             Tool::Text => CursorKind::Text,
             Tool::Crop => {
@@ -939,20 +1216,37 @@ impl EditorSession {
 
     /// Ends an in-place text edit. Empty text removes the annotation or
     /// does not create it. One commit is one undo step.
-    pub fn commit_text(&mut self, id: Option<AnnotationId>, origin: Point, text: String) -> EditorEvent {
+    pub fn commit_text(
+        &mut self,
+        id: Option<AnnotationId>,
+        origin: Point,
+        text: String,
+    ) -> EditorEvent {
         self.abandon_gesture();
         let was_editing = self.editing.take().is_some();
         let empty = text.trim().is_empty();
         match id {
             Some(id) => {
                 if self.doc.get(id).is_none() {
-                    return if was_editing { EditorEvent::Changed } else { EditorEvent::None };
+                    return if was_editing {
+                        EditorEvent::Changed
+                    } else {
+                        EditorEvent::None
+                    };
                 }
                 if empty {
                     self.doc.remove(id);
                     self.selection = None;
-                } else if let Some(a) = self.doc.get_mut(id) {
-                    a.shape = Shape::Text { origin, text };
+                } else if let Some(a) = self.doc.get(id) {
+                    let style = a.style;
+                    let kept = match &a.shape {
+                        Shape::Text { wrap, .. } => *wrap,
+                        _ => None,
+                    };
+                    let wrap = kept.or_else(|| self.wrap_for(origin, &text, &style));
+                    if let Some(a) = self.doc.get_mut(id) {
+                        a.shape = Shape::Text { origin, text, wrap };
+                    }
                     self.selection = Some(id);
                     self.measure_texts();
                     self.expand_for(id);
@@ -962,9 +1256,14 @@ impl EditorSession {
             }
             None => {
                 if empty {
-                    return if was_editing { EditorEvent::Changed } else { EditorEvent::None };
+                    return if was_editing {
+                        EditorEvent::Changed
+                    } else {
+                        EditorEvent::None
+                    };
                 }
-                let id = self.doc.add(Shape::Text { origin, text }, self.style);
+                let wrap = self.wrap_for(origin, &text, &self.style.clone());
+                let id = self.doc.add(Shape::Text { origin, text, wrap }, self.style);
                 self.selection = Some(id);
                 self.tool = Tool::Select;
                 self.measure_texts();
@@ -975,9 +1274,38 @@ impl EditorSession {
         }
     }
 
+    /// How wide text starting at `origin` may grow before it wraps: to the
+    /// canvas's right edge, and never narrower than `MIN_COLUMN_EMS`.
+    fn column(&self, origin: Point, style: &Style) -> f32 {
+        let scale = self.doc.scale;
+        let canvas = self
+            .doc
+            .stage
+            .geometry(self.capture_size(), scale, None)
+            .canvas;
+        let padding = style.text_style.box_padding().map_or(0.0, |(x, _)| x);
+        (canvas.x + canvas.w - origin.x - padding * scale)
+            .max(metrics::MIN_COLUMN_EMS * style.font_size * scale)
+    }
+
+    /// The column to wrap `text` in; None while its lines fit, so that
+    /// short labels stay as typed wherever they are moved.
+    fn wrap_for(&mut self, origin: Point, text: &str, style: &Style) -> Option<f32> {
+        let column = self.column(origin, style);
+        let size = style.font_size * self.doc.scale;
+        (self
+            .renderer
+            .measure_in(text, size, style.text_style.face(), None)
+            .w
+            > column)
+            .then_some(column)
+    }
+
     pub fn delete_selection(&mut self) -> EditorEvent {
         self.abandon_gesture();
-        let Some(id) = self.selection.take() else { return EditorEvent::None };
+        let Some(id) = self.selection.take() else {
+            return EditorEvent::None;
+        };
         if self.doc.remove(id) {
             self.commit();
         }
@@ -985,15 +1313,27 @@ impl EditorSession {
     }
 
     /// Copies the selection, offset by 10 points, and selects the copy.
+    /// Whether another copy of `id` fits: image objects are capped.
+    fn may_duplicate(&self, id: AnnotationId) -> bool {
+        let is_image = self
+            .doc
+            .get(id)
+            .is_some_and(|a| matches!(a.shape, Shape::Image { .. }));
+        !(is_image && self.doc.image_object_count() >= MAX_IMAGE_OBJECTS)
+    }
+
     pub fn duplicate_selection(&mut self) -> EditorEvent {
         self.abandon_gesture();
-        let Some(id) = self.selection else { return EditorEvent::None };
-        let is_image = self.doc.get(id).is_some_and(|a| matches!(a.shape, Shape::Image { .. }));
-        if is_image && self.doc.image_object_count() >= MAX_IMAGE_OBJECTS {
+        let Some(id) = self.selection else {
+            return EditorEvent::None;
+        };
+        if !self.may_duplicate(id) {
             return EditorEvent::None;
         }
         let d = DUPLICATE_OFFSET_POINTS * self.doc.scale;
-        let Some(copy) = self.doc.duplicate(id, Point::new(d, d)) else { return EditorEvent::None };
+        let Some(copy) = self.doc.duplicate(id, Point::new(d, d)) else {
+            return EditorEvent::None;
+        };
         self.selection = Some(copy);
         self.commit();
         EditorEvent::Changed
@@ -1017,7 +1357,9 @@ impl EditorSession {
     /// nothing.
     pub fn paste(&mut self, json: &str) -> EditorEvent {
         self.abandon_gesture();
-        let Some((mut shape, style)) = clipboard::decode(json) else { return EditorEvent::None };
+        let Some((mut shape, style)) = clipboard::decode(json) else {
+            return EditorEvent::None;
+        };
         let d = DUPLICATE_OFFSET_POINTS * self.doc.scale;
         shape.translate(d, d);
         if !clipboard::acceptable(&shape, &style, self.doc.image_size) {
@@ -1025,11 +1367,16 @@ impl EditorSession {
         }
         // An image only where its pixels are held, and within the cap.
         if let Shape::Image { image, .. } = &shape
-            && (!self.renderer.objects().contains(image) || self.doc.image_object_count() >= MAX_IMAGE_OBJECTS)
+            && (!self.renderer.objects().contains(image)
+                || self.doc.image_object_count() >= MAX_IMAGE_OBJECTS)
         {
             return EditorEvent::None;
         }
-        if let Shape::Pixelate { seed, .. } = &mut shape {
+        if let Shape::Pixelate { seed, .. }
+        | Shape::Blur {
+            seed: Some(seed), ..
+        } = &mut shape
+        {
             *seed = self.rng.next_u64();
         }
         self.set_tool(Tool::Select);
@@ -1044,7 +1391,9 @@ impl EditorSession {
         if !dx.is_finite() || !dy.is_finite() {
             return EditorEvent::None;
         }
-        let Some(a) = self.selection.and_then(|id| self.doc.get_mut(id)) else { return EditorEvent::None };
+        let Some(a) = self.selection.and_then(|id| self.doc.get_mut(id)) else {
+            return EditorEvent::None;
+        };
         a.shape.translate(dx, dy);
         self.commit();
         EditorEvent::Changed
@@ -1080,7 +1429,11 @@ impl EditorSession {
                 let crop = (d != image).then_some(d);
                 // Without a clip a crop shows the capture it covers; with
                 // one, no more of the capture than the clip already did.
-                let clip = self.doc.stage.capture_clip.map(|c| c.intersect(d).unwrap_or_default());
+                let clip = self
+                    .doc
+                    .stage
+                    .capture_clip
+                    .map(|c| c.intersect(d).unwrap_or_default());
                 if crop != self.doc.stage.canvas || clip != self.doc.stage.capture_clip {
                     self.doc.stage.canvas = crop;
                     self.doc.stage.capture_clip = clip;
@@ -1140,9 +1493,15 @@ impl EditorSession {
     /// read the stage, so they reach into the padding. The viewport may
     /// reach past `frame_rect`: only the selection's outline and handles are
     /// drawn there, so a handle on the edge is whole.
-    pub fn render_overlay(&mut self, viewport: &Viewport, out: &mut [u8]) -> Result<(), RenderError> {
+    pub fn render_overlay(
+        &mut self,
+        viewport: &Viewport,
+        out: &mut [u8],
+    ) -> Result<(), RenderError> {
         let live = match self.gesture {
-            Gesture::Draft { id, .. } | Gesture::Move { id, .. } | Gesture::Resize { id, .. } => Some(id),
+            Gesture::Draft { id, .. } | Gesture::Move { id, .. } | Gesture::Resize { id, .. } => {
+                Some(id)
+            }
             _ => None,
         };
         let shown = self.displayed_stage();
@@ -1155,20 +1514,49 @@ impl EditorSession {
                 (Some(c), Some(_)) => &c.data,
                 _ => &self.base,
             };
-            let base = Image { data, width: self.width, height: self.height };
-            let options = OverlayOptions { dim_crop: self.tool != Tool::Crop, hidden: self.editing, live };
-            self.renderer.render_overlay_with(&base, &self.doc, viewport, out, options)?;
+            let base = Image {
+                data,
+                width: self.width,
+                height: self.height,
+            };
+            let options = OverlayOptions {
+                dim_crop: self.tool != Tool::Crop,
+                hidden: self.editing,
+                live,
+            };
+            self.renderer
+                .render_overlay_with(&base, &self.doc, viewport, out, options)?;
         } else {
             self.ensure_stage_image(&shown);
             let frame = shown.g.frame;
             let staged = staged_document(&self.doc, frame);
-            let shifted = Viewport { source: viewport.source.translated(-frame.x, -frame.y), ..*viewport };
-            let options = OverlayOptions { dim_crop: false, hidden: self.editing, live };
-            let Some(image) = &self.stage_image else { return Err(RenderError::EmptyViewport) };
-            let base = Image { data: &image.data, width: image.width, height: image.height };
-            self.renderer.render_overlay_with(&base, &staged, &shifted, out, options)?;
+            let shifted = Viewport {
+                source: viewport.source.translated(-frame.x, -frame.y),
+                ..*viewport
+            };
+            let options = OverlayOptions {
+                dim_crop: false,
+                hidden: self.editing,
+                live,
+            };
+            let Some(image) = &self.stage_image else {
+                return Err(RenderError::EmptyViewport);
+            };
+            let base = Image {
+                data: &image.data,
+                width: image.width,
+                height: image.height,
+            };
+            self.renderer
+                .render_overlay_with(&base, &staged, &shifted, out, options)?;
         }
-        chrome::draw(out, viewport, self.chrome_scale.unwrap_or(self.doc.scale), &self.chrome(), shown.g.frame);
+        chrome::draw(
+            out,
+            viewport,
+            self.chrome_scale.unwrap_or(self.doc.scale),
+            &self.chrome(),
+            shown.g.frame,
+        );
         Ok(())
     }
 
@@ -1180,10 +1568,24 @@ impl EditorSession {
             .stage_image
             .as_ref()
             .filter(|i| i.key == shown.key)
-            .map(|i| Image { data: &i.data, width: i.width, height: i.height });
-        let base = Image { data: &self.base, width: self.width, height: self.height };
-        let inputs = StageInputs { measures: Some(shown.measures), hidden: Some(&shown.hidden), images: Some(&self.images), drawn };
-        self.renderer.render_final_with(&base, &self.doc, inputs, out)
+            .map(|i| Image {
+                data: &i.data,
+                width: i.width,
+                height: i.height,
+            });
+        let base = Image {
+            data: &self.base,
+            width: self.width,
+            height: self.height,
+        };
+        let inputs = StageInputs {
+            measures: Some(shown.measures),
+            hidden: Some(&shown.hidden),
+            images: Some(&self.images),
+            drawn,
+        };
+        self.renderer
+            .render_final_with(&base, &self.doc, inputs, out)
     }
 
     pub fn final_size(&self) -> (u32, u32) {
@@ -1225,7 +1627,11 @@ impl EditorSession {
     /// canvas fill.
     pub fn stage_rect(&self) -> Rect {
         let shown = self.displayed_stage();
-        if shown.cut { self.image_rect() } else { shown.g.frame }
+        if shown.cut {
+            self.image_rect()
+        } else {
+            shown.g.frame
+        }
     }
 
     /// `stage_rect`'s size in pixels: what `render_stage` draws.
@@ -1244,9 +1650,16 @@ impl EditorSession {
     /// premultiplied RGBA8: the oriented capture, or the drawn stage.
     pub fn render_stage(&mut self, out: &mut [u8]) -> Result<(), RenderError> {
         let shown = self.displayed_stage();
-        let (w, h) = if shown.cut { (self.width as usize, self.height as usize) } else { (shown.g.frame.w as usize, shown.g.frame.h as usize) };
+        let (w, h) = if shown.cut {
+            (self.width as usize, self.height as usize)
+        } else {
+            (shown.g.frame.w as usize, shown.g.frame.h as usize)
+        };
         if out.len() != w * h * 4 {
-            return Err(RenderError::BufferSizeMismatch { expected: w * h * 4, actual: out.len() });
+            return Err(RenderError::BufferSizeMismatch {
+                expected: w * h * 4,
+                actual: out.len(),
+            });
         }
         if shown.cut {
             match self.crop_clip() {
@@ -1298,7 +1711,9 @@ impl EditorSession {
         if !self.adjusting {
             return self.set_background(Some(background));
         }
-        let Some(b) = sanitized(background) else { return EditorEvent::None };
+        let Some(b) = sanitized(background) else {
+            return EditorEvent::None;
+        };
         if self.doc.stage.background.as_ref() == Some(&b) {
             return EditorEvent::None;
         }
@@ -1317,10 +1732,20 @@ impl EditorSession {
     /// for `Fill::Image`. At most `MAX_BACKGROUND_IMAGE_SIDE` a side; the
     /// session keeps `MAX_BACKGROUND_IMAGES`, never dropping the one the
     /// document uses.
-    pub fn set_background_image(&mut self, id: String, rgba: Vec<u8>, width: u32, height: u32) -> Result<(), EditorError> {
+    pub fn set_background_image(
+        &mut self,
+        id: String,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+    ) -> Result<(), EditorError> {
         let side = 1..=MAX_BACKGROUND_IMAGE_SIDE;
         let expected = width as usize * height as usize * 4;
-        if !crate::stage::is_valid_image_id(&id) || !side.contains(&width) || !side.contains(&height) || rgba.len() != expected {
+        if !crate::stage::is_valid_image_id(&id)
+            || !side.contains(&width)
+            || !side.contains(&height)
+            || rgba.len() != expected
+        {
             return Err(EditorError::InvalidImage);
         }
         let keep: Vec<String> = match self.doc.stage.background.as_ref().map(|b| &b.fill) {
@@ -1329,6 +1754,11 @@ impl EditorSession {
         };
         self.images.insert(id, rgba, width, height, &keep);
         Ok(())
+    }
+
+    /// A background picture's size and premultiplied RGBA8, when held.
+    pub fn background_pixels(&self, id: &str) -> Option<(u32, u32, &[u8])> {
+        self.images.get(id).map(|i| (i.width, i.height, i.data))
     }
 
     /// Whether the session holds pixels for `id`.
@@ -1348,7 +1778,28 @@ impl EditorSession {
     /// canvas stays hidden (`Stage::capture_clip`) and the canvas there is
     /// its fill. An image too large for the room the frame cap and a stored
     /// document's reach leave is made smaller to fit, its ratio kept.
-    pub fn add_image(&mut self, id: String, rgba: Vec<u8>, width: u32, height: u32, scale: f32) -> Result<EditorEvent, EditorError> {
+    pub fn add_image(
+        &mut self,
+        id: String,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+        scale: f32,
+    ) -> Result<EditorEvent, EditorError> {
+        self.add_image_at(id, rgba, width, height, scale, None)
+    }
+
+    /// `add_image` with the image centred on `at`, where it was dropped, and
+    /// the canvas grown to hold it on whichever side it hangs over.
+    pub fn add_image_at(
+        &mut self,
+        id: String,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+        scale: f32,
+        at: Option<Point>,
+    ) -> Result<EditorEvent, EditorError> {
         self.abandon_gesture();
         check_image(&id, &rgba, width, height)?;
         if !crate::document::is_valid_scale(scale) {
@@ -1360,35 +1811,71 @@ impl EditorSession {
         let capture = self.capture_size();
         let g = self.doc.stage.geometry(capture, self.doc.scale, None);
         let canvas = g.canvas;
-        let (x, y) = (canvas.right() + (ADDED_IMAGE_GAP_POINTS * self.doc.scale).round(), canvas.y);
-        let (w, h) = (width as f32 / scale * self.doc.scale, height as f32 / scale * self.doc.scale);
+        let (w, h) = (
+            width as f32 / scale * self.doc.scale,
+            height as f32 / scale * self.doc.scale,
+        );
         // The canvas stays within the frame cap and a stored document's reach.
-        let reach_end = crate::document::limits::reach(capture).end().floor();
-        let room_w = (MAX_FRAME_SIDE - (x - canvas.x)).min(reach_end - x);
-        let room_h = MAX_FRAME_SIDE.min(reach_end - y);
-        let fit = (room_w / w).min(room_h / h).min(1.0);
-        let rect = Rect::new(x, y, w * fit, h * fit);
+        let reach = crate::document::limits::reach(capture);
+        let (reach_start, reach_end) = (reach.start().ceil(), reach.end().floor());
+        let at = at.filter(|p| p.x.is_finite() && p.y.is_finite());
+        let (rect, fit) = match at {
+            Some(at) => {
+                let room = MAX_FRAME_SIDE.min(reach_end - reach_start);
+                let fit = (room / w).min(room / h).min(1.0);
+                let (w, h) = (w * fit, h * fit);
+                // No further out than the frame, and a stored document, reach.
+                let place = |centre: f32, size: f32, start: f32, end: f32| {
+                    let low = (end - MAX_FRAME_SIDE).max(reach_start);
+                    let high = (start + MAX_FRAME_SIDE).min(reach_end) - size;
+                    (centre - size / 2.0).round().min(high).max(low)
+                };
+                let x = place(at.x, w, canvas.x, canvas.right());
+                let y = place(at.y, h, canvas.y, canvas.bottom());
+                (Rect::new(x, y, w, h), fit)
+            }
+            None => {
+                let (x, y) = (
+                    canvas.right() + (ADDED_IMAGE_GAP_POINTS * self.doc.scale).round(),
+                    canvas.y,
+                );
+                let room_w = (MAX_FRAME_SIDE - (x - canvas.x)).min(reach_end - x);
+                let room_h = MAX_FRAME_SIDE.min(reach_end - y);
+                let fit = (room_w / w).min(room_h / h).min(1.0);
+                (Rect::new(x, y, w * fit, h * fit), fit)
+            }
+        };
         let print = image_print(&rgba, width, height);
         let id = self.image_id_for(id, print, &rgba);
-        let shape = Shape::Image { rect, image: id.clone(), quarter_turns: 0, flipped: false };
+        let shape = Shape::Image {
+            rect,
+            image: id.clone(),
+            quarter_turns: 0,
+            flipped: false,
+        };
         if !(fit > 0.0) || shape.is_degenerate() {
             return Err(EditorError::NoRoomForImage);
         }
         let grown = Rect::from_points(
-            Point::new(canvas.x, canvas.y),
-            Point::new(rect.right().ceil().max(canvas.right()), rect.bottom().ceil().max(canvas.bottom())),
+            Point::new(rect.x.floor().min(canvas.x), rect.y.floor().min(canvas.y)),
+            Point::new(
+                rect.right().ceil().max(canvas.right()),
+                rect.bottom().ceil().max(canvas.bottom()),
+            ),
         );
         // What the capture shows now stays all it shows.
         let before = self.doc.stage.shown_capture(&g);
         let mut stage = self.doc.stage.clone();
-        stage.canvas = Some(grown);
+        stage.canvas = (grown != self.image_rect()).then_some(grown);
         if stage.shown_capture(&stage.geometry(capture, self.doc.scale, None)) != before {
             stage.capture_clip = Some(before.unwrap_or_default());
         }
         if !self.renderer.objects().contains(&id) {
             let keep = self.named_images();
             self.image_prints.insert(id.clone(), print);
-            self.renderer.objects_mut().insert(id, rgba, width, height, &keep);
+            self.renderer
+                .objects_mut()
+                .insert(id, rgba, width, height, &keep);
         }
         self.set_tool(Tool::Select);
         self.doc.stage = stage;
@@ -1401,14 +1888,22 @@ impl EditorSession {
     /// Supplies the pixels of an image object the document names but the
     /// session let go (see `missing_images`). Refused when they are not the
     /// pixels it was placed with: a file changed since is not that image.
-    pub fn set_image_pixels(&mut self, id: String, rgba: Vec<u8>, width: u32, height: u32) -> Result<(), EditorError> {
+    pub fn set_image_pixels(
+        &mut self,
+        id: String,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+    ) -> Result<(), EditorError> {
         check_image(&id, &rgba, width, height)?;
         let print = image_print(&rgba, width, height);
         if *self.image_prints.entry(id.clone()).or_insert(print) != print {
             return Err(EditorError::InvalidImage);
         }
         let keep = self.named_images();
-        self.renderer.objects_mut().insert(id, rgba, width, height, &keep);
+        self.renderer
+            .objects_mut()
+            .insert(id, rgba, width, height, &keep);
         Ok(())
     }
 
@@ -1439,14 +1934,21 @@ impl EditorSession {
     fn image_id_for(&self, id: String, print: ImagePrint, rgba: &[u8]) -> String {
         let free = |id: &str| {
             self.image_prints.get(id).is_none_or(|p| *p == print)
-                && self.renderer.objects().get(id).is_none_or(|held| held.data == rgba)
+                && self
+                    .renderer
+                    .objects()
+                    .get(id)
+                    .is_none_or(|held| held.data == rgba)
         };
         if free(&id) {
             return id;
         }
         // Room for the counter within the longest id; ids are ASCII.
         let stem = &id[..id.len().min(100)];
-        (2u64..).map(|n| format!("{stem}.{n}")).find(|c| free(c)).expect("some counter is free")
+        (2u64..)
+            .map(|n| format!("{stem}.{n}"))
+            .find(|c| free(c))
+            .expect("some counter is free")
     }
 
     /// Whether the session holds an image object's pixels under `id`.
@@ -1465,7 +1967,13 @@ impl EditorSession {
         self.doc
             .annotations
             .iter()
-            .filter_map(|a| if let Shape::Image { image, .. } = &a.shape { Some(image.clone()) } else { None })
+            .filter_map(|a| {
+                if let Shape::Image { image, .. } = &a.shape {
+                    Some(image.clone())
+                } else {
+                    None
+                }
+            })
             .collect()
     }
 
@@ -1482,16 +1990,34 @@ impl EditorSession {
     }
 
     /// The Blurred fill in `tone` as a `width` x `height` swatch.
-    pub fn render_blurred_swatch(&mut self, tone: Tone, width: u32, height: u32, out: &mut [u8]) -> Result<(), RenderError> {
+    pub fn render_blurred_swatch(
+        &mut self,
+        tone: Tone,
+        width: u32,
+        height: u32,
+        out: &mut [u8],
+    ) -> Result<(), RenderError> {
         let expected = width as usize * height as usize * 4;
         if out.len() != expected {
-            return Err(RenderError::BufferSizeMismatch { expected, actual: out.len() });
+            return Err(RenderError::BufferSizeMismatch {
+                expected,
+                actual: out.len(),
+            });
         }
-        let base = Image { data: &self.base, width: self.width, height: self.height };
-        let g = self.doc.stage.geometry(self.capture_size(), self.doc.scale, None);
+        let base = Image {
+            data: &self.base,
+            width: self.width,
+            height: self.height,
+        };
+        let g = self
+            .doc
+            .stage
+            .geometry(self.capture_size(), self.doc.scale, None);
         let hidden = redaction_rects(self.history.current());
         match self.doc.stage.shown_capture(&g) {
-            Some(shown) => crate::render::stage::blurred_swatch(&base, shown, &hidden, tone, width, height, out),
+            Some(shown) => crate::render::stage::blurred_swatch(
+                &base, shown, &hidden, tone, width, height, out,
+            ),
             None => out.fill(0),
         }
         Ok(())
@@ -1510,15 +2036,83 @@ impl EditorSession {
         self.inverse_arrows = on;
     }
 
+    /// Where the capture's text is, one rectangle a line, in the pixels of
+    /// the decoded image. A highlighter drawn along a line takes its height.
+    pub fn set_text_lines(&mut self, lines: Vec<Rect>) {
+        self.text_lines = lines
+            .into_iter()
+            .filter(|l| l.is_finite())
+            .map(Rect::normalised)
+            .collect();
+    }
+
+    /// The text lines on the capture as it is now turned; none while it
+    /// lies on its side, where lines run upright.
+    fn upright_lines(&self) -> Vec<Rect> {
+        let (quarter_turns, flipped) = self.orientation;
+        if quarter_turns % 2 == 1 {
+            return Vec::new();
+        }
+        let size = self.capture_size();
+        let turn = |mut line: Rect| {
+            for _ in 0..quarter_turns / 2 {
+                line = orient::rect(orient::Turn::Left, size, line);
+                line = orient::rect(orient::Turn::Left, Size::new(size.h, size.w), line);
+            }
+            if flipped {
+                orient::rect(orient::Turn::FlipH, size, line)
+            } else {
+                line
+            }
+        };
+        self.text_lines.iter().copied().map(turn).collect()
+    }
+
     /// How many overlay pixels make one view point: the display's backing
     /// scale when the overlay is rendered at display resolution. Keeps
     /// handles 8 points on screen whatever the capture's own scale.
     pub fn set_chrome_scale(&mut self, px_per_point: f32) {
-        self.chrome_scale = (px_per_point.is_finite() && px_per_point > 0.0).then_some(px_per_point);
+        self.chrome_scale =
+            (px_per_point.is_finite() && px_per_point > 0.0).then_some(px_per_point);
     }
 
     pub fn document_json(&self) -> String {
         self.doc.to_json()
+    }
+
+    /// Takes a stored document of this same picture, as when a project file
+    /// is opened: it is where undo starts. Its image objects and background
+    /// picture are supplied afterwards.
+    pub fn load_document(&mut self, json: &str) -> Result<(), EditorError> {
+        let doc = Document::from_json(json).map_err(|_| EditorError::InvalidDocument)?;
+        if doc.image_size != self.doc.image_size || doc.scale != self.doc.scale {
+            return Err(EditorError::InvalidDocument);
+        }
+        self.abandon_gesture();
+        self.selection = None;
+        self.tool = Tool::Select;
+        self.history = History::new(&doc);
+        self.restore(doc);
+        Ok(())
+    }
+
+    /// The ids of the document's image objects, each once, back to front.
+    pub fn image_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = Vec::new();
+        for id in self.named_images() {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        ids
+    }
+
+    /// An image object's size and premultiplied RGBA8, when held.
+    pub fn image_pixels(&self, id: &str) -> Option<(u32, u32, &[u8])> {
+        self.renderer
+            .objects()
+            .get(id)
+            .map(|i| (i.width, i.height, i.data))
     }
 
     /// Areas the canvas must hide in the base layer, because a blur,
@@ -1531,20 +2125,32 @@ impl EditorSession {
         }
         let frame = shown.g.frame;
         let staged = staged_document(&self.doc, frame);
-        redaction_rects(&staged).into_iter().map(|r| r.translated(frame.x, frame.y)).collect()
+        redaction_rects(&staged)
+            .into_iter()
+            .map(|r| r.translated(frame.x, frame.y))
+            .collect()
     }
 
     // ---- internals ----
 
-    fn select_down(&mut self, p: Point, zoom: f32, click_count: u32) -> EditorEvent {
+    fn select_down(&mut self, p: Point, option: bool, zoom: f32, click_count: u32) -> EditorEvent {
         if let (Some(id), Some(handle)) = (self.selection, self.selected_handle_at(p, zoom))
             && let Some(a) = self.doc.get(id)
         {
-            self.gesture = Gesture::Resize { id, handle, start: p, original: a.shape.clone() };
+            self.gesture = Gesture::Resize {
+                id,
+                handle,
+                start: p,
+                original: a.shape.clone(),
+            };
             return EditorEvent::None;
         }
         let Some(id) = self.hit(p, zoom) else {
-            return if self.selection.take().is_some() { EditorEvent::Changed } else { EditorEvent::None };
+            return if self.selection.take().is_some() {
+                EditorEvent::Changed
+            } else {
+                EditorEvent::None
+            };
         };
         if click_count >= 2 && self.is_text(id) {
             self.selection = Some(id);
@@ -1553,9 +2159,18 @@ impl EditorSession {
         let changed = self.selection != Some(id);
         self.select(id);
         if let Some(a) = self.doc.get(id) {
-            self.gesture = Gesture::Move { id, start: p, original: a.shape.clone() };
+            self.gesture = Gesture::Move {
+                id,
+                start: p,
+                original: a.shape.clone(),
+                copy: option,
+            };
         }
-        if changed { EditorEvent::Changed } else { EditorEvent::None }
+        if changed {
+            EditorEvent::Changed
+        } else {
+            EditorEvent::None
+        }
     }
 
     /// Selects `id` and adopts its style, and its redaction style or
@@ -1583,24 +2198,44 @@ impl EditorSession {
     /// rectangle tools decide `filled` themselves.
     fn draft_style(&self, tool: Tool) -> Style {
         match tool {
-            Tool::Rectangle => Style { filled: false, ..self.style },
-            Tool::FilledRectangle => Style { filled: true, ..self.style },
+            Tool::Rectangle => Style {
+                filled: false,
+                ..self.style
+            },
+            Tool::FilledRectangle => Style {
+                filled: true,
+                ..self.style
+            },
             _ => self.style,
         }
     }
 
     fn begin_text_edit(&mut self, id: AnnotationId) -> EditorEvent {
-        let Some(Annotation { shape: Shape::Text { origin, text }, style, .. }) = self.doc.get(id).cloned() else {
+        let Some(Annotation {
+            shape: Shape::Text { origin, text, wrap },
+            style,
+            ..
+        }) = self.doc.get(id).cloned()
+        else {
             return EditorEvent::None;
         };
         self.selection = Some(id);
         self.style = style;
         self.editing = Some(id);
-        EditorEvent::BeginTextEdit(TextEditRequest { id: Some(id), origin, text, style })
+        let wrap_width = wrap.unwrap_or_else(|| self.column(origin, &style));
+        EditorEvent::BeginTextEdit(TextEditRequest {
+            id: Some(id),
+            origin,
+            text,
+            style,
+            wrap_width,
+        })
     }
 
     fn is_text(&self, id: AnnotationId) -> bool {
-        self.doc.get(id).is_some_and(|a| matches!(a.shape, Shape::Text { .. }))
+        self.doc
+            .get(id)
+            .is_some_and(|a| matches!(a.shape, Shape::Text { .. }))
     }
 
     /// The front-most annotation under `p`; else the selected rect-based
@@ -1628,22 +2263,47 @@ impl EditorSession {
     }
 
     fn bounds(&self, a: &Annotation) -> Rect {
-        shape_bounds(&a.shape, &a.style, self.doc.scale, self.text_sizes.get(&a.id).copied(), self.doc.label_chars(a.id))
+        shape_bounds(
+            &a.shape,
+            &a.style,
+            self.doc.scale,
+            self.text_sizes.get(&a.id).copied(),
+            self.doc.label_chars(a.id),
+        )
     }
 
     pub(crate) fn chrome(&self) -> Chrome {
         if self.tool == Tool::Crop {
-            return Chrome { outline: None, handles: Vec::new(), crop: self.crop_draft.map(|d| d.normalised()) };
+            return Chrome {
+                outline: None,
+                handles: Vec::new(),
+                crop: self.crop_draft.map(|d| d.normalised()),
+            };
         }
-        let Some(a) = self.selection.filter(|id| Some(*id) != self.editing).and_then(|id| self.doc.get(id)) else {
+        let Some(a) = self
+            .selection
+            .filter(|id| Some(*id) != self.editing)
+            .and_then(|id| self.doc.get(id))
+        else {
             return Chrome::default();
         };
-        if !matches!(self.gesture, Gesture::Idle | Gesture::Move { .. } | Gesture::Resize { .. }) {
+        if !matches!(
+            self.gesture,
+            Gesture::Idle | Gesture::Move { .. } | Gesture::Resize { .. }
+        ) {
             return Chrome::default();
         }
         Chrome {
-            outline: Some(a.shape.rect().map(|r| r.normalised()).unwrap_or_else(|| self.bounds(a))),
-            handles: shape_handles(&a.shape).into_iter().map(|(_, p)| p).collect(),
+            outline: Some(
+                a.shape
+                    .rect()
+                    .map(|r| r.normalised())
+                    .unwrap_or_else(|| self.bounds(a)),
+            ),
+            handles: shape_handles(&a.shape)
+                .into_iter()
+                .map(|(_, p)| p)
+                .collect(),
             crop: None,
         }
     }
@@ -1757,7 +2417,9 @@ impl EditorSession {
             let mut shown = self.shown(stage);
             // The view's base is the capture, clipped or not.
             shown.cut = true;
-            shown.g.frame = self.crop_draft.map_or(image, |d| image.union(crop::whole_pixels(d)));
+            shown.g.frame = self
+                .crop_draft
+                .map_or(image, |d| image.union(crop::whole_pixels(d)));
             return shown;
         }
         let mut shown = self.shown(self.doc.stage.clone());
@@ -1771,12 +2433,28 @@ impl EditorSession {
         let capture = self.capture_size();
         // Redactions as committed: the stage does not change during a drag.
         let hidden = redaction_rects(self.history.current());
-        let measures = if stage.background.is_some() { self.measures_for(&stage, &hidden) } else { Measures::default() };
+        let measures = if stage.background.is_some() {
+            self.measures_for(&stage, &hidden)
+        } else {
+            Measures::default()
+        };
         let g = stage.geometry(capture, self.doc.scale, measures.content);
-        let extras = Extras { edge: measures.edge, hidden: &hidden, images: Some(&self.images), scale: self.doc.scale };
+        let extras = Extras {
+            edge: measures.edge,
+            hidden: &hidden,
+            images: Some(&self.images),
+            scale: self.doc.scale,
+        };
         let key = stage_key(&stage, &g, capture, &extras);
         let cut = stage.is_cut_from_capture(capture);
-        ShownStage { stage, g, measures, hidden, key, cut }
+        ShownStage {
+            stage,
+            g,
+            measures,
+            hidden,
+            key,
+            cut,
+        }
     }
 
     /// The capture's measures for `stage`, cached: the content box is read
@@ -1785,14 +2463,32 @@ impl EditorSession {
         let content = stage.background.as_ref().is_some_and(|b| b.auto_balance);
         let g = stage.geometry(self.capture_size(), self.doc.scale, None);
         let (canvas, shown) = (g.canvas, stage.shown_capture(&g).unwrap_or_default());
-        let key = measures_key(self.orientation, canvas, shown, stage.canvas_fill, hidden, content);
+        let key = measures_key(
+            self.orientation,
+            canvas,
+            shown,
+            stage.canvas_fill,
+            hidden,
+            content,
+        );
         if let Some((k, m)) = *self.measures.borrow()
             && k == key
         {
             return m;
         }
-        let base = Image { data: &self.base, width: self.width, height: self.height };
-        let m = crate::content_bounds::measure_shown(&base, canvas, shown, stage.canvas_fill, hidden, content);
+        let base = Image {
+            data: &self.base,
+            width: self.width,
+            height: self.height,
+        };
+        let m = crate::content_bounds::measure_shown(
+            &base,
+            canvas,
+            shown,
+            stage.canvas_fill,
+            hidden,
+            content,
+        );
         *self.measures.borrow_mut() = Some((key, m));
         m
     }
@@ -1822,7 +2518,10 @@ impl EditorSession {
     /// the fill or the orientation changes.
     fn clipped_base(&mut self, clip: Rect) -> &[u8] {
         let fill = self.doc.stage.canvas_fill;
-        let fresh = self.clipped_base.as_ref().is_some_and(|c| c.clip == clip && c.fill == fill && c.orientation == self.orientation);
+        let fresh = self
+            .clipped_base
+            .as_ref()
+            .is_some_and(|c| c.clip == clip && c.fill == fill && c.orientation == self.orientation);
         if !fresh {
             let a = u16::from(fill.a);
             let pm = |c: u8| ((u16::from(c) * a + 127) / 255) as u8;
@@ -1838,23 +2537,46 @@ impl EditorSession {
                     }
                 }
             }
-            self.clipped_base = Some(ClippedBase { clip, fill, orientation: self.orientation, data });
+            self.clipped_base = Some(ClippedBase {
+                clip,
+                fill,
+                orientation: self.orientation,
+                data,
+            });
         }
         &self.clipped_base.as_ref().expect("made above").data
     }
 
     /// Draws the shown stage unless the last drawn stage is it.
     fn ensure_stage_image(&mut self, shown: &ShownStage) {
-        if self.stage_image.as_ref().is_some_and(|i| i.key == shown.key) {
+        if self
+            .stage_image
+            .as_ref()
+            .is_some_and(|i| i.key == shown.key)
+        {
             return;
         }
         let g = shown.g;
         let (w, h) = (g.frame.w as u32, g.frame.h as u32);
         let mut data = vec![0u8; w as usize * h as usize * 4];
-        let base = Image { data: &self.base, width: self.width, height: self.height };
-        let extras = Extras { edge: shown.measures.edge, hidden: &shown.hidden, images: Some(&self.images), scale: self.doc.scale };
+        let base = Image {
+            data: &self.base,
+            width: self.width,
+            height: self.height,
+        };
+        let extras = Extras {
+            edge: shown.measures.edge,
+            hidden: &shown.hidden,
+            images: Some(&self.images),
+            scale: self.doc.scale,
+        };
         crate::render::stage::draw(&base, &shown.stage, &g, &extras, &mut data);
-        self.stage_image = Some(StageImage { key: shown.key, data, width: w, height: h });
+        self.stage_image = Some(StageImage {
+            key: shown.key,
+            data,
+            width: w,
+            height: h,
+        });
     }
 
     /// Where a crop frame starts: the applied canvas, else the whole image.
@@ -1900,15 +2622,33 @@ impl EditorSession {
         if !self.auto_expand {
             return;
         }
-        let Some(b) = self.doc.get(id).map(|a| self.bounds(a)).filter(|b| b.is_finite()) else { return };
+        let Some(b) = self
+            .doc
+            .get(id)
+            .map(|a| self.bounds(a))
+            .filter(|b| b.is_finite())
+        else {
+            return;
+        };
         let capture = self.capture_size();
-        let canvas = self.doc.stage.geometry(capture, self.doc.scale, None).canvas;
+        let canvas = self
+            .doc
+            .stage
+            .geometry(capture, self.doc.scale, None)
+            .canvas;
         // Within the reach a stored document may have, so it opens again.
         let reach = crate::document::limits::reach(capture);
-        let room = Rect::new(reach.start().ceil(), reach.start().ceil(), (reach.end() - reach.start()).floor(), (reach.end() - reach.start()).floor());
+        let room = Rect::new(
+            reach.start().ceil(),
+            reach.start().ceil(),
+            (reach.end() - reach.start()).floor(),
+            (reach.end() - reach.start()).floor(),
+        );
         // A side cropped inside the capture stays: growing it would bring
         // back pixels the crop removed.
-        let Some(grown) = grown_to_contain(canvas, b, self.image_rect()).intersect(room) else { return };
+        let Some(grown) = grown_to_contain(canvas, b, self.image_rect()).intersect(room) else {
+            return;
+        };
         if grown != canvas {
             self.doc.stage.canvas = (grown != self.image_rect()).then_some(grown);
         }
@@ -1916,18 +2656,27 @@ impl EditorSession {
 
     /// Width over height for the crop frame; None in Freeform.
     fn crop_ratio(&self) -> Option<f32> {
-        self.crop_aspect.ratio(Size::new(self.width as f32, self.height as f32))
+        self.crop_aspect
+            .ratio(Size::new(self.width as f32, self.height as f32))
     }
 
     /// What crop edges snap to: the image's edges and centre lines and
     /// every annotation's bounds.
     fn crop_guides(&self) -> snap::Guides {
-        snap::Guides::new(self.image_rect(), self.doc.annotations.iter().map(|a| self.bounds(a)))
+        snap::Guides::new(
+            self.image_rect(),
+            self.doc.annotations.iter().map(|a| self.bounds(a)),
+        )
     }
 
     /// Snapping for a drag step: on unless turned off or Command is held.
     /// The reach is `SNAP_POINTS` on screen.
-    fn snapping<'a>(&self, guides: &'a snap::Guides, m: Modifiers, zoom: f32) -> crop::Snapping<'a> {
+    fn snapping<'a>(
+        &self,
+        guides: &'a snap::Guides,
+        m: Modifiers,
+        zoom: f32,
+    ) -> crop::Snapping<'a> {
         (self.crop_snapping && !m.command).then_some((guides, SNAP_POINTS / sane_zoom(zoom)))
     }
 
@@ -1935,8 +2684,13 @@ impl EditorSession {
         let scale = self.doc.scale;
         let mut sizes = HashMap::new();
         for a in &self.doc.annotations {
-            if let Shape::Text { text, .. } = &a.shape {
-                sizes.insert(a.id, self.renderer.measure_text(text, a.style.font_size * scale));
+            if let Shape::Text { text, wrap, .. } = &a.shape {
+                let size = a.style.font_size * scale;
+                sizes.insert(
+                    a.id,
+                    self.renderer
+                        .measure_in(text, size, a.style.text_style.face(), *wrap),
+                );
             }
         }
         self.text_sizes = sizes;
@@ -1955,7 +2709,9 @@ impl EditorSession {
                     self.selection = None;
                 }
             }
-            Gesture::CropNew { .. } | Gesture::CropResize { .. } | Gesture::CropMove { .. } => self.crop_draft = self.crop_before,
+            Gesture::CropNew { .. } | Gesture::CropResize { .. } | Gesture::CropMove { .. } => {
+                self.crop_draft = self.crop_before
+            }
         }
     }
 }
@@ -1985,7 +2741,11 @@ fn image_print(rgba: &[u8], width: u32, height: u32) -> ImagePrint {
 }
 
 fn sane_zoom(zoom: f32) -> f32 {
-    if zoom.is_finite() && zoom > 0.0 { zoom } else { 1.0 }
+    if zoom.is_finite() && zoom > 0.0 {
+        zoom
+    } else {
+        1.0
+    }
 }
 
 /// `canvas` grown on whole pixels toward `b` until it contains it, each
@@ -1995,8 +2755,16 @@ fn sane_zoom(zoom: f32) -> f32 {
 /// out; a side cropped inside the capture stays where it is.
 fn grown_to_contain(canvas: Rect, b: Rect, capture: Rect) -> Rect {
     let axis = |c0: f32, c1: f32, b0: f32, b1: f32, i0: f32, i1: f32| {
-        let before = if c0 <= i0 { (c0 - b0.floor()).max(0.0) } else { 0.0 };
-        let after = if c1 >= i1 { (b1.ceil() - c1).max(0.0) } else { 0.0 };
+        let before = if c0 <= i0 {
+            (c0 - b0.floor()).max(0.0)
+        } else {
+            0.0
+        };
+        let after = if c1 >= i1 {
+            (b1.ceil() - c1).max(0.0)
+        } else {
+            0.0
+        };
         let room = (MAX_FRAME_SIDE - (c1 - c0)).max(0.0);
         let (before, after) = if before + after <= room {
             (before, after)
@@ -2006,8 +2774,22 @@ fn grown_to_contain(canvas: Rect, b: Rect, capture: Rect) -> Rect {
         };
         (c0 - before, c1 + after)
     };
-    let (x0, x1) = axis(canvas.x, canvas.right(), b.x, b.right(), capture.x, capture.right());
-    let (y0, y1) = axis(canvas.y, canvas.bottom(), b.y, b.bottom(), capture.y, capture.bottom());
+    let (x0, x1) = axis(
+        canvas.x,
+        canvas.right(),
+        b.x,
+        b.right(),
+        capture.x,
+        capture.right(),
+    );
+    let (y0, y1) = axis(
+        canvas.y,
+        canvas.bottom(),
+        b.y,
+        b.bottom(),
+        capture.y,
+        capture.bottom(),
+    );
     Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
@@ -2025,7 +2807,11 @@ fn restyle(current: Style, from: Style, to: Style) -> Style {
         font_size: pick(current.font_size, from.font_size, to.font_size),
         arrow_style: pick(current.arrow_style, from.arrow_style, to.arrow_style),
         counter_style: pick(current.counter_style, from.counter_style, to.counter_style),
-        effect_strength: pick(current.effect_strength, from.effect_strength, to.effect_strength),
+        effect_strength: pick(
+            current.effect_strength,
+            from.effect_strength,
+            to.effect_strength,
+        ),
     }
 }
 
@@ -2042,7 +2828,11 @@ fn settle(from: Style, mut to: Style) -> Style {
         to.font_size = nearest_in(&FONT_SIZES, to.font_size, DEFAULT_FONT_SIZE);
     }
     if to.effect_strength != from.effect_strength {
-        to.effect_strength = if to.effect_strength.is_nan() { 0.0 } else { to.effect_strength.clamp(0.0, 1.0) };
+        to.effect_strength = if to.effect_strength.is_nan() {
+            0.0
+        } else {
+            to.effect_strength.clamp(0.0, 1.0)
+        };
     }
     to
 }

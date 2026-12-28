@@ -99,7 +99,7 @@ struct HexColorWell: View {
     let fallback: String
 
     var body: some View {
-        ColorPicker("Color", selection: Binding(get: { HexColor.color(hex) ?? HexColor.color(fallback) ?? .black },
+        ColorPicker(String(localized: .commonColor), selection: Binding(get: { HexColor.color(hex) ?? HexColor.color(fallback) ?? .black },
                                                 set: { hex = HexColor.text(NSColor(cgColor: $0) ?? .black) ?? fallback }),
                     supportsOpacity: false)
             .labelsHidden()

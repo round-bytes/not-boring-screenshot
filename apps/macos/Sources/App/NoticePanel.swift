@@ -43,10 +43,10 @@ final class NoticeController: NoticePresenting, TextNoticePresenting {
     func show(_ notice: TextNotice) {
         switch notice {
         case let .copied(text, link):
-            let action = link.map { link in Notice.Action(title: "Open", name: "Open \(link.absoluteString)") { [open] in open(link) } }
-            show(Notice(title: "Text copied", detail: Self.shorten(text), role: .recognizeText, action: action))
+            let action = link.map { link in Notice.Action(title: String(localized: .noticeOpen), name: String(localized: .noticeOpenLink(link: link.absoluteString))) { [open] in open(link) } }
+            show(Notice(title: String(localized: .noticeTextCopied), detail: Self.shorten(text), role: .recognizeText, action: action))
         case .nothingFound:
-            show(Notice(title: "No text found", detail: "The clipboard is unchanged.", role: .recognizeText))
+            show(Notice(title: String(localized: .noticeNoTextFound), detail: String(localized: .noticeClipboardUnchanged), role: .recognizeText))
         }
     }
 

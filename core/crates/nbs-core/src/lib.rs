@@ -2,17 +2,18 @@
 
 pub mod content_bounds;
 pub mod document;
+pub mod editor;
 pub mod geometry;
 pub mod gif;
 pub mod history;
-pub mod editor;
 pub mod render;
 pub mod stage;
 pub mod stitch;
+pub mod webp;
 
 pub use document::{
-    Annotation, AnnotationId, ArrowStyle, Color, CounterStyle, DOCUMENT_FORMAT, Document, DocumentError, FONT_SIZES, STROKE_WIDTHS, Shape, Style,
-    TextStyle, counter_label,
+    Annotation, AnnotationId, ArrowStyle, Color, CounterStyle, DOCUMENT_FORMAT, Document,
+    DocumentError, FONT_SIZES, STROKE_WIDTHS, Shape, Style, TextStyle, counter_label,
 };
 pub use geometry::{Point, Rect, Size};
 pub use history::History;

@@ -51,9 +51,11 @@ final class SelectionOverlayController: SelectionProviding {
     private let cancelKey: CancelKeyRegistering
 
     /// Full-length lines through the pointer before a drag. Off unless the
-    /// user turns crosshair mode on (Settings → Screenshots); follows that
-    /// setting live when `settings` is given.
-    var showsGuideLines = false
+    /// user turns crosshair mode on (Settings → Screenshots), always or only
+    /// while ⌘ is held; follows that setting live when `settings` is given.
+    var showsGuideLines: Bool { crosshairMode == .enabled || crosshairMode == .command && commandDown }
+    private var crosshairMode = CrosshairMode.disabled
+    private var commandDown = false
     private var crosshairObserver: AnyCancellable?
     private var magnifierObserver: AnyCancellable?
     /// Settings → Screenshots → Show magnifier; needs the guide lines on.
@@ -69,7 +71,7 @@ final class SelectionOverlayController: SelectionProviding {
         self.cancelKey = cancelKey
         // `@Published` sends the current value first, then each new one.
         crosshairObserver = settings?.$crosshairMode.sink { [weak self] mode in
-            MainActor.assumeIsolated { self?.showsGuideLines = mode == .enabled }
+            MainActor.assumeIsolated { self?.crosshairMode = mode }
         }
         magnifierObserver = settings?.$showMagnifier.sink { [weak self] shows in
             MainActor.assumeIsolated { self?.showsMagnifier = shows }
@@ -129,6 +131,7 @@ final class SelectionOverlayController: SelectionProviding {
         controlDownAtEnd = nil
         modifiersAtEnd = nil
         control = ControlPressTracker(controlDownAtStart: NSEvent.modifierFlags.contains(.control))
+        commandDown = NSEvent.modifierFlags.contains(.command)
         // Esc cancels even if no panel of ours ends up with the keyboard.
         listenForCancel()
     }
@@ -368,11 +371,18 @@ final class SelectionOverlayController: SelectionProviding {
     }
 
     /// The modifier keys changed while the overlay has the keyboard.
-    func modifiersChanged(controlDown: Bool) {
+    func modifiersChanged(controlDown: Bool, commandDown: Bool? = nil) {
         control.update(controlDown: controlDown)
+        if let commandDown, commandDown != self.commandDown {
+            self.commandDown = commandDown
+            redraw()
+        }
     }
 
-    func mouseMoved(to p: CGPoint) {
+    /// `commandDown` is ⌘ as the event reported it: the overlay may not have
+    /// the keyboard, and then no change of the modifiers reaches it.
+    func mouseMoved(to p: CGPoint, commandDown: Bool? = nil) {
+        if let commandDown { self.commandDown = commandDown }
         pointer = p
         updateHighlight()
         redraw()

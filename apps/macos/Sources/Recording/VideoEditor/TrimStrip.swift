@@ -34,10 +34,10 @@ final class TrimStrip: NSView {
         self.range = range
         self.aspect = aspect
         super.init(frame: .zero)
-        toolTip = "Drag the ends to choose what to keep. Space plays it."
+        toolTip = String(localized: .trimHint)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Recording")
+        setAccessibilityLabel(String(localized: .cardRecording))
         setAccessibilityChildren(ends)
     }
 
@@ -192,7 +192,7 @@ private final class TrimEndElement: NSAccessibilityElement {
         self.strip = strip
         super.init()
         setAccessibilityRole(.slider)
-        setAccessibilityLabel(edge == .start ? "Start" : "End")
+        setAccessibilityLabel(edge == .start ? String(localized: .trimStart) : String(localized: .trimEnd))
         setAccessibilityParent(strip)
     }
 

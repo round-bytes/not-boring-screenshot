@@ -37,6 +37,13 @@ struct RecordingOptions: Equatable {
     var microphoneID: String?
     /// One channel for each source instead of two.
     var isMono = false
+    /// The two sounds are mixed into one track when the recording ends.
+    var mergesSound = false
+    var hidesNotifications = false
+    /// Rings, keys or a camera are to be in the picture of a recorded window.
+    var includesOverlays = false
+    /// Recorded without the pointer, which is drawn in when it ends.
+    var addsPointerAfter = false
 
     var sounds: [SoundSource] {
         SoundSource.allCases.filter { $0 == .microphone ? recordsMicrophone : recordsComputerAudio }

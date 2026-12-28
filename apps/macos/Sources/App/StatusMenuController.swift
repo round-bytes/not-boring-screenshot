@@ -131,9 +131,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// A standard alert saying the app keeps running and how to get back.
     static func explainHiddenIcon() {
         let alert = NSAlert()
-        alert.messageText = "The menu bar icon is hidden"
-        alert.informativeText = "Not Boring Screenshot keeps running and your shortcuts still work. To change settings, open the app again (from Finder, Spotlight or Launchpad): Settings appears."
-        alert.addButton(withTitle: "OK")
+        alert.messageText = String(localized: .alertMenuBarIconHidden)
+        alert.informativeText = String(localized: .alertMenuBarIconHiddenDetail)
+        alert.addButton(withTitle: String(localized: .commonOk))
         ScreenPresence.runModal(alert)
     }
 

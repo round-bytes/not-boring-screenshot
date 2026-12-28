@@ -177,7 +177,7 @@ final class PinController: PinPanelDelegate {
             guard let url = try actions.save(panel.capture) else { return }   // cancelled
             hooks?.captureDidSave(panel.capture.saved(at: url))
         } catch {
-            errors?.show("The capture could not be saved: \(error.localizedDescription)")
+            errors?.show(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
         }
     }
 
@@ -197,7 +197,7 @@ final class PinController: PinPanelDelegate {
     }
 
     func pinDragFileURL(_ panel: PinPanel) -> URL? {
-        dragCopies?.copy(panel.capture, name: actions.exportName(for: panel.capture), format: settings?.fileFormat ?? .png)
+        dragCopies?.copy(panel.capture, name: actions.exportName(for: panel.capture), format: (settings?.fileFormat ?? .png).fitting(panel.capture.pixelSize))
     }
 
     func pinDragEnded(_ panel: PinPanel, operation: NSDragOperation) {

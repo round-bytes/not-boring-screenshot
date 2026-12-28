@@ -8,7 +8,7 @@ enum MicrophoneChoice: Hashable {
     case device(String)
 
     static func options(_ devices: [InputDevice]) -> [(title: String, value: MicrophoneChoice)] {
-        [("None", .none), ("System Default", .standard)] + devices.map { ($0.name, .device($0.id)) }
+        [(String(localized: .commonNone), .none), (String(localized: .deviceSystemDefault), .standard)] + devices.map { ($0.name, .device($0.id)) }
     }
 }
 

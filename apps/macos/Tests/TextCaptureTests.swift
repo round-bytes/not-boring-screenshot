@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import XCTest
 @testable import NotBoringScreenshot
 
@@ -248,6 +249,27 @@ final class TextCaptureTests: XCTestCase {
         NSGraphicsContext.restoreGraphicsState()
         let text = try await VisionTextRecognizer().recognize(try XCTUnwrap(context.makeImage()), .init(language: nil, keepLineBreaks: true))
         XCTAssertEqual(text, "Hello 123\nSecond line")
+    }
+
+    func testVisionReadsAQRCodeInPlaceOfTheTextBesideIt() async throws {
+        let filter = try XCTUnwrap(CIFilter(name: "CIQRCodeGenerator"))
+        filter.setValue(Data("https://example.com/qr".utf8), forKey: "inputMessage")
+        let code = try XCTUnwrap(filter.outputImage).transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        let picture = try XCTUnwrap(CIContext().createCGImage(code, from: code.extent))
+        let context = try XCTUnwrap(CGContext(data: nil, width: 900, height: 400, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(.white)
+        context.fill(CGRect(x: 0, y: 0, width: 900, height: 400))
+        context.interpolationQuality = .none
+        context.draw(picture, in: CGRect(x: 40, y: 60, width: 280, height: 280))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        ("Scan me" as NSString).draw(at: CGPoint(x: 400, y: 170), withAttributes: [.font: NSFont.systemFont(ofSize: 60),
+                                                                                   .foregroundColor: NSColor.black])
+        NSGraphicsContext.restoreGraphicsState()
+        let text = try await VisionTextRecognizer().recognize(try XCTUnwrap(context.makeImage()), .init(language: nil, keepLineBreaks: true))
+        XCTAssertEqual(text, "https://example.com/qr")
     }
 
     func testAnUnknownStoredLanguageMeansAutomatic() {

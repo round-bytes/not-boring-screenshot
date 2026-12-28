@@ -33,7 +33,15 @@ impl ObjectImages {
     /// ids the current document names.
     pub fn insert(&mut self, id: String, data: Vec<u8>, width: u32, height: u32, keep: &[String]) {
         self.next += 1;
-        self.images.insert(id.clone(), Held { data, width, height, generation: self.next });
+        self.images.insert(
+            id.clone(),
+            Held {
+                data,
+                width,
+                height,
+                generation: self.next,
+            },
+        );
         while self.images.len() > MAX_IMAGE_OBJECTS {
             let oldest = self
                 .images
@@ -49,7 +57,11 @@ impl ObjectImages {
     }
 
     pub fn get(&self, id: &str) -> Option<Image<'_>> {
-        self.images.get(id).map(|i| Image { data: &i.data, width: i.width, height: i.height })
+        self.images.get(id).map(|i| Image {
+            data: &i.data,
+            width: i.width,
+            height: i.height,
+        })
     }
 
     pub fn contains(&self, id: &str) -> bool {
@@ -89,18 +101,55 @@ pub(crate) fn placement(w: f32, h: f32, quarter_turns: u8, flipped: bool, rect: 
 
 /// Draws image object `a` with the pixels `image`, with the soft object
 /// shadow when `shadow` is on. `bounds` is its rectangle in image pixels.
-pub(crate) fn draw(out: &mut tiny_skia::PixmapMut, frame: &Frame, a: &Annotation, image: Image, bounds: Rect, shadow: bool) {
-    let Shape::Image { rect, quarter_turns, flipped, .. } = &a.shape else { return };
-    let Some(src) = PixmapRef::from_bytes(image.data, image.width, image.height) else { return };
-    let place = placement(image.width as f32, image.height as f32, *quarter_turns, *flipped, *rect);
+pub(crate) fn draw(
+    out: &mut tiny_skia::PixmapMut,
+    frame: &Frame,
+    a: &Annotation,
+    image: Image,
+    bounds: Rect,
+    shadow: bool,
+) {
+    let Shape::Image {
+        rect,
+        quarter_turns,
+        flipped,
+        ..
+    } = &a.shape
+    else {
+        return;
+    };
+    let Some(src) = PixmapRef::from_bytes(image.data, image.width, image.height) else {
+        return;
+    };
+    let place = placement(
+        image.width as f32,
+        image.height as f32,
+        *quarter_turns,
+        *flipped,
+        *rect,
+    );
     // One image pixel to one output pixel is copied as it is; anything
     // else is filtered.
     let device = frame.device_rect(bounds);
-    let (iw, ih) = if quarter_turns % 2 == 1 { (image.height, image.width) } else { (image.width, image.height) };
+    let (iw, ih) = if quarter_turns % 2 == 1 {
+        (image.height, image.width)
+    } else {
+        (image.width, image.height)
+    };
     let whole = |v: f32| (v - v.round()).abs() < 1e-3;
-    let exact = (device.w - iw as f32).abs() < 1e-3 && (device.h - ih as f32).abs() < 1e-3 && whole(device.x) && whole(device.y);
-    let quality = if exact { FilterQuality::Nearest } else { FilterQuality::Bilinear };
-    let paint = PixmapPaint { quality, ..PixmapPaint::default() };
+    let exact = (device.w - iw as f32).abs() < 1e-3
+        && (device.h - ih as f32).abs() < 1e-3
+        && whole(device.x)
+        && whole(device.y);
+    let quality = if exact {
+        FilterQuality::Nearest
+    } else {
+        FilterQuality::Bilinear
+    };
+    let paint = PixmapPaint {
+        quality,
+        ..PixmapPaint::default()
+    };
     with_shadow(out, frame, device, shadow, |layer, t| {
         layer.draw_pixmap(0, 0, src, &paint, place.post_concat(t), None);
     });

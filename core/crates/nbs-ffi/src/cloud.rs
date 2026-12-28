@@ -34,7 +34,10 @@ pub enum CloudError {
     QuotaExceeded,
     TooLarge,
     UnsupportedType,
-    Server { status: u16, message: String },
+    Server {
+        status: u16,
+        message: String,
+    },
     Io(String),
     Store(String),
 }
@@ -282,6 +285,22 @@ impl From<UploadRequest> for core::UploadRequest {
     }
 }
 
+/// What a Not Boring Cloud link is asked to do besides opening.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LinkOptions {
+    pub expires_in: Option<u64>,
+    pub password: Option<String>,
+}
+
+impl From<LinkOptions> for notboring::LinkOptions {
+    fn from(o: LinkOptions) -> Self {
+        notboring::LinkOptions {
+            expires_in: o.expires_in,
+            password: o.password,
+        }
+    }
+}
+
 /// Where an uploaded file ended up.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct UploadResult {
@@ -435,13 +454,19 @@ impl CloudClient {
     pub fn upload(
         &self,
         request: UploadRequest,
+        options: LinkOptions,
         progress: Arc<dyn UploadProgress>,
         cancel: Arc<CancelToken>,
     ) -> Result<UploadResult, CloudError> {
         let progress = Arc::new(ProgressBridge(progress));
         Ok(self
             .inner
-            .upload(request.into(), progress, cancel.inner.clone())?
+            .upload_with(
+                request.into(),
+                options.into(),
+                progress,
+                cancel.inner.clone(),
+            )?
             .into())
     }
 
@@ -561,7 +586,10 @@ mod tests {
         let bridged = CloudError::from(core::CloudError::ClientRejected);
         assert_eq!(bridged, CloudError::ClientRejected);
         // A case without a payload: what it says is fixed text of ours.
-        assert_eq!(bridged.to_string(), "the client ID or secret was not accepted");
+        assert_eq!(
+            bridged.to_string(),
+            "the client ID or secret was not accepted"
+        );
         assert_eq!(format!("{bridged:?}"), "ClientRejected");
     }
 

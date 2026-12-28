@@ -123,6 +123,10 @@ final class CaptureCoordinator {
     /// which `CaptureDisposition` says.
     var onCaptured: ((Capture, CaptureDisposition) -> Void)?
     /// Hears where the after-capture Save put it.
+    /// The Background preset for a screenshot of a display; nil for none.
+    private let backgroundPreset: @MainActor (CGDirectDisplayID) -> PresetBackdrop?
+    /// The height of a display's camera housing, in points.
+    private let notchInset: @MainActor (CGDirectDisplayID) -> CGFloat
     var onSaved: ((Capture) -> Void)?
 
     init(capturer: ScreenCapturer, permission: ScreenCapturePermission, permissionUI: PermissionPresenting,
@@ -140,11 +144,15 @@ final class CaptureCoordinator {
          recording: RecordingFlowing? = nil,
          scrolling: ScrollingCapturing? = nil,
          snapshots: DisplaySnapshotting? = nil,
+         notchInset: @escaping @MainActor (CGDirectDisplayID) -> CGFloat = { NotchCrop.inset(of: $0) },
+         backgroundPreset: @escaping @MainActor (CGDirectDisplayID) -> PresetBackdrop? = { _ in nil },
          recognizeText: ((CGImage, Bool?) -> Void)? = nil,
          namePrompt: NamePrompting? = nil,
          allDisplays: @escaping () -> [CGDirectDisplayID] = { NSScreen.screens.compactMap(\.displayID) },
          freezeLimit: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(150)) },
          refreshDelay: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(1)) }) {
+        self.notchInset = notchInset
+        self.backgroundPreset = backgroundPreset
         self.capturer = capturer
         self.permission = permission
         self.permissionUI = permissionUI
@@ -195,7 +203,7 @@ final class CaptureCoordinator {
         await run {
             let image = try await capturer.captureRect(local, displayID: displayID, showsCursor: false)
             shutter()
-            let capture = try await writeFile(image, kind: .area, screenRect: global, displayID: displayID)
+            let capture = try await writeFile(image, kind: .area, screenRect: global, displayID: displayID, onPreset: true)
             afterCapture(capture, disposition: copyOnly ? .only(.copy) : disposition)
         }
     }
@@ -203,26 +211,43 @@ final class CaptureCoordinator {
     /// Ignores a second call while one is in flight. `trigger` decides what
     /// holding Control means (Control held: copy only, whatever
     /// `disposition` says).
-    func start(_ kind: CaptureKind, trigger: CaptureTrigger = .menu, disposition: CaptureDisposition = .settings) async {
+    func start(_ kind: CaptureKind, trigger: CaptureTrigger = .menu, disposition: CaptureDisposition = .settings,
+               on display: (id: CGDirectDisplayID, frame: CGRect)? = nil) async {
         await run {
-            guard let (image, screenRect, displayID, copyOnly) = try await takeImage(kind, trigger: trigger) else { return }
+            guard let (image, screenRect, displayID, copyOnly, onPreset) = try await takeImage(kind, trigger: trigger, on: display) else { return }
             shutter()
-            let capture = try await writeFile(image, kind: kind, screenRect: screenRect, displayID: displayID)
+            let capture = try await writeFile(image, kind: kind, screenRect: screenRect, displayID: displayID, onPreset: onPreset)
             afterCapture(capture, disposition: copyOnly ? .only(.copy) : disposition)
         }
     }
 
     /// nil when the user cancelled the selection. `copyOnly` is whether
-    /// Control, as `trigger` reads it, was down when the capture was taken.
-    private func takeImage(_ kind: CaptureKind, trigger: CaptureTrigger) async throws -> (CapturedImage, CGRect?, CGDirectDisplayID, copyOnly: Bool)? {
+    /// Control, as `trigger` reads it, was down when the capture was taken;
+    /// `onPreset` whether it goes on the Background preset (Shift as the
+    /// selection ends skips it once).
+    /// An area that is already known, taken with no overlay.
+    func startArea(_ area: ChosenArea, disposition: CaptureDisposition = .settings) async {
+        await run {
+            let image = try await capturer.captureRect(Geometry.displayLocalRect(fromGlobal: area.rect, screenFrame: area.screenFrame),
+                                                       displayID: area.displayID, showsCursor: false)
+            lastSelections.remember(area.rect, display: area.displayID, screenFrame: area.screenFrame)
+            shutter()
+            let capture = try await writeFile(image, kind: .area, screenRect: area.rect, displayID: area.displayID, onPreset: true)
+            afterCapture(capture, disposition: disposition)
+        }
+    }
+
+    private func takeImage(_ kind: CaptureKind, trigger: CaptureTrigger,
+                           on wanted: (id: CGDirectDisplayID, frame: CGRect)?) async throws
+        -> (CapturedImage, CGRect?, CGDirectDisplayID, copyOnly: Bool, onPreset: Bool)? {
         switch kind {
         case .imported, .recording:
             return nil                                   // not taken here
         case .fullscreen:
             let copyOnly = trigger.isCopyOnly(controlDown: isControlDown(), pressedAfterOverlay: false)
-            let display = currentDisplay()
+            let display = wanted ?? currentDisplay()
             let image = try await capturer.captureDisplay(display.id, showsCursor: settings.showCursorInFullscreen)
-            return (image, nil, display.id, copyOnly)
+            return (NotchCrop.apply(image, inset: notchInset(display.id)), nil, display.id, copyOnly, true)
 
         case .area, .window:
             let frozen = await freezeScreen()
@@ -244,15 +269,17 @@ final class CaptureCoordinator {
             case let .area(rect, displayID, screenFrame):
                 let image = try await takeArea(rect, displayID: displayID, screenFrame: screenFrame, frozen: frozen)
                 lastSelections.remember(rect, display: displayID, screenFrame: screenFrame)
-                return (image, rect, displayID, copyOnly)
+                return (image, rect, displayID, copyOnly, !flags.contains(.shift))
             case let .window(window):
-                return (try await takeWindow(window, flags: flags, frozen: frozen), nil, currentDisplay().id, copyOnly)
+                return (try await takeWindow(window, flags: flags, frozen: frozen), nil, currentDisplay().id, copyOnly,
+                        !flags.contains(.shift))
             }
         }
     }
 
     /// Option drops the shadow and Shift the wallpaper, for this capture
-    /// only; Control keeps its copy-only meaning.
+    /// only; Control keeps its copy-only meaning. A Background preset takes
+    /// the wallpaper's place.
     ///
     /// On a frozen display the window is cut out of its picture, as it was
     /// seen: no shadow, and with whatever was in front of it.
@@ -266,7 +293,8 @@ final class CaptureCoordinator {
             let shadow = settings.windowShadow && !flags.contains(.option)
             image = try await capturer.captureWindow(window.id, includeShadow: shadow)
         }
-        guard settings.windowBackground == .wallpaper && !flags.contains(.shift) else { return image }
+        guard settings.windowBackground == .wallpaper && !flags.contains(.shift),
+              backgroundPreset(currentDisplay().id) == nil else { return image }
         return await onWallpaper(image, window: window)
     }
 
@@ -293,7 +321,7 @@ final class CaptureCoordinator {
     /// recent until cancelled: all of them at first, then the one with the
     /// pointer. nil when the magnifier is off.
     private func showPixels(except frozen: Set<CGDirectDisplayID>) -> Task<Void, Never>? {
-        guard settings.showMagnifier, settings.crosshairMode == .enabled else { return nil }
+        guard settings.showMagnifier, settings.crosshairMode != .disabled else { return nil }
         return Task { [snapshots, selection, allDisplays, currentDisplay, refreshDelay] in
             var wanted = allDisplays()
             while !Task.isCancelled {
@@ -311,14 +339,14 @@ final class CaptureCoordinator {
 
     /// The adjustable selection with its panels, on the display under the
     /// pointer; then what the user chose to do with it.
-    func startAllInOne(trigger: CaptureTrigger = .menu) async {
+    func startAllInOne(trigger: CaptureTrigger = .menu, from start: CGRect? = nil) async {
         guard let allInOne else { return }
         await run {
             let display = currentDisplay()
             let remembered = settings.rememberAllInOneSelection ? lastSelections.rect(for: display.id, screenFrame: display.frame) : nil
             let frozen = await freezeScreen()
             let windowsTask = listWindows()
-            let (result, chosen) = await allInOne.choose(from: remembered ?? SelectionModel.defaultRect(in: display.frame),
+            let (result, chosen) = await allInOne.choose(from: start ?? remembered ?? SelectionModel.defaultRect(in: display.frame),
                                                          displayID: display.id, screenFrame: display.frame)
             windowsTask.cancel()
             let (copyOnly, flags) = endOfSelection(trigger)
@@ -334,11 +362,12 @@ final class CaptureCoordinator {
             if result == .recording { return await openRecording(from: chosen, on: (chosen.displayID, chosen.screenFrame)) }
             if result == .timer {
                 return try await captureAfterCountdown(chosen.rect, displayID: chosen.displayID, screenFrame: chosen.screenFrame,
-                                                       copyOnly: copyOnly)
+                                                       copyOnly: copyOnly, onPreset: !flags.contains(.shift))
             }
 
             var disposition: CaptureDisposition = copyOnly ? .only(.copy) : .settings
-            let image: CapturedImage, kind: CaptureKind
+            var image: CapturedImage
+            let kind: CaptureKind
             var screenRect: CGRect?, displayID = chosen.displayID
             switch result {
             case .cancelled, .timer, .recording, .scrolling:
@@ -360,6 +389,7 @@ final class CaptureCoordinator {
                 } else {
                     image = try await capturer.captureDisplay(chosen.displayID, showsCursor: settings.showCursorInFullscreen)
                 }
+                image = NotchCrop.apply(image, inset: notchInset(chosen.displayID))
             case .window(let window):
                 kind = .window
                 image = try await takeWindow(window, flags: flags, frozen: frozen)
@@ -367,7 +397,8 @@ final class CaptureCoordinator {
             }
             lastSelections.remember(chosen.rect, display: chosen.displayID, screenFrame: chosen.screenFrame)
             shutter()
-            let capture = try await writeFile(image, kind: kind, screenRect: screenRect, displayID: displayID)
+            let capture = try await writeFile(image, kind: kind, screenRect: screenRect, displayID: displayID,
+                                              onPreset: !flags.contains(.shift))
             afterCapture(capture, disposition: disposition)
         }
     }
@@ -377,8 +408,14 @@ final class CaptureCoordinator {
     /// An area whose text goes to the clipboard. The picture is handed over
     /// as it is: no file, no after-capture actions, and another capture can
     /// begin while it is being read.
-    func startText(lineBreaks: Bool? = nil) async {
+    func startText(lineBreaks: Bool? = nil, area: ChosenArea? = nil) async {
         await run {
+            if let area {
+                let picture = try await takeArea(area.rect, displayID: area.displayID, screenFrame: area.screenFrame, frozen: [:])
+                shutter()
+                recognizeText?(picture.image, lineBreaks)
+                return
+            }
             let frozen = await freezeScreen()
             let pixelsTask = showPixels(except: Set(frozen.keys))
             let result = await selection.selectArea()
@@ -395,8 +432,8 @@ final class CaptureCoordinator {
 
     /// Choosing what to record, up to the recording's beginning. Captures
     /// are ignored until then, and can be taken while it goes on.
-    func startRecording() async {
-        await run { await openRecording(from: nil, on: currentDisplay()) }
+    func startRecording(from area: ChosenArea? = nil) async {
+        await run { await openRecording(from: area, on: area.map { ($0.displayID, $0.screenFrame) } ?? currentDisplay()) }
     }
 
     private func openRecording(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect)) async {
@@ -409,8 +446,8 @@ final class CaptureCoordinator {
 
     /// From the area to the thumbnail. Other captures are ignored until it is
     /// over.
-    func startScrolling() async {
-        await run { try await scroll(from: nil, on: currentDisplay()) }
+    func startScrolling(from area: ChosenArea? = nil) async {
+        await run { try await scroll(from: area, on: area.map { ($0.displayID, $0.screenFrame) } ?? currentDisplay()) }
     }
 
     private func scroll(from area: ChosenArea?, on display: (id: CGDirectDisplayID, frame: CGRect), copyOnly: Bool = false) async throws {
@@ -425,27 +462,35 @@ final class CaptureCoordinator {
 
     /// An area selection, then a countdown, then the capture of that area.
     /// Other captures are ignored until it is over.
-    func startSelfTimer(trigger: CaptureTrigger = .menu) async {
+    func startSelfTimer(trigger: CaptureTrigger = .menu, area: ChosenArea? = nil,
+                        disposition: CaptureDisposition = .settings) async {
         await run {
+            // One that is already known counts down at once.
+            if let area {
+                return try await captureAfterCountdown(area.rect, displayID: area.displayID, screenFrame: area.screenFrame,
+                                                       copyOnly: false, onPreset: true, disposition: disposition)
+            }
             let pixelsTask = showPixels(except: [])
             let result = await selection.selectArea()
             pixelsTask?.cancel()
-            let (copyOnly, _) = endOfSelection(trigger)
+            let (copyOnly, flags) = endOfSelection(trigger)
             selection.dismiss()
             guard case let .area(rect, displayID, screenFrame) = result else { return }
-            try await captureAfterCountdown(rect, displayID: displayID, screenFrame: screenFrame, copyOnly: copyOnly)
+            try await captureAfterCountdown(rect, displayID: displayID, screenFrame: screenFrame, copyOnly: copyOnly,
+                                            onPreset: !flags.contains(.shift), disposition: disposition)
         }
     }
 
-    private func captureAfterCountdown(_ rect: CGRect, displayID: CGDirectDisplayID, screenFrame: CGRect, copyOnly: Bool) async throws {
+    private func captureAfterCountdown(_ rect: CGRect, displayID: CGDirectDisplayID, screenFrame: CGRect, copyOnly: Bool,
+                                       onPreset: Bool, disposition: CaptureDisposition = .settings) async throws {
         guard let selfTimer, let (area, frame) = await selfTimer.countDown(settings.selfTimerInterval.seconds, area: rect,
                                                                            displayID: displayID, screenFrame: screenFrame) else { return }
         let image = try await capturer.captureRect(Geometry.displayLocalRect(fromGlobal: area, screenFrame: frame), displayID: displayID,
                                                    showsCursor: settings.showCursorInFullscreen)
         lastSelections.remember(area, display: displayID, screenFrame: frame)
         shutter()
-        let capture = try await writeFile(image, kind: .area, screenRect: area, displayID: displayID)
-        afterCapture(capture, disposition: copyOnly ? .only(.copy) : .settings)
+        let capture = try await writeFile(image, kind: .area, screenRect: area, displayID: displayID, onPreset: onPreset)
+        afterCapture(capture, disposition: copyOnly ? .only(.copy) : disposition)
     }
 
     /// The window list, handed to the overlay when it arrives.
@@ -484,17 +529,28 @@ final class CaptureCoordinator {
         }
     }
 
-    private func writeFile(_ captured: CapturedImage, kind: CaptureKind, screenRect: CGRect?, displayID: CGDirectDisplayID) async throws -> Capture {
+    private func writeFile(_ captured: CapturedImage, kind: CaptureKind, screenRect: CGRect?, displayID: CGDirectDisplayID,
+                           onPreset: Bool = false) async throws -> Capture {
         let id = UUID()
         let url = store.newFileURL(id: id)
         let options = PostProcessOptions(settings: settings)
         let raw = captured.image
         let rawScale = captured.scale
+        let backdrop = onPreset ? backgroundPreset(displayID) : nil
+        let log = log
         // Scaling, colour conversion and PNG encoding of a large display can
         // take a while; keep them off the main thread. The pixels are final
         // from here on: thumbnail, editor, pin and exports all read this file.
         let (image, scale) = try await Task.detached(priority: .userInitiated) { () throws -> (CGImage, CGFloat) in
-            let processed = CapturePostProcessor.process(CapturedImage(image: raw, scale: rawScale), options)
+            var processed = CapturePostProcessor.process(CapturedImage(image: raw, scale: rawScale), options)
+            if let backdrop {
+                // A background that cannot be drawn never costs the capture.
+                do {
+                    processed = try backdrop.applied(to: processed)
+                } catch {
+                    log.error("background preset not applied: \(error.localizedDescription, privacy: .public)")
+                }
+            }
             try ImageFileWriter.writePNG(processed.image, scale: processed.scale, to: url)
             return (processed.image, processed.scale)
         }.value
@@ -584,7 +640,7 @@ final class CaptureCoordinator {
             onSaved?(saved)
             return saved
         } catch {
-            errors.show("The capture could not be saved: \(error.localizedDescription)")
+            errors.show(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
             return capture
         }
     }

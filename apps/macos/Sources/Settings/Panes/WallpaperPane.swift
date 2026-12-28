@@ -5,12 +5,12 @@ struct WallpaperPane: View {
 
     var body: some View {
         Pane {
-            PaneRow("Hidden desktop icons:") {
+            PaneRow(String(localized: .settingsWallpaperHiddenIcons)) {
                 DesktopCoverChoices(settings: settings)
-                PaneNote("What covers the desktop while Hide Desktop Icons is on in the menu bar menu.")
+                PaneNote(String(localized: .settingsWallpaperHiddenIconsNote))
             }
             PaneGap()
-            PaneRow("Window screenshots:") {
+            PaneRow(String(localized: .settingsWallpaperWindowScreenshots)) {
                 HStack(spacing: 16) {
                     ForEach(WindowBackground.allCases, id: \.self) { choice in
                         BackgroundChoice(choice: choice, isSelected: settings.windowBackground == choice) {
@@ -21,17 +21,17 @@ struct WallpaperPane: View {
                 // The row's label lines up with the top of the pictures, not
                 // with their names underneath.
                 .alignmentGuide(.firstTextBaseline) { d in d[.top] + 13 }
-                PaneNote("Hold Shift as you click a window to capture it transparent this once.")
+                PaneNote(String(localized: .settingsWallpaperTransparentNote))
             }
             if settings.windowBackground == .wallpaper {
-                PaneRow("Padding:") {
-                    PaneSlider("Padding", value: $settings.windowPadding, in: 0...1, captions: ["Min", "Default", "Max"])
+                PaneRow(String(localized: .settingsWallpaperPaddingLabel)) {
+                    PaneSlider(String(localized: .settingsWallpaperPadding), value: $settings.windowPadding, in: 0...1, captions: [String(localized: .commonMin), String(localized: .commonDefaultValue), String(localized: .commonMax)])
                 }
             }
             PaneGap()
-            PaneRow("Shadow:") {
-                Toggle("Capture window shadow", isOn: $settings.windowShadow)
-                PaneNote("Hold Option as you click a window to leave its shadow out this once.")
+            PaneRow(String(localized: .settingsShadowLabel)) {
+                Toggle(String(localized: .settingsWallpaperCaptureShadow), isOn: $settings.windowShadow)
+                PaneNote(String(localized: .settingsWallpaperShadowNote))
             }
         }
     }
@@ -43,7 +43,7 @@ private struct DesktopCoverChoices: View {
 
     var body: some View {
         radio(.wallpaper)
-        Toggle("Don’t change the wallpaper when switching spaces", isOn: $settings.keepCoverAcrossSpaces)
+        Toggle(String(localized: .settingsWallpaperKeepAcrossSpaces), isOn: $settings.keepCoverAcrossSpaces)
             .padding(.leading, 18)
             .disabled(settings.desktopCover != .wallpaper)
         radio(.customImage)
@@ -74,14 +74,14 @@ private struct CoverImagePopUp: View {
 
     var body: some View {
         PanePopUp(selection: Binding<URL?>(get: { settings.desktopCoverImage }, set: { if let url = $0 { settings.desktopCoverImage = url } }),
-                  options: (settings.desktopCoverImage.map { [($0.lastPathComponent, Optional($0))] } ?? []) + [("Choose…", nil)],
+                  options: (settings.desktopCoverImage.map { [($0.lastPathComponent, Optional($0))] } ?? []) + [(String(localized: .settingsChooseEllipsis), nil)],
                   onPick: { if $0 == nil { choose() } })
     }
 
     private func choose() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
-        panel.prompt = "Choose"
+        panel.prompt = String(localized: .commonChoose)
         panel.directoryURL = settings.desktopCoverImage?.deletingLastPathComponent()
         ScreenPresence.activateApp()
         if panel.runModal() == .OK, let url = panel.url { settings.desktopCoverImage = url }

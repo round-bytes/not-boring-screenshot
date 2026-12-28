@@ -30,7 +30,7 @@ final class ClickRingsPanel: CapturePanel, MadeForRecordings {
         view.layer?.addSublayer(ring)
         rings.append(ring)
         // With less motion asked for it stands still for as long.
-        if Motion.currentDuration > 0 {
+        if style.isAnimated && Motion.currentDuration > 0 {
             ring.opacity = 0
             Motion.animate(ring, from: ["opacity": 1, "transform.scale": 0.4])
         }
@@ -49,7 +49,8 @@ final class ClickRingsPanel: CapturePanel, MadeForRecordings {
         ring.lineWidth = max((style.size / 12).rounded(), 2)
         ring.path = CGPath(ellipseIn: ring.bounds.insetBy(dx: ring.lineWidth / 2, dy: ring.lineWidth / 2), transform: nil)
         ring.strokeColor = color
-        ring.fillColor = color.copy(alpha: 0.3)
+        ring.fillColor = color.copy(alpha: style.isFilled ? 0.65 : 0.3)
+        if style.isFilled { ring.lineWidth = 0 }
         ring.contentsScale = scale
         return ring
     }

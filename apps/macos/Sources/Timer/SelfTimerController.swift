@@ -62,7 +62,7 @@ final class SelfTimerController: CountingDown {
     private var screenObserver: NSObjectProtocol?
 
     /// `name` is what the countdown is to, for VoiceOver.
-    init(name: String = "Self-Timer", ticker: Ticking? = nil, cancelKey: CancelKeyRegistering = EscapeHotKey(),
+    init(name: String = String(localized: .menuSelfTimer), ticker: Ticking? = nil, cancelKey: CancelKeyRegistering = EscapeHotKey(),
          displays: DisplayIdentifying = SystemDisplays(),
          settle: @escaping () async -> Void = { try? await Task.sleep(for: .milliseconds(50)) }) {
         countdown = CountdownPanel(name: name)

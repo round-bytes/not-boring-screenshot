@@ -14,12 +14,20 @@ use crate::geometry::Rect;
 
 /// Lays the dim over all of `out`; nothing without spotlights.
 pub(crate) fn draw_dim(out: &mut PixmapMut, frame: &Frame, doc: &Document) {
-    let Some((_, strength)) = doc.spotlight_layer() else { return };
-    let Some(mut mask) = Mask::new(out.width(), out.height()) else { return };
+    let Some((_, strength)) = doc.spotlight_layer() else {
+        return;
+    };
+    let Some(mut mask) = Mask::new(out.width(), out.height()) else {
+        return;
+    };
     for a in &doc.annotations {
         if let Shape::Spotlight { rect, form, .. } = a.shape
             && !a.shape.is_degenerate()
-            && let Some(path) = hole(rect.normalised(), form, SPOTLIGHT_CORNER_POINTS * frame.scale)
+            && let Some(path) = hole(
+                rect.normalised(),
+                form,
+                SPOTLIGHT_CORNER_POINTS * frame.scale,
+            )
         {
             mask.fill_path(&path, FillRule::Winding, true, frame.transform);
         }
@@ -27,7 +35,10 @@ pub(crate) fn draw_dim(out: &mut PixmapMut, frame: &Frame, doc: &Document) {
     mask.invert();
     let mut paint = Paint::default();
     paint.set_color_rgba8(0, 0, 0, (strength * 255.0).round() as u8);
-    let Some(whole) = tiny_skia::Rect::from_xywh(0.0, 0.0, out.width() as f32, out.height() as f32) else { return };
+    let Some(whole) = tiny_skia::Rect::from_xywh(0.0, 0.0, out.width() as f32, out.height() as f32)
+    else {
+        return;
+    };
     out.fill_rect(whole, &paint, Transform::identity(), Some(&mask));
 }
 
@@ -39,6 +50,8 @@ fn hole(r: Rect, form: SpotlightForm, radius: f32) -> Option<Path> {
     match form {
         SpotlightForm::RoundedRect => rounded_rect(r, radius),
         SpotlightForm::Rect => rounded_rect(r, 0.0),
-        SpotlightForm::Ellipse => PathBuilder::from_oval(tiny_skia::Rect::from_xywh(r.x, r.y, r.w, r.h)?),
+        SpotlightForm::Ellipse => {
+            PathBuilder::from_oval(tiny_skia::Rect::from_xywh(r.x, r.y, r.w, r.h)?)
+        }
     }
 }

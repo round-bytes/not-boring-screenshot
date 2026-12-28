@@ -35,6 +35,15 @@ enum Typography {
     static let uploadStatus = NSFont.systemFont(ofSize: cardSize, weight: .regular)
     /// The letters cut out of the GIF badge glyph, on its 18-unit square.
     static let gifBadge = NSFont.systemFont(ofSize: 7.6, weight: .heavy)
+    /// The letters on the text style icons, in the fonts the styles set.
+    static let roundedGlyph = rounded(size: 11.5, weight: .semibold)
+    static let monospacedGlyph = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
+
+    /// The rounded system font; the plain one where it has no rounded form.
+    static func rounded(size: CGFloat, weight: NSFont.Weight) -> NSFont {
+        let plain = NSFont.systemFont(ofSize: size, weight: weight)
+        return plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? plain
+    }
     /// The size readout on a pinned image.
     static let pinReadout = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize + 1, weight: .semibold)
 }

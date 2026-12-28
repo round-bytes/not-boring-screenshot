@@ -22,6 +22,8 @@ pub(crate) enum Handle {
     Start,
     /// The `to` end of a line or arrow.
     End,
+    /// The middle of a curved arrow.
+    Bend,
 }
 
 impl Handle {
@@ -32,6 +34,7 @@ impl Handle {
             Handle::Top | Handle::Bottom => CursorKind::ResizeNs,
             Handle::Left | Handle::Right => CursorKind::ResizeEw,
             Handle::Start | Handle::End => CursorKind::Crosshair,
+            Handle::Bend => CursorKind::Move,
         }
     }
 }
@@ -52,7 +55,11 @@ pub(crate) fn corner_handles(r: Rect) -> Vec<(Handle, Point)> {
 /// text. The edges between the corners resize too, without a handle.
 pub(crate) fn shape_handles(shape: &Shape) -> Vec<(Handle, Point)> {
     match shape {
-        Shape::Arrow { from, to } | Shape::Line { from, to } => vec![(Handle::Start, *from), (Handle::End, *to)],
+        Shape::Arrow { from, to, via } => [(Handle::Start, *from), (Handle::End, *to)]
+            .into_iter()
+            .chain(via.map(|via| (Handle::Bend, via)))
+            .collect(),
+        Shape::Line { from, to } => vec![(Handle::Start, *from), (Handle::End, *to)],
         _ => shape.rect().map(corner_handles).unwrap_or_default(),
     }
 }
@@ -115,7 +122,12 @@ pub(crate) fn resize_rect(original: Rect, handle: Handle, delta: Point, keep_asp
 /// `ratio` when there is one: a corner is anchored at the opposite corner
 /// and the larger change wins; an edge scales the other side about the
 /// centre.
-pub(crate) fn resize_rect_to(original: Rect, handle: Handle, delta: Point, ratio: Option<f32>) -> Rect {
+pub(crate) fn resize_rect_to(
+    original: Rect,
+    handle: Handle,
+    delta: Point,
+    ratio: Option<f32>,
+) -> Rect {
     let o = original.normalised();
     let (mut x0, mut y0, mut x1, mut y1) = (o.x, o.y, o.right(), o.bottom());
     let (left, right, top, bottom) = match handle {
@@ -127,7 +139,7 @@ pub(crate) fn resize_rect_to(original: Rect, handle: Handle, delta: Point, ratio
         Handle::Bottom => (false, false, false, true),
         Handle::BottomLeft => (true, false, false, true),
         Handle::Left => (true, false, false, false),
-        Handle::Start | Handle::End => return o,
+        Handle::Start | Handle::End | Handle::Bend => return o,
     };
     if left {
         x0 += delta.x;
@@ -147,10 +159,17 @@ pub(crate) fn resize_rect_to(original: Rect, handle: Handle, delta: Point, ratio
         let vertical = top || bottom;
         if horizontal && vertical {
             // Anchor at the opposite corner; the larger change wins.
-            let anchor = Point::new(if left { o.right() } else { o.x }, if top { o.bottom() } else { o.y });
+            let anchor = Point::new(
+                if left { o.right() } else { o.x },
+                if top { o.bottom() } else { o.y },
+            );
             let corner = Point::new(if left { x0 } else { x1 }, if top { y0 } else { y1 });
             let (mut w, mut h) = ((corner.x - anchor.x).abs(), (corner.y - anchor.y).abs());
-            if w / ratio > h { h = w / ratio } else { w = h * ratio }
+            if w / ratio > h {
+                h = w / ratio
+            } else {
+                w = h * ratio
+            }
             let sx = if corner.x < anchor.x { -1.0 } else { 1.0 };
             let sy = if corner.y < anchor.y { -1.0 } else { 1.0 };
             r = Rect::from_points(anchor, Point::new(anchor.x + sx * w, anchor.y + sy * h));
@@ -167,22 +186,57 @@ pub(crate) fn resize_rect_to(original: Rect, handle: Handle, delta: Point, ratio
 
 /// `original` with `handle` dragged by `delta`; None for shapes without
 /// handles.
-pub(crate) fn resize_shape(original: &Shape, handle: Handle, delta: Point, shift: bool) -> Option<Shape> {
+pub(crate) fn resize_shape(
+    original: &Shape,
+    handle: Handle,
+    delta: Point,
+    shift: bool,
+) -> Option<Shape> {
     let mut shape = original.clone();
     match &mut shape {
-        Shape::Arrow { from, to } | Shape::Line { from, to } => {
+        Shape::Arrow { from, to, via } => {
+            let (moving, fixed) = match handle {
+                Handle::Start => (from, *to),
+                Handle::End => (to, *from),
+                Handle::Bend => {
+                    let via = via.as_mut()?;
+                    *via = Point::new(via.x + delta.x, via.y + delta.y);
+                    return Some(shape);
+                }
+                _ => return None,
+            };
+            let target = Point::new(moving.x + delta.x, moving.y + delta.y);
+            let target = if shift {
+                snap_45(fixed, target)
+            } else {
+                target
+            };
+            // The bend keeps its offset from the middle of the two ends.
+            if let Some(via) = via {
+                *via = Point::new(
+                    via.x + (target.x - moving.x) / 2.0,
+                    via.y + (target.y - moving.y) / 2.0,
+                );
+            }
+            *moving = target;
+        }
+        Shape::Line { from, to } => {
             let (moving, fixed) = match handle {
                 Handle::Start => (from, *to),
                 Handle::End => (to, *from),
                 _ => return None,
             };
             let target = Point::new(moving.x + delta.x, moving.y + delta.y);
-            *moving = if shift { snap_45(fixed, target) } else { target };
+            *moving = if shift {
+                snap_45(fixed, target)
+            } else {
+                target
+            };
         }
         Shape::Rectangle { rect }
         | Shape::Ellipse { rect }
         | Shape::Highlighter { rect }
-        | Shape::Blur { rect }
+        | Shape::Blur { rect, .. }
         | Shape::Pixelate { rect, .. }
         | Shape::BlackOut { rect }
         | Shape::Spotlight { rect, .. } => *rect = resize_rect(*rect, handle, delta, shift),
@@ -203,15 +257,30 @@ mod tests {
 
     #[test]
     fn shift_corner_resize_keeps_the_aspect_ratio() {
-        let r = resize_rect(Rect::new(0., 0., 100., 50.), Handle::BottomRight, Point::new(100., 10.), true);
+        let r = resize_rect(
+            Rect::new(0., 0., 100., 50.),
+            Handle::BottomRight,
+            Point::new(100., 10.),
+            true,
+        );
         assert_eq!(r, Rect::new(0., 0., 200., 100.));
-        let r = resize_rect(Rect::new(0., 0., 100., 50.), Handle::Right, Point::new(100., 0.), true);
+        let r = resize_rect(
+            Rect::new(0., 0., 100., 50.),
+            Handle::Right,
+            Point::new(100., 0.),
+            true,
+        );
         assert_eq!(r, Rect::new(0., -25., 200., 100.));
     }
 
     #[test]
     fn dragging_a_corner_past_its_anchor_flips_the_rect() {
-        let r = resize_rect(Rect::new(10., 10., 100., 50.), Handle::BottomRight, Point::new(-150., 0.), false);
+        let r = resize_rect(
+            Rect::new(10., 10., 100., 50.),
+            Handle::BottomRight,
+            Point::new(-150., 0.),
+            false,
+        );
         assert_eq!(r, Rect::new(-40., 10., 50., 50.));
     }
 }

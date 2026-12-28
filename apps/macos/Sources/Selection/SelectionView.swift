@@ -93,7 +93,8 @@ final class SelectionView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        MainActor.assumeIsolated { controller.mouseMoved(to: NSEvent.mouseLocation) }
+        let commandDown = event.modifierFlags.contains(.command)
+        MainActor.assumeIsolated { controller.mouseMoved(to: NSEvent.mouseLocation, commandDown: commandDown) }
         updateCursor()
     }
 
@@ -129,7 +130,8 @@ final class SelectionView: NSView {
 
     override func flagsChanged(with event: NSEvent) {
         let controlDown = event.modifierFlags.contains(.control)
-        MainActor.assumeIsolated { controller.modifiersChanged(controlDown: controlDown) }
+        let commandDown = event.modifierFlags.contains(.command)
+        MainActor.assumeIsolated { controller.modifiersChanged(controlDown: controlDown, commandDown: commandDown) }
         super.flagsChanged(with: event)
     }
 

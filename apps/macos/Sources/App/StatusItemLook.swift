@@ -21,10 +21,10 @@ enum StatusItemLook: Equatable {
             button.title = ""
             button.toolTip = nil
         case .recording(let time):
-            button.image = Icon.image(.stopRecording, "Stop Recording", for: .menuBar)
+            button.image = Icon.image(.stopRecording, String(localized: .menuStopRecording), for: .menuBar)
             button.title = time ?? ""
             button.font = Typography.menuBarDigits
-            button.toolTip = "Stop Recording"
+            button.toolTip = String(localized: .menuStopRecording)
         }
         button.imageHugsTitle = true
         button.imagePosition = button.title.isEmpty ? .imageOnly : .imageLeading

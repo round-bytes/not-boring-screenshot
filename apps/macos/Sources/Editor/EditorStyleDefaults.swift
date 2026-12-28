@@ -41,7 +41,9 @@ struct EditorStyleDefaults: Equatable {
     /// Longer stored data is not read at all.
     static let maxStoredBytes = 4096
 
-    private static let arrowStyles: [String: ArrowStyle] = ["tapered": .tapered, "straight": .straight, "double": .double]
+    private static let arrowStyles: [String: ArrowStyle] = [
+        "tapered": .tapered, "curved": .curved, "straight": .straight, "double": .double,
+    ]
     private static let counterStyles: [String: CounterStyle] = [
         "numbers": .numbers, "upper_letters": .upperLetters, "lower_letters": .lowerLetters, "roman": .roman,
     ]

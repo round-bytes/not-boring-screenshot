@@ -454,9 +454,12 @@ final class FakeHooks: CaptureHooks {
     func upload(_ capture: Capture) { uploads += 1 }
     func pin(_ capture: Capture) {}
     func trim(_ capture: Capture) {}
-    func isOpenInAnEditor(_ id: UUID) -> Bool { false }
+    var openInEditor: Set<UUID> = []
+    func isOpenInAnEditor(_ id: UUID) -> Bool { openInEditor.contains(id) }
     private(set) var saved: [Capture] = []
     func captureDidSave(_ capture: Capture) { saved.append(capture) }
+    private(set) var rewritten: [Capture] = []
+    func captureWasRewritten(_ capture: Capture) { rewritten.append(capture) }
 }
 
 @MainActor

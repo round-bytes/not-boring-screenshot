@@ -105,6 +105,11 @@ final class AppSettings: ObservableObject {
     @Published var retinaSuffix: Bool { didSet { defaults.set(retinaSuffix, forKey: Key.retinaSuffix) } }
     /// See `NameTemplate`.
     @Published var nameTemplate: String { didSet { defaults.set(nameTemplate, forKey: Key.nameTemplate) } }
+    /// The date and time in a name are of UTC, not of this Mac's time zone.
+    @Published var usesUTCInNames: Bool { didSet { defaults.set(usesUTCInNames, forKey: Key.usesUTCInNames) } }
+    var nameTimeZone: TimeZone { usesUTCInNames ? .gmt : .current }
+    /// What the Mac plays and the microphone become one track when both were recorded.
+    @Published var recordAudioOnOneTrack: Bool { didSet { defaults.set(recordAudioOnOneTrack, forKey: Key.recordAudioOnOneTrack) } }
     /// What `{counter}` gives next.
     @Published var nameCounter: Int { didSet { defaults.set(nameCounter, forKey: Key.nameCounter) } }
     @Published var askForNameAfterCapture: Bool { didSet { defaults.set(askForNameAfterCapture, forKey: Key.askForNameAfterCapture) } }
@@ -148,6 +153,8 @@ final class AppSettings: ObservableObject {
         didSet {
             defaults.set(clickStyle.colorHex, forKey: Key.clickColor)
             defaults.set(Double(clickStyle.size), forKey: Key.clickSize)
+            defaults.set(clickStyle.isFilled, forKey: Key.clickFilled)
+            defaults.set(clickStyle.isAnimated, forKey: Key.clickAnimated)
         }
     }
     @Published var showKeystrokes: Bool { didSet { defaults.set(showKeystrokes, forKey: Key.showKeystrokes) } }
@@ -155,12 +162,28 @@ final class AppSettings: ObservableObject {
         didSet {
             defaults.set(keystrokeStyle.onlyShortcuts, forKey: Key.keystrokesOnlyShortcuts)
             defaults.set(keystrokeStyle.position.rawValue, forKey: Key.keystrokePosition)
+            defaults.set(keystrokeStyle.size.rawValue, forKey: Key.keystrokeSize)
+            defaults.set(keystrokeStyle.theme.rawValue, forKey: Key.keystrokeTheme)
+            defaults.set(keystrokeStyle.blursBackground, forKey: Key.keystrokeBlur)
         }
     }
     @Published var showCamera: Bool { didSet { defaults.set(showCamera, forKey: Key.showCamera) } }
     /// nil is the camera the system prefers.
     @Published var cameraDeviceID: String? { didSet { defaults.set(cameraDeviceID, forKey: Key.cameraDeviceID) } }
     @Published var cameraSize: CameraSize { didSet { defaults.set(cameraSize.rawValue, forKey: Key.cameraSize) } }
+    @Published var cameraShape: CameraShape { didSet { defaults.set(cameraShape.rawValue, forKey: Key.cameraShape) } }
+    /// Banners that arrive meanwhile are left out of the picture.
+    /// Whether links and scripts may drive the app. Off until it is wanted.
+    /// Not Boring Cloud only; Google Drive links have no expiry to set.
+    @Published var cloudLinkExpiry: LinkExpiry { didSet { defaults.set(cloudLinkExpiry.rawValue, forKey: Key.cloudLinkExpiry) } }
+    /// Set while a link password is kept, so an upload can fail instead of
+    /// going out open when the Keychain does not give the password up.
+    @Published var cloudLinkHasPassword: Bool { didSet { defaults.set(cloudLinkHasPassword, forKey: Key.cloudLinkHasPassword) } }
+    @Published var editPointerLater: Bool { didSet { defaults.set(editPointerLater, forKey: Key.editPointerLater) } }
+    @Published var urlAPIEnabled: Bool { didSet { defaults.set(urlAPIEnabled, forKey: Key.urlAPIEnabled) } }
+    @Published var hideNotificationsInRecordings: Bool {
+        didSet { defaults.set(hideNotificationsInRecordings, forKey: Key.hideNotificationsInRecordings) }
+    }
     @Published var maxVideoResolution: VideoResolution { didSet { defaults.set(maxVideoResolution.rawValue, forKey: Key.maxVideoResolution) } }
     @Published var videoFPS: VideoFPS { didSet { defaults.set(videoFPS.rawValue, forKey: Key.videoFPS) } }
     /// Not for a GIF, which has a size of its own.
@@ -203,9 +226,15 @@ final class AppSettings: ObservableObject {
     }
     /// The Background panel's presets, as JSON; checked when read
     /// (`BackgroundStore`).
+    /// The preset every screenshot is placed on; nil for none.
+    @Published var screenshotBackgroundPreset: UUID? {
+        didSet { defaults.set(screenshotBackgroundPreset?.uuidString, forKey: Key.screenshotBackgroundPreset) }
+    }
     @Published var backgroundPresets: Data? { didSet { defaults.set(backgroundPresets, forKey: Key.backgroundPresets) } }
     /// The background applied last, as the core's JSON; checked when read.
     @Published var backgroundLastUsed: String? { didSet { defaults.set(backgroundLastUsed, forKey: Key.backgroundLastUsed) } }
+    /// The annotation colours the user keeps, as hex codes.
+    @Published var favoriteColors: [String] { didSet { defaults.set(favoriteColors, forKey: Key.favoriteColors) } }
     @Published var showColorNames: Bool { didSet { defaults.set(showColorNames, forKey: Key.showColorNames) } }
     @Published var editorAlwaysOnTop: Bool { didSet { defaults.set(editorAlwaysOnTop, forKey: Key.editorAlwaysOnTop) } }
     @Published var editorShowsDockIcon: Bool { didSet { defaults.set(editorShowsDockIcon, forKey: Key.editorShowsDockIcon) } }
@@ -222,6 +251,11 @@ final class AppSettings: ObservableObject {
     }
     /// The actions (shortcut names) the welcome guide moved onto ⇧⌘3, ⇧⌘4
     /// and ⇧⌘5, so choosing "alongside" later can give back their defaults.
+    /// The user asked the app to take macOS's screenshot keys and at least one
+    /// is still held.
+    @Published var wantsSystemShortcuts: Bool {
+        didSet { defaults.set(wantsSystemShortcuts, forKey: Key.wantsSystemShortcuts) }
+    }
     @Published var claimedSystemShortcuts: [String] {
         didSet { defaults.set(claimedSystemShortcuts, forKey: Key.claimedSystemShortcuts) }
     }
@@ -312,6 +346,8 @@ final class AppSettings: ObservableObject {
         selfTimerInterval = defaults.value(forKey: Key.selfTimerInterval, default: SelfTimerInterval.s5)
         retinaSuffix = defaults.bool(forKey: Key.retinaSuffix, default: true)
         nameTemplate = defaults.string(forKey: Key.nameTemplate) ?? NameTemplate.standard.pattern
+        usesUTCInNames = defaults.bool(forKey: Key.usesUTCInNames)
+        recordAudioOnOneTrack = defaults.bool(forKey: Key.recordAudioOnOneTrack)
         nameCounter = defaults.int(forKey: Key.nameCounter, default: 1, in: 0...Int.max)
         askForNameAfterCapture = defaults.bool(forKey: Key.askForNameAfterCapture, default: false)
         clipboardMode = defaults.value(forKey: Key.clipboardMode, default: ClipboardMode.fileAndImage)
@@ -335,13 +371,24 @@ final class AppSettings: ObservableObject {
         highlightClicks = defaults.bool(forKey: Key.highlightClicks, default: false)
         let ring = ClickStyle()
         clickStyle = ClickStyle(colorHex: defaults.string(forKey: Key.clickColor).flatMap { HexColor.color($0) == nil ? nil : $0 } ?? ring.colorHex,
-                                size: defaults.double(forKey: Key.clickSize, default: ring.size, in: ClickStyle.sizes))
+                                size: defaults.double(forKey: Key.clickSize, default: ring.size, in: ClickStyle.sizes),
+                                isFilled: defaults.bool(forKey: Key.clickFilled, default: ring.isFilled),
+                                isAnimated: defaults.bool(forKey: Key.clickAnimated, default: ring.isAnimated))
         showKeystrokes = defaults.bool(forKey: Key.showKeystrokes, default: false)
         keystrokeStyle = KeystrokeStyle(onlyShortcuts: defaults.bool(forKey: Key.keystrokesOnlyShortcuts, default: true),
-                                        position: defaults.value(forKey: Key.keystrokePosition, default: KeystrokePosition.bottomCenter))
+                                        position: defaults.value(forKey: Key.keystrokePosition, default: KeystrokePosition.bottomCenter),
+                                        size: defaults.value(forKey: Key.keystrokeSize, default: KeystrokeSize.medium),
+                                        theme: defaults.value(forKey: Key.keystrokeTheme, default: KeystrokeTheme.automatic),
+                                        blursBackground: defaults.bool(forKey: Key.keystrokeBlur, default: true))
         showCamera = defaults.bool(forKey: Key.showCamera, default: false)
         cameraDeviceID = defaults.string(forKey: Key.cameraDeviceID)
         cameraSize = defaults.value(forKey: Key.cameraSize, default: CameraSize.medium)
+        cameraShape = defaults.value(forKey: Key.cameraShape, default: CameraShape.circle)
+        cloudLinkExpiry = defaults.value(forKey: Key.cloudLinkExpiry, default: LinkExpiry.never)
+        cloudLinkHasPassword = defaults.bool(forKey: Key.cloudLinkHasPassword)
+        editPointerLater = defaults.bool(forKey: Key.editPointerLater)
+        urlAPIEnabled = defaults.bool(forKey: Key.urlAPIEnabled, default: false)
+        hideNotificationsInRecordings = defaults.bool(forKey: Key.hideNotificationsInRecordings, default: false)
         let gif = GIFOptions()
         maxVideoResolution = defaults.value(forKey: Key.maxVideoResolution, default: VideoResolution.original)
         videoFPS = defaults.value(forKey: Key.videoFPS, default: VideoFPS.f60)
@@ -359,14 +406,17 @@ final class AppSettings: ObservableObject {
         canvasAutoExpand = defaults.bool(forKey: Key.canvasAutoExpand, default: false)
         backgroundRememberOpen = defaults.bool(forKey: Key.backgroundRememberOpen, default: false)
         backgroundPanelWasOpen = defaults.bool(forKey: Key.backgroundPanelWasOpen, default: false)
+        screenshotBackgroundPreset = defaults.string(forKey: Key.screenshotBackgroundPreset).flatMap(UUID.init(uuidString:))
         backgroundPresets = defaults.data(forKey: Key.backgroundPresets)
         backgroundLastUsed = defaults.string(forKey: Key.backgroundLastUsed)
+        favoriteColors = defaults.stringArray(forKey: Key.favoriteColors) ?? []
         showColorNames = defaults.bool(forKey: Key.showColorNames, default: false)
         editorAlwaysOnTop = defaults.bool(forKey: Key.editorAlwaysOnTop, default: false)
         editorShowsDockIcon = defaults.bool(forKey: Key.editorShowsDockIcon, default: true)
         hasCompletedOnboarding = defaults.bool(forKey: Key.hasCompletedOnboarding, default: false)
         onboardingStep = defaults.string(forKey: Key.onboardingStep).flatMap(OnboardingStep.init(rawValue:))
         onboardingRelaunching = defaults.bool(forKey: Key.onboardingRelaunching, default: false)
+        wantsSystemShortcuts = defaults.bool(forKey: Key.wantsSystemShortcuts, default: false)
         claimedSystemShortcuts = defaults.stringArray(forKey: Key.claimedSystemShortcuts) ?? []
         lastSelections = defaults.data(forKey: Key.lastSelections).flatMap { try? JSONDecoder().decode([PreviousArea].self, from: $0) } ?? []
         lastRecordingSelections = defaults.data(forKey: Key.lastRecordingSelections)
@@ -448,6 +498,7 @@ final class AppSettings: ObservableObject {
         static let lastSelections = "lastSelections"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
         static let onboardingStep = "onboardingStep"
+        static let wantsSystemShortcuts = "wantsSystemShortcuts"
         static let claimedSystemShortcuts = "claimedSystemShortcuts"
         static let onboardingRelaunching = "onboardingRelaunching"
         static let playSounds = "playSounds"
@@ -486,6 +537,8 @@ final class AppSettings: ObservableObject {
         static let selfTimerInterval = "selfTimerInterval"
         static let retinaSuffix = "retinaSuffix"
         static let nameTemplate = "nameTemplate"
+        static let usesUTCInNames = "usesUTCInNames"
+        static let recordAudioOnOneTrack = "recordAudioOnOneTrack"
         static let nameCounter = "nameCounter"
         static let askForNameAfterCapture = "askForNameAfterCapture"
         static let clipboardMode = "clipboardMode"
@@ -511,10 +564,21 @@ final class AppSettings: ObservableObject {
         static let clickSize = "clickSize"
         static let showKeystrokes = "showKeystrokes"
         static let keystrokesOnlyShortcuts = "keystrokesOnlyShortcuts"
+        static let keystrokeBlur = "keystrokeBlur"
         static let keystrokePosition = "keystrokePosition"
         static let showCamera = "showCamera"
         static let cameraDeviceID = "cameraDeviceID"
         static let cameraSize = "cameraSize"
+        static let cameraShape = "cameraShape"
+        static let clickFilled = "clickFilled"
+        static let clickAnimated = "clickAnimated"
+        static let keystrokeSize = "keystrokeSize"
+        static let keystrokeTheme = "keystrokeTheme"
+        static let cloudLinkExpiry = "cloudLinkExpiry"
+        static let cloudLinkHasPassword = "cloudLinkHasPassword"
+        static let editPointerLater = "editPointerLater"
+        static let urlAPIEnabled = "urlAPIEnabled"
+        static let hideNotificationsInRecordings = "hideNotificationsInRecordings"
         static let maxVideoResolution = "maxVideoResolution"
         static let videoFPS = "videoFPS"
         static let scaleRetinaVideosTo1x = "scaleRetinaVideosTo1x"
@@ -532,8 +596,10 @@ final class AppSettings: ObservableObject {
         static let canvasAutoExpand = "canvasAutoExpand"
         static let backgroundRememberOpen = "backgroundRememberOpen"
         static let backgroundPanelWasOpen = "backgroundPanelWasOpen"
+        static let screenshotBackgroundPreset = "screenshotBackgroundPreset"
         static let backgroundPresets = "backgroundPresets"
         static let backgroundLastUsed = "backgroundLastUsed"
+        static let favoriteColors = "favoriteColors"
         static let showColorNames = "showColorNames"
         static let editorAlwaysOnTop = "editorAlwaysOnTop"
         static let editorShowsDockIcon = "editorShowsDockIcon"

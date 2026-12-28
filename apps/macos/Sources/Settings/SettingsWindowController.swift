@@ -7,16 +7,16 @@ enum SettingsTab: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .general: return "General"
-        case .wallpaper: return "Wallpaper"
-        case .shortcuts: return "Shortcuts"
-        case .quickAccess: return "Quick Access"
-        case .recording: return "Recording"
-        case .screenshots: return "Screenshots"
-        case .annotate: return "Annotate"
-        case .cloud: return "Cloud"
-        case .advanced: return "Advanced"
-        case .about: return "About"
+        case .general: return String(localized: .settingsTabGeneral)
+        case .wallpaper: return String(localized: .settingsTabWallpaper)
+        case .shortcuts: return String(localized: .settingsTabShortcuts)
+        case .quickAccess: return String(localized: .settingsTabQuickAccess)
+        case .recording: return String(localized: .settingsTabRecording)
+        case .screenshots: return String(localized: .settingsTabScreenshots)
+        case .annotate: return String(localized: .settingsTabAnnotate)
+        case .cloud: return String(localized: .settingsTabCloud)
+        case .advanced: return String(localized: .settingsTabAdvanced)
+        case .about: return String(localized: .settingsTabAbout)
         }
     }
 
@@ -102,7 +102,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         case .wallpaper: return AnyView(WallpaperPane(settings: settings))
         case .shortcuts:
             return AnyView(ShortcutsPane(editorShortcuts: environment.editorShortcuts, recordingShortcuts: environment.recordingShortcuts,
-                                         scrollingShortcuts: environment.scrollingShortcuts, isCloudAvailable: environment.isCloudAvailable, settings: settings))
+                                         scrollingShortcuts: environment.scrollingShortcuts, isCloudAvailable: environment.isCloudAvailable, settings: settings,
+                                         takeSystemKeys: { environment.onboarding.takeSystemKeys() }))
         case .quickAccess:
             return AnyView(QuickAccessPane(settings: settings, isCloudAvailable: environment.isCloudAvailable))
         case .screenshots: return AnyView(ScreenshotsPane(settings: settings))

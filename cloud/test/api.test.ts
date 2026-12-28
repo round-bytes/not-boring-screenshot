@@ -121,11 +121,12 @@ describe("creating uploads", () => {
     expect(basedBody.link).toBe(`https://shots.example.com/${basedBody.id}`);
   });
 
-  it("accepts exactly the six listed types", async () => {
+  it("accepts exactly the seven listed types", async () => {
     for (const type of [
       "image/png",
       "image/jpeg",
       "image/heic",
+      "image/webp",
       "image/gif",
       "video/mp4",
       "video/quicktime",

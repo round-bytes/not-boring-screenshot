@@ -57,8 +57,8 @@ struct Capture: Identifiable, Equatable {
     /// The same capture after its session file was rewritten with new pixels
     /// (`pixelSize` may change with a crop). The saved location becomes
     /// stale.
-    func rewritten(pixelSize: CGSize) -> Capture {
-        var c = Capture(id: id, fileURL: fileURL, pixelSize: pixelSize, scale: scale, kind: kind, screenRect: screenRect,
+    func rewritten(pixelSize: CGSize, scale newScale: CGFloat? = nil) -> Capture {
+        var c = Capture(id: id, fileURL: fileURL, pixelSize: pixelSize, scale: newScale ?? scale, kind: kind, screenRect: screenRect,
                         displayID: displayID, createdAt: createdAt, savedURL: nil, media: media, duration: duration)
         c.staleSavedURL = savedURL ?? staleSavedURL
         return c
@@ -126,9 +126,9 @@ enum CaptureError: Error, Equatable {
 extension CaptureError: LocalizedError {
     var errorDescription: String? {
         switch self {
-        case .permissionDenied: return "Screen Recording permission is required to capture the screen."
-        case .displayNotFound: return "The display could not be found. It may have been disconnected."
-        case .windowNotFound: return "The window could not be found. It may have closed."
+        case .permissionDenied: return String(localized: .errorPermissionDenied)
+        case .displayNotFound: return String(localized: .errorDisplayNotFound)
+        case .windowNotFound: return String(localized: .errorWindowNotFound)
         case .failed(let message): return message
         }
     }

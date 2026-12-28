@@ -45,6 +45,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     var pasteboard: NSPasteboard = .general
     /// The private pasteboard type of one copied annotation.
     static let annotationType = NSPasteboard.PasteboardType("com.roundbytes.notboringscreenshot.annotation")
+    /// Finds the text for the highlighter; tests replace it.
+    var textLineFinder: TextLineFinding = VisionTextLineFinder()
+    private(set) var textLineSearch: Task<Void, Never>?
     /// Runs the print panel; tests replace it.
     var runPrint: (NSPrintOperation) -> Void = { operation in
         if ScreenPresence.isEnabled { operation.run() }
@@ -99,6 +102,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     /// Where each added image's pixels were read: read again from there
     /// when an undo brings back one the session let go.
     private(set) var addedImageSources: [String: URL] = [:]
+    /// The project file this window came from or was last saved as: Save
+    /// writes there.
+    private(set) var projectURL: URL?
     /// Added images whose pixels could not be read again, not retried.
     private var unreadableAddedImages: Set<String> = []
     /// A slider drag or the colour panel is changing the background: the
@@ -162,7 +168,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         let window = EditorWindow(contentRect: NSRect(origin: .zero, size: Self.minimumSize),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-        window.title = "Annotate"
+        window.title = String(localized: .editorAnnotate)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -175,6 +181,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         window.shortcutHandler = { [weak self] event in self?.handleShortcut(event) ?? false }
         shortcutObserver = self.shortcuts.didChange.sink { [weak self] in self?.updateToolTips() }
         topBar.delegate = self
+        topBar.favorites = settings
         topBar.cropDelegate = self
         showsColorNames = settings?.showColorNames ?? false
         canvas.delegate = self
@@ -323,11 +330,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         for info in EditorTools.all {
             topBar.setToolTip(tip(info.name, info.command), for: info.tool)
         }
-        topBar.panelButtons[.background]?.body.toolTip = tip("Background", .backgroundTool)
-        topBar.panelButtons[.addScreenshot]?.body.toolTip = tip("Add Screenshot", .addScreenshot)
-        bottomBar.pinButton.body.toolTip = tip("Pin to the Screen", .pin)
-        bottomBar.copyButton.body.toolTip = tip("Copy", .copyScreenshot)
-        bottomBar.uploadButton.body.toolTip = tip("Upload", .upload)
+        topBar.panelButtons[.background]?.body.toolTip = tip(String(localized: .backgroundTitle), .backgroundTool)
+        topBar.panelButtons[.addScreenshot]?.body.toolTip = tip(String(localized: .editorAddScreenshot), .addScreenshot)
+        bottomBar.pinButton.body.toolTip = tip(String(localized: .commonPinToScreen), .pin)
+        bottomBar.copyButton.body.toolTip = tip(String(localized: .commonCopy), .copyScreenshot)
+        bottomBar.uploadButton.body.toolTip = tip(String(localized: .commonUpload), .upload)
     }
 
     /// The tooltip of a tool's segment, or of the Crop button (tests).
@@ -349,6 +356,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         let previous = editor.tool()
         let restored = toolStyles[tool] ?? lastStyleDefaults?.applied(to: editor.style())
         canvas.handle(editor.setTool(tool: tool))
+        if tool == .highlighter { findTextLines() }
         if tool != previous, Self.remembersOptions(tool) {
             canvas.handle(editor.clearSelection())
             if let restored { canvas.handle(editor.setStyle(style: restored)) }
@@ -358,6 +366,20 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
             toolStyles[tool] = editor.style()
         }
         refreshControls()
+    }
+
+    /// The highlighter takes the height of the text it runs along. The text
+    /// is looked for once, when the tool is first picked.
+    private func findTextLines() {
+        guard textLineSearch == nil,
+              let image = ImageCodec.makeImage(rgba: decoded.rgba, width: decoded.width, height: decoded.height,
+                                               colorSpace: decoded.colorSpace) else { return }
+        textLineSearch = Task { [weak self, textLineFinder] in
+            let lines = await textLineFinder.lines(in: image)
+            self?.editor.setTextLines(lines: lines.map {
+                FfiRect(x: Float($0.minX), y: Float($0.minY), w: Float($0.width), h: Float($0.height))
+            })
+        }
     }
 
     /// The tools whose options are remembered: all but Move and Crop.
@@ -705,7 +727,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
             view.image = image
             view.imageScaling = .scaleProportionallyUpOrDown
             let operation = NSPrintOperation(view: view, printInfo: info)
-            operation.jobTitle = self.capture.savedName ?? "Screenshot"
+            operation.jobTitle = self.capture.savedName ?? String(localized: .editorScreenshot)
             self.runPrint(operation)
         }
     }
@@ -792,6 +814,15 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     }
 
     // MARK: CanvasViewDelegate
+
+    /// Each dropped picture becomes an image object where it was let go,
+    /// those after the first a little further down and right.
+    func canvas(_ canvas: CanvasView, dropped pictures: [URL], at point: FfiPoint) {
+        for (i, url) in pictures.prefix(AddScreenshot.maxImages).enumerated() {
+            let step = Float(i) * 24 * Float(decoded.scale)
+            addImage(id: "file-" + UUID().uuidString, url: url, scale: nil, at: FfiPoint(x: point.x + step, y: point.y + step))
+        }
+    }
 
     func canvasDidChange(_ canvas: CanvasView) {
         refreshControls()
@@ -910,11 +941,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     private func backgroundWallpapers() -> [BackgroundWallpaper] {
         var list: [BackgroundWallpaper] = []
         if let url = desktopPictureURL(), let thumbnail = thumbnail(for: url) {
-            list.append(BackgroundWallpaper(id: Self.desktopImageID, name: "Desktop Picture", thumbnail: thumbnail, removable: false))
+            list.append(BackgroundWallpaper(id: Self.desktopImageID, name: String(localized: .editorDesktopPicture), thumbnail: thumbnail, removable: false))
         }
         for url in backgroundStore.addedImages {
             guard let thumbnail = thumbnail(for: url) else { continue }
-            list.append(BackgroundWallpaper(id: url.lastPathComponent, name: "Added Image", thumbnail: thumbnail, removable: true))
+            list.append(BackgroundWallpaper(id: url.lastPathComponent, name: String(localized: .editorAddedImage), thumbnail: thumbnail, removable: true))
         }
         return list
     }
@@ -1020,7 +1051,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         panel.allowedContentTypes = [.png, .jpeg]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.prompt = "Add"
+        panel.prompt = String(localized: .commonAdd)
         ScreenPresence.beginSheet(panel, for: window) { response in add(response == .OK ? panel.url : nil) }
     }
 
@@ -1046,13 +1077,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         if let askPresetName { return askPresetName(save) }
         guard let window else { return }
         let alert = NSAlert()
-        alert.messageText = "Save Preset"
-        alert.informativeText = "The background's settings are kept under this name in Presets."
+        alert.messageText = String(localized: .backgroundSavePreset)
+        alert.informativeText = String(localized: .editorPresetDetail)
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 22))
-        field.placeholderString = "Name"
+        field.placeholderString = String(localized: .editorPresetName)
         alert.accessoryView = field
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: .commonSaveShort))
+        alert.addButton(withTitle: String(localized: .commonCancel))
         alert.window.initialFirstResponder = field
         ScreenPresence.beginSheet(alert, for: window) { response in
             save(response == .alertFirstButtonReturn ? field.stringValue : nil)
@@ -1132,7 +1163,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         panel.allowedContentTypes = AddScreenshot.fileTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.prompt = "Add"
+        panel.prompt = String(localized: .commonAdd)
         ScreenPresence.beginSheet(panel, for: window) { response in add(response == .OK ? panel.url : nil) }
     }
 
@@ -1150,9 +1181,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         return AddedImageLoader.pixels(at: other.fileURL, space: decoded.colorSpace, scale: other.scale)
     }
 
-    /// Reads the image at `url` and places it right of the canvas as one
-    /// undo step; a refusal says why.
-    private func addImage(id: String, url: URL, scale: CGFloat?, from other: Capture? = nil) {
+    /// Reads the image at `url` and places it right of the canvas, or centred
+    /// on `point`, as one undo step; a refusal says why.
+    private func addImage(id: String, url: URL, scale: CGFloat?, from other: Capture? = nil, at point: FfiPoint? = nil) {
         finishTextEditing()
         endBackgroundAdjust()
         guard editor.tool() != .crop else { return }
@@ -1160,30 +1191,31 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         switch other.map(pixels(of:)) ?? AddedImageLoader.pixels(at: url, space: decoded.colorSpace, scale: scale) {
         case .success(let read): pixels = read
         case .failure(.tooLarge): return report(Self.addedImageTooLarge)
-        case .failure(.unreadable): return report("\(url.lastPathComponent) could not be read as an image.")
+        case .failure(.unreadable): return report(String(localized: .errorImageUnreadable(name: url.lastPathComponent)))
         }
         do {
-            let event = try editor.addImage(id: id, rgba: pixels.data, width: UInt32(pixels.width), height: UInt32(pixels.height),
-                                            scale: Float(pixels.scale))
+            let (width, height, factor) = (UInt32(pixels.width), UInt32(pixels.height), Float(pixels.scale))
+            let event = try point.map { try editor.addImageAt(id: id, rgba: pixels.data, width: width, height: height, scale: factor, at: $0) }
+                ?? editor.addImage(id: id, rgba: pixels.data, width: width, height: height, scale: factor)
             // Changed pixels are held under another id.
             let held = editor.selectedImage() ?? id
             addedImageSources[held] = url
             unreadableAddedImages.remove(held)
             canvas.handle(event)
         } catch EditorError.TooManyImages {
-            report("A screenshot can hold at most \(AddScreenshot.maxImages) added images.")
+            report(String(localized: .errorTooManyAddedImages(count: AddScreenshot.maxImages)))
         } catch EditorError.ImageTooLarge {
             report(Self.addedImageTooLarge)
         } catch EditorError.NoRoomForImage {
-            report("There is no room left beside the canvas for another image.")
+            report(String(localized: .errorNoRoomBesideCanvas))
         } catch {
-            report("\(url.lastPathComponent) could not be added.")
+            report(String(localized: .errorImageNotAdded(name: url.lastPathComponent)))
         }
         refreshControls()
         returnKeyboardToCanvas()
     }
 
-    private static let addedImageTooLarge = "Images over \(AddScreenshot.maxSide) pixels on a side can’t be added."
+    private static let addedImageTooLarge = String(localized: .errorAddedImageTooLarge(size: String(AddScreenshot.maxSide)))
 
     /// After an undo, a redo or a reopen the document may name an added
     /// image the session let go: it is read again from where it came from
@@ -1234,7 +1266,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
                     self.host?.editorDidFlatten(flattened)
                     then(flattened)
                 case .failure(let error):
-                    self.host?.showError("The annotated image could not be written: \(error.localizedDescription)")
+                    self.host?.showError(String(localized: .errorAnnotatedNotWritten(error: error.localizedDescription)))
                 }
             }
         }
@@ -1248,7 +1280,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         do {
             try EditorExport.flatten(editor: editor, decoded: decoded, to: capture.fileURL)
         } catch {
-            host?.showError("The annotated image could not be written: \(error.localizedDescription)")
+            host?.showError(String(localized: .errorAnnotatedNotWritten(error: error.localizedDescription)))
             return nil
         }
         capture = flattenedCapture()
@@ -1276,7 +1308,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     }
 
     @objc func saveCapture(_ sender: Any?) {
-        flatten { [weak self] capture in self?.save(capture, askingWhere: false) }
+        flatten { [weak self] capture in
+            guard let self else { return }
+            if let projectURL { writeProject(to: projectURL) } else { save(capture, askingWhere: false) }
+        }
     }
 
     @objc func saveCaptureAs(_ sender: Any?) {
@@ -1286,7 +1321,27 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     private func save(_ capture: Capture, askingWhere: Bool) {
         if let saved = host?.editorSave(capture, askingWhere: askingWhere) {
             self.capture = saved
+            projectURL = nil
         }
+    }
+
+    /// Saves everything, still editable, as a project at `url`. The capture
+    /// does not count as saved: no image file was written.
+    func writeProject(to url: URL) {
+        resupplyAddedImages()
+        do {
+            try ProjectFile(editor: editor, decoded: decoded).write(to: url)
+            projectURL = url
+        } catch {
+            host?.showError(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
+        }
+    }
+
+    /// This window shows the project at `url`; `pictures` are files of its
+    /// added images, read again should the session let one go.
+    func adoptProject(at url: URL, pictures: [String: URL]) {
+        projectURL = url
+        addedImageSources.merge(pictures) { $1 }
     }
 
     @objc func uploadCapture(_ sender: Any?) {
@@ -1420,5 +1475,27 @@ final class EditorWindow: NSWindow {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if shortcutHandler?(event) == true { return true }
         return super.performKeyEquivalent(with: event)
+    }
+
+    // A window answers `undo:` and `redo:` from its own undo manager, which
+    // holds none of the drawings, and it is asked before the controller. So
+    // they are handed on, except while a text box is being typed in.
+    private var drawings: EditorWindowController? { windowController as? EditorWindowController }
+    private var typing: UndoManager? { (firstResponder as? NSText)?.undoManager }
+
+    @objc func undo(_ sender: Any?) {
+        if let typing { typing.undo() } else { drawings?.undo(sender) }
+    }
+
+    @objc func redo(_ sender: Any?) {
+        if let typing { typing.redo() } else { drawings?.redo(sender) }
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(EditorMenuActions.undo(_:)): typing?.canUndo ?? drawings?.validateMenuItem(menuItem) ?? false
+        case #selector(EditorMenuActions.redo(_:)): typing?.canRedo ?? drawings?.validateMenuItem(menuItem) ?? false
+        default: super.validateMenuItem(menuItem)
+        }
     }
 }

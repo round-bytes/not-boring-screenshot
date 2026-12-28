@@ -102,14 +102,29 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     let sound: SoundPlaying
     private lazy var desktopIcons = DesktopIconsController(settings: settings)
     private(set) lazy var notices = NoticeController()
+    /// The preset Settings › Screenshots chose, with the picture its image
+    /// fill needs; the desktop picture is the captured display's.
+    private func screenshotBackdrop(on displayID: CGDirectDisplayID) -> PresetBackdrop? {
+        guard let id = settings.screenshotBackgroundPreset,
+              let preset = backgrounds.presets.first(where: { $0.id == id }) else { return nil }
+        var backdrop = PresetBackdrop(background: preset.background)
+        if case .image(let image) = preset.background.fill {
+            backdrop.imageFile = image == EditorWindowController.desktopImageID
+                ? SystemWallpaper().desktopImageURL(for: NSScreen.screens.first { $0.displayID == displayID })
+                : backgrounds.url(forImage: image)
+        }
+        return backdrop
+    }
+
     private lazy var textCapture = TextCapture(settings: settings, pasteboard: pasteboard, notice: notices)
-    private lazy var coordinator: CaptureCoordinator = {
+    private(set) lazy var coordinator: CaptureCoordinator = {
         let coordinator = CaptureCoordinator(
             capturer: SCKScreenCapturer(hidesDesktopIcons: { [settings] in settings.hideDesktopIconsWhileCapturing }), permission: permission, permissionUI: self,
             selection: selection, presenter: self, errors: errors,
             store: store, settings: settings, actions: actions,
             currentDisplay: { AppEnvironment.displayUnderPointer() }, sound: sound, wallpaper: SystemWallpaper(),
             allInOne: AllInOneController(overlay: selection), selfTimer: SelfTimerController(), recording: recordingFlow, scrolling: scrollingFlow,
+            backgroundPreset: { [weak self] in self?.screenshotBackdrop(on: $0) },
             recognizeText: { [weak self] in self?.textCapture.begin($0, lineBreaks: $1) },
             namePrompt: namePrompt)
         coordinator.onCaptured = { [weak self] in self?.recordCapture($0, disposition: $1) }
@@ -121,17 +136,25 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private(set) lazy var settingsWindow = SettingsWindowController(environment: self)
     /// The welcome guide. Created at launch (in `start`), so it knows whether
     /// the permission was granted before this process began.
-    private(set) lazy var onboarding = OnboardingModel(permission: permission, settings: settings)
+    private(set) lazy var onboarding = OnboardingModel(permission: permission, settings: settings, offersCloud: isCloudAvailable)
     private lazy var onboardingWindow = OnboardingWindowController(
         model: onboarding,
         onOpen: { [weak self] in self?.regularWindowDidOpen() },
-        onClose: { [weak self] in self?.regularWindowDidClose() }
+        onClose: { [weak self] in self?.regularWindowDidClose() },
+        setUpCloud: { [weak self] kind in
+            self?.settings.uploadDestination = kind
+            self?.showCloudSettings()
+        }
     )
     private lazy var historyWindow = HistoryWindowController(
         history: history, isOff: { [settings] in settings.historyRetention == .never },
         perform: { [weak self] in self?.perform($0, on: $1) },
-        openSettings: { [weak self] in self?.settingsWindow.show(tab: .advanced) },
-        onOpen: { [weak self] in self?.regularWindowDidOpen() }, onClose: { [weak self] in self?.regularWindowDidClose() })
+        openSettings: { [weak self] in self?.settingsWindow.show(tab: .advanced) })
+    /// The app in front, when it is not this one; tests answer.
+    var frontmostApp: () -> String? = {
+        let app = NSWorkspace.shared.frontmostApplication
+        return app?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : app?.bundleIdentifier
+    }
     let inputs: RecordingInputs
     /// What macOS lets a recording use, for the record bar and Settings.
     let recordingAccess: RecordingAccess
@@ -139,7 +162,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Chooses what to record and shows the recording going on.
     private(set) lazy var recordingFlow: RecordingFlow = {
         let flow = RecordingFlow(session: recorder, overlay: selection, settings: settings, shortcuts: recordingShortcuts,
-                                 inputs: inputs, access: recordingAccess, notices: notices)
+                                 inputs: inputs, access: recordingAccess, notices: notices,
+                                 tracker: AppDelegate.isRunningTests ? nil : SystemClicks(),
+                                 focus: AppDelegate.isRunningTests ? nil : ShortcutsFocus(),
+                                 pointer: AppDelegate.isRunningTests ? nil : { NSEvent.mouseLocation })
         flow.chooser.onOpenSettings = { [weak self] in self?.settingsWindow.show(tab: .recording) }
         return flow
     }()
@@ -152,7 +178,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     lazy var scrolls: ScrollSending = SystemScrolls()
     private(set) lazy var scrollingFlow: ScrollingFlow = {
         scrollingSession.onNotice = { [weak self] in
-            self?.notices.show(Notice(title: "Scrolling Capture", detail: $0, role: .captureScrolling, seconds: 8, lines: 4))
+            self?.notices.show(Notice(title: String(localized: .noticeScrollingCapture), detail: $0, role: .captureScrolling, seconds: 8, lines: 4))
         }
         return ScrollingFlow(session: scrollingSession, overlay: selection, shortcuts: scrollingShortcuts,
                              autoScroll: AutoScrollSwitch(settings, permission: scrolls, notices: notices), scrolls: scrolls, keys: scrollingKeys, mayStart: { [weak self] in
@@ -238,7 +264,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         _ = selection
         AllInOneShortcut.moveFromWindow(in: KeyboardShortcutsStore(), settings: settings)
         registerShortcuts()
-        _ = onboarding
+        onboarding.resumeWaitingForSystemKeys()
         if OnboardingModel.shouldShowAtLaunch(settings: settings) {
             onboarding.start(at: nil)
             onboardingWindow.show()
@@ -339,7 +365,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             madeRecorder = newValue
             newValue.onFinished = { [weak self] in self?.recordingFinished($0, for: $1) }
             newValue.onNotice = { [weak self] in
-                self?.notices.show(Notice(title: "Screen Recording", detail: $0, role: .record, seconds: 8, lines: 4))
+                self?.notices.show(Notice(title: String(localized: .noticeScreenRecording), detail: $0, role: .record, seconds: 8, lines: 4))
             }
         }
     }
@@ -379,7 +405,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
 
     private func suggestVideo(insteadOf movie: Capture) {
         guard let duration = movie.duration, duration.rounded() > Self.longGIF else { return }
-        notices.show(Notice(title: "Long GIF", detail: "GIFs longer than a minute get very large. A video is smaller and looks better.",
+        notices.show(Notice(title: String(localized: .noticeLongGif), detail: String(localized: .noticeLongGifDetail),
                             role: .recordGIF, seconds: 8))
     }
 
@@ -393,7 +419,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             if history.contains(gif.id) { recordCapture(gif) }
         case .failed(let error):
             capture = movie
-            notices.show(Notice(title: "GIF Not Made", detail: "The recording was kept as a video. \(error.localizedDescription)", role: .recordGIF,
+            notices.show(Notice(title: String(localized: .noticeGifNotMade), detail: String(localized: .noticeGifNotMadeDetail(error: error.localizedDescription)), role: .recordGIF,
                                 seconds: 8, lines: 4))
         }
         quickAccess.update(capture)
@@ -418,10 +444,10 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// The question asked before quitting while `count` captures upload.
     static func quitWhileUploadingAlert(count: Int) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = count == 1 ? "An upload is still running" : "\(count) uploads are still running"
-        alert.informativeText = count == 1 ? "Quitting stops it, and no link is copied." : "Quitting stops them, and no links are copied."
-        alert.addButton(withTitle: "Quit").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = String(localized: .alertUploadsRunning(count: count))
+        alert.informativeText = String(localized: count == 1 ? .alertUploadsRunningDetailOne : .alertUploadsRunningDetailMany)
+        alert.addButton(withTitle: String(localized: .alertQuit)).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: .commonCancel))
         return alert
     }
 
@@ -480,7 +506,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Remembers a finished capture in the history, unless it was only
     /// copied, and a screenshot for the "Last Screenshot" actions.
     func recordCapture(_ capture: Capture, disposition: CaptureDisposition = .settings) {
-        if disposition != .only(.copy) { history.record(capture, name: names.name(for: capture)) }
+        if disposition != .only(.copy) { history.record(capture, name: names.name(for: capture), sourceApp: frontmostApp()) }
         guard !capture.media.isRecording else { return }
         recentCaptures.removeAll { $0.id == capture.id }
         recentCaptures.append(capture)
@@ -543,7 +569,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             case .delete, .showInFinder: break
             }
         } catch {
-            errors.show("The capture could not be used: \(error.localizedDescription)")
+            errors.show(String(localized: .errorCaptureUnusable(error: error.localizedDescription)))
         }
     }
 
@@ -596,7 +622,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             editorOrder.append(capture.id)
             controller.show()
         } catch {
-            errors.show("The capture could not be opened for editing: \(error.localizedDescription)")
+            errors.show(String(localized: .errorCaptureNotEditable(error: error.localizedDescription)))
         }
     }
 
@@ -621,7 +647,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
                 controller.show()
             } catch {
                 guard openingTrims.remove(capture.id) != nil else { return }
-                errors.show("The recording could not be opened for trimming: \(error.localizedDescription)")
+                errors.show(String(localized: .errorRecordingNotTrimmable(error: error.localizedDescription)))
             }
         }
     }
@@ -707,9 +733,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     static func notice(for status: CardStatus) -> Notice? {
         switch status {
         case .done(_, let isPublic):
-            return Notice(title: "Link copied", detail: isPublic ? "" : "The link is private.", role: .upload)
+            return Notice(title: String(localized: .noticeLinkCopied), detail: isPublic ? "" : String(localized: .noticeLinkPrivate), role: .upload)
         case .failed(let message):
-            return Notice(title: "Upload failed", detail: message, role: .upload, seconds: 8)
+            return Notice(title: String(localized: .noticeUploadFailed), detail: message, role: .upload, seconds: 8)
         case .idle, .making, .uploading:
             return nil
         }
@@ -790,9 +816,14 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         guard let capture = lastScreenshot() else { return beep() }
         annotate(capture)
     }
-    /// Copies a PNG or JPEG into the session folder and opens it in the editor.
+    /// Copies a PNG or JPEG into the session folder and opens it in the
+    /// editor, or opens a project.
     func openImage() {
-        guard let url = ImageImporter.chooseFile(prompt: "Open") else { return }
+        guard let url = ImageImporter.chooseFile(prompt: String(localized: .commonOpen), also: [ProjectFile.type]) else { return }
+        if ProjectFile.isProject(url) {
+            openProject(at: url)
+            return
+        }
         do {
             let capture = try ImageImporter.importImage(at: url, into: store, displayID: Self.displayUnderPointer().id)
             annotate(capture)
@@ -801,8 +832,66 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
     }
 
+    /// Files opened from Finder, and links of the URL scheme.
+    func open(files urls: [URL]) {
+        for url in urls {
+            if url.scheme?.lowercased() == URLCommand.scheme {
+                run(urlCommand: url)
+            } else if ProjectFile.isProject(url) {
+                openProject(at: url)
+            }
+        }
+    }
+
+    func recognizeText(_ image: CGImage, lineBreaks: Bool?) {
+        textCapture.begin(image, lineBreaks: lineBreaks)
+    }
+
+    /// A copy of the picture at `path` in the session folder, handed to `use`.
+    func bringIn(_ path: String, _ use: (Capture) -> Void) {
+        do {
+            use(try ImageImporter.importImage(at: URL(fileURLWithPath: path), into: store, displayID: Self.displayUnderPointer().id))
+        } catch {
+            errors.show(error.localizedDescription)
+        }
+    }
+
+    func showSettings(tab: SettingsTab?) {
+        if let tab { settingsWindow.show(tab: tab) } else { settingsWindow.show() }
+    }
+
+    /// Opens a project: its picture as saved becomes a capture of this
+    /// session, and the editor shows it with everything still editable.
+    @discardableResult
+    func openProject(at url: URL) -> EditorWindowController? {
+        do {
+            let project = try ProjectFile.read(url)
+            let session = try project.open()
+            let id = UUID()
+            let file = store.newFileURL(id: id)
+            try EditorExport.flatten(editor: session.editor, decoded: session.decoded, to: file)
+            let size = session.editor.finalSize()
+            let capture = Capture(id: id, fileURL: file, pixelSize: CGSize(width: Int(size.width), height: Int(size.height)),
+                                  scale: session.decoded.scale, kind: .imported, screenRect: nil,
+                                  displayID: Self.displayUnderPointer().id, createdAt: Date(), savedURL: nil)
+            editorSessions.adopt(session.editor, decoded: session.decoded, for: id)
+            annotate(capture)
+            var pictures: [String: URL] = [:]
+            for (image, data) in project.added {
+                let picture = store.newFileURL(id: UUID())
+                try data.write(to: picture)
+                pictures[image] = picture
+            }
+            editors[id]?.adoptProject(at: url, pictures: pictures)
+            return editors[id]
+        } catch {
+            errors.show(String(localized: .errorProjectNotOpened(name: url.lastPathComponent)))
+            return nil
+        }
+    }
+
     func pinImageFromFile() {
-        guard let url = ImageImporter.chooseFile(prompt: "Pin") else { return }
+        guard let url = ImageImporter.chooseFile(prompt: String(localized: .commonPin)) else { return }
         do {
             let capture = try ImageImporter.importImage(at: url, into: store, displayID: Self.displayUnderPointer().id)
             pins.pin(capture)
@@ -845,11 +934,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
 
     // MARK: CapturePresenting
 
-    /// A finished capture goes to the thumbnails; the welcome guide's Try it
-    /// step hears about it too.
+    /// A finished capture goes to the thumbnails.
     func present(_ capture: Capture) {
         quickAccess.present(capture)
-        onboarding.captureWasPresented()
     }
 }
 
@@ -868,6 +955,14 @@ extension AppEnvironment: TrimHost {
 extension AppEnvironment: EditorHost {
     /// The history takes the new pixels in place of the old, if it has the
     /// capture at all.
+    /// The card's menu changed the picture: an editor session made before
+    /// would bring the old one back.
+    func captureWasRewritten(_ capture: Capture) {
+        editorSessions.discard(id: capture.id)
+        if let index = recentCaptures.firstIndex(where: { $0.id == capture.id }) { recentCaptures[index] = capture }
+        editorDidFlatten(capture)
+    }
+
     func editorDidFlatten(_ capture: Capture) {
         if history.contains(capture.id) { history.record(capture) }
         quickAccess.update(capture)
@@ -880,14 +975,26 @@ extension AppEnvironment: EditorHost {
 
     func editorSave(_ capture: Capture, askingWhere: Bool) -> Capture? {
         do {
-            guard let url = try (askingWhere ? actions.saveAs(capture) : actions.save(capture)) else { return nil }
+            let url: URL
+            if askingWhere {
+                guard let destination = actions.chooseDestination(for: capture, offeringProject: true) else { return nil }
+                if ProjectFile.isProject(destination) {
+                    editors[capture.id]?.writeProject(to: destination)
+                    return nil
+                }
+                try actions.put(capture, at: destination)
+                url = destination
+            } else {
+                guard let saved = try actions.save(capture) else { return nil }
+                url = saved
+            }
             let saved = capture.saved(at: url)
             quickAccess.update(saved)
             pins.adoptSavedLocation(of: saved)
             history.noteSaved(saved)
             return saved
         } catch {
-            errors.show("The capture could not be saved: \(error.localizedDescription)")
+            errors.show(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
             return nil
         }
     }
@@ -901,7 +1008,7 @@ extension AppEnvironment: EditorHost {
     }
 
     func editorDragCopy(_ capture: Capture) -> URL? {
-        dragCopies.copy(capture, name: actions.exportName(for: capture), format: settings.fileFormat)
+        dragCopies.copy(capture, name: actions.exportName(for: capture), format: settings.fileFormat.fitting(capture.pixelSize))
     }
 
     func editorDragEnded(_ capture: Capture, succeeded: Bool) {

@@ -46,18 +46,18 @@ enum AddScreenshot {
     /// "From File…".
     static func menu(for captures: [Capture], thumbnail: (Capture) -> NSImage?, target: AnyObject,
                      chooseCapture: Selector, chooseFile: Selector) -> NSMenu {
-        let menu = NSMenu(title: "Add Screenshot")
+        let menu = NSMenu(title: String(localized: .editorAddScreenshot))
         menu.autoenablesItems = false
         for capture in captures {
             let item = NSMenuItem(title: title(for: capture), action: chooseCapture, keyEquivalent: "")
             item.target = target
             item.representedObject = capture.id
             item.image = thumbnail(capture)
-            item.setAccessibilityLabel("Screenshot from \(title(for: capture))")
+            item.setAccessibilityLabel(String(localized: .editorScreenshotFrom(name: title(for: capture))))
             menu.addItem(item)
         }
         if !captures.isEmpty { menu.addItem(.separator()) }
-        let file = NSMenuItem(title: "From File…", action: chooseFile, keyEquivalent: "")
+        let file = NSMenuItem(title: String(localized: .editorFromFile), action: chooseFile, keyEquivalent: "")
         file.target = target
         menu.addItem(file)
         return menu

@@ -24,6 +24,11 @@ final class EditorRegistry {
         return (editor, decoded)
     }
 
+    /// Gives `id` a session made elsewhere: an opened project's.
+    func adopt(_ editor: Editor, decoded: ImageCodec.Decoded, for id: UUID) {
+        entries[id] = Entry(editor: editor, decoded: decoded)
+    }
+
     /// The session `id` already has; never makes one.
     func existing(id: UUID) -> Entry? {
         entries[id]

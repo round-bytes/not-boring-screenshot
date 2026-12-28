@@ -51,7 +51,7 @@ enum AspectLock: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .freeform: "Freeform"
+        case .freeform: String(localized: .editorFreeform)
         case .r1x1: "1:1"
         case .r4x3: "4:3"
         case .r5x4: "5:4"

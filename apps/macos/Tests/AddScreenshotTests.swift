@@ -133,6 +133,37 @@ final class AddScreenshotTests: XCTestCase {
         XCTAssertEqual(editor.finalSize().width, 400 + 24 + 40 + 24 + 20)
     }
 
+    func testADroppedPictureLandsWhereItWasLetGo() throws {
+        let file = try writePNG("drop.png", width: 40, height: 30, color: CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        let (controller, _, messages) = try makeController()
+        controller.canvas(controller.canvas, dropped: [file], at: FfiPoint(x: 200, y: 150))
+        XCTAssertEqual(messages(), [])
+        let editor = controller.editor
+        XCTAssertEqual(editor.selectedShapeKind(), .image)
+        XCTAssertEqual(editor.finalSize().width, 400, "inside the picture, the canvas stays")
+        XCTAssertEqual(try finalPixel(editor, x: 200, y: 150)[2], 255)
+        XCTAssertEqual(controller.addedImageSources.values.filter { $0 == file }.count, 1)
+    }
+
+    func testOnlyPicturesCanBeDropped() throws {
+        let picture = try writePNG("drop.png", width: 4, height: 4, color: CGColor(gray: 0, alpha: 1))
+        let other = folder.appendingPathComponent("notes.txt")
+        try Data("words".utf8).write(to: other)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.writeObjects([other as NSURL])
+        XCTAssertFalse(CanvasView.hasPicture(pasteboard))
+        pasteboard.clearContents()
+        pasteboard.writeObjects([other as NSURL, picture as NSURL])
+        XCTAssertEqual(CanvasView.pictures(on: pasteboard).map(\.lastPathComponent), ["drop.png"])
+        // A picture without a file is written to one.
+        pasteboard.clearContents()
+        pasteboard.setData(try Data(contentsOf: picture), forType: .png)
+        let written = try XCTUnwrap(CanvasView.pictures(on: pasteboard).first)
+        defer { try? FileManager.default.removeItem(at: written) }
+        XCTAssertEqual(try Data(contentsOf: written), try Data(contentsOf: picture))
+    }
+
     func testRefusalShowsAMessage() throws {
         let (controller, _, messages) = try makeController()
         let editor = controller.editor
@@ -156,6 +187,42 @@ final class AddScreenshotTests: XCTestCase {
         XCTAssertEqual(messages().count, 2)
         controller.addScreenshotFromFile(nil)
         XCTAssertEqual(messages().last, "A screenshot can hold at most 12 added images.")
+    }
+
+    /// The menu finds Undo along the responder chain; the window answers the
+    /// same selector from a list of its own, which is empty.
+    func testTheEditMenusUndoReachesTheDrawings() throws {
+        let (controller, _, _) = try makeController()
+        let file = try writePNG("small.png", width: 4, height: 4, color: CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        controller.chooseScreenshotFile = { $0(file) }
+        controller.addScreenshotFromFile(nil)
+        let window = try XCTUnwrap(controller.window)
+        window.makeFirstResponder(controller.canvas)
+        for (action, undoes) in [(#selector(EditorMenuActions.undo(_:)), true), (#selector(EditorMenuActions.redo(_:)), false)] {
+            var responder = window.firstResponder
+            while let next = responder, !next.responds(to: action) { responder = next.nextResponder }
+            let item = NSMenuItem(title: "", action: action, keyEquivalent: "z")
+            XCTAssertEqual((responder as? NSMenuItemValidation)?.validateMenuItem(item), true)
+            NSApp.sendAction(action, to: responder, from: item)
+            XCTAssertEqual(controller.editor.canUndo(), !undoes)
+        }
+    }
+
+    func testUndoWhileTypingTakesBackTheTypingOnly() throws {
+        let (controller, _, _) = try makeController()
+        let file = try writePNG("small.png", width: 4, height: 4, color: CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        controller.chooseScreenshotFile = { $0(file) }
+        controller.addScreenshotFromFile(nil)
+        let window = try XCTUnwrap(controller.window as? EditorWindow)
+        let text = NSTextView(frame: CGRect(x: 0, y: 0, width: 100, height: 40))
+        text.allowsUndo = true
+        window.contentView?.addSubview(text)
+        window.makeFirstResponder(text)
+        text.insertText("abc", replacementRange: text.selectedRange())
+        text.breakUndoCoalescing()
+        window.undo(nil)
+        XCTAssertEqual(text.string, "")
+        XCTAssertTrue(controller.editor.canUndo(), "the drawings are as they were")
     }
 
     func testAnImageLetGoIsReadAgainAfterAnUndo() throws {

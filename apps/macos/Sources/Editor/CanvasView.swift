@@ -11,6 +11,8 @@ protocol CanvasViewDelegate: AnyObject {
     /// A key the canvas does not handle itself: true when it ran an editor
     /// shortcut (Settings → Shortcuts).
     func canvas(_ canvas: CanvasView, handleShortcut event: NSEvent) -> Bool
+    /// Pictures were dropped on the canvas, at `point` of the image.
+    func canvas(_ canvas: CanvasView, dropped pictures: [URL], at point: FfiPoint)
 }
 
 /// The editing surface. Shows the base image in a GPU-scaled layer (the
@@ -105,6 +107,7 @@ final class CanvasView: NSView {
         // own from `makeBackingLayer`, AppKit never calls `updateLayer`, and
         // the canvas stays blank.
         for l in [checkerLayer, fillBand, baseLayer, overlayLayer] { layer?.addSublayer(l) }
+        registerForDraggedTypes([.fileURL, .png, .tiff])
     }
 
     @available(*, unavailable)
@@ -342,6 +345,51 @@ final class CanvasView: NSView {
             return true
         }
         return NSColor(patternImage: image).cgColor
+    }
+
+    // MARK: Dropped pictures
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        accepts(sender) ? .copy : []
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard accepts(sender), let vm = viewport else { return false }
+        let pictures = Self.pictures(on: sender.draggingPasteboard)
+        guard !pictures.isEmpty else { return false }
+        let p = vm.imagePoint(fromView: convert(sender.draggingLocation, from: nil))
+        delegate?.canvas(self, dropped: pictures, at: FfiPoint(x: Float(p.x), y: Float(p.y)))
+        return true
+    }
+
+    /// Not while cropping or exporting, and not the screenshot dragged out of
+    /// this same window.
+    private func accepts(_ sender: NSDraggingInfo) -> Bool {
+        let ownDrag = (sender.draggingSource as? NSView)?.window.map { $0 === window } ?? false
+        return isInteractionEnabled && editor.tool() != .crop && !ownDrag && Self.hasPicture(sender.draggingPasteboard)
+    }
+
+    private static func pictureFiles(on pasteboard: NSPasteboard) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true,
+            .urlReadingContentsConformToTypes: AddScreenshot.fileTypes.map(\.identifier),
+        ]
+        return pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+    }
+
+    static func hasPicture(_ pasteboard: NSPasteboard) -> Bool {
+        !pictureFiles(on: pasteboard).isEmpty || pasteboard.availableType(from: [.png, .tiff]) != nil
+    }
+
+    /// The pictures on `pasteboard`: its picture files or, without any, the
+    /// picture it holds, written to a temporary file.
+    static func pictures(on pasteboard: NSPasteboard) -> [URL] {
+        let files = pictureFiles(on: pasteboard)
+        if !files.isEmpty { return files }
+        guard let type = pasteboard.availableType(from: [.png, .tiff]), let data = pasteboard.data(forType: type) else { return [] }
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dropped-\(UUID().uuidString).\(type == .png ? "png" : "tiff")")
+        return (try? data.write(to: file)) == nil ? [] : [file]
     }
 
     // MARK: Events

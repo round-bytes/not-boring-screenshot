@@ -59,13 +59,13 @@ final class AutoScrollSwitch {
     private func turnOn(_ refusal: PermissionRefusal?) {
         set(refusal == nil)
         guard let refusal else { return }
-        let open = Notice.Action(title: "Open Settings", name: "Open the Accessibility Settings") { [weak self] in
+        let open = Notice.Action(title: String(localized: .settingsRecordingOpenSystemSettings), name: String(localized: .scrollingOpenAccessibility)) { [weak self] in
             self?.leave()
             self?.openSettings()
         }
-        notices.show(Notice(title: "Auto-Scroll Off", detail: refusal == .asking
-                                ? "Allow this app under Accessibility in System Settings, then turn Auto-Scroll on again."
-                                : "macOS does not allow this app to scroll for you. You can still scroll yourself.",
+        notices.show(Notice(title: String(localized: .scrollingAutoScrollOff), detail: refusal == .asking
+                                ? String(localized: .scrollingAllowThenRetry)
+                                : String(localized: .scrollingNotAllowed),
                             role: .captureScrolling, action: refusal == .refused ? open : nil, seconds: 8))
     }
 
@@ -77,10 +77,10 @@ final class AutoScrollSwitch {
     /// Before the system's own question, which does not say what it is for.
     private static func ask() -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Turn on Auto-Scroll?"
-        alert.informativeText = "Auto-Scroll sends scroll events for you, which macOS allows only with the Accessibility permission."
-        alert.addButton(withTitle: "Continue")
-        alert.addButton(withTitle: "Not Now")
+        alert.messageText = String(localized: .scrollingTurnOnQuestion)
+        alert.informativeText = String(localized: .scrollingTurnOnDetail)
+        alert.addButton(withTitle: String(localized: .onboardingContinue))
+        alert.addButton(withTitle: String(localized: .scrollingNotNow))
         return ScreenPresence.runModal(alert) == .alertFirstButtonReturn
     }
 }

@@ -7,13 +7,13 @@ enum AfterCaptureAction: String, CaseIterable {
     /// The After capture table's row titles, in table order.
     var title: String {
         switch self {
-        case .showOverlay: return "Show Quick Access Overlay"
-        case .copy: return "Copy file to clipboard"
-        case .save: return "Save"
-        case .upload: return "Upload to Cloud & copy link"
-        case .annotate: return "Open Annotate tool"
-        case .pin: return "Pin to the screen"
-        case .openVideoEditor: return "Open Video Editor"
+        case .showOverlay: return String(localized: .afterCaptureShowOverlay)
+        case .copy: return String(localized: .afterCaptureCopy)
+        case .save: return String(localized: .commonSaveShort)
+        case .upload: return String(localized: .afterCaptureUpload)
+        case .annotate: return String(localized: .afterCaptureAnnotate)
+        case .pin: return String(localized: .commonPinToScreenSentence)
+        case .openVideoEditor: return String(localized: .settingsRecordingOpenVideoEditor)
         }
     }
 

@@ -133,7 +133,7 @@ final class CropModeTests: XCTestCase {
         startCropping(controller)
         let pill = controller.topBar.aspectPill
         XCTAssertEqual(pill.menu().items.filter { !$0.isSeparatorItem }.map(\.title),
-                       ["Freeform", "Original", "1:1", "4:3", "3:2", "16:9", "9:16", "Custom Ratio…"])
+                       ["Freeform", "Original", "1:1", "4:3", "5:4", "3:2", "16:9", "9:16", "Custom Ratio…"])
         XCTAssertEqual(pill.menu().items.filter { $0.state == .on }.map(\.title), ["Freeform"])
         (pill.menu().items.first { $0.title == "1:1" } as? ActionMenuItem)?.fire()
         XCTAssertEqual(draft(controller), FfiRect(x: 50, y: 0, w: 300, h: 300))

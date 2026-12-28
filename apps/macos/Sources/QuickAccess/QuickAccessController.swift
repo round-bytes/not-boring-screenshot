@@ -28,6 +28,8 @@ protocol CaptureHooks: AnyObject {
     /// it (an open editor above all) must learn the saved location, or a
     /// later Save would write a second file beside the earlier one.
     func captureDidSave(_ capture: Capture)
+    /// The card's menu changed the picture itself.
+    func captureWasRewritten(_ capture: Capture)
 }
 
 /// The floating thumbnails shown after each capture.
@@ -80,6 +82,8 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     }
     /// The keyboard modifiers now (Option at drop, Option-click on Save).
     var modifierFlags: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
+    /// Move to Trash. Tests replace it.
+    var trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     /// Opens a recording in the app its kind of file opens in.
     var openFile: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// The display under the pointer.
@@ -338,7 +342,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
                 close(id)
             } catch {
                 // The card stays, so the capture is not lost.
-                errors?.show("The capture could not be saved: \(error.localizedDescription)")
+                errors?.show(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
             }
         }
     }
@@ -489,7 +493,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
             hooks?.captureDidSave(saved)
             close(capture.id)
         } catch {
-            errors?.show("The capture could not be saved: \(error.localizedDescription)")
+            errors?.show(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
         }
     }
 
@@ -558,6 +562,27 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         if succeeded && settings.closeAfterDragging && !modifierFlags().contains(.option) { close(id) }
     }
 
+    func thumbnailSwiping(_ id: UUID, travel: CGVector) {
+        guard let panel = panels[id], let resting = restingFrames[id] else { return }
+        let offset = canSwipeAway(id) ? CardSwipe.offset(for: travel, side: settings.overlaySide) : 0
+        panel.setFrame(resting.offsetBy(dx: offset, dy: 0), display: true)
+    }
+
+    func thumbnailSwipeEnded(_ id: UUID, travel: CGVector?) {
+        let outcome = travel.map { CardSwipe.outcome(for: $0, side: settings.overlaySide) } ?? .stay
+        switch outcome {
+        case .close where canSwipeAway(id): close(id)
+        case .hide:
+            if let panel = panels[id], let resting = restingFrames[id] { panel.setFrame(resting, display: false) }
+            if !isHidden { toggleVisibility() }
+        case .close, .stay:
+            if let panel = panels[id], let resting = restingFrames[id] { move(panel, to: resting, animated: true) }
+        }
+    }
+
+    /// As its Close button: not while the card shows work under way.
+    private func canSwipeAway(_ id: UUID) -> Bool { !isMaking(id) && !isUploadInProgress(id) }
+
     func thumbnailEscape(_ id: UUID) {
         panels[id]?.releaseKeyboard()
         close(id)
@@ -578,46 +603,88 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
             menu.addItem(item)
         }
         func addClosing() {
-            add("Close") { [weak self] in self?.close($0) }
-            add("Close All") { [weak self] _ in self?.closeAll() }
+            add(String(localized: .commonClose)) { [weak self] in self?.close($0) }
+            add(String(localized: .cardCloseAll)) { [weak self] _ in self?.closeAll() }
         }
         guard !isMaking(id) else {
-            add("Cancel GIF") { [weak self] in self?.thumbnailCancel($0) }
+            add(String(localized: .cardCancelGif)) { [weak self] in self?.thumbnailCancel($0) }
             menu.addItem(.separator())
             addClosing()
             return menu
         }
-        add("Copy") { [weak self] in self?.thumbnailCopy($0) }
-        add("Save") { [weak self] in self?.thumbnailSave($0) }
-        add("Save As…") { [weak self] in self?.saveAs($0) }
+        add(String(localized: .commonCopy)) { [weak self] in self?.thumbnailCopy($0) }
+        add(String(localized: .commonSaveShort)) { [weak self] in self?.thumbnailSave($0) }
+        add(String(localized: .commonSaveAs)) { [weak self] in self?.saveAs($0) }
+        if stack.visible.count > 1 { add(String(localized: .cardSaveAll)) { [weak self] _ in self?.saveAll() } }
         let isRecording = capture?.media.isRecording ?? false, saved = capture?.savedURL
         let isVideo = capture?.media == .video
         if !isRecording || isVideo || isUploadAvailable || saved != nil { menu.addItem(.separator()) }
         if isVideo {
-            add("Trim…", waitsFor: isUploadInProgress(id) ? TrimWindowController.waitsForUpload : nil) { [weak self] in self?.thumbnailTrim($0) }
+            add(String(localized: .cardTrimEllipsis), waitsFor: isUploadInProgress(id) ? TrimWindowController.waitsForUpload : nil) { [weak self] in self?.thumbnailTrim($0) }
         }
         if !isRecording {
-            add("Annotate") { [weak self] in self?.thumbnailAnnotate($0) }
-            add("Pin") { [weak self] in self?.thumbnailPin($0) }
+            add(String(localized: .cardAnnotate)) { [weak self] in self?.thumbnailAnnotate($0) }
+            add(String(localized: .commonPin)) { [weak self] in self?.thumbnailPin($0) }
         }
         if isUploadAvailable {
             // While its capture uploads, the card offers to stop that upload,
             // as its own cancel does; another would do nothing.
             if isUploadInProgress(id) {
-                add("Cancel Upload") { [weak self] in self?.thumbnailCancelUpload($0) }
+                add(String(localized: .cardCancelUpload)) { [weak self] in self?.thumbnailCancelUpload($0) }
             } else {
-                add("Upload", waitsFor: isTrimBeingSaved(id) ? TrimWindowController.uploadWaitsForTrim : nil) { [weak self] in
+                add(String(localized: .commonUpload), waitsFor: isTrimBeingSaved(id) ? TrimWindowController.uploadWaitsForTrim : nil) { [weak self] in
                     self?.thumbnailUpload($0)
                 }
             }
         }
         if let saved {
-            add("Show in Finder") { _ in NSWorkspace.shared.activateFileViewerSelecting([saved]) }
+            add(String(localized: .cardShowInFinder)) { _ in NSWorkspace.shared.activateFileViewerSelecting([saved]) }
+        }
+        if let capture, capture.media == .image {
+            menu.addItem(.separator())
+            let waits = changeWaits(id)
+            add(String(localized: .cardFlipHorizontally), waitsFor: waits) { [weak self] in self?.transform($0, .flipHorizontally) }
+            if capture.scale > 1 {
+                add(String(localized: .cardScaleToOneX), waitsFor: waits) { [weak self] in self?.transform($0, .scaleToOneX) }
+            }
         }
         menu.addItem(.separator())
-        add("Delete") { [weak self] in self?.delete($0) }
+        add(String(localized: .commonDelete)) { [weak self] in self?.delete($0) }
+        if saved != nil { add(String(localized: .cardMoveToTrash)) { [weak self] in self?.moveToTrash($0) } }
         addClosing()
         return menu
+    }
+
+    // MARK: Changing the picture
+
+    /// Why the picture cannot be changed now; nil when it can.
+    private func changeWaits(_ id: UUID) -> String? {
+        if hooks?.isOpenInAnEditor(id) == true { return String(localized: .cardWaitsForEditor) }
+        return isUploadInProgress(id) ? String(localized: .cardWaitsForUpload) : nil
+    }
+
+    private func transform(_ id: UUID, _ change: CardTransform) {
+        guard changeWaits(id) == nil, let capture = usable(id) else { return }
+        do {
+            let changed = try change.apply(to: capture)
+            update(changed)
+            hooks?.captureWasRewritten(changed)
+        } catch {
+            errors?.show(String(localized: .errorPictureNotChanged(error: error.localizedDescription)))
+        }
+    }
+
+    /// The saved file goes to the Trash, and the capture with it. Should the
+    /// file stay, so does the card.
+    private func moveToTrash(_ id: UUID) {
+        guard let saved = stack.item(id: id)?.savedURL else { return }
+        do {
+            try trash(saved)
+        } catch {
+            errors?.show(String(localized: .errorNotMovedToTrash(error: error.localizedDescription)))
+            return
+        }
+        delete(id)
     }
 
     /// Removes the session file and the thumbnail; not restorable.

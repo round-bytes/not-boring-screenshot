@@ -50,15 +50,15 @@ final class CloudSettingsModel: ObservableObject {
 
     // MARK: What the tab says
 
-    static let driveIntro = "Uploads go to a “Not Boring Screenshot” folder in your own Google Drive. The app can only see files it put there."
-    static let addClientIDFirst = "Add a client ID under Advanced first."
-    static let addSecretToo = "Add the client secret under Advanced too."
-    static let waitingForBrowser = "Waiting for the browser…"
-    static let secretNotSaved = "The client secret could not be saved."
-    static let couldNotDisconnect = "Could not disconnect."
-    static let signInCancelled = "Sign-in cancelled."
-    static let signInTimedOut = "The sign-in took too long. Try again."
-    static let cloudIntro = "A small server you host yourself. Links open a page that shows the capture."
+    static let driveIntro = String(localized: .cloudDriveIntro)
+    static let addClientIDFirst = String(localized: .cloudAddClientIdFirst)
+    static let addSecretToo = String(localized: .cloudAddSecretToo)
+    static let waitingForBrowser = String(localized: .cloudWaitingForBrowser)
+    static let secretNotSaved = String(localized: .cloudSecretNotSaved)
+    static let couldNotDisconnect = String(localized: .cloudCouldNotDisconnect)
+    static let signInCancelled = String(localized: .cloudSignInCancelled)
+    static let signInTimedOut = String(localized: .cloudSignInTimedOut)
+    static let cloudIntro = String(localized: .cloudIntro)
 
     /// The guides, on GitHub, on the default branch.
     static let driveGuideURL = AppEnvironment.repositoryURL.appendingPathComponent("blob/main/docs/google-drive-setup.md")
@@ -84,6 +84,11 @@ final class CloudSettingsModel: ObservableObject {
     @Published var clientSecret = ""
     @Published var serverURL: String
     @Published var token = ""
+    /// The password of new links, while it is typed.
+    @Published var linkPassword = ""
+    @Published private(set) var hasLinkPassword = false
+    @Published private(set) var linkPasswordFailed = false
+    @Published var linkExpiry: LinkExpiry { didSet { settings.cloudLinkExpiry = linkExpiry } }
     /// Whether a client secret exists, and where; learned in `refresh()`.
     @Published private(set) var secretSource: SecretSource = .none
     /// Saving Google's credentials or disconnecting Google Drive.
@@ -131,6 +136,7 @@ final class CloudSettingsModel: ObservableObject {
         sharePublicly = settings.sharePublicly
         clientID = settings.googleClientID
         serverURL = settings.cloudServerURL
+        linkExpiry = settings.cloudLinkExpiry
         driveStatus = settings.googleClientID.isEmpty ? .notConfigured : .checking
         cloudStatus = .checking
         showsAdvanced = driveStatus == .notConfigured
@@ -143,7 +149,7 @@ final class CloudSettingsModel: ObservableObject {
         switch driveStatus {
         case .checking, .notConfigured, .disconnected, .error: Self.driveIntro
         case .connecting: Self.waitingForBrowser
-        case .connected(let email): email.flatMap { $0.isEmpty ? nil : "Connected as \($0)" } ?? "Connected"
+        case .connected(let email): email.flatMap { $0.isEmpty ? nil : String(localized: .cloudConnectedAs(account: $0)) } ?? String(localized: .cloudConnected)
         }
     }
 
@@ -164,7 +170,7 @@ final class CloudSettingsModel: ObservableObject {
     /// What the Not Boring Cloud part says first; a refusal is `cloudError`.
     var cloudSentence: String {
         switch cloudStatus {
-        case .connected(let name): name.isEmpty ? "Connected" : "Connected to \(name)"
+        case .connected(let name): name.isEmpty ? String(localized: .cloudConnected) : String(localized: .cloudConnectedTo(server: name))
         default: Self.cloudIntro
         }
     }
@@ -183,9 +189,9 @@ final class CloudSettingsModel: ObservableObject {
     /// secret is already there.
     var secretPlaceholder: String {
         switch secretSource {
-        case .keychain: "Saved"
-        case .build: "Supplied by this build"
-        case .none: "Client secret"
+        case .keychain: String(localized: .cloudKeychainSaved)
+        case .build: String(localized: .cloudSuppliedByBuild)
+        case .none: String(localized: .settingsCloudClientSecret)
         }
     }
 
@@ -350,6 +356,32 @@ final class CloudSettingsModel: ObservableObject {
         if case .error(let message) = outcome { announce(message) } else { announce(cloudSentence) }
     }
 
+    /// Whether new links ask for a password.
+    func readLinkPassword() async {
+        hasLinkPassword = settings.cloudLinkHasPassword
+    }
+
+    /// Keeps the typed password in the Keychain; with nothing typed, takes it
+    /// away.
+    func saveLinkPassword() async {
+        let secrets = secrets, typed = linkPassword
+        do {
+            try await BlockingCall.run {
+                if typed.isEmpty {
+                    try secrets.delete(key: CloudService.linkPasswordKey)
+                } else {
+                    try secrets.set(key: CloudService.linkPasswordKey, value: typed)
+                }
+            }
+            settings.cloudLinkHasPassword = !typed.isEmpty
+            linkPassword = ""
+            linkPasswordFailed = false
+        } catch {
+            linkPasswordFailed = true
+        }
+        await readLinkPassword()
+    }
+
     func disconnectCloud() async {
         guard case .connected = cloudStatus, !isCloudBusy else { return }
         cloudAttempt += 1
@@ -375,6 +407,7 @@ final class CloudSettingsModel: ObservableObject {
     func forgetTypedSecrets() {
         clientSecret = ""
         token = ""
+        linkPassword = ""
         credentialsMessage = nil
         driveDisconnectError = nil
         cloudDisconnectError = nil
@@ -463,9 +496,9 @@ final class CloudSettingsModel: ObservableObject {
 
     // MARK: Sentences for refusals
 
-    static let clientRejected = "Google did not accept the client ID or secret. Check them under Advanced."
+    static let clientRejected = String(localized: .cloudClientRejected)
     /// What the core asks of a server's address.
-    static let unusableAddress = "The address must start with https:// and have no path."
+    static let unusableAddress = String(localized: .cloudUnusableAddress)
 
     /// Ours, chosen by case; nothing from the error's payload. nil for a
     /// sign-in that was cancelled, which needs no message. Every case is
@@ -474,12 +507,12 @@ final class CloudSettingsModel: ObservableObject {
         switch error as? CloudError {
         case .Cancelled: nil
         case .TimedOut: signInTimedOut
-        case .AccessDenied: "Google did not give access."
-        case .Network: "No connection."
+        case .AccessDenied: String(localized: .cloudAccessDenied)
+        case .Network: String(localized: .cloudNoConnection)
         case .ClientRejected: clientRejected
         case .NotConfigured, .NotConnected, .ReconnectRequired, .StateMismatch, .QuotaExceeded, .TooLarge, .UnsupportedType,
              .Server, .Io, .Store, nil:
-            "Could not connect."
+            String(localized: .cloudCouldNotConnect)
         }
     }
 
@@ -488,11 +521,11 @@ final class CloudSettingsModel: ObservableObject {
     static func cloudRefusal(_ error: Error) -> String {
         switch error as? CloudError {
         case .NotConfigured: unusableAddress
-        case .AccessDenied: "The server refused this token."
-        case .Network: "No connection."
+        case .AccessDenied: String(localized: .cloudTokenRefused)
+        case .Network: String(localized: .cloudNoConnection)
         case .NotConnected, .ReconnectRequired, .ClientRejected, .Cancelled, .TimedOut, .StateMismatch, .QuotaExceeded, .TooLarge,
              .UnsupportedType, .Server, .Io, .Store, nil:
-            "Could not connect."
+            String(localized: .cloudCouldNotConnect)
         }
     }
 

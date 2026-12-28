@@ -32,7 +32,6 @@ final class TextEditingController: NSObject, NSTextViewDelegate {
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = false
-        textView.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isHorizontallyResizable = true
         textView.isVerticallyResizable = true
         textView.focusRingType = .none
@@ -55,14 +54,17 @@ final class TextEditingController: NSObject, NSTextViewDelegate {
 
     private func applyStyle() {
         let size = max(fontPoints, 1)
-        let font = CoreBridge.defaultFont(size: size)
+        let font = Self.font(for: request.style.textStyle, size: size)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = size * Self.lineHeight
         paragraph.maximumLineHeight = size * Self.lineHeight
         let style = request.style
         let colour = EditorPalette.color(style.color)
         let textColour: NSColor
-        if style.textStyle == .boxed {
+        let boxed = [.boxed, .roundedBoxed, .monospacedBoxed].contains(style.textStyle)
+        textView.wantsLayer = style.textStyle == .roundedBoxed
+        textView.layer?.cornerRadius = style.textStyle == .roundedBoxed ? size * Self.lineHeight / 2 : 0
+        if boxed {
             textView.drawsBackground = true
             textView.backgroundColor = colour
             textColour = Self.contrasting(style.color)
@@ -88,6 +90,15 @@ final class TextEditingController: NSObject, NSTextViewDelegate {
         }
     }
 
+    /// The font the core draws `style` in.
+    static func font(for style: TextStyle, size: CGFloat) -> NSFont {
+        switch style {
+        case .rounded, .roundedBoxed: Typography.rounded(size: size, weight: .semibold)
+        case .monospaced, .monospacedBoxed: .monospacedSystemFont(ofSize: size, weight: .semibold)
+        case .plain, .outlined, .boxed: CoreBridge.defaultFont(size: size)
+        }
+    }
+
     /// The core's rule: white text on dark colours, black on light ones.
     nonisolated static func contrasting(_ c: FfiColor) -> NSColor {
         func linear(_ v: UInt8) -> Double {
@@ -104,6 +115,9 @@ final class TextEditingController: NSObject, NSTextViewDelegate {
         applyStyle()
         let origin = vm.viewRect(fromImage: CGRect(x: CGFloat(request.origin.x), y: CGFloat(request.origin.y), width: 0, height: 0)).origin
         textView.setFrameOrigin(origin)
+        // Lines break where the core will break them.
+        let column = vm.viewRect(fromImage: CGRect(x: 0, y: 0, width: CGFloat(request.wrapWidth), height: 0)).width
+        textView.textContainer?.containerSize = NSSize(width: column, height: CGFloat.greatestFiniteMagnitude)
         grow()
     }
 

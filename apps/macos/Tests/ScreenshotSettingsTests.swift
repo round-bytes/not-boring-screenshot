@@ -161,9 +161,9 @@ final class ScreenshotSettingsTests: XCTestCase {
     }
 
     func testFormatTypesExtensionsAndMIMETypes() {
-        XCTAssertEqual(ExportFormat.allCases.map(\.fileExtension), ["png", "jpg", "heic"])
-        XCTAssertEqual(ExportFormat.allCases.map(\.mimeType), ["image/png", "image/jpeg", "image/heic"])
-        XCTAssertEqual(ExportFormat.allCases.map(\.utType), [.png, .jpeg, .heic])
+        XCTAssertEqual(ExportFormat.allCases.map(\.fileExtension), ["png", "jpg", "heic", "webp"])
+        XCTAssertEqual(ExportFormat.allCases.map(\.mimeType), ["image/png", "image/jpeg", "image/heic", "image/webp"])
+        XCTAssertEqual(ExportFormat.allCases.map(\.utType), [.png, .jpeg, .heic, .webP])
         XCTAssertEqual(ExportFormat(fileExtension: "JPEG"), .jpeg)
         XCTAssertEqual(ExportFormat(fileExtension: "jpg"), .jpeg)
         XCTAssertNil(ExportFormat(fileExtension: "tiff"))

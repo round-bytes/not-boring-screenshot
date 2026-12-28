@@ -214,7 +214,7 @@ final class RecordBarTests: XCTestCase {
             XCTAssertEqual(window.toolTip, "Hold ⌥ and click a window to record a GIF of it.")
             XCTAssertEqual(menu.item(withTitle: "Microphone")?.submenu.map(titles), ["System Default", "-", "Built-in Microphone", "USB Microphone"])
             XCTAssertEqual(menu.item(withTitle: "Camera")?.submenu.map(titles),
-                           ["System Default", "-", "Built-in Camera", "USB Camera", "-", "Size", "Small", "Medium", "Large"])
+                           ["System Default", "-", "Built-in Camera", "USB Camera", "-", "Size", "Small", "Medium", "Large", "-", "Shape", "Circle", "Square", "Wide (16:9)"])
             XCTAssertEqual(grid.options.body.accessibilityRole(), .popUpButton); XCTAssertTrue(grid.options.body.worksWhileInactive)
         }
         shortcuts.set(nil, for: .selectWindow)
@@ -253,7 +253,7 @@ final class RecordBarTests: XCTestCase {
             XCTAssertEqual(opened.last.map { titles($0.menu) }, ["System Default", "-", "Built-in Microphone", "USB Microphone"])
             grid.camera.onSecondaryPress?()
             XCTAssertTrue(opened.last?.at === grid.camera)
-            XCTAssertEqual(opened.last.map { titles($0.menu) }, ["System Default", "-", "Built-in Camera", "USB Camera", "-", "Size", "Small", "Medium", "Large"])
+            XCTAssertEqual(opened.last.map { titles($0.menu) }, ["System Default", "-", "Built-in Camera", "USB Camera", "-", "Size", "Small", "Medium", "Large", "-", "Shape", "Circle", "Square", "Wide (16:9)"])
             // The right button and a Control-click both do it, and neither turns it on.
             let right = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
                                                          context: nil, eventNumber: 0, clickCount: 1, pressure: 1))

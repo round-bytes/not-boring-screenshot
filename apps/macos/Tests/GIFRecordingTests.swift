@@ -357,7 +357,7 @@ final class GIFRecordingTests: InAppRecordingCase {
 
     func testGIFSettings() {
         XCTAssertEqual(settings.gifOptions, GIFOptions(fps: 15, quality: 0.7, optimizes: true, maxWidth: 800))
-        XCTAssertEqual(GIFSize.allCases.map(\.maxWidth), [nil, 1200, 800, 640, 480])
+        XCTAssertEqual(GIFSize.allCases.map(\.maxWidth), [nil, 1200, 960, 800, 640, 500, 480, 320, 256, 200])
         settings.gifFPS = 24; settings.gifQuality = 0.2; settings.optimizeGIFs = false; settings.gifSize = .original
         let again = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         XCTAssertEqual(again.gifOptions, GIFOptions(fps: 24, quality: 0.2, optimizes: false, maxWidth: nil))

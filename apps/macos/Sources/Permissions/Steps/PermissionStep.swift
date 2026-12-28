@@ -5,32 +5,43 @@ struct PermissionStep: View {
     let actions: OnboardingActions
 
     var body: some View {
-        VStack(spacing: 18) {
-            StepHeader(symbol: OnboardingStep.permission.symbol, title: "Allow Screen Recording",
-                       message: "macOS asks for this before any app can read what's on screen. Captures stay on your Mac.")
+        GuidePage(title: String(localized: .onboardingPermissionTitle), message: String(localized: .onboardingPermissionMessage),
+                  top: 56, gap: 26) {
+            IconImage("rectangle.dashed.badge.record", weight: .medium)
+                .font(.system(size: 72))
+                .foregroundStyle(Color.accentColor)
+                .frame(height: 84)
+                .accessibilityHidden(true)
+        } extra: {
+            details
+        }
+    }
+
+    private var details: some View {
+        VStack(spacing: 14) {
             GroupBox {
                 HStack(spacing: 12) {
                     statusLine
                     Spacer()
                     if !model.isGranted {
-                        Button("Grant…") { model.grantTapped() }
+                        Button(String(localized: .onboardingPermissionGrant)) { model.grantTapped() }
                     }
                 }
                 .padding(6)
             }
             if model.needsRelaunch {
-                Text("macOS applies the permission when the app restarts. The guide continues from here after the relaunch.")
+                Text(String(localized: .onboardingPermissionRelaunchNote))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             } else if !model.isGranted {
-                Text("If no prompt appears, Grant… opens System Settings › Privacy & Security › Screen & System Audio Recording; turn the app on there. macOS asks you to confirm again from time to time.")
+                Text(String(localized: .onboardingPermissionNoPromptNote))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Skip for now") {
+                Button(String(localized: .onboardingPermissionSkip)) {
                     model.skipPermission()
                     actions.close()
                 }
@@ -38,6 +49,7 @@ struct PermissionStep: View {
                 .font(.callout)
             }
         }
+        .padding(.top, 22)
     }
 
     private var statusLine: some View {
@@ -45,7 +57,7 @@ struct PermissionStep: View {
             Circle()
                 .fill(model.isGranted ? Color.green : Color.orange)
                 .frame(width: 9, height: 9)
-            Text(model.isGranted ? "Screen Recording is allowed" : "Screen Recording is not allowed yet")
+            Text(model.isGranted ? String(localized: .onboardingPermissionAllowed) : String(localized: .onboardingPermissionNotAllowed))
                 .font(.callout.weight(.medium))
         }
     }

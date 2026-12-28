@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import SwiftUI
 
 /// What the Trim window needs of the app.
 @MainActor
@@ -37,6 +38,16 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         didSet { topBar.show(waitsForUpload: isUploading) }
     }
     private(set) var isMuted = false
+    /// What is shown and written from: the take without the pointer when the
+    /// recording has one, or else the recording.
+    private let source: URL
+    private let take: URL?
+    /// The clicks seen while recording, for zoom and click rings.
+    let clicks: ClickTrack
+    let styleModel: VideoStyleModel
+    private var stylePopover: NSPopover?
+    private var previewing: Task<Void, Never>?
+    var style: VideoStyle { styleModel.style }
     let playback: MoviePlayback
     let strip: TrimStrip
     let topBar = TrimTopBar()
@@ -51,8 +62,8 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// Why Done, the card's Trim and its Upload wait: Done puts the trimmed
     /// movie in the recording's place, while an upload reads that file part
     /// by part.
-    static let waitsForUpload = "The recording is being uploaded."
-    static let uploadWaitsForTrim = "The trimmed recording is being saved."
+    static let waitsForUpload = String(localized: .trimWaitsForUpload)
+    static let uploadWaitsForTrim = String(localized: .trimUploadWaits)
 
     /// How far an arrow key goes: a picture, at 30 a second.
     static let step: TimeInterval = 1 / 30
@@ -67,8 +78,12 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         let hasSound = try await !asset.loadTracks(withMediaType: .audio).isEmpty
         self.capture = capture
         self.host = host
+        clicks = ClickTrack.read(beside: capture.fileURL)
+        take = PointerTake.exists(beside: capture.fileURL) ? PointerTake.url(beside: capture.fileURL) : nil
+        source = take ?? capture.fileURL
+        styleModel = VideoStyleModel(hasClicks: !clicks.clicks.isEmpty, hasTake: take != nil, hasSound: hasSound)
         range = TrimRange(duration: duration)
-        playback = MoviePlayback(url: capture.fileURL, range: range)
+        playback = MoviePlayback(url: source, range: range)
         strip = TrimStrip(range: range, aspect: capture.pixelSize.height > 0 ? capture.pixelSize.width / capture.pixelSize.height : 1)
         bottomBar = TrimBottomBar(strip: strip)
         bottomBar.muteButton.isHidden = !hasSound
@@ -76,7 +91,7 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.minimumSize),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Trim"
+        window.title = String(localized: .cardTrim)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -96,6 +111,7 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         fitTopBarToTitleBar()
         topBar.show(range)
         window.contentView?.layoutSubtreeIfNeeded()
+        if !style.isPlain { preview(style) }
     }
 
     @available(*, unavailable)
@@ -130,6 +146,9 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         topBar.cancelButton.onPress = { [weak self] in self?.work?.cancel() }
         bottomBar.playButton.onPress = { [weak self] in self?.togglePlay() }
         bottomBar.muteButton.onPress = { [weak self] in self?.toggleMute() }
+        bottomBar.styleButton.onPress = { [weak self] in self?.showStyle() }
+        styleModel.onChange = { [weak self] in self?.preview($0) }
+        styleModel.onVolume = { [weak self] in self?.playback.player.volume = Float($0) }
         surface.onClick = { [weak self] in self?.togglePlay() }
         strip.onTrim = { [weak self] in self?.trim($0, to: $1) }
         strip.onScrub = { [weak self] in self?.scrub(to: $0) }
@@ -148,7 +167,7 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     private func readPictures(_ moments: [TimeInterval]) {
         reading?.cancel()
         let scale = window?.backingScaleFactor ?? 2
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: capture.fileURL))
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: source))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 0, height: ChromeDrawing.trimStripHeight * scale)
         // Any picture of its part will do, and a near key frame is quicker.
@@ -197,6 +216,33 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         bottomBar.show(isMuted: isMuted)
     }
 
+    // MARK: Style
+
+    private func showStyle() {
+        guard !isExporting else { return }
+        if let stylePopover, stylePopover.isShown { return stylePopover.close() }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: VideoStyleView(model: styleModel))
+        stylePopover = popover
+        let button = bottomBar.styleButton
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
+    }
+
+    /// The player shows the recording as it would be written.
+    private func preview(_ style: VideoStyle) {
+        previewing?.cancel()
+        guard let item = playback.player.currentItem else { return }
+        let clicks = clicks
+        previewing = Task { [weak self] in
+            let composition = style.isPlain ? nil : try? await StyledExporter.composition(for: item.asset, style: style, track: clicks)
+            guard !Task.isCancelled, let self else { return }
+            item.videoComposition = composition
+            // A still picture is only drawn again when asked for.
+            if !self.playback.isPlaying { self.playback.show(self.playback.time) }
+        }
+    }
+
     // MARK: Writing
 
     var isExporting: Bool { work != nil }
@@ -206,18 +252,47 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     @objc func done(_ sender: Any?) {
         guard !isExporting, !isUploading else { return }
-        guard !range.isWhole || isMuted else {
+        let output = styleModel.output
+        guard !range.isWhole || isMuted || style != styleModel.initial || output != ExportOptions() else {
             onDone?(capture)
             return close()
         }
+        let kept = range, style = style
         write { window, movie in
-            let duration = try await AVURLAsset(url: movie).load(.duration).seconds
+            let asset = AVURLAsset(url: movie)
+            let duration = try await asset.load(.duration).seconds
+            let size = try await asset.loadTracks(withMediaType: .video).first?.load(.naturalSize)
             try Task.checkCancellation()
             _ = try FileManager.default.replaceItemAt(window.capture.fileURL, withItemAt: movie)
             window.capture = window.capture.trimmed(to: duration)
+            if let size, size != window.capture.pixelSize, !style.isPlain || output.changesPictures {
+                window.capture = window.capture.rewritten(pixelSize: size)
+            }
+            await window.keepWhatCanBeChanged(kept, style: style, output: output)
             window.host?.movieDidTrim(window.capture)
             window.onDone?(window.capture)
             window.close()
+        }
+    }
+
+    /// After Done: the clicks and the take are cut with the movie, or thrown
+    /// away once what they are for has been drawn in for good.
+    private func keepWhatCanBeChanged(_ kept: TrimRange, style: VideoStyle, output: ExportOptions) async {
+        guard style.keepsTheTake, output == ExportOptions() else {
+            ClickTrack().write(beside: capture.fileURL)
+            if let take { try? FileManager.default.removeItem(at: take) }
+            return
+        }
+        clicks.cut(from: kept.start, to: kept.end).write(beside: capture.fileURL)
+        guard let take else { return }
+        let cut = take.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).\(MediaType.video.fileExtension)")
+        do {
+            try await MovieExporter.export(take, range: kept.timeRange, muteAudio: isMuted, to: cut)
+            _ = try FileManager.default.replaceItemAt(take, withItemAt: cut)
+        } catch {
+            // A take that no longer matches the movie is worse than none.
+            try? FileManager.default.removeItem(at: cut)
+            try? FileManager.default.removeItem(at: take)
         }
     }
 
@@ -236,7 +311,13 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         playback.pause()
         show(progress: 0)
         let movie = capture.fileURL.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).\(MediaType.video.fileExtension)")
-        let export = export, source = capture.fileURL, kept = range.timeRange, isMuted = isMuted
+        var export = export
+        let output = styleModel.output
+        if !style.isPlain || output != ExportOptions() {
+            let style = style, clicks = clicks
+            export = { try await StyledExporter.export($0, range: $1, muteAudio: $2, style: style, track: clicks, to: $3, options: output, progress: $4) }
+        }
+        let source = source, kept = range.timeRange, isMuted = isMuted
         work = Task {
             defer { try? FileManager.default.removeItem(at: movie) }
             do {
@@ -246,7 +327,7 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
                 try Task.checkCancellation()
                 try await then(self, movie)
             } catch {
-                if !Task.isCancelled { host?.showError("The trimmed recording could not be written: \(error.localizedDescription)") }
+                if !Task.isCancelled { host?.showError(String(localized: .errorTrimNotWritten(error: error.localizedDescription))) }
             }
             work = nil
             show(progress: nil)
@@ -259,6 +340,8 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         strip.isEnabled = progress == nil
         bottomBar.playButton.isEnabled = progress == nil
         bottomBar.muteButton.isEnabled = progress == nil
+        bottomBar.styleButton.isEnabled = progress == nil
+        if progress != nil { stylePopover?.close() }
     }
 
     /// The capture was saved from its thumbnail while this window was open.
@@ -296,6 +379,8 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         guard isOpen else { return }
         isOpen = false
         reading?.cancel()
+        previewing?.cancel()
+        stylePopover?.close()
         playback.end()
         host?.regularWindowDidClose()
         onClose?()
@@ -316,7 +401,7 @@ private final class MovieSurface: NSView {
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("Recording")
+        setAccessibilityLabel(String(localized: .cardRecording))
     }
 
     @available(*, unavailable)

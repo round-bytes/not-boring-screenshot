@@ -51,8 +51,16 @@ impl Rect {
     }
 
     pub fn normalised(self) -> Self {
-        let (x, w) = if self.w < 0.0 { (self.x + self.w, -self.w) } else { (self.x, self.w) };
-        let (y, h) = if self.h < 0.0 { (self.y + self.h, -self.h) } else { (self.y, self.h) };
+        let (x, w) = if self.w < 0.0 {
+            (self.x + self.w, -self.w)
+        } else {
+            (self.x, self.w)
+        };
+        let (y, h) = if self.h < 0.0 {
+            (self.y + self.h, -self.h)
+        } else {
+            (self.y, self.h)
+        };
         Rect { x, y, w, h }
     }
 
@@ -83,7 +91,11 @@ impl Rect {
         let y0 = a.y.max(b.y);
         let x1 = a.right().min(b.right());
         let y1 = a.bottom().min(b.bottom());
-        if x1 > x0 && y1 > y0 { Some(Rect::new(x0, y0, x1 - x0, y1 - y0)) } else { None }
+        if x1 > x0 && y1 > y0 {
+            Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
+        } else {
+            None
+        }
     }
 
     /// Moves every edge inwards by `d` (outwards when negative).
@@ -125,13 +137,52 @@ impl Rect {
     }
 }
 
+/// Points along a curved arrow: the quadratic Bézier from `from` to `to`
+/// that passes through `via` halfway.
+pub fn curve_points(from: Point, via: Point, to: Point) -> Vec<Point> {
+    let control = Point::new(
+        2.0 * via.x - (from.x + to.x) / 2.0,
+        2.0 * via.y - (from.y + to.y) / 2.0,
+    );
+    let length = from.distance(control) + control.distance(to);
+    let steps = if length.is_finite() {
+        ((length / 6.0) as usize).clamp(24, 128)
+    } else {
+        24
+    };
+    (0..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let (a, b, c) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t);
+            Point::new(
+                a * from.x + b * control.x + c * to.x,
+                a * from.y + b * control.y + c * to.y,
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn rect_normalised_handles_negative_size() {
-        assert_eq!(Rect { x: 10., y: 10., w: -4., h: -6. }.normalised(), Rect { x: 6., y: 4., w: 4., h: 6. });
+        assert_eq!(
+            Rect {
+                x: 10.,
+                y: 10.,
+                w: -4.,
+                h: -6.
+            }
+            .normalised(),
+            Rect {
+                x: 6.,
+                y: 4.,
+                w: 4.,
+                h: 6.
+            }
+        );
     }
 
     #[test]
@@ -139,7 +190,10 @@ mod tests {
         let r = Rect::new(0., 0., 10., 10.);
         assert!(r.contains(Point::new(10., 5.)));
         assert!(!r.contains(Point::new(10.1, 5.)));
-        assert_eq!(r.intersect(Rect::new(5., 5., 10., 10.)), Some(Rect::new(5., 5., 5., 5.)));
+        assert_eq!(
+            r.intersect(Rect::new(5., 5., 10., 10.)),
+            Some(Rect::new(5., 5., 5., 5.))
+        );
         assert_eq!(r.intersect(Rect::new(10., 0., 5., 5.)), None);
         assert_eq!(r.inset(2.), Rect::new(2., 2., 6., 6.));
         assert_eq!(r.inset(-1.), Rect::new(-1., -1., 12., 12.));

@@ -14,7 +14,10 @@ use std::collections::HashMap;
 
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
-use tiny_skia::{BlendMode, FillRule, FilterQuality, IntRect, Paint, Path, PathBuilder, Pattern, Pixmap, PixmapMut, SpreadMode, Transform};
+use tiny_skia::{
+    BlendMode, FillRule, FilterQuality, IntRect, Paint, Path, PathBuilder, Pattern, Pixmap,
+    PixmapMut, SpreadMode, Transform,
+};
 
 use super::composite::blur_channels_extended;
 use super::shapes::rounded_rect;
@@ -29,7 +32,11 @@ use crate::geometry::Rect;
 /// standard. Every size an effect has (block, sigma, read margin, preview
 /// factor) follows this scale, and so does its cache key.
 pub(crate) fn effect_scale(style: &Style, scale: f32) -> f32 {
-    let strength = if style.effect_strength.is_nan() { 0.0 } else { style.effect_strength.clamp(0.0, 1.0) };
+    let strength = if style.effect_strength.is_nan() {
+        0.0
+    } else {
+        style.effect_strength.clamp(0.0, 1.0)
+    };
     scale * (1.0 + (MAX_STRENGTH_FACTOR - 1.0) * strength)
 }
 
@@ -41,7 +48,8 @@ const MAX_STRENGTH_FACTOR: f32 = 4.0;
 pub(crate) fn read_margin(shape: &Shape, scale: f32) -> i32 {
     match shape {
         // The cast saturates; the read area is clamped to the image anyway.
-        Shape::Blur { .. } => ((BLUR_SIGMA * scale * 3.0).ceil() as i32).max(0),
+        // A secure blur reads its own area and nothing beyond it.
+        Shape::Blur { seed: None, .. } => ((BLUR_SIGMA * scale * 3.0).ceil() as i32).max(0),
         _ => 0,
     }
 }
@@ -49,7 +57,10 @@ pub(crate) fn read_margin(shape: &Shape, scale: f32) -> i32 {
 /// `region` grown by `margin` on every side and clamped to a `w` x `h`
 /// image: what an effect reads. Never larger than the image.
 pub(crate) fn read_area(region: IntRect, margin: i32, w: u32, h: u32) -> Option<IntRect> {
-    let (w, h) = (i32::try_from(w).unwrap_or(i32::MAX), i32::try_from(h).unwrap_or(i32::MAX));
+    let (w, h) = (
+        i32::try_from(w).unwrap_or(i32::MAX),
+        i32::try_from(h).unwrap_or(i32::MAX),
+    );
     IntRect::from_ltrb(
         region.x().saturating_sub(margin).max(0),
         region.y().saturating_sub(margin).max(0),
@@ -120,7 +131,11 @@ pub(crate) fn downsample_base(base: &Image, factor: u32) -> Option<Pixmap> {
 
 /// The blur of a reduced composite, at the blur's sigma scaled down to it.
 pub(crate) fn blur_preview(composite: &Pixmap, factor: u32, scale: f32) -> Option<Pixmap> {
-    let image = Image { data: composite.data(), width: composite.width(), height: composite.height() };
+    let image = Image {
+        data: composite.data(),
+        width: composite.width(),
+        height: composite.height(),
+    };
     let whole = IntRect::from_xywh(0, 0, composite.width(), composite.height())?;
     blur(&image, whole, BLUR_SIGMA * scale / factor.max(1) as f32)
 }
@@ -130,16 +145,30 @@ impl BlurPreview {
     /// output pixels, with the preview scaled back up: the same pixels a
     /// finished blur replaces, with the same blend and no anti-aliasing.
     pub fn draw(&self, out: &mut PixmapMut, frame: &Frame, region: IntRect) {
-        let Some(path) = snapped_device_path(frame, region) else { return };
+        let Some(path) = snapped_device_path(frame, region) else {
+            return;
+        };
         let f = self.factor as f32;
         let to_image = Transform::from_scale(f, f);
         let paint = Paint {
-            shader: Pattern::new(self.pixmap.as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, frame.transform.pre_concat(to_image)),
+            shader: Pattern::new(
+                self.pixmap.as_ref(),
+                SpreadMode::Pad,
+                FilterQuality::Bilinear,
+                1.0,
+                frame.transform.pre_concat(to_image),
+            ),
             blend_mode: BlendMode::Source,
             anti_alias: false,
             ..Paint::default()
         };
-        out.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        out.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
     }
 }
 
@@ -149,6 +178,9 @@ const HIGHLIGHT_RADIUS: f32 = 3.0;
 /// Blur sigma and pixelate block size, in points.
 const BLUR_SIGMA: f32 = 12.0;
 const PIXELATE_BLOCK: f32 = 10.0;
+/// How far a secure blur softens its blocks, in blocks: enough that their
+/// edges do not show.
+const SECURE_BLUR_SIGMA: f32 = 0.6;
 /// Pixelate jitter per channel: -12...12.
 const PIXELATE_JITTER: i32 = 12;
 
@@ -183,7 +215,12 @@ impl EffectCache {
     /// an effect with a patch (a blur converted to a black-out).
     pub fn retain(&mut self, doc: &Document) {
         self.entries.retain(|id, _| {
-            doc.get(*id).is_some_and(|a| matches!(a.shape, Shape::Highlighter { .. } | Shape::Blur { .. } | Shape::Pixelate { .. }))
+            doc.get(*id).is_some_and(|a| {
+                matches!(
+                    a.shape,
+                    Shape::Highlighter { .. } | Shape::Blur { .. } | Shape::Pixelate { .. }
+                )
+            })
         });
     }
 
@@ -192,7 +229,15 @@ impl EffectCache {
     }
 
     pub fn insert(&mut self, id: AnnotationId, key: Key, region: IntRect, full: Pixmap) {
-        self.entries.insert(id, Entry { key, region, full, scaled: None });
+        self.entries.insert(
+            id,
+            Entry {
+                key,
+                region,
+                full,
+                scaled: None,
+            },
+        );
     }
 
     pub fn remove(&mut self, id: AnnotationId) {
@@ -201,14 +246,23 @@ impl EffectCache {
 
     /// Draws the cached patch of `a` (see `is_fresh` / `insert`).
     pub fn draw(&mut self, out: &mut PixmapMut, frame: &Frame, a: &Annotation) {
-        let Some(rect) = a.shape.rect().map(Rect::normalised) else { return };
-        let Some(entry) = self.entries.get_mut(&a.id) else { return };
+        let Some(rect) = a.shape.rect().map(Rect::normalised) else {
+            return;
+        };
+        let Some(entry) = self.entries.get_mut(&a.id) else {
+            return;
+        };
 
         // Below 100% draw from an area-averaged copy, so fine detail (text
         // under a highlighter) does not alias.
         let zoom = frame.zoom;
         let use_scaled = zoom < 0.999;
-        if use_scaled && entry.scaled.as_ref().is_none_or(|(bits, _)| *bits != zoom.to_bits()) {
+        if use_scaled
+            && entry
+                .scaled
+                .as_ref()
+                .is_none_or(|(bits, _)| *bits != zoom.to_bits())
+        {
             let w = ((entry.region.width() as f32 * zoom).ceil() as u32).max(1);
             let h = ((entry.region.height() as f32 * zoom).ceil() as u32).max(1);
             entry.scaled = downsample(&entry.full, w, h).map(|p| (zoom.to_bits(), p));
@@ -224,15 +278,28 @@ impl EffectCache {
         let to_image = Transform::from_row(sx, 0.0, 0.0, sy, region.x() as f32, region.y() as f32);
         // Exact pixels at 100% and above 200%; smooth in between.
         let aligned = (frame.zoom - 1.0).abs() < 1e-4 && patch.width() == region.width();
-        let quality = if aligned || frame.zoom >= 2.0 { FilterQuality::Nearest } else { FilterQuality::Bilinear };
-        let clip = Rect::new(region.x() as f32, region.y() as f32, region.width() as f32, region.height() as f32);
+        let quality = if aligned || frame.zoom >= 2.0 {
+            FilterQuality::Nearest
+        } else {
+            FilterQuality::Bilinear
+        };
+        let clip = Rect::new(
+            region.x() as f32,
+            region.y() as f32,
+            region.width() as f32,
+            region.height() as f32,
+        );
 
         match a.shape {
             Shape::Highlighter { .. } => {
                 // A multiply of the composite, which already holds whatever
                 // the overlay has drawn beneath; replace with coverage.
-                let Some(area) = rect.intersect(clip) else { return };
-                let Some(path) = clipped_rounded(rect, area, HIGHLIGHT_RADIUS * frame.scale) else { return };
+                let Some(area) = rect.intersect(clip) else {
+                    return;
+                };
+                let Some(path) = clipped_rounded(rect, area, HIGHLIGHT_RADIUS * frame.scale) else {
+                    return;
+                };
                 let paint = Paint {
                     shader: Pattern::new(patch.as_ref(), SpreadMode::Pad, quality, 1.0, to_image),
                     blend_mode: BlendMode::Source,
@@ -244,28 +311,49 @@ impl EffectCache {
             _ => {
                 // Blur and pixelate: the whole-pixel region, snapped outward
                 // in output pixels too, replaced outright.
-                let Some(path) = snapped_device_path(frame, region) else { return };
+                let Some(path) = snapped_device_path(frame, region) else {
+                    return;
+                };
                 let paint = Paint {
-                    shader: Pattern::new(patch.as_ref(), SpreadMode::Pad, quality, 1.0, frame.transform.pre_concat(to_image)),
+                    shader: Pattern::new(
+                        patch.as_ref(),
+                        SpreadMode::Pad,
+                        quality,
+                        1.0,
+                        frame.transform.pre_concat(to_image),
+                    ),
                     blend_mode: BlendMode::Source,
                     anti_alias: false,
                     ..Paint::default()
                 };
-                out.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                out.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    None,
+                );
             }
         }
     }
 }
 
 fn rect_path(r: Rect) -> Option<Path> {
-    Some(PathBuilder::from_rect(tiny_skia::Rect::from_xywh(r.x, r.y, r.w, r.h)?))
+    Some(PathBuilder::from_rect(tiny_skia::Rect::from_xywh(
+        r.x, r.y, r.w, r.h,
+    )?))
 }
 
 /// The whole-pixel image `region` in output pixels, snapped outward to whole
 /// output pixels and clamped to the output: the exact pixels a redaction
 /// replaces. None when nothing of it is in the output.
 fn snapped_device_path(frame: &Frame, region: IntRect) -> Option<Path> {
-    let clip = Rect::new(region.x() as f32, region.y() as f32, region.width() as f32, region.height() as f32);
+    let clip = Rect::new(
+        region.x() as f32,
+        region.y() as f32,
+        region.width() as f32,
+        region.height() as f32,
+    );
     let device = frame.device_rect(clip);
     let x0 = device.x.floor().max(0.0);
     let y0 = device.y.floor().max(0.0);
@@ -281,10 +369,22 @@ fn snapped_device_path(frame: &Frame, region: IntRect) -> Option<Path> {
 /// outright, over the same pixels a blur or pixelate there replaces. It reads
 /// nothing beneath, so it needs no cache.
 pub(crate) fn draw_black_out(out: &mut PixmapMut, frame: &Frame, region: IntRect) {
-    let Some(path) = snapped_device_path(frame, region) else { return };
-    let mut paint = Paint { blend_mode: BlendMode::Source, anti_alias: false, ..Paint::default() };
+    let Some(path) = snapped_device_path(frame, region) else {
+        return;
+    };
+    let mut paint = Paint {
+        blend_mode: BlendMode::Source,
+        anti_alias: false,
+        ..Paint::default()
+    };
     paint.set_color_rgba8(0, 0, 0, 255);
-    out.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+    out.fill_path(
+        &path,
+        &paint,
+        FillRule::Winding,
+        Transform::identity(),
+        None,
+    );
 }
 
 /// The rounded highlighter shape. When the image clips it, the clipped edges
@@ -300,14 +400,49 @@ fn clipped_rounded(full: Rect, area: Rect, radius: f32) -> Option<Path> {
 /// The effect's patch for `region` (image pixels). `src` holds the
 /// composite below the effect for the image area `src_rect`, which covers
 /// `region` plus the effect's read margin, clamped to the image.
-pub(crate) fn compute(src: &Image, src_rect: IntRect, region: IntRect, shape: &Shape, color: Color, scale: f32) -> Option<Pixmap> {
-    let local = IntRect::from_xywh(region.x() - src_rect.x(), region.y() - src_rect.y(), region.width(), region.height())?;
+pub(crate) fn compute(
+    src: &Image,
+    src_rect: IntRect,
+    region: IntRect,
+    shape: &Shape,
+    color: Color,
+    scale: f32,
+) -> Option<Pixmap> {
+    let local = IntRect::from_xywh(
+        region.x() - src_rect.x(),
+        region.y() - src_rect.y(),
+        region.width(),
+        region.height(),
+    )?;
     match shape {
         Shape::Highlighter { .. } => highlight(src, local, color),
-        Shape::Blur { .. } => blur(src, local, BLUR_SIGMA * scale),
+        Shape::Blur { seed: None, .. } => blur(src, local, BLUR_SIGMA * scale),
+        Shape::Blur {
+            rect,
+            seed: Some(seed),
+        } => {
+            let r = rect
+                .normalised()
+                .translated(-src_rect.x() as f32, -src_rect.y() as f32);
+            secure_blur(
+                src,
+                local,
+                r,
+                (PIXELATE_BLOCK * scale).round().max(1.0),
+                *seed,
+            )
+        }
         Shape::Pixelate { rect, seed } => {
-            let r = rect.normalised().translated(-src_rect.x() as f32, -src_rect.y() as f32);
-            pixelate(src, local, r, (PIXELATE_BLOCK * scale).round().max(1.0), *seed)
+            let r = rect
+                .normalised()
+                .translated(-src_rect.x() as f32, -src_rect.y() as f32);
+            pixelate(
+                src,
+                local,
+                r,
+                (PIXELATE_BLOCK * scale).round().max(1.0),
+                *seed,
+            )
         }
         _ => None,
     }
@@ -362,7 +497,8 @@ fn highlight(base: &Image, region: IntRect, color: Color) -> Option<Pixmap> {
 /// region plus a margin inside the image) with its edge pixels extended.
 fn blur(src: &Image, region: IntRect, sigma: f32) -> Option<Pixmap> {
     let (w, h) = (src.width as usize, src.height as usize);
-    let mut channels: [Vec<f32>; 4] = std::array::from_fn(|c| src.data.chunks_exact(4).map(|p| p[c] as f32).collect());
+    let mut channels: [Vec<f32>; 4] =
+        std::array::from_fn(|c| src.data.chunks_exact(4).map(|p| p[c] as f32).collect());
     for channel in channels.iter_mut() {
         blur_channels_extended(channel, w, h, sigma);
     }
@@ -382,6 +518,20 @@ fn blur(src: &Image, region: IntRect, sigma: f32) -> Option<Pixmap> {
         }
     }
     Pixmap::from_vec(data, tiny_skia::IntSize::from_wh(rw as u32, rh as u32)?)
+}
+
+/// A blur that cannot be worked back: the mosaic `pixelate` makes of the
+/// region, softened. Nothing but the jittered block averages goes into it, so
+/// detail finer than a block, and everything outside the region, is gone.
+fn secure_blur(base: &Image, region: IntRect, rect: Rect, block: f32, seed: u64) -> Option<Pixmap> {
+    let mosaic = pixelate(base, region, rect, block, seed)?;
+    let patch = Image {
+        data: mosaic.data(),
+        width: mosaic.width(),
+        height: mosaic.height(),
+    };
+    let whole = IntRect::from_xywh(0, 0, mosaic.width(), mosaic.height())?;
+    blur(&patch, whole, block * SECURE_BLUR_SIGMA)
 }
 
 /// Blocks of `block` pixels aligned to the annotation's own corner: each is
@@ -426,7 +576,8 @@ fn pixelate(base: &Image, region: IntRect, rect: Rect, block: f32, seed: u64) ->
             let mut out = [0u8; 4];
             out[3] = a as u8;
             for (c, slot) in out.iter_mut().enumerate().take(3) {
-                let jitter = (rng.next_u32() % (2 * PIXELATE_JITTER as u32 + 1)) as i32 - PIXELATE_JITTER;
+                let jitter =
+                    (rng.next_u32() % (2 * PIXELATE_JITTER as u32 + 1)) as i32 - PIXELATE_JITTER;
                 // The jitter applies to the straight colour; premultiply it.
                 let offset = (jitter * a + 127) / 255;
                 *slot = (mean(c) + offset).clamp(0, a) as u8;
@@ -467,8 +618,20 @@ impl BlockGrid {
         let count = |extent: f32| ((extent / block).ceil() as u64).max(1);
         let (cols, rows) = (count(rect.w), count(rect.h));
         let past_right = rect.right() > region.right() as f32;
-        let stride = if past_right { count(region.right() as f32 - rect.x).min(cols) } else { cols };
-        let mut grid = BlockGrid { origin: (rect.x, rect.y), block, cols, rows, first: (0, 0), last: (0, 0), stride };
+        let stride = if past_right {
+            count(region.right() as f32 - rect.x).min(cols)
+        } else {
+            cols
+        };
+        let mut grid = BlockGrid {
+            origin: (rect.x, rect.y),
+            block,
+            cols,
+            rows,
+            first: (0, 0),
+            last: (0, 0),
+            stride,
+        };
         grid.first = (grid.col(region.x()), grid.row(region.y()));
         grid.last = (grid.col(region.right() - 1), grid.row(region.bottom() - 1));
         grid
@@ -504,7 +667,10 @@ impl BlockGrid {
 
     /// The jitter number of held block `b`: its global position, row by row.
     fn number(&self, b: usize) -> u64 {
-        let (col, row) = (self.first.0 + (b % self.width()) as u64, self.first.1 + (b / self.width()) as u64);
+        let (col, row) = (
+            self.first.0 + (b % self.width()) as u64,
+            self.first.1 + (b / self.width()) as u64,
+        );
         row.wrapping_mul(self.stride).wrapping_add(col)
     }
 }
