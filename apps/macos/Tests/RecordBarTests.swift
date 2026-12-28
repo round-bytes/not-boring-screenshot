@@ -99,6 +99,43 @@ final class RecordBarTests: XCTestCase {
         }
     }
 
+    /// A tinted glyph is drawn in its tint and nothing else: a half-clear
+    /// tint over white is lighter than the opaque colour, as an "off" toggle
+    /// (`secondaryLabelColor`) is dimmer than the rest of the bar.
+    func testATintedGlyphIsDrawnInItsTintAlone() throws {
+        let glyph = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
+            NSColor.black.setFill()
+            rect.fill()
+            return true
+        }
+        glyph.isTemplate = true
+        func drawn(_ tint: NSColor) throws -> CGFloat {
+            let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 10, pixelsHigh: 10, bitsPerSample: 8, samplesPerPixel: 4,
+                                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSColor.white.setFill()
+            NSRect(x: 0, y: 0, width: 10, height: 10).fill()
+            ChromeDrawing.draw(glyph, in: NSRect(x: 0, y: 0, width: 10, height: 10), tint: tint)
+            NSGraphicsContext.current?.flushGraphics()
+            return try XCTUnwrap(rep.colorAt(x: 5, y: 5)?.usingColorSpace(.deviceGray)).whiteComponent
+        }
+        let opaque = try drawn(.black), half = try drawn(NSColor.black.withAlphaComponent(0.5))
+        XCTAssertEqual(opaque, 0, accuracy: 0.02)
+        XCTAssertEqual(half, 0.5, accuracy: 0.05, "the tint's own strength, not the glyph's black under it")
+        XCTAssertGreaterThan(half, opaque + 0.3)
+        // As the bar has them: off is dimmer than on, and than an untoggled glyph.
+        let aqua = try XCTUnwrap(NSAppearance(named: .aqua))
+        var off: CGFloat?, untoggled: CGFloat?
+        aqua.performAsCurrentDrawingAppearance {
+            off = try? drawn(.secondaryLabelColor)
+            untoggled = try? drawn(.labelColor)
+        }
+        let (dim, full) = (try XCTUnwrap(off), try XCTUnwrap(untoggled))
+        XCTAssertGreaterThan(dim, full + 0.2, "off \(dim), untoggled \(full)")
+    }
+
     func testATogglesTooltipAndValueFollowItsState() {
         let toggle = RecordOptionsPanel().microphone
         XCTAssertEqual(toggle.accessibilityRole(), .checkBox); XCTAssertEqual(toggle.accessibilityLabel(), "Microphone")

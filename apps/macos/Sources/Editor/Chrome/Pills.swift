@@ -276,7 +276,9 @@ enum ChromeDrawing {
         }
     }
 
-    /// A template image drawn in `tint`; other images as they are.
+    /// A template image drawn in `tint` and nothing else, its own ink only
+    /// giving the shape: a half-clear tint draws a half-clear glyph. Other
+    /// images as they are.
     static func draw(_ image: NSImage, in rect: NSRect, tint: NSColor) {
         guard image.isTemplate else {
             image.draw(in: rect)
@@ -287,7 +289,7 @@ enum ChromeDrawing {
         let tinted = NSImage(size: image.size, flipped: false) { r in
             image.draw(in: r)
             color.set()
-            r.fill(using: .sourceAtop)
+            r.fill(using: .sourceIn)
             return true
         }
         tinted.draw(in: rect)
