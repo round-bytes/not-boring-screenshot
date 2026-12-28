@@ -30,6 +30,12 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     private(set) var capture: Capture
     private(set) var range: TrimRange
+    /// The recording is being uploaded. Done, which would put the trimmed
+    /// movie in the file the upload reads, waits until it ends; Save As
+    /// writes another file and stays.
+    var isUploading = false {
+        didSet { topBar.show(waitsForUpload: isUploading) }
+    }
     private(set) var isMuted = false
     let playback: MoviePlayback
     let strip: TrimStrip
@@ -41,6 +47,12 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     private var work: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var isOpen = false
+
+    /// Why Done, the card's Trim and its Upload wait: Done puts the trimmed
+    /// movie in the recording's place, while an upload reads that file part
+    /// by part.
+    static let waitsForUpload = "The recording is being uploaded."
+    static let uploadWaitsForTrim = "The trimmed recording is being saved."
 
     /// How far an arrow key goes: a picture, at 30 a second.
     static let step: TimeInterval = 1 / 30
@@ -193,7 +205,7 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     func finish() async { await work?.value }
 
     @objc func done(_ sender: Any?) {
-        guard !isExporting else { return }
+        guard !isExporting, !isUploading else { return }
         guard !range.isWhole || isMuted else {
             onDone?(capture)
             return close()

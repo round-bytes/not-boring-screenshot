@@ -49,6 +49,9 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// the destination is asked whether it is ready. A card is not closed by
     /// its time meanwhile.
     var isUploading: (UUID) -> Bool = { _ in false }
+    /// Whether the capture's Trim window is writing it. Its card's Upload
+    /// waits meanwhile, as its Trim waits for an upload.
+    var isTrimBeingSaved: (UUID) -> Bool = { _ in false }
 
     /// Temporary copies for drag-out. `AppEnvironment` points this at its
     /// own `CaptureStore`.
@@ -502,8 +505,9 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         hooks?.annotate(capture)
     }
 
+    /// Not while it uploads: a trim would replace the file the upload reads.
     func thumbnailTrim(_ id: UUID) {
-        guard let capture = usable(id), capture.media == .video else { return }
+        guard let capture = usable(id), capture.media == .video, !isUploadInProgress(id) else { return }
         hooks?.trim(capture)
     }
 
@@ -561,12 +565,16 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
 
     func thumbnailMenu(_ id: UUID) -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
         let capture = stack.item(id: id)
-        func add(_ title: String, _ handler: @escaping (UUID) -> Void) {
+        /// An item that waits is dimmed, and its tooltip says for what.
+        func add(_ title: String, waitsFor reason: String? = nil, _ handler: @escaping (UUID) -> Void) {
             let item = NSMenuItem(title: title, action: #selector(MenuAction.run(_:)), keyEquivalent: "")
             let action = MenuAction { handler(id) }
             item.target = action
             item.representedObject = action   // keeps the target alive with the item
+            item.isEnabled = reason == nil
+            item.toolTip = reason
             menu.addItem(item)
         }
         func addClosing() {
@@ -586,7 +594,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         let isVideo = capture?.media == .video
         if !isRecording || isVideo || isUploadAvailable || saved != nil { menu.addItem(.separator()) }
         if isVideo {
-            add("Trim…") { [weak self] in self?.thumbnailTrim($0) }
+            add("Trim…", waitsFor: isUploadInProgress(id) ? TrimWindowController.waitsForUpload : nil) { [weak self] in self?.thumbnailTrim($0) }
         }
         if !isRecording {
             add("Annotate") { [weak self] in self?.thumbnailAnnotate($0) }
@@ -598,7 +606,9 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
             if isUploadInProgress(id) {
                 add("Cancel Upload") { [weak self] in self?.thumbnailCancelUpload($0) }
             } else {
-                add("Upload") { [weak self] in self?.thumbnailUpload($0) }
+                add("Upload", waitsFor: isTrimBeingSaved(id) ? TrimWindowController.uploadWaitsForTrim : nil) { [weak self] in
+                    self?.thumbnailUpload($0)
+                }
             }
         }
         if let saved {

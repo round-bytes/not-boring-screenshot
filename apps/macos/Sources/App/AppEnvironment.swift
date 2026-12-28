@@ -88,6 +88,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         controller.onCancelled = { [weak self] id in self?.gifs.cancel(id) }
         controller.onCancelUpload = { [weak self] id in self?.cancelUpload(id) }
         controller.isUploading = { [weak self] id in self?.uploads?.isUploading(id) ?? false }
+        controller.isTrimBeingSaved = { [weak self] id in self?.openTrim(for: id)?.isExporting ?? false }
         return controller
     }()
     private(set) lazy var pins: PinController = {
@@ -610,6 +611,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
                 // Deleted meanwhile.
                 guard openingTrims.remove(capture.id) != nil else { return }
                 if let live = liveCapture(capture.id) { controller.captureWasSaved(live) }
+                controller.isUploading = uploads?.isUploading(capture.id) ?? false
                 controller.onDone = { [weak self] in self?.editorDone($0) }
                 controller.onClose = { [weak self] in
                     self?.trims.removeAll { $0.capture.id == capture.id }
@@ -667,9 +669,13 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Uploads the capture to the destination chosen in Settings and copies
     /// its link; its card, if it has one, shows how it goes. Every way an
     /// upload starts comes here: the card's button, ⌘U and menu item, the
-    /// editor, and the after-capture settings.
+    /// editor, and the after-capture settings. Not while its Trim window
+    /// writes the recording: the upload would read the file as it is
+    /// replaced. (After a recording, the upload starts before a Trim window
+    /// can open.)
     func upload(_ capture: Capture) {
         guard isCloudAvailable else { return }
+        guard openTrim(for: capture.id)?.isExporting != true else { return beep() }
         uploads?.upload(capture)
     }
 
@@ -686,6 +692,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// kept for a card about to appear (an after-capture upload starts before
     /// its card is presented).
     private func showUploadStatus(_ status: CardStatus, for id: UUID) {
+        openTrim(for: id)?.isUploading = uploads?.isUploading(id) ?? false
         switch status {
         case .done, .failed:
             guard !quickAccess.showsCard(for: id) else { return quickAccess.setStatus(status, for: id) }

@@ -45,6 +45,7 @@ final class TrimTopBar: TrimBar {
     let doneButton = PillButton(name: "Done", parts: [.text("Done")], accent: true)
     let cancelButton = PillButton(name: "Cancel", parts: [.text("Cancel")])
     private let time = PassThroughLabel(labelWithString: "")
+    private static let doneTip = "Done (⌘↩)"
 
     override init() {
         super.init()
@@ -53,7 +54,7 @@ final class TrimTopBar: TrimBar {
         time.textColor = .secondaryLabelColor
         doneButton.body.keyEquivalent = "\r"
         doneButton.body.keyEquivalentModifierMask = [.command]
-        doneButton.body.toolTip = "Done (⌘↩)"
+        doneButton.body.toolTip = Self.doneTip
         [time, saveAsButton, doneButton, cancelButton].forEach(addSubview)
         show(progress: nil)
     }
@@ -72,6 +73,12 @@ final class TrimTopBar: TrimBar {
         saveAsButton.isHidden = progress != nil
         doneButton.isHidden = progress != nil
         cancelButton.isHidden = progress == nil
+    }
+
+    /// Done is dimmed while the recording uploads, and its tooltip says why.
+    func show(waitsForUpload: Bool) {
+        doneButton.isEnabled = !waitsForUpload
+        doneButton.body.toolTip = waitsForUpload ? TrimWindowController.waitsForUpload : Self.doneTip
     }
 
     private func write(_ text: String) {
