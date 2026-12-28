@@ -87,10 +87,10 @@ page first: fill in what it marks there and come back.
 
 ## 7. Paste them into Settings
 
-Open the app's Settings › Cloud, choose Google Drive, and open **Advanced**.
-Paste the client ID and the client secret, and press **Save**. The secret
-field then says "Saved": the secret is kept in your login keychain, never in
-a plain file.
+Open the app's Settings › Cloud and choose Google Drive. **Advanced** is
+open already while no client ID is set; open it otherwise. Paste the client
+ID and the client secret, and press **Save**. The secret field then says
+"Saved": the secret is kept in your login keychain, never in a plain file.
 
 ## 8. Connect
 
@@ -101,7 +101,9 @@ the link can view" decides whether a new upload's link opens for anybody who
 has it or only for you.
 
 If you leave the browser waiting too long, the tab says so: press **Try
-Again**.
+Again**. If the tab says "Google did not accept the client ID or secret",
+the secret does not belong to that client ID: paste both again under
+**Advanced**.
 
 ### If Google shows a warning
 

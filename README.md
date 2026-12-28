@@ -56,10 +56,11 @@ telemetry.
 - **Backgrounds**: put a capture on a gradient, a colour, a blurred copy of
   itself or your own image, with padding, rounded corners, a shadow and a
   fixed shape, and add more screenshots to the same canvas.
-- **Uploads**: send a screenshot up from its thumbnail or the editor, or let
-  screenshots, recordings and GIFs go up as they are made, and the link is on
-  the clipboard. Uploads go to your own Google Drive or to Not Boring Cloud,
-  a small server you host yourself; choose one in Settings › Cloud. See
+- **Uploads**: send a screenshot, a recording or a GIF up from its thumbnail,
+  a screenshot from the editor, or let screenshots, recordings and GIFs go up
+  as they are made, and the link is on the clipboard. Uploads go to your own
+  Google Drive or to Not Boring Cloud, a small server you host yourself;
+  choose one in Settings › Cloud. See
   [docs/google-drive-setup.md](docs/google-drive-setup.md) and
   [cloud/README.md](cloud/README.md).
 - **Pinned captures**: float any capture or image file above all windows;

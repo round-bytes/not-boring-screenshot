@@ -255,13 +255,14 @@ touch System Settings or other apps.
    Bottom right, the retired thumbnail slides out to the right.
 2. Hover a thumbnail: Copy and Save appear in the centre, close (top left),
    pin (top right), annotate (bottom left) and upload (bottom right) in the
-   corners; a recording's thumbnail has no upload button. Typing in another
-   app while hovering still goes to that app.
+   corners. A recording's thumbnail has Trim (a video's, top right) and
+   upload in the same bottom-right corner, with its badge at the bottom
+   left. Typing in another app while hovering still goes to that app.
 3. Copy: the thumbnail closes and the image is on the clipboard.
 4. Save: the thumbnail closes and the file is in the save folder.
 5. Click a thumbnail, then press ⌘C, ⌘S and ⌘W on fresh thumbnails: each acts
    on the clicked thumbnail. The frontmost app stays frontmost. ⌘U uploads
-   the clicked screenshot (section 14).
+   the clicked screenshot, video or finished GIF (section 14).
    Click a thumbnail, then press Esc: the thumbnail closes and typing goes
    to the previously frontmost app again. Restore Recently Closed brings it
    back.
@@ -270,9 +271,11 @@ touch System Settings or other apps.
    where it started (no drop target): the thumbnail stays.
 7. Right-click a screenshot's thumbnail: the menu shows Copy, Save, Save
    As…, Annotate, Pin, Upload, then Show in Finder for a saved capture, then
-   Delete, Close, Close All. A video's menu has Trim… in place of Annotate,
-   Pin and Upload; a finished GIF's has none of the four (12e.4 gives the
-   menu while a GIF is being made). Save As… shows a Save panel. Delete
+   Delete, Close, Close All. A video's menu has Trim… in place of Annotate
+   and Pin, then Upload; a finished GIF's has Upload alone of the four
+   (12e.4 gives the menu while a GIF is being made). While a capture
+   uploads, its menu has Cancel Upload in place of Upload, and choosing it
+   stops the upload. Save As… shows a Save panel. Delete
    removes the thumbnail, and Restore Recently Closed does not bring it back.
 8. Close three thumbnails, then use Restore Recently Closed three times: they
    come back, most recently closed first.
@@ -287,9 +290,10 @@ touch System Settings or other apps.
 13. **[2 displays]** A capture from the second display shows its thumbnail on
     that display.
 14. Annotate opens the editor (section 8a). Upload is offered on a
-    screenshot's thumbnail and in its menu, and in the editor's bottom bar
-    and File menu; section 14 tests what it does. A recording's thumbnail
-    and its menu offer none, and the menu bar menu has no Upload.
+    screenshot's, a video's and a finished GIF's thumbnail and in its menu,
+    and in the editor's bottom bar and File menu; section 14 tests what it
+    does. A thumbnail whose GIF is still being made offers none (no button,
+    no ⌘U, no menu item), and the menu bar menu has no Upload.
 
 ## 8. Pinned captures
 
@@ -1555,11 +1559,12 @@ type `http://localhost:8787` as the server address.
 How an upload shows, wherever it starts:
 
 - **With its thumbnail on screen**, the thumbnail goes dim over a blurred copy
-  of itself and says "Uploading…" at the press, with a bar and a small ×
-  (Cancel Upload) in its corner; no other button on it takes a click while
-  it uploads. It ends in "Link copied" under a check mark ("Link copied
-  (private)" for a private link), or in a sentence saying what went wrong,
-  and after a few seconds the thumbnail looks as before. VoiceOver says
+  of itself and says "Uploading…" at the press, with a thin bar and a small,
+  dim × (Cancel Upload) at its end; no other button on it takes a click
+  while it uploads, and its menu has Cancel Upload in place of Upload. It
+  ends in "Link copied" under a check mark ("Link copied (private)" for a
+  private link), or in a sentence saying what went wrong, and after a few
+  seconds the thumbnail looks as before. VoiceOver says
   "Uploading…" and then the outcome.
 - **With no thumbnail on screen** (none was shown, it was closed while it
   uploaded, or Hide Overlays is on), a notice says "Link copied" (with "The
@@ -1567,6 +1572,12 @@ How an upload shows, wherever it starts:
   sentence.
 
 In both cases the link alone is on the clipboard.
+
+Quit while an upload goes up: a question says "An upload is still running"
+("2 uploads are still running" for two) with Quit and Cancel. Cancel: the
+app stays and the upload goes on. Quit: the upload is called off, no link
+is put on the clipboard, and the app quits. With nothing uploading, Quit
+asks nothing.
 
 ### 14a. Choosing
 
@@ -1594,26 +1605,37 @@ In both cases the link alone is on the clipboard.
 
 ### 14b. Google Drive
 
-1. Without a client ID, Connect is dimmed and the tab says "Add a client ID
-   under Advanced first." Open Advanced and paste only the ID, Save: Connect
-   stays dimmed and the tab says "Add the client secret under Advanced too."
+1. Without a client ID, Connect is dimmed, the tab says "Add a client ID
+   under Advanced first." with a Set-up guide link beside it that opens
+   google-drive-setup.md in the browser, and Advanced is open already: on a
+   new install, and whenever the client ID is taken away. Paste only the
+   ID, Save: Connect stays dimmed and the tab says "Add the client secret
+   under Advanced too."
    Paste the secret, Save: the secret field empties and says "Saved", and
    Connect can be pressed. (A build with `NBS_GOOGLE_CLIENT_SECRET` set says
    "Supplied by this build" in the empty field instead.)
 2. Connect: the browser opens Google's sign-in and the tab says "Waiting for
    the browser…" with Cancel. Cancel: it goes back to Connect with no
-   message. Connect again and allow access: "Connected as" and your e-mail,
-   with "Anyone with the link can view".
-3. Upload a screenshot from a thumbnail and one from the editor: each ends in
-   "Link copied", and the link opens the picture in a private browser
-   window. A "Not Boring Screenshot" folder in your Drive holds them.
+   message. Connect again and allow access: Settings comes back in front of
+   the browser, with "Connected as" and your e-mail and "Anyone with the
+   link can view". Close Settings while the browser waits, then allow
+   access: Settings does not open again.
+   With the right client ID and a wrong secret under Advanced, Connect and
+   allow access: "Google did not accept the client ID or secret. Check
+   them under Advanced.", marked as a failure, and Advanced opens.
+3. Upload a screenshot from a thumbnail and one from the editor, a video
+   and a finished GIF from their thumbnails (the upload button, ⌘U or the
+   menu): each ends in "Link copied", and the link opens the capture in a
+   private browser window. A "Not Boring Screenshot" folder in your Drive
+   holds them.
 4. Turn "Anyone with the link can view" off and upload: "Link copied
    (private)", and the link asks a private window to sign in.
 5. Start an upload of a large screenshot (a full-screen capture of a big
    display, on a slow network if need be) and press the × on its thumbnail:
    it is called off, nothing is put on the clipboard, and no half file is
-   left in the folder. Start another and close its thumbnail while it goes
-   up: a notice tells how it ended.
+   left in the folder. Start another and choose Cancel Upload in its
+   thumbnail's menu: the same. Start another and close its thumbnail while
+   it goes up: a notice tells how it ended.
 6. Tick "Upload to Cloud & copy link" in the Recording column of Settings ›
    General › After capture, then record a video and a GIF: each goes up when
    it is made (the GIF once its ring is full) and opens from its link.
@@ -1634,17 +1656,19 @@ In both cases the link alone is on the clipboard.
 1. Type the address and a wrong token, Connect: a spinner beside Connect,
    then "The server refused this token." under the fields, marked as a
    failure, and the token stays typed. An address with nothing behind it
-   says "No connection.", one that is not an address "That address is not
-   usable." After a refusal, quit and open the app: the address field shows
-   the last address the server took (empty if none ever was), not the
-   refused one.
+   says "No connection.", one that is not an address, or not `https://`, or
+   with a path after the host, "The address must start with https:// and
+   have no path." (`http://localhost` and `http://127.0.0.1` are taken.)
+   After a refusal, quit and open the app: the address field shows the
+   last address the server took (empty if none ever was), not the refused
+   one.
 2. The right token: "Connected to" and the server's name, with its address
    under it. The token field is not shown again.
-3. Upload a screenshot from its thumbnail, and a recording through "Upload
-   to Cloud & copy link" in the Recording column of Settings › General ›
-   After capture, as in 14b.6 (a recording's thumbnail and its menu have no
-   Upload): each ends in "Link copied", and each link opens a page with the
-   capture and a Download button.
+3. Upload a screenshot and a video from their thumbnails, and a recording
+   through "Upload to Cloud & copy link" in the Recording column of
+   Settings › General › After capture, as in 14b.6: each ends in "Link
+   copied", and each link opens a page with the capture and a Download
+   button.
 4. A file the server refuses (one larger than its limit, or a kind it does
    not take): the thumbnail, or the notice, says why in a sentence of ours.
 5. Disconnect: the address and token fields come back, with the token field
