@@ -78,8 +78,10 @@ final class SettingsSnapshotTests: XCTestCase {
             model.announce = { _ in }
             return model
         }
-        func draw(_ model: CloudSettingsModel, _ name: String, advanced: Bool = false) throws {
-            model.showsAdvanced = advanced
+        /// `advanced` opens or closes Advanced as the person would; nil
+        /// leaves it as the model has it.
+        func draw(_ model: CloudSettingsModel, _ name: String, advanced: Bool? = false) throws {
+            if let advanced { model.showsAdvanced = advanced }
             for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
                 try render(AnyView(CloudPane(model: model)), appearance: appearance,
                            to: URL(fileURLWithPath: dir).appendingPathComponent("cloud-\(name)-\(suffix).png"))
@@ -107,13 +109,14 @@ final class SettingsSnapshotTests: XCTestCase {
         drive.configured = false
         var pane = model(.googleDrive, clientID: "", drive: drive)
         await pane.refresh()
-        try draw(pane, "drive-not-configured")
-        try draw(pane, "drive-not-configured-advanced", advanced: true)
+        // A new install: Advanced open, and the guide beside the hint.
+        try draw(pane, "drive-not-configured", advanced: nil)
+        try draw(pane, "drive-not-configured-closed", advanced: false)
 
         pane = model(.googleDrive, secrets: CountingSecretStore())
         await pane.refresh()
-        try draw(pane, "drive-no-secret")
-        try draw(pane, "drive-no-secret-advanced", advanced: true)
+        try draw(pane, "drive-no-secret", advanced: nil)
+        try draw(pane, "drive-no-secret-closed", advanced: false)
 
         let built = try makeInfoBundle([GoogleCredentials.bundledSecretKey: "built-secret"], in: folder)
         pane = model(.googleDrive, secrets: CountingSecretStore(), bundle: built)

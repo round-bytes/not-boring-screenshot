@@ -661,6 +661,32 @@ final class CloudSettingsModelTests: XCTestCase {
         }
     }
 
+    /// While Google Drive is not set up, Advanced is open: what it holds is
+    /// the way forward. Once set up, it starts closed.
+    func testAnUnconfiguredDriveOpensAdvanced() async {
+        XCTAssertEqual(model.driveStatus, .notConfigured)
+        XCTAssertTrue(model.showsAdvanced, "no client ID")
+
+        settings.googleClientID = Self.clientID
+        model = makeModel()
+        XCTAssertFalse(model.showsAdvanced, "set up")
+        await model.refresh()
+        XCTAssertEqual(model.driveStatus, .disconnected)
+        XCTAssertFalse(model.showsAdvanced)
+
+        // The secret is found missing only once the model asks.
+        takeTheSecretAway()
+        XCTAssertFalse(model.showsAdvanced)
+        await model.refresh()
+        XCTAssertEqual(model.driveStatus, .notConfigured)
+        XCTAssertTrue(model.showsAdvanced, "no client secret")
+
+        // Closed by the person, it stays closed while nothing changes.
+        model.showsAdvanced = false
+        await model.refresh()
+        XCTAssertFalse(model.showsAdvanced)
+    }
+
     func testARejectedClientOpensAdvanced() async {
         await startDisconnected()
         XCTAssertFalse(model.showsAdvanced, "closed while Google Drive is set up")

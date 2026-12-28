@@ -80,6 +80,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         tabs.didSelect = { [weak self] item in
             self?.tabChosen(item?.identifier as? String)
         }
+        // The browser has the screen during a sign-in; once it ends, Settings
+        // comes back to say how it went.
+        environment.cloudSettings?.onSignInEnded = { [weak self] in
+            guard let self, self.isOpen else { return }
+            self.bringForward()
+        }
     }
 
     @available(*, unavailable)
@@ -168,6 +174,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// Between `show` and the window closing (`isVisible` stays false under
     /// the test runner).
     private(set) var isOpen = false
+
+    /// Brings the app forward with this window in front. Replaceable for
+    /// tests, under which nothing comes forward anyway.
+    lazy var bringForward: () -> Void = { [weak self] in
+        guard let self else { return }
+        ScreenPresence.show(self)
+        ScreenPresence.activateApp()
+    }
 
     func windowWillClose(_ notification: Notification) {
         isOpen = false

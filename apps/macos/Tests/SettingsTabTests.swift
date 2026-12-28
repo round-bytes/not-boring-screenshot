@@ -74,6 +74,49 @@ final class SettingsTabTests: XCTestCase {
         return (SettingsWindowController(environment: env), model)
     }
 
+    /// A Google sign-in that ends in the browser (connected, refused or timed
+    /// out) brings the app forward with Settings in front, while Settings is
+    /// open; one cancelled in the tab, or ending with Settings closed, does not.
+    func testTheEndOfASignInBringsSettingsForward() async {
+        let (controller, model) = cloudWindow()
+        defer { controller.close() }
+        var broughtForward = 0
+        controller.bringForward = { broughtForward += 1 }
+        settings.googleClientID = "abc.apps.googleusercontent.com"
+        secrets.plant(GoogleCredentials.secretKey, "s0")
+        controller.show(tab: .cloud)
+        await model.refresh()
+        XCTAssertEqual(model.driveStatus, .disconnected)
+
+        drive.queue(.failure(.TimedOut))
+        await model.connectDrive()
+        XCTAssertEqual(broughtForward, 1, "timed out")
+        drive.queue(.failure(.AccessDenied))
+        await model.connectDrive()
+        XCTAssertEqual(broughtForward, 2, "refused")
+
+        // Cancelled in the tab: the person is there already.
+        let waiting = expectation(description: "the sign-in waits")
+        drive.onWaiting = { waiting.fulfill() }
+        let connecting = Task { await model.connectDrive() }
+        await fulfillment(of: [waiting], timeout: 5)
+        model.cancelConnectDrive()
+        await connecting.value
+        XCTAssertEqual(model.driveStatus, .disconnected)
+        XCTAssertEqual(broughtForward, 2, "cancelled in the tab")
+
+        drive.queue(.success(Account(email: "a@example.com", displayName: "A")))
+        await model.connectDrive()
+        XCTAssertEqual(broughtForward, 3, "connected")
+
+        // Settings closed meanwhile: nothing comes forward.
+        await model.disconnectDrive()
+        controller.close()
+        drive.queue(.failure(.TimedOut))
+        await model.connectDrive()
+        XCTAssertEqual(broughtForward, 3, "Settings is closed")
+    }
+
     func testClosingTheWindowForgetsWhatWasTyped() async {
         let (controller, model) = cloudWindow()
         controller.show(tab: .cloud)

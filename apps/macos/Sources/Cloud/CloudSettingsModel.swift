@@ -72,7 +72,10 @@ final class CloudSettingsModel: ObservableObject {
     @Published var sharePublicly: Bool {
         didSet { settings.sharePublicly = sharePublicly }
     }
-    @Published private(set) var driveStatus: DriveStatus
+    @Published private(set) var driveStatus: DriveStatus {
+        // Not set up: the client ID and secret under Advanced are the way forward.
+        didSet { if driveStatus == .notConfigured && oldValue != .notConfigured { showsAdvanced = true } }
+    }
     @Published private(set) var cloudStatus: CloudStatus
     /// The fields. The secret and the token are typed only: never filled in
     /// from the Keychain, and emptied once stored.
@@ -90,7 +93,8 @@ final class CloudSettingsModel: ObservableObject {
     @Published private(set) var credentialsMessage: String?
     /// The Google Drive part's Advanced rows (client ID and secret) are open.
     /// The person opens and closes them; the model opens them where they are
-    /// the way forward.
+    /// the way forward: while Google Drive is not set up, and when Google
+    /// refuses the client. Closed by default once it is set up.
     @Published var showsAdvanced = false
     /// Set when a disconnect failed and the account is still kept.
     @Published private(set) var driveDisconnectError: String?
@@ -98,6 +102,10 @@ final class CloudSettingsModel: ObservableObject {
     /// Tells VoiceOver what changed. The app's posts an announcement; tests
     /// put their own.
     var announce: @MainActor (String) -> Void = CloudSettingsModel.postAnnouncement
+    /// Told when a Google sign-in ends in the browser: connected, refused or
+    /// timed out, but not cancelled in the tab, where the person is already.
+    /// The settings window brings itself forward; the model knows no windows.
+    var onSignInEnded: (@MainActor () -> Void)?
 
     private let drive: DriveConnecting
     private let cloud: CloudConnecting
@@ -122,6 +130,7 @@ final class CloudSettingsModel: ObservableObject {
         serverURL = settings.cloudServerURL
         driveStatus = settings.googleClientID.isEmpty ? .notConfigured : .checking
         cloudStatus = .checking
+        showsAdvanced = driveStatus == .notConfigured
     }
 
     // MARK: Derived
@@ -270,6 +279,7 @@ final class CloudSettingsModel: ObservableObject {
         case .disconnected: announce(Self.signInCancelled)
         default: announce(driveSentence)
         }
+        if outcome != .disconnected { onSignInEnded?() }
     }
 
     /// Ends the sign-in that waits; `connectDrive` then returns to disconnected.

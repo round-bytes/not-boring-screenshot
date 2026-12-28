@@ -86,7 +86,13 @@ private struct GoogleDriveRows: View {
             Centred(PaneFailure(error))
         }
         if let hint = model.driveHint {
-            Centred(PaneNote(hint))
+            // The guide beside what is missing, as well as under Advanced.
+            Centred(HStack(alignment: .firstTextBaseline) {
+                PaneNote(hint)
+                Link("Set-up guide", destination: CloudSettingsModel.driveGuideURL)
+                    .font(.callout)
+                    .accessibilityLabel("Google Drive set-up guide")
+            })
         }
         // While checking there is nothing to press yet.
         if model.driveStatus != .checking {
