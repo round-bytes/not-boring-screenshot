@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { ORIGIN, api, bucketWith, bytes, call, createUpload, rowsOf, uploadFile } from "./helpers";
+import { ORIGIN, api, bucketWith, bytes, call, createUpload, statusOf, uploadFile } from "./helpers";
 
 /** A bucket that notes each `head` and `get` it is asked for. */
 function countingBucket(seen: string[]): R2Bucket {
@@ -187,7 +187,7 @@ describe("the public pages", () => {
     expect(seen).toEqual(["get"]);
   });
 
-  it("answers a page whose file left storage like an unknown id, and forgets it", async () => {
+  it("answers a page whose file left storage like an unknown id, and keeps its record", async () => {
     const id = await uploadFile("a.png", "image/png", bytes(10));
     await env.BUCKET.delete(id);
     const unknown = await call("/zzzzzzzzzz");
@@ -195,7 +195,7 @@ describe("the public pages", () => {
     expect(res.status).toBe(404);
     expect([...res.headers]).toEqual([...unknown.headers]);
     expect(await res.text()).toBe(await unknown.text());
-    expect(await rowsOf(id)).toBe(0);
+    expect(await statusOf(id)).toBe("complete");
     expect((await call(`/${id}`)).status).toBe(404);
   });
 
@@ -209,8 +209,39 @@ describe("the public pages", () => {
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect([...res.headers]).toEqual([...unknown.headers]);
     expect(await res.text()).toBe(await unknown.text());
-    expect(await rowsOf(id)).toBe(0);
+    expect(await statusOf(id)).toBe("complete");
     expect((await call(`/${id}/raw`)).status).toBe(404);
+  });
+
+  it("serves the link again once its file is back in storage", async () => {
+    const data = bytes(10, 5);
+    const id = await uploadFile("a.png", "image/png", data);
+    await env.BUCKET.delete(id);
+    expect((await call(`/${id}`)).status).toBe(404);
+    expect((await call(`/${id}/raw`)).status).toBe(404);
+    await env.BUCKET.put(id, data);
+    expect((await call(`/${id}`)).status).toBe(200);
+    const raw = await call(`/${id}/raw`);
+    expect(raw.status).toBe(200);
+    expect(new Uint8Array(await raw.arrayBuffer())).toEqual(data);
+  });
+
+  it("answers an unsatisfiable range with 416 only while the file is there", async () => {
+    const range = { headers: { Range: "bytes=100-120" } };
+    const lost = await uploadFile("clip.mp4", "video/mp4", bytes(100));
+    await env.BUCKET.delete(lost);
+    const unknown = await call("/zzzzzzzzzz/raw", range);
+    const res = await call(`/${lost}/raw`, range);
+    expect(res.status).toBe(404);
+    expect([...res.headers]).toEqual([...unknown.headers]);
+    expect(await res.text()).toBe(await unknown.text());
+
+    const kept = await uploadFile("clip.mp4", "video/mp4", bytes(100));
+    const seen: string[] = [];
+    const there = await call(`/${kept}/raw`, range, { BUCKET: countingBucket(seen) });
+    expect(there.status).toBe(416);
+    expect(there.headers.get("Content-Range")).toBe("bytes */100");
+    expect(seen).toEqual(["head"]);
   });
 
   it("serves a file whose name came with a lone surrogate, and its page", async () => {

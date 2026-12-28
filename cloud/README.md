@@ -6,10 +6,10 @@ It is one Cloudflare Worker, one R2 bucket (the files) and one D1 database (a fe
 
 ## What it costs to think about
 
-- **R2 storage** is billed per gigabyte per month, and R2 has **no egress fee**, so people opening your links costs nothing extra. R2 has a free monthly allowance; see Cloudflare's R2 pricing page.
+- **R2 storage** is billed per gigabyte per month, and R2 has **no egress fee**, so the bytes people download through your links are not billed. R2 has a free monthly allowance; see Cloudflare's R2 pricing page.
 - Workers and D1 have free allowances that a personal screenshot tool is very unlikely to exceed.
-- Opening a link needs no token and is not rate limited: each time someone opens a link's page or its file, it costs one D1 read and one R2 read, so a link that is passed around widely uses up those allowances, bounded only by your plan's request limits.
-- Nothing is deleted automatically except uploads that were started and never finished (after 24 hours) and deletions that failed and are retried daily. To delete a file, send the `DELETE` call from the table under "How it works", with your server's address, your token and the id at the end of the link: `curl -X DELETE -H "Authorization: Bearer <token>" <address>/api/v1/uploads/<id>`. If you remove a file in the R2 dashboard instead, its link answers "not found" from then on.
+- What opening links does use is requests: links need no token and are not rate limited, every request to a link costs a Worker request, one D1 read and one R2 read operation, and opening one link makes more than one request (the page, then its file; a video may ask for its file in several ranges). So a link that is passed around widely uses up those allowances, bounded only by your plan's request limits.
+- Nothing is deleted automatically except uploads that were started and never finished (after 24 hours) and deletions that failed and are retried daily. To delete a file, send the `DELETE` call from the table under "How it works", with your server's address, your token and the id at the end of the link: `curl -X DELETE -H "Authorization: Bearer <token>" <address>/api/v1/uploads/<id>`. It answers 204 for an id it does not know too, so a mistyped id looks like success: open the link afterwards, and it should say "not found". If you remove a file in the R2 dashboard instead, its link answers "not found" too, but its record stays in the database (and the link works again if the file is put back); the `DELETE` call removes it for good.
 
 ## Set it up
 

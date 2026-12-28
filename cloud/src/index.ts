@@ -1,4 +1,4 @@
-import { forgetUpload, handleApi, removeUpload } from "./api";
+import { handleApi, removeUpload } from "./api";
 import { ID_PATTERN } from "./ids";
 import { serveRaw } from "./raw";
 import { baseUrl, instanceName, type Env, type UploadRow } from "./types";
@@ -16,15 +16,6 @@ async function completeUpload(env: Env, id: string): Promise<UploadRow | null> {
   return row ?? null;
 }
 
-/**
- * A finished upload whose stored file is gone (removed in the R2 dashboard, say) answers like an
- * unknown id, and its records go, so neither later requests nor the clean-up find it again.
- */
-async function gone(env: Env, id: string): Promise<Response> {
-  await forgetUpload(env, id);
-  return notFoundPage();
-}
-
 async function handlePublic(request: Request, env: Env, pathname: string): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
@@ -39,12 +30,15 @@ async function handlePublic(request: Request, env: Env, pathname: string): Promi
   if (!match || !ID_PATTERN.test(match[1])) return notFoundPage();
   const row = await completeUpload(env, match[1]);
   if (!row) return notFoundPage();
+  // A finished upload whose stored file is gone (removed in the R2 dashboard, say) answers like
+  // an unknown id. Its record stays: a public read never writes, so a wrong or empty bucket
+  // removes nothing, and the link works again if the file comes back.
   if (match[2]) {
     const download = new URL(request.url).searchParams.get("download") === "1";
-    return (await serveRaw(request, env, row, download)) ?? gone(env, row.id);
+    return (await serveRaw(request, env, row, download)) ?? notFoundPage();
   }
   // The page holds none of the file's bytes, so asking storage whether it is there is enough.
-  if (!(await env.BUCKET.head(row.id))) return gone(env, row.id);
+  if (!(await env.BUCKET.head(row.id))) return notFoundPage();
   return viewPage(row, instanceName(env), baseUrl(env, request));
 }
 

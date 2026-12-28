@@ -90,6 +90,9 @@ describe("me", () => {
       settings,
     );
     expect(at.status).toBe(201);
+
+    const huge = await api("/api/v1/me", {}, { MAX_SIZE: "99999999999999999999" });
+    expect(await huge.json()).toMatchObject({ max_size: most });
   });
 });
 

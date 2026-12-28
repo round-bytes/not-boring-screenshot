@@ -42,7 +42,7 @@ export function instanceName(env: Env): string {
 /** The configured limit, but never more than `MAX_PARTS` parts of `PART_SIZE` hold. */
 export function maxSize(env: Env): number {
   const parsed = Number(env.MAX_SIZE);
-  const configured = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_SIZE;
+  const configured = Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_SIZE;
   return Math.min(configured, MAX_PARTS * PART_SIZE);
 }
 

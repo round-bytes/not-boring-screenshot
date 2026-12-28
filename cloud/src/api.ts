@@ -208,16 +208,11 @@ export async function removeUpload(env: Env, row: UploadRow): Promise<boolean> {
     await env.DB.prepare("UPDATE uploads SET status = 'deleting' WHERE id = ?").bind(row.id).run();
     return false;
   }
-  await forgetUpload(env, row.id);
-  return true;
-}
-
-/** Removes an upload's records, and only those: its stored data is not touched. */
-export async function forgetUpload(env: Env, id: string): Promise<void> {
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM parts WHERE upload_id = ?").bind(id),
-    env.DB.prepare("DELETE FROM uploads WHERE id = ?").bind(id),
+    env.DB.prepare("DELETE FROM parts WHERE upload_id = ?").bind(row.id),
+    env.DB.prepare("DELETE FROM uploads WHERE id = ?").bind(row.id),
   ]);
+  return true;
 }
 
 async function remove(env: Env, id: string): Promise<Response> {

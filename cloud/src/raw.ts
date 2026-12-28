@@ -48,6 +48,8 @@ export async function serveRaw(
 ): Promise<Response | null> {
   const range = parseRange(request.headers.get("Range"), row.size);
   if (range === "unsatisfiable") {
+    // Only a file that is there has a size to refuse a range of.
+    if (!(await env.BUCKET.head(row.id))) return null;
     return new Response(null, {
       status: 416,
       headers: { "Content-Range": `bytes */${row.size}` },

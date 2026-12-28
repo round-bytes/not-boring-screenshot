@@ -99,9 +99,10 @@ export function databaseFailing(failing: RegExp): D1Database {
   });
 }
 
-/** How many rows, in both tables, still belong to the upload `id`. */
-export async function rowsOf(id: string): Promise<number> {
-  const uploads = await env.DB.prepare("SELECT id FROM uploads WHERE id = ?").bind(id).all();
-  const parts = await env.DB.prepare("SELECT n FROM parts WHERE upload_id = ?").bind(id).all();
-  return uploads.results.length + parts.results.length;
+/** The status of the upload's record, or `undefined` when there is none. */
+export async function statusOf(id: string): Promise<string | undefined> {
+  const row = await env.DB.prepare("SELECT status FROM uploads WHERE id = ?")
+    .bind(id)
+    .first<{ status: string }>();
+  return row?.status;
 }
