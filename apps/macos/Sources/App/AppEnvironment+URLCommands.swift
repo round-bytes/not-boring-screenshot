@@ -4,11 +4,11 @@ import AppKit
 extension AppEnvironment {
     func run(urlCommand url: URL) {
         guard settings.urlAPIEnabled else {
-            notices.show(Notice(title: String(localized: .urlOffTitle), detail: String(localized: .urlOffDetail), role: .failure, seconds: 8, lines: 3))
+            notices.show(.failure(String(localized: .urlOffTitle), String(localized: .urlOffDetail)))
             return
         }
         guard let command = URLCommand(url) else {
-            notices.show(Notice(title: String(localized: .urlUnknownTitle), detail: String(localized: .urlUnknownDetail), role: .failure, seconds: 8, lines: 3))
+            notices.show(.failure(String(localized: .urlUnknownTitle), String(localized: .urlUnknownDetail)))
             return
         }
         perform(command)

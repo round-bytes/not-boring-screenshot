@@ -1821,3 +1821,22 @@ asks nothing.
    measured from the lower left, without a selection.
 3. A command or a value that does not exist shows a notice or does nothing;
    none uploads anything.
+
+## 16. Notices: done, went wrong, not possible
+
+1. Copy from a thumbnail, a pin, the editor and Capture History: a notice
+   near the top of the screen says "Copied" with a green tick, and fades after
+   2.5 seconds or on a click.
+2. Save from the same places: "Saved" with the file's name. Show in Finder
+   shows the file. Save All with three thumbnails: one notice, "3 captures
+   saved".
+3. Hold Control while capturing: "Copied", as there is no thumbnail. A capture
+   that gets a thumbnail, a pin or the editor shows no notice.
+4. Move to Trash in a thumbnail's menu: "Moved to the Trash".
+5. Pin Last Screenshot with none taken: "No recent screenshot" with a grey
+   warning sign, and a beep.
+6. Turn the network off and upload with no thumbnail: "Upload failed" with a
+   red sign and the reason, for eight seconds.
+7. Settings › Shortcuts › Use System Default Shortcuts, with ⇧⌘5 turned off in
+   System Settings: "Shortcuts updated" names the keys the app took. With ⇧⌘5
+   on, press it first and turn the key off afterwards: the notice comes then.

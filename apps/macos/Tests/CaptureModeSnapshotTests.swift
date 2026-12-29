@@ -386,6 +386,26 @@ final class CaptureModeSnapshotTests: XCTestCase {
         }
     }
 
+    /// Done, went wrong, and not tried.
+    func testRenderTheOutcomeNotices() throws {
+        let dir = try directory()
+        Glass.usesSystemMaterials = false
+        defer { Glass.usesSystemMaterials = true }
+        let screen = CGRect(x: 0, y: 0, width: 720, height: 200)
+        let file = URL(fileURLWithPath: "/tmp/Screenshot 2026-12-29 at 10.30.00.png")
+        let notices: [(String, Notice)] = [("copied", .copy(worked: true)), ("not-copied", .copy(worked: false)),
+                                           ("saved", try XCTUnwrap(.saved([file]))), ("refused", .refused("No recent screenshot")),
+                                           ("keys", AppEnvironment.notice(forTaken: SystemScreenshotKey.allCases))]
+        for (suffix, appearance) in Self.appearances {
+            for (name, notice) in notices {
+                let controller = NoticeController(screen: { screen }, after: { _, _ in })
+                controller.show(notice)
+                try render([content(of: XCTUnwrap(controller.panel))], size: screen.size, appearance: appearance,
+                           to: dir.appendingPathComponent("notice-outcome-\(name)-\(suffix).png"))
+            }
+        }
+    }
+
     func testRenderTheTextNotice() throws {
         let dir = try directory()
         Glass.usesSystemMaterials = false

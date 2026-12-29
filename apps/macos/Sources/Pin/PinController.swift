@@ -6,6 +6,8 @@ import Combine
 final class PinController: PinPanelDelegate {
     /// Where save failures are reported.
     weak var errors: ErrorPresenting?
+    /// Where what went well is told: a pin does not show it.
+    weak var notices: NoticePresenting?
 
     private let actions: CaptureActions
     private weak var hooks: CaptureHooks?
@@ -169,13 +171,14 @@ final class PinController: PinPanelDelegate {
     // MARK: PinPanelDelegate
 
     func pinCopy(_ panel: PinPanel) {
-        actions.copy(panel.capture)
+        notices?.show(.copy(worked: actions.copy(panel.capture)))
     }
 
     func pinSave(_ panel: PinPanel) {
         do {
             guard let url = try actions.save(panel.capture) else { return }   // cancelled
             hooks?.captureDidSave(panel.capture.saved(at: url))
+            Notice.saved([url]).map { notices?.show($0) }
         } catch {
             errors?.show(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
         }

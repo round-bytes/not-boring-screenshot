@@ -37,6 +37,8 @@ protocol CaptureHooks: AnyObject {
 final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// Where save failures are reported.
     weak var errors: ErrorPresenting?
+    /// Where it is told what became of a capture whose card went away.
+    weak var notices: NoticePresenting?
     /// Called with captures that can no longer come back: deleted, or fallen
     /// off the recently closed list.
     var onForgotten: ((UUID) -> Void)?
@@ -146,14 +148,13 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// Save All Overlays: the Save button's action (Save button behavior) on
     /// every card, oldest first.
     func saveAll() {
+        var files: [URL] = []
         for capture in stack.visible where !isMaking(capture.id) {
             guard stack.item(id: capture.id) != nil else { continue }
-            if settings.saveButtonBehavior == .askEveryTime {
-                save(capture) { try self.actions.saveAs($0) }
-            } else {
-                save(capture) { try self.actions.save($0) }
-            }
+            let asks = settings.saveButtonBehavior == .askEveryTime
+            if let file = save(capture, using: asks ? actions.saveAs : actions.save) { files.append(file) }
         }
+        tellSaved(files)
     }
 
     /// The freshest copy of a capture this controller holds (shown or
@@ -464,8 +465,10 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
 
     func thumbnailCopy(_ id: UUID) {
         guard let capture = usable(id) else { return }
-        actions.copy(capture)
-        close(id)
+        let worked = actions.copy(capture)
+        notices?.show(.copy(worked: worked))
+        // Not copied, it is still wanted.
+        if worked { close(id) }
     }
 
     /// The Save button: the export location or the Save panel, as Save
@@ -473,27 +476,31 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     func thumbnailSave(_ id: UUID) {
         guard let capture = usable(id) else { return }
         let asks = (settings.saveButtonBehavior == .askEveryTime) != modifierFlags().contains(.option)
-        if asks {
-            save(capture) { try self.actions.saveAs($0) }
-        } else {
-            save(capture) { try self.actions.save($0) }
-        }
+        tellSaved([save(capture, using: asks ? actions.saveAs : actions.save)].compactMap { $0 })
     }
 
     private func saveAs(_ id: UUID) {
         guard let capture = stack.item(id: id) else { return }
-        save(capture) { try self.actions.saveAs($0) }
+        tellSaved([save(capture, using: actions.saveAs)].compactMap { $0 })
     }
 
-    private func save(_ capture: Capture, using operation: (Capture) throws -> URL?) {
+    private func tellSaved(_ files: [URL]) {
+        Notice.saved(files).map { notices?.show($0) }
+    }
+
+    /// Where the capture went; nil when it was called off or failed, which
+    /// `errors` tells.
+    private func save(_ capture: Capture, using operation: (Capture) throws -> URL?) -> URL? {
         do {
-            guard let url = try operation(capture) else { return }   // cancelled
+            guard let url = try operation(capture) else { return nil }   // cancelled
             let saved = capture.saved(at: url)
             stack.replace(saved)
             hooks?.captureDidSave(saved)
             close(capture.id)
+            return url
         } catch {
             errors?.show(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
+            return nil
         }
     }
 
@@ -685,6 +692,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
             return
         }
         delete(id)
+        notices?.show(.success(String(localized: .noticeMovedToTrash), saved.lastPathComponent))
     }
 
     /// Removes the session file and the thumbnail; not restorable.

@@ -104,6 +104,6 @@ final class InPicture {
     }
 
     private func tell(_ title: String, _ detail: String, _ role: Icon.Role) {
-        notices.show(Notice(title: title, detail: detail, role: role, seconds: 8, lines: 4))
+        notices.show(Notice(title: title, detail: detail, role: role, seconds: Notice.long, lines: 4))
     }
 }

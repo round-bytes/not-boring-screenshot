@@ -4753,6 +4753,30 @@
         }
       }
     },
+    "notice.copied" : {
+      "comment" : "Used in NoticeOutcomes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "notice.finishScrollingFirst" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish the scrolling capture first"
+          }
+        }
+      }
+    },
     "notice.gifNotMade" : {
       "comment" : "Used in AppEnvironment.",
       "extractionState" : "manual",
@@ -4825,6 +4849,42 @@
         }
       }
     },
+    "notice.movedToTrash" : {
+      "comment" : "Used in QuickAccessController.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved to the Trash"
+          }
+        }
+      }
+    },
+    "notice.noImageOnClipboard" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No image on the clipboard"
+          }
+        }
+      }
+    },
+    "notice.noRecentScreenshot" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recent screenshot"
+          }
+        }
+      }
+    },
     "notice.noTextFound" : {
       "comment" : "Used in NoticePanel.",
       "extractionState" : "manual",
@@ -4833,6 +4893,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No text found"
+          }
+        }
+      }
+    },
+    "notice.notCopied" : {
+      "comment" : "Used in NoticeOutcomes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not copied"
           }
         }
       }
@@ -4861,6 +4933,54 @@
         }
       }
     },
+    "notice.saved" : {
+      "comment" : "Used in NoticeOutcomes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "notice.savedAndCopied" : {
+      "comment" : "Used in NoticeOutcomes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved and copied"
+          }
+        }
+      }
+    },
+    "notice.savedMany" : {
+      "comment" : "Used in NoticeOutcomes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld capture saved"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%(count)lld captures saved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "notice.screenRecording" : {
       "comment" : "Used in AppEnvironment.",
       "extractionState" : "manual",
@@ -4885,6 +5005,78 @@
         }
       }
     },
+    "notice.shortcutsRestored" : {
+      "comment" : "Used in SettingsWindowController.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default shortcuts restored"
+          }
+        }
+      }
+    },
+    "notice.shortcutsUnchanged" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to change"
+          }
+        }
+      }
+    },
+    "notice.shortcutsUnchangedDetail" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture Area, Capture Fullscreen and All-In-One already have keys of their own."
+          }
+        }
+      }
+    },
+    "notice.shortcutsUpdated" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcuts updated"
+          }
+        }
+      }
+    },
+    "notice.shortcutsUpdatedDetail" : {
+      "comment" : "The placeholder is a list of keys, as ⇧⌘3 and ⇧⌘4. Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Boring Screenshot now uses %(keys)@."
+          }
+        }
+      }
+    },
+    "notice.stopRecordingFirst" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop the recording first"
+          }
+        }
+      }
+    },
     "notice.textCopied" : {
       "comment" : "Used in NoticePanel.",
       "extractionState" : "manual",
@@ -4893,6 +5085,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text copied"
+          }
+        }
+      }
+    },
+    "notice.trimBeingSaved" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The trimmed recording is still being saved"
           }
         }
       }

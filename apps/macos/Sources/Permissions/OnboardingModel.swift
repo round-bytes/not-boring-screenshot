@@ -201,6 +201,10 @@ final class OnboardingModel: ObservableObject {
 
     // MARK: Shortcuts
 
+    /// Called when the app took keys macOS let go of. That may be long after
+    /// it was asked to.
+    var onKeysTaken: (([SystemScreenshotKey]) -> Void)?
+
     func choose(_ choice: ShortcutChoice) {
         shortcutChoice = choice
         switch choice {
@@ -250,7 +254,10 @@ final class OnboardingModel: ObservableObject {
                 settings.claimedSystemShortcuts.append(name.rawValue)
             }
         }
-        if !assigned.isEmpty { objectWillChange.send() }
+        if !assigned.isEmpty {
+            objectWillChange.send()
+            onKeysTaken?(SystemScreenshotKey.allCases.filter { assigned.contains($0.action) })
+        }
         return assigned
     }
 

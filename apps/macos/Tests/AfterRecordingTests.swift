@@ -60,6 +60,17 @@ final class AfterRecordingTests: InAppRecordingCase {
         XCTAssertFalse(env.quickAccess.contains(id: gif)); XCTAssertEqual(env.history.entries.first { $0.id == gif }?.media, .gif)
     }
 
+    /// With no card to show it, a notice tells where the recording went.
+    func testWithoutTheCardANoticeTellsWhereItWent() async throws {
+        settings.saveAfterRecording = true; settings.copyAfterRecording = true
+        _ = try await record(.video)
+        XCTAssertNil(env.notices.panel, "the card shows it")
+        settings.showOverlayAfterRecording = false
+        _ = try await record(.video)
+        XCTAssertEqual(env.notices.panel?.title, "Saved and copied")
+        XCTAssertEqual(env.notices.panel?.preview.hasSuffix(".mp4"), true)
+    }
+
     /// Nothing else would have it: no card, no file, no history.
     func testARecordingIsNeverLost() async throws {
         settings.showOverlayAfterRecording = false; settings.historyRetention = .never

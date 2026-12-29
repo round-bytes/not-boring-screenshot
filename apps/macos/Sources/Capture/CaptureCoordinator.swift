@@ -128,6 +128,10 @@ final class CaptureCoordinator {
     /// The height of a display's camera housing, in points.
     private let notchInset: @MainActor (CGDirectDisplayID) -> CGFloat
     var onSaved: ((Capture) -> Void)?
+    /// Called when a capture was saved, copied or both and nothing on screen
+    /// shows it: where the file went, and whether the copy worked (nil: none
+    /// was wanted).
+    var onUnseen: ((_ file: URL?, _ copied: Bool?) -> Void)?
 
     init(capturer: ScreenCapturer, permission: ScreenCapturePermission, permissionUI: PermissionPresenting,
          selection: SelectionProviding, presenter: CaptureDestinations, errors: ErrorPresenting,
@@ -609,9 +613,7 @@ final class CaptureCoordinator {
         // One that is only copied has no use for a name.
         let asks = settings.askForNameAfterCapture && namePrompt != nil && !wanted.subtracting([.copy]).isEmpty
         if wanted.contains(.save) && !asks { capture = save(capture) }
-        if wanted.contains(.copy) {
-            actions.copy(capture)
-        }
+        let copied = wanted.contains(.copy) ? actions.copy(capture) : nil
         if wanted.contains(.upload) && cloud {
             presenter.upload(capture)
         }
@@ -623,12 +625,18 @@ final class CaptureCoordinator {
         if wanted.contains(.annotate) {
             presenter.annotate(capture)
         }
+        // An upload tells its own end.
+        let isSeen = !wanted.isDisjoint(with: [.showOverlay, .pin, .annotate]) || wanted.contains(.upload) && cloud
         if asks {
             namePrompt?.ask(capture, suggested: name) { [weak self] answer in
                 guard let self else { return }
                 if let name = answer.name { self.actions.names.rename(capture.id, to: name) }
-                if wanted.contains(.save) && !answer.isBeingSaved { _ = self.save(capture) }
+                guard wanted.contains(.save) && !answer.isBeingSaved else { return }
+                let saved = self.save(capture)
+                if !isSeen { self.onUnseen?(saved.savedURL, copied) }
             }
+        } else if !isSeen {
+            onUnseen?(capture.savedURL, copied)
         }
     }
 

@@ -78,7 +78,10 @@ final class CaptureActions {
     /// file's own. With another format the file is a converted copy.
     ///
     /// A recording is only ever its file, whatever the setting says.
-    func copy(_ capture: Capture) {
+    ///
+    /// False when there was nothing to put there: the clipboard is as it was.
+    @discardableResult
+    func copy(_ capture: Capture) -> Bool {
         guard !capture.media.isRecording else { return copyFile(capture) }
         let mode = settings.clipboardMode
         let data = try? Data(contentsOf: capture.fileURL)
@@ -86,10 +89,12 @@ final class CaptureActions {
         if mode.includesFile {
             url = fileToOffer(for: capture, sessionData: data)
         }
-        offer(picture: mode.includesImage ? data : nil, file: url)
+        return offer(picture: mode.includesImage ? data : nil, file: url)
     }
 
-    private func offer(picture: Data?, file: URL?) {
+    private func offer(picture: Data?, file: URL?) -> Bool {
+        let file = file.flatMap { fileManager.fileExists(atPath: $0.path) ? $0 : nil }
+        guard picture != nil || file != nil else { return false }
         pasteboard.clearContents()
         let item = NSPasteboardItem()
         if let picture {
@@ -98,16 +103,16 @@ final class CaptureActions {
         if let file {
             item.setString(file.absoluteString, forType: .fileURL)
         }
-        pasteboard.writeObjects([item])
+        return pasteboard.writeObjects([item])
     }
 
     /// The saved file, or a copy under the recording's name. The bytes are
     /// never read: a recording may be larger than memory.
-    private func copyFile(_ capture: Capture) {
+    private func copyFile(_ capture: Capture) -> Bool {
         let saved = capture.savedURL.flatMap { fileManager.fileExists(atPath: $0.path) ? $0 : nil }
         let name = exportName(for: capture)
         let url = saved ?? MainActor.assumeIsolated { exportCopies?.clipboardCopy(capture, name: name, format: nil) } ?? capture.fileURL
-        offer(picture: nil, file: url)
+        return offer(picture: nil, file: url)
     }
 
     /// The format this capture leaves the app in; nil for a recording, whose

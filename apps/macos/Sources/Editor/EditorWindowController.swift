@@ -10,6 +10,8 @@ protocol EditorHost: AnyObject {
     func editorDidFlatten(_ capture: Capture)
     func editorCopy(_ capture: Capture)
     func editorSave(_ capture: Capture, askingWhere: Bool) -> Capture?
+    /// Everything was written, still editable, as the project at `url`.
+    func editorDidSaveProject(at url: URL)
     /// Whether upload controls exist (see `AppEnvironment.isCloudAvailable`).
     var isCloudAvailable: Bool { get }
     func editorUpload(_ capture: Capture)
@@ -18,6 +20,10 @@ protocol EditorHost: AnyObject {
     func editorDragCopy(_ capture: Capture) -> URL?
     func editorDragEnded(_ capture: Capture, succeeded: Bool)
     func showError(_ message: String)
+}
+
+extension EditorHost {
+    func editorDidSaveProject(at url: URL) {}
 }
 
 /// The annotation editor: a window whose title bar holds the top bar (panel
@@ -1332,6 +1338,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         do {
             try ProjectFile(editor: editor, decoded: decoded).write(to: url)
             projectURL = url
+            host?.editorDidSaveProject(at: url)
         } catch {
             host?.showError(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
         }

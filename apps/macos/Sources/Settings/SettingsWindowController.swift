@@ -103,7 +103,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         case .shortcuts:
             return AnyView(ShortcutsPane(editorShortcuts: environment.editorShortcuts, recordingShortcuts: environment.recordingShortcuts,
                                          scrollingShortcuts: environment.scrollingShortcuts, isCloudAvailable: environment.isCloudAvailable, settings: settings,
-                                         takeSystemKeys: { environment.onboarding.takeSystemKeys() }))
+                                         takeSystemKeys: { environment.takeSystemKeys() },
+                                         onRestored: { environment.notices.show(.success(String(localized: .noticeShortcutsRestored))) }))
         case .quickAccess:
             return AnyView(QuickAccessPane(settings: settings, isCloudAvailable: environment.isCloudAvailable))
         case .screenshots: return AnyView(ScreenshotsPane(settings: settings))

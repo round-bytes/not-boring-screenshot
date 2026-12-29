@@ -28,6 +28,7 @@ struct ShortcutsPane: View {
     var settings: AppSettings?
     /// Takes ⇧⌘3, ⇧⌘4 and ⇧⌘5; false while macOS still holds one.
     var takeSystemKeys: (() -> Bool)?
+    var onRestored: () -> Void = {}
     /// The list scrolls inside a fixed height, so the window stays on screen.
     var listHeight: CGFloat = ShortcutsPane.listHeight
     @State private var confirmsRestore = false
@@ -67,6 +68,7 @@ struct ShortcutsPane: View {
             Button(String(localized: .settingsShortcutsRestore), role: .destructive) {
                 ShortcutDefaults.restoreAll(globals: KeyboardShortcutsStore(), editor: editorShortcuts, recording: recordingShortcuts,
                                             scrolling: scrollingShortcuts, settings: settings)
+                onRestored()
             }
             Button(String(localized: .commonCancel), role: .cancel) {}
         } message: {

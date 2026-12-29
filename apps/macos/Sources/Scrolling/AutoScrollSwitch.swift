@@ -66,7 +66,7 @@ final class AutoScrollSwitch {
         notices.show(Notice(title: String(localized: .scrollingAutoScrollOff), detail: refusal == .asking
                                 ? String(localized: .scrollingAllowThenRetry)
                                 : String(localized: .scrollingNotAllowed),
-                            role: .captureScrolling, action: refusal == .refused ? open : nil, seconds: 8))
+                            role: .captureScrolling, action: refusal == .refused ? open : nil, seconds: Notice.long))
     }
 
     private func set(_ isOn: Bool) {

@@ -20,7 +20,7 @@ let paneSentenceWidth: CGFloat = settingsPaneWidth - 2 * panePadding - paneLabel
 let paneGlyphGap: CGFloat = 4
 
 /// The colour of the glyph that marks a failure in a pane.
-let paneFailureTint = Color(nsColor: .systemRed)
+let paneFailureTint = Color(nsColor: Notice.Outcome.failure.tint)
 
 /// A settings pane in the classic preferences layout: a right-aligned label
 /// column ending in colons, the controls beside it, `panePadding` round it,

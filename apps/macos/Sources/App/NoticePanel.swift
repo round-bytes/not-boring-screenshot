@@ -13,9 +13,17 @@ struct Notice {
     let title: String, detail: String
     let role: Icon.Role
     var action: Action?
-    var seconds: TimeInterval = 2.5
+    var seconds = Notice.brief
     /// The detail wraps to this many lines at most.
     var lines = 2
+    /// Nil for news that is neither. `NoticeOutcomes` has the ready-made ones.
+    var outcome: Outcome?
+
+    /// How long a notice stays: a word at a glance, one with a button to
+    /// reach, and a sentence to read.
+    static let brief: TimeInterval = 2.5
+    static let actionable: TimeInterval = 5
+    static let long: TimeInterval = 8
 }
 
 @MainActor
@@ -44,7 +52,7 @@ final class NoticeController: NoticePresenting, TextNoticePresenting {
         switch notice {
         case let .copied(text, link):
             let action = link.map { link in Notice.Action(title: String(localized: .noticeOpen), name: String(localized: .noticeOpenLink(link: link.absoluteString))) { [open] in open(link) } }
-            show(Notice(title: String(localized: .noticeTextCopied), detail: Self.shorten(text), role: .recognizeText, action: action))
+            show(.success(String(localized: .noticeTextCopied), Self.shorten(text), action: action))
         case .nothingFound:
             show(Notice(title: String(localized: .noticeNoTextFound), detail: String(localized: .noticeClipboardUnchanged), role: .recognizeText))
         }
@@ -126,7 +134,7 @@ private final class NoticeView: NSView {
     func fill(_ notice: Notice, button: PillButton?) {
         let inset = ChromeDrawing.noticeInset, gap = ChromeDrawing.capturePanelGap
         let icon = NSImageView(image: Icon.image(notice.role, "", for: .mode) ?? NSImage())
-        icon.contentTintColor = .labelColor
+        icon.contentTintColor = notice.outcome?.tint ?? .labelColor
         let titleLabel = label(notice.title, Typography.toolbarEmphasized, .labelColor)
         let previewLabel = label(notice.detail, Typography.toolbarSecondary, .secondaryLabelColor)
         previewLabel.maximumNumberOfLines = notice.lines

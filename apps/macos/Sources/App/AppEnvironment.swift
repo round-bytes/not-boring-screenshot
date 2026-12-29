@@ -76,6 +76,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private(set) lazy var quickAccess: QuickAccessController = {
         let controller = QuickAccessController(settings: settings, actions: actions, hooks: self)
         controller.errors = errors
+        controller.notices = notices
         controller.dragCopies = dragCopies
         controller.onForgotten = { [weak self] id in self?.discardSessionIfUnused(id) }
         controller.onDeleted = { [weak self] id in
@@ -94,6 +95,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private(set) lazy var pins: PinController = {
         let controller = PinController(actions: actions, hooks: self, settings: settings)
         controller.errors = errors
+        controller.notices = notices
         controller.dragCopies = dragCopies
         controller.onUnpinned = { [weak self] id in self?.discardSessionIfUnused(id) }
         return controller
@@ -129,6 +131,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             namePrompt: namePrompt)
         coordinator.onCaptured = { [weak self] in self?.recordCapture($0, disposition: $1) }
         coordinator.onSaved = { [weak self] in self?.captureDidSave($0) }
+        coordinator.onUnseen = { [weak self] in Notice.went(savedTo: $0, copied: $1).map { self?.notices.show($0) } }
         return coordinator
     }()
 
@@ -136,7 +139,15 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private(set) lazy var settingsWindow = SettingsWindowController(environment: self)
     /// The welcome guide. Created at launch (in `start`), so it knows whether
     /// the permission was granted before this process began.
-    private(set) lazy var onboarding = OnboardingModel(permission: permission, settings: settings, offersCloud: isCloudAvailable)
+    private(set) lazy var onboarding: OnboardingModel = {
+        let model = OnboardingModel(permission: permission, settings: settings, offersCloud: isCloudAvailable)
+        model.onKeysTaken = { [weak self, weak model] keys in
+            // The guide shows it itself.
+            guard model?.isActive == false else { return }
+            self?.notices.show(Self.notice(forTaken: keys))
+        }
+        return model
+    }()
     private lazy var onboardingWindow = OnboardingWindowController(
         model: onboarding,
         onOpen: { [weak self] in self?.regularWindowDidOpen() },
@@ -178,13 +189,13 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     lazy var scrolls: ScrollSending = SystemScrolls()
     private(set) lazy var scrollingFlow: ScrollingFlow = {
         scrollingSession.onNotice = { [weak self] in
-            self?.notices.show(Notice(title: String(localized: .noticeScrollingCapture), detail: $0, role: .captureScrolling, seconds: 8, lines: 4))
+            self?.notices.show(Notice(title: String(localized: .noticeScrollingCapture), detail: $0, role: .captureScrolling, seconds: Notice.long, lines: 4))
         }
         return ScrollingFlow(session: scrollingSession, overlay: selection, shortcuts: scrollingShortcuts,
                              autoScroll: AutoScrollSwitch(settings, permission: scrolls, notices: notices), scrolls: scrolls, keys: scrollingKeys, mayStart: { [weak self] in
             // One or the other: both follow the screen and hold keys.
             guard let self, recorder.state != .idle else { return true }
-            beep()
+            refuse(String(localized: .noticeStopRecordingFirst))
             return false
         })
     }()
@@ -365,7 +376,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             madeRecorder = newValue
             newValue.onFinished = { [weak self] in self?.recordingFinished($0, for: $1) }
             newValue.onNotice = { [weak self] in
-                self?.notices.show(Notice(title: String(localized: .noticeScreenRecording), detail: $0, role: .record, seconds: 8, lines: 4))
+                self?.notices.show(Notice(title: String(localized: .noticeScreenRecording), detail: $0, role: .record, seconds: Notice.long, lines: 4))
             }
         }
     }
@@ -391,14 +402,18 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         guard !isQuitting else { return saveBeforeQuitting(capture) }
         let wanted = AfterCaptureAction.checkedForRecordings(in: settings, isCloudAvailable: isCloudAvailable)
         let capture = wanted.contains(.save) ? coordinator.save(capture) : capture
-        if wanted.contains(.copy) { actions.copy(capture) }
+        let copied = wanted.contains(.copy) ? actions.copy(capture) : nil
         if wanted.contains(.upload) { upload(capture) }
         // It cannot be made again: with nothing else to keep it, it gets its
         // thumbnail all the same. The clipboard keeps nothing for long.
         let isKept = capture.savedURL != nil || history.contains(capture.id) || quickAccess.contains(id: capture.id)
         if !isKept || wanted.contains(.showOverlay) && !isGIF { present(capture) }
         // Not a GIF that was kept as a video: nobody asked for that one.
-        if wanted.contains(.openVideoEditor) && !isGIF { trim(capture) }
+        let opensEditor = wanted.contains(.openVideoEditor) && !isGIF
+        if opensEditor { trim(capture) }
+        // An upload tells its own end.
+        guard !opensEditor, !wanted.contains(.upload), !quickAccess.showsCard(for: capture.id) else { return }
+        Notice.went(savedTo: wanted.contains(.save) ? capture.savedURL : nil, copied: copied).map(notices.show)
     }
 
     private static let longGIF: TimeInterval = 60
@@ -406,11 +421,12 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private func suggestVideo(insteadOf movie: Capture) {
         guard let duration = movie.duration, duration.rounded() > Self.longGIF else { return }
         notices.show(Notice(title: String(localized: .noticeLongGif), detail: String(localized: .noticeLongGifDetail),
-                            role: .recordGIF, seconds: 8))
+                            role: .recordGIF, seconds: Notice.long))
     }
 
     private func gifEnded(_ movie: Capture, _ result: GIFMaker.Result) {
         let capture: Capture
+        var failure: Notice?
         switch result {
         case .cancelled: return                                  // the card went with it
         case .made(let gif):
@@ -419,12 +435,13 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             if history.contains(gif.id) { recordCapture(gif) }
         case .failed(let error):
             capture = movie
-            notices.show(Notice(title: String(localized: .noticeGifNotMade), detail: String(localized: .noticeGifNotMadeDetail(error: error.localizedDescription)), role: .recordGIF,
-                                seconds: 8, lines: 4))
+            failure = .failure(String(localized: .noticeGifNotMade), String(localized: .noticeGifNotMadeDetail(error: error.localizedDescription)))
         }
         quickAccess.update(capture)
         quickAccess.setStatus(.idle, for: capture.id)
         afterRecording(capture, isGIF: true)
+        // Last, so that a word about where the video went does not take its place.
+        failure.map(notices.show)
     }
 
     private func saveBeforeQuitting(_ capture: Capture) {
@@ -560,10 +577,13 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             let capture = try live ?? history.capture(for: entry.id, into: store, displayID: Self.displayUnderPointer().id)
             switch action {
             case .restore: quickAccess.present(capture)
-            case .copy: actions.copy(capture)
+            case .copy: notices.show(.copy(worked: actions.copy(capture)))
             case .save:
                 let asks = settings.saveButtonBehavior == .askEveryTime
-                if let url = try (asks ? actions.saveAs(capture) : actions.save(capture)) { captureDidSave(capture.saved(at: url)) }
+                if let url = try (asks ? actions.saveAs(capture) : actions.save(capture)) {
+                    captureDidSave(capture.saved(at: url))
+                    Notice.saved([url]).map(notices.show)
+                }
             case .annotate: annotate(capture)
             case .pin: pin(capture)
             case .delete, .showInFinder: break
@@ -701,7 +721,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// can open.)
     func upload(_ capture: Capture) {
         guard isCloudAvailable else { return }
-        guard openTrim(for: capture.id)?.isExporting != true else { return beep() }
+        guard openTrim(for: capture.id)?.isExporting != true else { return refuse(String(localized: .noticeTrimBeingSaved)) }
         uploads?.upload(capture)
     }
 
@@ -733,9 +753,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     static func notice(for status: CardStatus) -> Notice? {
         switch status {
         case .done(_, let isPublic):
-            return Notice(title: String(localized: .noticeLinkCopied), detail: isPublic ? "" : String(localized: .noticeLinkPrivate), role: .upload)
+            return .success(String(localized: .noticeLinkCopied), isPublic ? "" : String(localized: .noticeLinkPrivate))
         case .failed(let message):
-            return Notice(title: String(localized: .noticeUploadFailed), detail: message, role: .upload, seconds: 8)
+            return .failure(String(localized: .noticeUploadFailed), message)
         case .idle, .making, .uploading:
             return nil
         }
@@ -769,6 +789,31 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
     }
 
+    // MARK: Telling how it went
+
+    /// Something asked for that cannot be done now: said aloud, and why.
+    private func refuse(_ why: String) {
+        beep()
+        notices.show(.refused(why))
+    }
+
+    /// Settings › Shortcuts › Use System Default Shortcuts. False while macOS
+    /// holds one of the keys, which the pane explains; those it lets go of,
+    /// now or later, are told as they are taken.
+    func takeSystemKeys() -> Bool {
+        let hadNoneToTake = onboarding.areSystemKeysTaken
+        let areTaken = onboarding.takeSystemKeys()
+        if hadNoneToTake {
+            notices.show(Notice(title: String(localized: .noticeShortcutsUnchanged), detail: String(localized: .noticeShortcutsUnchangedDetail),
+                                role: .shortcutsTab, seconds: Notice.actionable))
+        }
+        return areTaken
+    }
+
+    static func notice(forTaken keys: [SystemScreenshotKey]) -> Notice {
+        .success(String(localized: .noticeShortcutsUpdated), String(localized: .noticeShortcutsUpdatedDetail(keys: keys.map(\.label).formatted())))
+    }
+
     // MARK: AppActions
 
     func allInOne() { startAllInOne() }
@@ -782,7 +827,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func toggleDesktopIcons() { desktopIcons.toggle() }
     var desktopIconsHidden: Bool { desktopIcons.isHidden }
     func recordScreen() {
-        guard !scrollingFlow.isActive else { return beep() }
+        guard !scrollingFlow.isActive else { return refuse(String(localized: .noticeFinishScrollingFirst)) }
         guard !recordingFlow.stopIfRunning() else { return }
         Task { await coordinator.startRecording() }
     }
@@ -798,7 +843,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func annotateFromClipboard() {
         do {
             guard let capture = try ImageImporter.importImage(from: pasteboard, into: store, displayID: Self.displayUnderPointer().id) else {
-                beep()
+                refuse(String(localized: .noticeNoImageOnClipboard))
                 return
             }
             annotate(capture)
@@ -808,12 +853,12 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     }
 
     func pinLastScreenshot() {
-        guard let capture = lastScreenshot() else { return beep() }
+        guard let capture = lastScreenshot() else { return refuse(String(localized: .noticeNoRecentScreenshot)) }
         pin(capture)
     }
 
     func annotateLastScreenshot() {
-        guard let capture = lastScreenshot() else { return beep() }
+        guard let capture = lastScreenshot() else { return refuse(String(localized: .noticeNoRecentScreenshot)) }
         annotate(capture)
     }
     /// Copies a PNG or JPEG into the session folder and opens it in the
@@ -947,7 +992,10 @@ extension AppEnvironment: TrimHost {
 
     func chooseDestination(for capture: Capture) -> URL? { actions.chooseDestination(for: capture) }
 
-    func put(_ capture: Capture, at destination: URL) throws { try actions.put(capture, at: destination) }
+    func put(_ capture: Capture, at destination: URL) throws {
+        try actions.put(capture, at: destination)
+        Notice.saved([destination]).map(notices.show)
+    }
 }
 
 // MARK: EditorHost
@@ -970,7 +1018,11 @@ extension AppEnvironment: EditorHost {
     }
 
     func editorCopy(_ capture: Capture) {
-        actions.copy(capture)
+        notices.show(.copy(worked: actions.copy(capture)))
+    }
+
+    func editorDidSaveProject(at url: URL) {
+        Notice.saved([url]).map(notices.show)
     }
 
     func editorSave(_ capture: Capture, askingWhere: Bool) -> Capture? {
@@ -992,6 +1044,7 @@ extension AppEnvironment: EditorHost {
             quickAccess.update(saved)
             pins.adoptSavedLocation(of: saved)
             history.noteSaved(saved)
+            Notice.saved([url]).map(notices.show)
             return saved
         } catch {
             errors.show(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))

@@ -150,7 +150,7 @@ final class RecordingFlow: RecordingFlowing {
         // The system's question has a button of its own, and this app is not
         // listed in the settings before it has asked.
         notices.show(Notice(title: String(localized: .recordingPartOff(part: permission.toggle)), detail: permission.explanation(refusal), role: permission.role,
-                            action: refusal == .refused ? open : nil, seconds: 8))
+                            action: refusal == .refused ? open : nil, seconds: Notice.long))
     }
 
     /// Stops what is being recorded, or ends the countdown to it; false when
