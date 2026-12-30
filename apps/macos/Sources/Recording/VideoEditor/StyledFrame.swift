@@ -12,21 +12,26 @@ struct StyledFrame {
     /// The backdrop and the shadow, the same in every picture.
     private let under: CIImage
     private let mask: CIImage?
+    /// What the pointer looks like when the track does not say.
     private let arrow: PointerImage?
+    private let shapes: [PointerImage?]
+    private let looks: [PointerShape.Change]
     private let path: PointerPath
     /// The longest the drawn pointer's way is evened out over.
     private static let steadiest = 0.3
 
     private static let ringLasts = 0.45, step = 1.0 / 60
 
-    init(style: VideoStyle, source: CGSize, track: ClickTrack, pointer: PointerImage? = nil) {
+    init(style: VideoStyle, source: CGSize, track: ClickTrack, pointer: PointerImage? = nil, shapes: [PointerImage?] = []) {
         arrow = style.drawsPointer ? pointer : nil
+        self.shapes = style.drawsPointer ? shapes : []
+        looks = track.looks
         path = PointerPath(samples: track.pointer)
         self.style = style
         self.source = source
         canvas = style.canvas(for: source)
         frame = style.frame(of: source, on: canvas)
-        plan = ZoomPlan(clicks: style.zoomsOnClicks ? track.clicks : [], pointer: style.followsPointer ? track.pointer : [])
+        plan = ZoomPlan(parts: style.zooms(for: track), track: track, follows: style.followsPointer)
         clicks = style.showsClicks ? track.clicks : []
 
         let whole = CGRect(origin: .zero, size: canvas)
@@ -80,8 +85,20 @@ struct StyledFrame {
         return image.composited(over: under).cropped(to: whole)
     }
 
+    private func look(at time: Double) -> PointerImage? {
+        guard !shapes.isEmpty else { return arrow }
+        var low = 0, high = looks.count
+        while low < high {
+            let middle = (low + high) / 2
+            if looks[middle].time <= time { low = middle + 1 } else { high = middle }
+        }
+        // Before the first one it looked as it did then.
+        guard let look = looks.indices.contains(low - 1) ? looks[low - 1] : looks.first, shapes.indices.contains(look.index) else { return arrow }
+        return shapes[look.index] ?? arrow
+    }
+
     private func pointed(_ image: CIImage, at time: Double) -> CIImage {
-        guard let arrow, let at = path.position(at: time, window: style.pointerSmoothing * Self.steadiest),
+        guard let arrow = look(at: time), let at = path.position(at: time, window: style.pointerSmoothing * Self.steadiest),
               (0...1).contains(at.x), (0...1).contains(at.y) else { return image }
         let size = arrow.image.extent.size
         let x = at.x * source.width - arrow.hotSpot.x, y = at.y * source.height - (size.height - arrow.hotSpot.y)
@@ -121,7 +138,7 @@ struct StyledFrame {
 
     private func view(at time: Double) -> (scale: Double, focus: CGPoint) {
         let state = plan.state(at: time)
-        return (1 + (style.zoom - 1) * state.amount, state.focus)
+        return (1 + ((state.scale ?? style.zoom) - 1) * state.amount, state.focus)
     }
 
     /// A yellow ring that widens and fades where the click was.

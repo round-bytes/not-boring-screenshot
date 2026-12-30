@@ -26,9 +26,9 @@ final class PinControlsView: NSView {
 
     init() {
         closeButton = CardButton(image: Icon.image(.close, String(localized: .commonClose), for: .card), label: String(localized: .commonClose), toolTip: Self.closeTip,
-                                 target: nil, action: #selector(closeClicked))
-        lockButton = CardButton(image: Icon.image(.padlockOpen, String(localized: .pinLock), for: .card), label: String(localized: .pinLock), toolTip: Self.lockTip,
-                                target: nil, action: #selector(lockClicked))
+                                 on: .picture, target: nil, action: #selector(closeClicked))
+        lockButton = CardButton(image: Icon.image(.pinOpen, String(localized: .pinLock), for: .card), label: String(localized: .pinLock), toolTip: Self.lockTip,
+                                on: .picture, target: nil, action: #selector(lockClicked))
         super.init(frame: .zero)
         closeButton.target = self
         lockButton.target = self
@@ -86,17 +86,37 @@ final class PinControlsView: NSView {
     @objc private func sizeClicked() { onActualSize?() }
 }
 
-/// The pin's size as a percentage, white on a dark capsule so it reads over
-/// any image. A click returns the pin to its actual size.
+/// The pin's size as a percentage, white on a capsule: a faint light one over
+/// a dark picture, and a dark one over any other so that it reads. A click returns the pin to its actual size.
 final class PinSizeReadout: FirstMouseButton {
-    static let fill = NSColor(white: 0, alpha: 0.62)
-    static let pressedFill = NSColor(white: 0, alpha: 0.8)
+    /// Whether what is behind it is dark.
+    var isOnDark = false { didSet { paint(pressed: false) } }
+
+    private func paint(pressed: Bool) {
+        layer?.backgroundColor = (isOnDark ? NSColor(white: 1, alpha: pressed ? 0.24 : 0.11) : NSColor(white: 0, alpha: pressed ? 0.8 : 0.62)).cgColor
+    }
+
+    /// Whether white words read on the upper middle of `image`, where the
+    /// size is shown; `size` is the picture's in points.
+    static func isDark(_ image: CGImage, size: CGSize) -> Bool {
+        guard size.width > 0, size.height > 0 else { return false }
+        let x = CGFloat(image.width) / size.width, y = CGFloat(image.height) / size.height
+        let height = min(size.height, 2 * PinLayout.inset + PinLayout.buttonDiameter), width = min(size.width, PinLayout.readoutSize.width)
+        var bytes = [UInt8](repeating: 0, count: 4)
+        guard let part = image.cropping(to: CGRect(x: (size.width - width) / 2 * x, y: 0, width: width * x, height: height * y).integral),
+              let context = CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.interpolationQuality = .medium
+        context.draw(part, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        // A clear picture shows what is under the pin, which may be anything.
+        return bytes[3] > 250 && 0.2126 * Double(bytes[0]) + 0.7152 * Double(bytes[1]) + 0.0722 * Double(bytes[2]) < 145
+    }
 
     init() {
         super.init(frame: .zero)
         isBordered = false
         wantsLayer = true
-        layer?.backgroundColor = Self.fill.cgColor
+        paint(pressed: false)
         setAccessibilityLabel(String(localized: .commonSize))
         show(zoom: 1)
     }
@@ -122,12 +142,13 @@ final class PinSizeReadout: FirstMouseButton {
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
 
     override func highlight(_ flag: Bool) {
-        layer?.backgroundColor = (flag ? Self.pressedFill : Self.fill).cgColor
+        paint(pressed: flag)
     }
 }
 
 /// The handle at the bottom of a pin. Dragging the pin itself moves it, so
-/// the file is dragged out from here: a grip, a page, a grip.
+/// the file is dragged out from here: three short lines on either side of a
+/// page.
 final class PinDragHandle: NSView, NSDraggingSource {
     /// The file to drag: a copy with the capture's readable name.
     var fileURL: (() -> URL?)?
@@ -136,28 +157,25 @@ final class PinDragHandle: NSView, NSDraggingSource {
     var onDragEnded: ((NSDragOperation) -> Void)?
     /// The longest side of the picture under the pointer.
     static let dragImageSide: CGFloat = 160
+    /// Softer than the round buttons'.
+    private static let ink = NSColor(white: 0.29, alpha: 1)
 
     private var mouseDownEvent: NSEvent?
     private let glyphs: [NSImageView]
 
     init() {
         let side = Icon.drawnSide(for: .card)
-        glyphs = [Icon.Role.grip, .file, .grip].map { role in
+        glyphs = [Icon.Role.dragGrip, .file, .dragGrip].map { role in
             let view = NonHittableImageView(frame: CGRect(x: 0, y: 0, width: side, height: side))
             view.image = Icon.image(role, "", for: .card)
             view.imageScaling = .scaleNone
-            view.contentTintColor = CardButton.ink
-            view.alphaValue = role == .grip ? 0.45 : 1
+            view.contentTintColor = Self.ink
             return view
         }
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = CardButton.fill.cgColor
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.18
-        layer?.shadowRadius = 3
-        layer?.shadowOffset = CGSize(width: 0, height: -1)
-        layer?.masksToBounds = false
+        layer?.backgroundColor = CardButton.Surface.picture.fill.cgColor
+        CardButton.addShadow(to: layer)
         appearance = NSAppearance(named: .aqua)
         glyphs.forEach(addSubview)
         setAccessibilityElement(true)
@@ -170,14 +188,10 @@ final class PinDragHandle: NSView, NSDraggingSource {
 
     override func layout() {
         super.layout()
-        layer?.cornerRadius = bounds.height / 2
+        layer?.cornerRadius = PinLayout.dragCornerRadius
         let side = Icon.drawnSide(for: .card)
-        let spacing: CGFloat = 1
-        let total = side * CGFloat(glyphs.count) + spacing * CGFloat(glyphs.count - 1)
-        var x = ((bounds.width - total) / 2).rounded()
-        for glyph in glyphs {
-            glyph.frame = CGRect(x: x, y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
-            x += side + spacing
+        for (glyph, middle) in zip(glyphs, [PinLayout.dragGripInset, bounds.midX, bounds.maxX - PinLayout.dragGripInset]) {
+            glyph.frame = CGRect(x: middle - side / 2, y: (bounds.height - side) / 2, width: side, height: side)
         }
     }
 
@@ -227,18 +241,17 @@ final class PinDragHandle: NSView, NSDraggingSource {
     }
 }
 
-/// The one control a locked pin has: a closed padlock that appears where the
-/// lock button was while the pointer is over the pin, and unlocks it. A
-/// locked pin lets every click through, so the button lives in a small panel
-/// of its own above the pin. It is this app's capture chrome and never
-/// appears in a capture.
-final class PinUnlockPanel: NSPanel {
+/// A button of a locked pin, where the same button of an unlocked one is: it
+/// appears while the pointer is over the pin. A locked pin lets every click
+/// through, so each lives in a small panel of its own above the pin. They are
+/// this app's capture chrome and never appear in a capture.
+final class PinLockedButton: NSPanel {
     let button: CardButton
-    var onUnlock: (() -> Void)?
+    private let handler: () -> Void
 
-    init() {
-        button = CardButton(image: Icon.image(.padlockClosed, String(localized: .pinUnlock), for: .card), label: String(localized: .pinUnlock),
-                            toolTip: PinControlsView.unlockTip, target: nil, action: #selector(unlockClicked))
+    init(_ role: Icon.Role, label: String, toolTip: String, handler: @escaping () -> Void) {
+        self.handler = handler
+        button = CardButton(image: Icon.image(role, label, for: .card), label: label, toolTip: toolTip, on: .picture, target: nil, action: #selector(clicked))
         let side = PinLayout.buttonDiameter
         super.init(contentRect: CGRect(x: 0, y: 0, width: side, height: side), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -261,9 +274,17 @@ final class PinUnlockPanel: NSPanel {
         contentView = button
     }
 
+    static func unlock(_ handler: @escaping () -> Void) -> PinLockedButton {
+        PinLockedButton(.pinLocked, label: String(localized: .pinUnlock), toolTip: PinControlsView.unlockTip, handler: handler)
+    }
+
+    static func close(_ handler: @escaping () -> Void) -> PinLockedButton {
+        PinLockedButton(.close, label: String(localized: .commonClose), toolTip: String(localized: .commonClose), handler: handler)
+    }
+
     /// It never takes the keyboard from anyone.
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    @objc private func unlockClicked() { onUnlock?() }
+    @objc private func clicked() { handler() }
 }

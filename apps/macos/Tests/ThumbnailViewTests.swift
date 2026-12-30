@@ -14,8 +14,8 @@ final class ThumbnailViewTests: XCTestCase {
     func testCornerButtonsReceiveClicks() {
         let view = makeView()
         view.showHoverForSnapshot(true)
-        // Corner buttons are 24 points, inset 10: centres at 22 points from each edge.
-        for point in [CGPoint(x: 22, y: 22), CGPoint(x: 198, y: 22), CGPoint(x: 22, y: 118), CGPoint(x: 198, y: 118)] {
+        // Corner buttons are 22 points, inset 6: centres at 17 points from each edge.
+        for point in [CGPoint(x: 17, y: 17), CGPoint(x: 203, y: 17), CGPoint(x: 17, y: 123), CGPoint(x: 203, y: 123)] {
             XCTAssertTrue(view.hitTest(point) is NSButton, "no button at \(point)")
         }
     }
@@ -23,7 +23,7 @@ final class ThumbnailViewTests: XCTestCase {
     func testCentreButtonsReceiveClicks() {
         let view = makeView()
         view.showHoverForSnapshot(true)
-        // Two 28-point capsules, 8 apart, about the centre.
+        // Two 27-point capsules, 10 apart, about the centre.
         XCTAssertTrue(view.hitTest(CGPoint(x: 110, y: 70 + 18)) is NSButton)
         XCTAssertTrue(view.hitTest(CGPoint(x: 110, y: 70 - 18)) is NSButton)
     }
@@ -36,9 +36,8 @@ final class ThumbnailViewTests: XCTestCase {
             view.appearance = NSAppearance(named: name)
             view.layoutSubtreeIfNeeded()
             for button in buttons {
-                XCTAssertEqual(button.layer?.backgroundColor, CardButton.fill.cgColor, "\(button.toolTip ?? button.title) in \(name.rawValue)")
+                XCTAssertEqual(button.layer?.backgroundColor, CardButton.Surface.scrim.fill.cgColor, "\(button.toolTip ?? button.title) in \(name.rawValue)")
                 XCTAssertFalse(button.isBordered, "no system bezel or material that follows what is behind it")
-                XCTAssertEqual(button.layer?.backgroundColor?.alpha, 1, "opaque, so the capture never shows through")
             }
         }
     }
@@ -46,15 +45,54 @@ final class ThumbnailViewTests: XCTestCase {
     func testCapsulesAreTallerThanTheirPaddingAndCornersClearTheEdge() {
         let view = makeView()
         let capsules = view.allButtons.filter { $0.image == nil }
-        XCTAssertEqual(Set(capsules.map(\.frame.size)), [ThumbnailView.centerButtonSize])
-        XCTAssertEqual(ThumbnailView.centerButtonSize, CGSize(width: 60, height: 26))
+        XCTAssertEqual(capsules.map(\.frame.size), [CGSize(width: 52, height: 27), CGSize(width: 50, height: 27)], "as wide as their words")
+        XCTAssertEqual(capsules[0].frame.minY - capsules[1].frame.maxY, 10, accuracy: 0.5)
         for button in view.allButtons where button.image != nil {
             XCTAssertEqual(button.frame.size, CGSize(width: 22, height: 22))
             XCTAssertEqual(ThumbnailView.cornerButtonSize, 22)
             let frame = button.convert(button.bounds, to: view)
-            XCTAssertEqual(min(frame.minX, view.bounds.maxX - frame.maxX), 10, accuracy: 0.5)
-            XCTAssertEqual(min(frame.minY, view.bounds.maxY - frame.maxY), 10, accuracy: 0.5)
+            XCTAssertEqual(min(frame.minX, view.bounds.maxX - frame.maxX), 6, accuracy: 0.5)
+            XCTAssertEqual(min(frame.minY, view.bounds.maxY - frame.maxY), 6, accuracy: 0.5)
         }
+    }
+
+    /// The buttons are see-through, so what they lie on is held to a middle
+    /// grey: their ink reads over a white capture and over a black one.
+    func testTheInkReadsOnTheButtonsOverAnyCapture() throws {
+        for fill in [NSColor.white, .black, .systemYellow, .systemBlue] {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 420, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(fill.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 420, height: 300))
+            let under = try XCTUnwrap(CardBackdrop.image(from: XCTUnwrap(context.makeImage()), card: OverlayLayout.cardSize, scale: 2, look: .hover))
+            let scrim = try XCTUnwrap(NSBitmapImageRep(cgImage: under).colorAt(x: 210, y: 150)?.usingColorSpace(.sRGB))
+            let alpha = CardButton.Surface.scrim.fill.alphaComponent
+            func luminance(_ parts: [CGFloat]) -> CGFloat {
+                zip([0.2126, 0.7152, 0.0722], parts).reduce(0) { sum, part in
+                    sum + part.0 * (part.1 <= 0.04045 ? part.1 / 12.92 : pow((part.1 + 0.055) / 1.055, 2.4))
+                }
+            }
+            let button = luminance([scrim.redComponent, scrim.greenComponent, scrim.blueComponent].map { alpha + $0 * (1 - alpha) })
+            let ink = luminance([CGFloat](repeating: CardButton.ink.whiteComponent, count: 3))
+            XCTAssertGreaterThan((button + 0.05) / (ink + 0.05), 7, "\(fill)")
+            // And the buttons stand out from the scrim.
+            XCTAssertLessThan(max(scrim.redComponent, scrim.greenComponent, scrim.blueComponent), 0.85, "\(fill)")
+            // One grey, however light the capture.
+            if fill == .white || fill == .black { XCTAssertEqual(scrim.redComponent, CardBackdrop.hoverGrey, accuracy: 0.01) }
+        }
+    }
+
+    /// Copy says it is done, and takes no second click meanwhile.
+    func testCopyShowsACheckMark() throws {
+        let view = makeView()
+        view.showHoverForSnapshot(true)
+        let copy = try XCTUnwrap(view.allButtons.first), width = copy.frame.width
+        view.showCopied()
+        view.layoutSubtreeIfNeeded()
+        XCTAssertNotNil(copy.image)
+        XCTAssertEqual(copy.imagePosition, .imageOnly)
+        XCTAssertEqual(copy.frame.width, width, "the button keeps its size")
+        XCTAssertFalse(view.hitTest(CGPoint(x: 110, y: 70 + 18)) is NSButton)
     }
 
     func testCardIsRounded() {
@@ -89,6 +127,7 @@ final class RecordingThumbnailDelegate: ThumbnailViewDelegate {
     func thumbnailPin(_ id: UUID) { calls.append("pin") }
     func thumbnailAnnotate(_ id: UUID) { calls.append("annotate") }
     func thumbnailTrim(_ id: UUID) { calls.append("trim") }
+    func thumbnailPreview(_ id: UUID) { calls.append("preview") }
     func thumbnailOpen(_ id: UUID) { calls.append("open") }
     func thumbnailUpload(_ id: UUID) { calls.append("upload") }
     func thumbnailCancel(_ id: UUID) { calls.append("cancel") }

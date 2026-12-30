@@ -2,13 +2,13 @@ import AppKit
 import AVFoundation
 import CoreImage
 
-/// The arrow drawn into a recording that was made without the pointer.
+/// The pointer drawn into a recording that was made without it.
 struct PointerImage {
     let image: CIImage
     /// Where the pointer points, in the image's pixels from its upper left.
     let hotSpot: CGPoint
 
-    /// The system's arrow at `scale` pixels for each of its points.
+    /// Where nobody knew what it looked like: the system's arrow at `scale` pixels for each of its points.
     @MainActor
     static func arrow(scale: CGFloat) -> PointerImage? {
         let arrow = NSCursor.arrow

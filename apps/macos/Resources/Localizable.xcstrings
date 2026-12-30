@@ -25,6 +25,18 @@
         }
       }
     },
+    "afterCapture.openVideoEditor" : {
+      "comment" : "Used in CaptureDisposition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Video Editor"
+          }
+        }
+      }
+    },
     "afterCapture.showOverlay" : {
       "comment" : "Used in CaptureDisposition.",
       "extractionState" : "manual",
@@ -297,6 +309,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scrolling"
+          }
+        }
+      }
+    },
+    "allInOne.squareRatio" : {
+      "comment" : "Used in AspectLock. The shape 1 : 1.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(ratio)@ (Square)"
           }
         }
       }
@@ -793,6 +817,30 @@
         }
       }
     },
+    "card.preview" : {
+      "comment" : "Used in ThumbnailView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        }
+      }
+    },
+    "card.previewTip" : {
+      "comment" : "Used in ThumbnailView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview (Space)"
+          }
+        }
+      }
+    },
     "card.recording" : {
       "comment" : "Used in ThumbnailView.",
       "extractionState" : "manual",
@@ -985,6 +1033,18 @@
         }
       }
     },
+    "cloud.builtInClientRejected" : {
+      "comment" : "Used in CloudSettingsModel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google did not accept this version of the app. Update the app, then try again."
+          }
+        }
+      }
+    },
     "cloud.clientRejected" : {
       "comment" : "Used in CloudSettingsModel.",
       "extractionState" : "manual",
@@ -1021,18 +1081,6 @@
         }
       }
     },
-    "cloud.connectedTo" : {
-      "comment" : "Used in CloudSettingsModel.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connected to %(server)@"
-          }
-        }
-      }
-    },
     "cloud.couldNotConnect" : {
       "comment" : "Used in CloudSettingsModel.",
       "extractionState" : "manual",
@@ -1065,18 +1113,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uploads go to a “Not Boring Screenshot” folder in your own Google Drive. The app can only see files it put there."
-          }
-        }
-      }
-    },
-    "cloud.intro" : {
-      "comment" : "Used in CloudSettingsModel.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A small server you host yourself. Links open a page that shows the capture."
           }
         }
       }
@@ -1149,30 +1185,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supplied by this build"
-          }
-        }
-      }
-    },
-    "cloud.tokenRefused" : {
-      "comment" : "Used in CloudSettingsModel.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The server refused this token."
-          }
-        }
-      }
-    },
-    "cloud.unusableAddress" : {
-      "comment" : "Used in CloudSettingsModel.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The address must start with https:// and have no path."
           }
         }
       }
@@ -1533,6 +1545,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add New Screenshot"
+          }
+        }
+      }
+    },
+    "command.addScreenshotFile" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Screenshot From File"
           }
         }
       }
@@ -1969,18 +1993,6 @@
         }
       }
     },
-    "common.edit" : {
-      "comment" : "Used in AdvancedPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit…"
-          }
-        }
-      }
-    },
     "common.high" : {
       "comment" : "Used in RecordingPane.",
       "extractionState" : "manual",
@@ -2133,6 +2145,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open"
+          }
+        }
+      }
+    },
+    "common.openAnnotationTool" : {
+      "comment" : "Used in PinPanel and HistoryWindowController.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Annotation Tool…"
           }
         }
       }
@@ -2444,19 +2468,31 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Double-Headed"
+            "value" : "Double"
           }
         }
       }
     },
-    "editor.arrowStraight" : {
-      "comment" : "Used in EditorTopBar.",
+    "editor.arrowFancy" : {
+      "comment" : "An arrow style: the head has swept-back barbs.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Straight"
+            "value" : "Fancy"
+          }
+        }
+      }
+    },
+    "editor.arrowStandard" : {
+      "comment" : "An arrow style: a shaft that widens into its head.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
           }
         }
       }
@@ -2469,18 +2505,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrow Style"
-          }
-        }
-      }
-    },
-    "editor.arrowTapered" : {
-      "comment" : "Used in EditorTopBar.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tapered"
           }
         }
       }
@@ -2517,6 +2541,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capital Letters"
+          }
+        }
+      }
+    },
+    "editor.counterSize" : {
+      "comment" : "In the counter menu, opens the list of sizes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size:"
           }
         }
       }
@@ -2605,6 +2641,18 @@
         }
       }
     },
+    "editor.dontSave" : {
+      "comment" : "Closes the editor without the changes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Save"
+          }
+        }
+      }
+    },
     "editor.dragMe" : {
       "comment" : "Used in EditorToolbar.",
       "extractionState" : "manual",
@@ -2641,6 +2689,18 @@
         }
       }
     },
+    "editor.drawOver" : {
+      "comment" : "Name of the lock button of the pencil and highlighter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw Over Objects"
+          }
+        }
+      }
+    },
     "editor.export" : {
       "comment" : "Used in EditorBottomBar.",
       "extractionState" : "manual",
@@ -2649,30 +2709,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Export"
-          }
-        }
-      }
-    },
-    "editor.fill" : {
-      "comment" : "Used in EditorTopBar.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fill"
-          }
-        }
-      }
-    },
-    "editor.filled" : {
-      "comment" : "Used in EditorTopBar.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Filled"
           }
         }
       }
@@ -2785,6 +2821,30 @@
         }
       }
     },
+    "editor.lockClosedHint" : {
+      "comment" : "Tooltip of the closed lock.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked: always draws, even over other objects"
+          }
+        }
+      }
+    },
+    "editor.lockOpenHint" : {
+      "comment" : "Tooltip of the open lock.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlocked: dragging an object moves it"
+          }
+        }
+      }
+    },
     "editor.numbering" : {
       "comment" : "Used in EditorTopBar.",
       "extractionState" : "manual",
@@ -2805,18 +2865,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Numbers"
-          }
-        }
-      }
-    },
-    "editor.outline" : {
-      "comment" : "Used in EditorTopBar.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Outline"
           }
         }
       }
@@ -2853,18 +2901,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Redaction Style"
-          }
-        }
-      }
-    },
-    "editor.restartNumbering" : {
-      "comment" : "Used in EditorTopBar.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restart Numbering"
           }
         }
       }
@@ -2913,6 +2949,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rounded Rectangle"
+          }
+        }
+      }
+    },
+    "editor.saveAs" : {
+      "comment" : "The button in the editor.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as…"
+          }
+        }
+      }
+    },
+    "editor.saveQuestion" : {
+      "comment" : "Asked when the editor closes with changes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do you want to save the changes you made to the screenshot?"
+          }
+        }
+      }
+    },
+    "editor.saveQuestionDetail" : {
+      "comment" : "Under the question asked when the editor closes with changes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your changes will be lost if you don’t save it."
           }
         }
       }
@@ -3025,6 +3097,18 @@
         }
       }
     },
+    "editor.startingNumber" : {
+      "comment" : "In the counter menu, before the number field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting number:"
+          }
+        }
+      }
+    },
     "editor.strength" : {
       "comment" : "Used in EditorTopBar.",
       "extractionState" : "manual",
@@ -3068,7 +3152,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boxed"
+            "value" : "Box"
           }
         }
       }
@@ -3080,7 +3164,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Monospaced"
+            "value" : "Mono"
           }
         }
       }
@@ -3092,7 +3176,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Monospaced Boxed"
+            "value" : "Mono Box"
           }
         }
       }
@@ -3140,7 +3224,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rounded Boxed"
+            "value" : "Rounded Box"
           }
         }
       }
@@ -3949,6 +4033,18 @@
         }
       }
     },
+    "history.keep" : {
+      "comment" : "A heading over \"1 day\", \"1 week\"… Used in HistoryWindowController.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep History"
+          }
+        }
+      }
+    },
     "history.more" : {
       "comment" : "Used in HistoryWindowController.",
       "extractionState" : "manual",
@@ -3997,6 +4093,18 @@
         }
       }
     },
+    "history.quickLook" : {
+      "comment" : "Used in HistoryWindowController.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Look"
+          }
+        }
+      }
+    },
     "history.restore" : {
       "comment" : "Used in HistoryWindowController.",
       "extractionState" : "manual",
@@ -4005,18 +4113,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore"
-          }
-        }
-      }
-    },
-    "history.settings" : {
-      "comment" : "Used in HistoryWindowController.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "History Settings…"
           }
         }
       }
@@ -4429,6 +4525,18 @@
         }
       }
     },
+    "menu.clearUploads" : {
+      "comment" : "Used in StatusMenuLayout.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear List"
+          }
+        }
+      }
+    },
     "menu.closeAllOverlays" : {
       "comment" : "Used in StatusMenuLayout.",
       "extractionState" : "manual",
@@ -4453,6 +4561,18 @@
         }
       }
     },
+    "menu.copyLinkTip" : {
+      "comment" : "Used in StatusMenuLayout.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies the link. Hold Option to open it."
+          }
+        }
+      }
+    },
     "menu.hideDesktopIcons" : {
       "comment" : "Used in StatusMenuLayout.",
       "extractionState" : "manual",
@@ -4473,6 +4593,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open…"
+          }
+        }
+      }
+    },
+    "menu.openFromClipboard" : {
+      "comment" : "Used in StatusMenuLayout.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open from Clipboard"
+          }
+        }
+      }
+    },
+    "menu.openLink" : {
+      "comment" : "Used in StatusMenuLayout.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open “%(name)@”"
           }
         }
       }
@@ -4509,6 +4653,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quit"
+          }
+        }
+      }
+    },
+    "menu.recentUploads" : {
+      "comment" : "Used in StatusMenuLayout.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Uploaded"
           }
         }
       }
@@ -4633,6 +4789,30 @@
         }
       }
     },
+    "namePrompt.tokenAmPm" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AM/PM"
+          }
+        }
+      }
+    },
+    "namePrompt.tokenApp" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App name"
+          }
+        }
+      }
+    },
     "namePrompt.tokenCounter" : {
       "comment" : "Used in NameTemplate.",
       "extractionState" : "manual",
@@ -4640,7 +4820,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A number that goes up by one with every capture"
+            "value" : "Auto-increment"
           }
         }
       }
@@ -4676,7 +4856,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Screenshot, Recording, or Image for an opened file"
+            "value" : "Kind of capture"
           }
         }
       }
@@ -4688,7 +4868,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Minute"
+            "value" : "Minutes"
           }
         }
       }
@@ -4700,7 +4880,31 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Month"
+            "value" : "Month (numeric)"
+          }
+        }
+      }
+    },
+    "namePrompt.tokenMonthName" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Month (name)"
+          }
+        }
+      }
+    },
+    "namePrompt.tokenRandom" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Random characters"
           }
         }
       }
@@ -4712,7 +4916,31 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Second"
+            "value" : "Seconds"
+          }
+        }
+      }
+    },
+    "namePrompt.tokenWeekday" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day of week"
+          }
+        }
+      }
+    },
+    "namePrompt.tokenWindow" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window title"
           }
         }
       }
@@ -4809,6 +5037,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Link copied"
+          }
+        }
+      }
+    },
+    "notice.linkEarly" : {
+      "comment" : "Used in AppEnvironment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It opens once the upload is done."
           }
         }
       }
@@ -5113,6 +5353,18 @@
         }
       }
     },
+    "onboarding.cloud.connectDrive" : {
+      "comment" : "Used in CloudStep.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Google Drive"
+          }
+        }
+      }
+    },
     "onboarding.cloud.learnMore" : {
       "comment" : "Used in CloudStep.",
       "extractionState" : "manual",
@@ -5132,7 +5384,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Upload a capture and get a link you can send. Choose where uploads go."
+            "value" : "Upload a capture to your own Google Drive and get a link you can send."
           }
         }
       }
@@ -5401,18 +5653,6 @@
         }
       }
     },
-    "onboarding.system.answered" : {
-      "comment" : "Used in SystemKeysStep.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done: the app now answers these keys."
-          }
-        }
-      }
-    },
     "onboarding.system.choose" : {
       "comment" : "Used in SystemKeysStep.",
       "extractionState" : "manual",
@@ -5629,6 +5869,18 @@
         }
       }
     },
+    "pin.copyToClipboard" : {
+      "comment" : "Used in PinPanel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy to Clipboard"
+          }
+        }
+      }
+    },
     "pin.dragTip" : {
       "comment" : "Used in PinControlsView.",
       "extractionState" : "manual",
@@ -5637,6 +5889,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag into another app"
+          }
+        }
+      }
+    },
+    "pin.extractText" : {
+      "comment" : "Used in PinPanel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extract text"
           }
         }
       }
@@ -5665,6 +5929,30 @@
         }
       }
     },
+    "pin.opacity" : {
+      "comment" : "A heading in the menu of a pin. Used in PinPanel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opacity"
+          }
+        }
+      }
+    },
+    "pin.roundedCorners" : {
+      "comment" : "Used in PinPanel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rounded Corners"
+          }
+        }
+      }
+    },
     "pin.sizeTip" : {
       "comment" : "Used in PinControlsView.",
       "extractionState" : "manual",
@@ -5685,6 +5973,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unlock"
+          }
+        }
+      }
+    },
+    "quickTip.annotate" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Double-click** a card to open the capture in the editor."
+          }
+        }
+      }
+    },
+    "quickTip.close" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swipe a card **off its side** of the screen with two fingers to close it."
+          }
+        }
+      }
+    },
+    "quickTip.done" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it!"
+          }
+        }
+      }
+    },
+    "quickTip.drag" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Drag** a card into another app to put its file there."
+          }
+        }
+      }
+    },
+    "quickTip.hide" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cards in the way? Swipe **down** on one with two fingers. They come back with the next capture."
+          }
+        }
+      }
+    },
+    "quickTip.history" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed a card too soon? It is still in **Capture History**, in the menu bar."
+          }
+        }
+      }
+    },
+    "quickTip.menu" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is more on a card than its buttons. **Right-click** it to see the menu."
+          }
+        }
+      }
+    },
+    "quickTip.pin" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The **pin** on a card keeps the capture in front of every window."
+          }
+        }
+      }
+    },
+    "quickTip.preview" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point at a card and press **Space** to see the capture large."
+          }
+        }
+      }
+    },
+    "quickTip.title" : {
+      "comment" : "Used in QuickTips.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Tip"
           }
         }
       }
@@ -6277,6 +6685,306 @@
         }
       }
     },
+    "scrolling.guideArea" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave out toolbars, sidebars and the scroll bar: anything that stands still while the page moves."
+          }
+        }
+      }
+    },
+    "scrolling.guideAreaTitle" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select only what scrolls"
+          }
+        }
+      }
+    },
+    "scrolling.guideDiagonal" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling at an angle."
+          }
+        }
+      }
+    },
+    "scrolling.guideDirection" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Down the page or sideways, both work. Keep to the one you began with until you are done."
+          }
+        }
+      }
+    },
+    "scrolling.guideDirectionTitle" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll in one direction"
+          }
+        }
+      }
+    },
+    "scrolling.guideEmpty" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Long empty parts, with nothing in them to line up."
+          }
+        }
+      }
+    },
+    "scrolling.guideFast" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling too fast. Go back a little and it goes on."
+          }
+        }
+      }
+    },
+    "scrolling.guideMoving" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos or animations inside the area."
+          }
+        }
+      }
+    },
+    "scrolling.guidePictureAcross" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scrolling sideways"
+          }
+        }
+      }
+    },
+    "scrolling.guidePictureBeside" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the selection goes past the edge of the window"
+          }
+        }
+      }
+    },
+    "scrolling.guidePictureBoth" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scrolling in every direction"
+          }
+        }
+      }
+    },
+    "scrolling.guidePictureContent" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "only the page is selected"
+          }
+        }
+      }
+    },
+    "scrolling.guidePictureDown" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scrolling down"
+          }
+        }
+      }
+    },
+    "scrolling.guidePictureFast" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fast, the page is a blur"
+          }
+        }
+      }
+    },
+    "scrolling.guidePictureSlow" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "slow, the page stays sharp"
+          }
+        }
+      }
+    },
+    "scrolling.guidePictureWindow" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the whole window is selected"
+          }
+        }
+      }
+    },
+    "scrolling.guideRight" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right: %(what)@"
+          }
+        }
+      }
+    },
+    "scrolling.guideSpeed" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The picture beside the area grows as you scroll. After a jump that is too big, the app cannot tell what belongs where."
+          }
+        }
+      }
+    },
+    "scrolling.guideSpeedTitle" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take it slowly"
+          }
+        }
+      }
+    },
+    "scrolling.guideStart" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Capturing"
+          }
+        }
+      }
+    },
+    "scrolling.guideTrouble" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These can stop a scrolling capture or leave a part out:"
+          }
+        }
+      }
+    },
+    "scrolling.guideTroubleTitle" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If something goes wrong"
+          }
+        }
+      }
+    },
+    "scrolling.guideWindow" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture"
+          }
+        }
+      }
+    },
+    "scrolling.guideWrong" : {
+      "comment" : "Used in ScrollingGuide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong: %(what)@"
+          }
+        }
+      }
+    },
+    "scrolling.help" : {
+      "comment" : "Used in ScrollingPanel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How It Works"
+          }
+        }
+      }
+    },
     "scrolling.hintFull" : {
       "comment" : "Used in ScrollingPanel.",
       "extractionState" : "manual",
@@ -6320,7 +7028,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't line this part up. Pause any video, or press Done."
+            "value" : "Can't line this up. Scroll back, pause any video, or press Done."
           }
         }
       }
@@ -6333,18 +7041,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing to line up here. Keep scrolling slowly."
-          }
-        }
-      }
-    },
-    "scrolling.length" : {
-      "comment" : "Used in ScrollingPanel.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Length"
           }
         }
       }
@@ -6656,7 +7352,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What Copy puts on the clipboard: the picture, the file, or both."
+            "value" : "Change this if another app does not paste what you copied."
           }
         }
       }
@@ -6668,7 +7364,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Detect Automatically"
+            "value" : "Automatically Detect Language"
           }
         }
       }
@@ -6681,6 +7377,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Detect links"
+          }
+        }
+      }
+    },
+    "settings.advanced.edit" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
           }
         }
       }
@@ -6728,7 +7436,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Captures stay in Capture History on this Mac only, for this long. A shorter time deletes older ones at once; Never deletes them all."
+            "value" : "Captures come back from Capture History in the menu bar. A shorter time deletes older ones at once."
           }
         }
       }
@@ -6757,6 +7465,18 @@
         }
       }
     },
+    "settings.advanced.languageLabel" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language:"
+          }
+        }
+      }
+    },
     "settings.advanced.pinned" : {
       "comment" : "Used in AdvancedPane.",
       "extractionState" : "manual",
@@ -6777,6 +7497,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add “@2x” suffix to Retina screenshots"
+          }
+        }
+      }
+    },
+    "settings.advanced.retinaSuffixNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other apps then show Retina screenshots at their real size."
           }
         }
       }
@@ -6805,18 +7537,6 @@
         }
       }
     },
-    "settings.advanced.textRecognitionNote" : {
-      "comment" : "Used in AdvancedPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text is read on this Mac. When it is a single link, the notice offers to open it."
-          }
-        }
-      }
-    },
     "settings.advancedApi" : {
       "comment" : "Used in AdvancedPane.",
       "extractionState" : "manual",
@@ -6824,7 +7544,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow control through URL links"
+            "value" : "Allow applications to control Not Boring Screenshot"
           }
         }
       }
@@ -6848,7 +7568,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scripts, launchers and web links can then start captures, using notboringscreenshot:// addresses."
+            "value" : "Scripts and launchers can then start captures with notboringscreenshot:// addresses."
           }
         }
       }
@@ -6897,6 +7617,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatically expand"
+          }
+        }
+      }
+    },
+    "settings.annotate.autoExpandNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The canvas grows until every annotation fits."
           }
         }
       }
@@ -6968,7 +7700,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold Option while drawing an arrow for the other direction."
+            "value" : "Press ⌥ (option) as you draw for the other direction."
           }
         }
       }
@@ -7045,26 +7777,110 @@
         }
       }
     },
-    "settings.cloud.accessToken" : {
-      "comment" : "Used in CloudPane.",
+    "settings.clickColor.accent" : {
+      "comment" : "Used in the settings window.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Access token"
+            "value" : "System Accent color"
           }
         }
       }
     },
-    "settings.cloud.accessTokenLabel" : {
-      "comment" : "Used in CloudPane.",
+    "settings.clickColor.blue" : {
+      "comment" : "Used in the settings window.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Access token:"
+            "value" : "Blue"
+          }
+        }
+      }
+    },
+    "settings.clickColor.gray" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gray"
+          }
+        }
+      }
+    },
+    "settings.clickColor.green" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Green"
+          }
+        }
+      }
+    },
+    "settings.clickColor.orange" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orange"
+          }
+        }
+      }
+    },
+    "settings.clickColor.pink" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pink"
+          }
+        }
+      }
+    },
+    "settings.clickColor.purple" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Purple"
+          }
+        }
+      }
+    },
+    "settings.clickColor.red" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Red"
+          }
+        }
+      }
+    },
+    "settings.clickColor.yellow" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow"
           }
         }
       }
@@ -7165,42 +7981,6 @@
         }
       }
     },
-    "settings.cloud.connect" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect"
-          }
-        }
-      }
-    },
-    "settings.cloud.connectCloud" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect, Not Boring Cloud"
-          }
-        }
-      }
-    },
-    "settings.cloud.connecting" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecting"
-          }
-        }
-      }
-    },
     "settings.cloud.disconnect" : {
       "comment" : "Used in CloudPane.",
       "extractionState" : "manual",
@@ -7209,18 +7989,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disconnect"
-          }
-        }
-      }
-    },
-    "settings.cloud.disconnectCloud" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnect Not Boring Cloud"
           }
         }
       }
@@ -7261,18 +8029,6 @@
         }
       }
     },
-    "settings.cloud.hostYourOwn" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Host your own"
-          }
-        }
-      }
-    },
     "settings.cloud.howToGet" : {
       "comment" : "Used in CloudPane.",
       "extractionState" : "manual",
@@ -7297,18 +8053,6 @@
         }
       }
     },
-    "settings.cloud.howToHost" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How to host your own server"
-          }
-        }
-      }
-    },
     "settings.cloud.saveCredentials" : {
       "comment" : "Used in CloudPane.",
       "extractionState" : "manual",
@@ -7321,30 +8065,6 @@
         }
       }
     },
-    "settings.cloud.serverAddress" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server address"
-          }
-        }
-      }
-    },
-    "settings.cloud.serverAddressLabel" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server address:"
-          }
-        }
-      }
-    },
     "settings.cloud.setupGuide" : {
       "comment" : "Used in CloudPane.",
       "extractionState" : "manual",
@@ -7353,6 +8073,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set-up guide"
+          }
+        }
+      }
+    },
+    "settings.cloud.signInWithGoogle" : {
+      "comment" : "Used in CloudSettingsModel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with Google"
           }
         }
       }
@@ -7389,174 +8121,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
-          }
-        }
-      }
-    },
-    "settings.cloud.uploadTo" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Upload to"
-          }
-        }
-      }
-    },
-    "settings.cloud.uploadToLabel" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Upload to:"
-          }
-        }
-      }
-    },
-    "settings.cloudExpiryDay" : {
-      "comment" : "Used in SettingsTypes.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After 1 day"
-          }
-        }
-      }
-    },
-    "settings.cloudExpiryLabel" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Links expire:"
-          }
-        }
-      }
-    },
-    "settings.cloudExpiryMonth" : {
-      "comment" : "Used in SettingsTypes.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After 30 days"
-          }
-        }
-      }
-    },
-    "settings.cloudExpiryNever" : {
-      "comment" : "Used in SettingsTypes.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Never"
-          }
-        }
-      }
-    },
-    "settings.cloudExpiryWeek" : {
-      "comment" : "Used in SettingsTypes.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After 7 days"
-          }
-        }
-      }
-    },
-    "settings.cloudPassword" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password"
-          }
-        }
-      }
-    },
-    "settings.cloudPasswordLabel" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link password:"
-          }
-        }
-      }
-    },
-    "settings.cloudPasswordNotSaved" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The password could not be kept in the Keychain."
-          }
-        }
-      }
-    },
-    "settings.cloudPasswordOff" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New links open without a password."
-          }
-        }
-      }
-    },
-    "settings.cloudPasswordOn" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New links ask for this password."
-          }
-        }
-      }
-    },
-    "settings.cloudPasswordRemove" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove"
-          }
-        }
-      }
-    },
-    "settings.cloudPasswordSet" : {
-      "comment" : "Used in CloudPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set"
           }
         }
       }
@@ -7641,6 +8205,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After capture:"
+          }
+        }
+      }
+    },
+    "settings.general.afterCaptureNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose what happens after a screenshot is taken or a video is recorded."
           }
         }
       }
@@ -7796,7 +8372,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Example"
+            "value" : "Preview:"
           }
         }
       }
@@ -7809,6 +8385,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pattern"
+          }
+        }
+      }
+    },
+    "settings.name.prompt" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type text and drag elements to create a custom format:"
+          }
+        }
+      }
+    },
+    "settings.name.removeIllegal" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove illegal characters"
           }
         }
       }
@@ -7856,7 +8456,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bottom center"
+            "value" : "Bottom-Center"
           }
         }
       }
@@ -7868,7 +8468,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bottom left"
+            "value" : "Bottom-Left"
           }
         }
       }
@@ -7880,7 +8480,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bottom right"
+            "value" : "Bottom-Right"
           }
         }
       }
@@ -7916,7 +8516,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File & Image"
+            "value" : "File & Image (default)"
           }
         }
       }
@@ -7953,6 +8553,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Image only"
+          }
+        }
+      }
+    },
+    "settings.option.left" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left"
           }
         }
       }
@@ -8029,6 +8641,18 @@
         }
       }
     },
+    "settings.option.right" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right"
+          }
+        }
+      }
+    },
     "settings.option.saveAndClose" : {
       "comment" : "Used in SettingsTypes.",
       "extractionState" : "manual",
@@ -8063,13 +8687,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld second"
+                  "value" : "%(count)lld Second"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld seconds"
+                  "value" : "%(count)lld Seconds"
                 }
               }
             }
@@ -8132,7 +8756,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top center"
+            "value" : "Top-Center"
           }
         }
       }
@@ -8144,7 +8768,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top left"
+            "value" : "Top-Left"
           }
         }
       }
@@ -8156,7 +8780,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top right"
+            "value" : "Top-Right"
           }
         }
       }
@@ -8169,6 +8793,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transparent"
+          }
+        }
+      }
+    },
+    "settings.option.usual" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(name)@ (default)"
           }
         }
       }
@@ -8193,18 +8829,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "With wallpaper"
-          }
-        }
-      }
-    },
-    "settings.optionThemeAutomatic" : {
-      "comment" : "Used in InPictureStyles.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatic"
           }
         }
       }
@@ -8288,7 +8912,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold Option as you drop to keep the card."
+            "value" : "Hold ⌥ (option) as you drop to keep the card."
           }
         }
       }
@@ -8372,7 +8996,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cards follow the display the pointer is on when you capture."
+            "value" : "The active screen is the one your pointer is on."
           }
         }
       }
@@ -8432,7 +9056,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save button:"
+            "value" : "Save button behavior:"
           }
         }
       }
@@ -8444,7 +9068,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Option-click Save to do the other."
+            "value" : "Press with ⌥ (option) to do the other."
           }
         }
       }
@@ -8456,7 +9080,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "After recording:"
+            "value" : "Video Encoder:"
           }
         }
       }
@@ -8468,7 +9092,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "All keys"
+            "value" : "Show all keys"
           }
         }
       }
@@ -8480,7 +9104,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "All keys shows everything you type, and that can include passwords and private messages."
+            "value" : "All keys shows what you type, private messages too. macOS hides keys typed into password fields."
           }
         }
       }
@@ -8509,6 +9133,18 @@
         }
       }
     },
+    "settings.recording.audioSettings" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Computer Audio Settings…"
+          }
+        }
+      }
+    },
     "settings.recording.blurKeys" : {
       "comment" : "Used in keystroke options.",
       "extractionState" : "manual",
@@ -8517,6 +9153,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blur background"
+          }
+        }
+      }
+    },
+    "settings.recording.clickAnimationLabel" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animation:"
           }
         }
       }
@@ -8533,6 +9181,30 @@
         }
       }
     },
+    "settings.recording.clickOutline" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outline"
+          }
+        }
+      }
+    },
+    "settings.recording.clickPreview" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click here to preview"
+          }
+        }
+      }
+    },
     "settings.recording.computerAudio" : {
       "comment" : "Used in RecordingPane.",
       "extractionState" : "manual",
@@ -8540,7 +9212,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Record computer audio"
+            "value" : "Record Computer Audio"
+          }
+        }
+      }
+    },
+    "settings.recording.computerAudioNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records what other apps play."
           }
         }
       }
@@ -8565,18 +9249,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dim screen while recording"
-          }
-        }
-      }
-    },
-    "settings.recording.fileSize" : {
-      "comment" : "Used in RecordingPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "File size:"
           }
         }
       }
@@ -8641,6 +9313,18 @@
         }
       }
     },
+    "settings.recording.gifQualityNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A higher quality makes larger files and takes longer to save."
+          }
+        }
+      }
+    },
     "settings.recording.gifSize" : {
       "comment" : "Used in RecordingPane.",
       "extractionState" : "manual",
@@ -8660,7 +9344,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A smaller recording keeps its own size."
+            "value" : "The most a GIF is wide. A smaller recording keeps its own size."
           }
         }
       }
@@ -8708,19 +9392,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keys:"
-          }
-        }
-      }
-    },
-    "settings.recording.keysPreview" : {
-      "comment" : "Used in keystroke options.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preview of the keystrokes"
+            "value" : "Keystrokes:"
           }
         }
       }
@@ -8749,6 +9421,18 @@
         }
       }
     },
+    "settings.recording.maxResolutionNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A lower resolution makes smaller files that upload faster."
+          }
+        }
+      }
+    },
     "settings.recording.microphone" : {
       "comment" : "Used in RecordingPane.",
       "extractionState" : "manual",
@@ -8757,18 +9441,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Microphone"
-          }
-        }
-      }
-    },
-    "settings.recording.microphoneLabel" : {
-      "comment" : "Used in RecordingPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Microphone:"
           }
         }
       }
@@ -8816,7 +9488,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Video Editor"
+            "value" : "Open Video Editor after recording"
+          }
+        }
+      }
+    },
+    "settings.recording.openVideoEditorNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim there, and change the quality, resolution and sound."
           }
         }
       }
@@ -8881,6 +9565,18 @@
         }
       }
     },
+    "settings.recording.preview" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        }
+      }
+    },
     "settings.recording.scaleRetina" : {
       "comment" : "Used in RecordingPane.",
       "extractionState" : "manual",
@@ -8900,7 +9596,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shortcuts only"
+            "value" : "Show only command keys"
           }
         }
       }
@@ -8977,6 +9673,18 @@
         }
       }
     },
+    "settings.recording.tracksLabel" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio merging:"
+          }
+        }
+      }
+    },
     "settings.recording.tracksNote" : {
       "comment" : "Used in RecordingPane.",
       "extractionState" : "manual",
@@ -8984,7 +9692,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A single track plays everything together. Separate tracks let you edit the microphone and the Mac’s sound apart."
+            "value" : "How the computer’s sound and the microphone are saved when both are recorded."
           }
         }
       }
@@ -9001,6 +9709,18 @@
         }
       }
     },
+    "settings.recording.tracksSeparateNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each can be edited by itself in a video editing app."
+          }
+        }
+      }
+    },
     "settings.recording.tracksSingle" : {
       "comment" : "Used in RecordingPane.",
       "extractionState" : "manual",
@@ -9009,6 +9729,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record on a single track"
+          }
+        }
+      }
+    },
+    "settings.recording.tracksSingleNote" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays everything together, in every app."
           }
         }
       }
@@ -9044,7 +9776,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Animated"
+            "value" : "Animate clicks"
           }
         }
       }
@@ -9068,7 +9800,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Look:"
+            "value" : "Style:"
           }
         }
       }
@@ -9092,7 +9824,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Its size and smoothness can then be changed in Trim. It is drawn as an arrow."
+            "value" : "Its size and smoothness can then be changed in Trim. A long recording takes a while to finish."
           }
         }
       }
@@ -9140,7 +9872,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Theme"
+            "value" : "Appearance"
           }
         }
       }
@@ -9152,7 +9884,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Theme:"
+            "value" : "Appearance:"
           }
         }
       }
@@ -9217,18 +9949,6 @@
         }
       }
     },
-    "settings.screenshots.crosshairNote" : {
-      "comment" : "Used in ScreenshotsPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lines through the pointer across the whole display until you start dragging."
-          }
-        }
-      }
-    },
     "settings.screenshots.fileFormat" : {
       "comment" : "Used in ScreenshotsPane.",
       "extractionState" : "manual",
@@ -9237,18 +9957,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "File format:"
-          }
-        }
-      }
-    },
-    "settings.screenshots.fileFormatNote" : {
-      "comment" : "Used in ScreenshotsPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Used when a capture is saved, dragged out or copied as a file."
           }
         }
       }
@@ -9284,7 +9992,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open menus and other things that would close stay in area, window and All-In-One captures."
+            "value" : "Keeps open menus, animations and anything that moves still while you select."
           }
         }
       }
@@ -9308,19 +10016,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background preset:"
-          }
-        }
-      }
-    },
-    "settings.screenshots.presetEmpty" : {
-      "comment" : "Used in ScreenshotsPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save a preset in the editor’s Background panel to use it here."
+            "value" : "Background:"
           }
         }
       }
@@ -9332,7 +10028,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Every screenshot is placed on it. Hold Shift as you finish a selection to skip it once."
+            "value" : "Every screenshot is placed on this preset. Presets are made in the editor’s Background panel. Hold ⇧ Shift as you take one to skip it."
           }
         }
       }
@@ -9356,7 +10052,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Screen:"
+            "value" : "Freeze screen:"
           }
         }
       }
@@ -9380,7 +10076,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show cursor on screenshots"
+            "value" : "Show on screenshots"
           }
         }
       }
@@ -9392,7 +10088,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Applies to fullscreen and Self-Timer captures."
+            "value" : "Fullscreen and Self-Timer captures only."
           }
         }
       }
@@ -9417,6 +10113,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shadow:"
+          }
+        }
+      }
+    },
+    "settings.shortcuts.ignoreAfterCapture" : {
+      "comment" : "Used in ShortcutsPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignore After capture actions with the “Capture Area & …” shortcuts"
           }
         }
       }
@@ -9457,18 +10165,6 @@
         }
       }
     },
-    "settings.shortcuts.restoreEllipsis" : {
-      "comment" : "Used in ShortcutsPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restore Defaults…"
-          }
-        }
-      }
-    },
     "settings.shortcuts.restoreQuestion" : {
       "comment" : "Used in ShortcutsPane.",
       "extractionState" : "manual",
@@ -9477,6 +10173,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore the default shortcuts?"
+          }
+        }
+      }
+    },
+    "settings.shortcuts.rowLabel" : {
+      "comment" : "Used in the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(name)@:"
           }
         }
       }
@@ -9501,18 +10209,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS still uses ⇧⌘3, ⇧⌘4 or ⇧⌘5"
-          }
-        }
-      }
-    },
-    "settings.shortcuts.systemNote" : {
-      "comment" : "Used in ShortcutsPane.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To use ⇧⌘3, ⇧⌘4 or ⇧⌘5, first turn off the matching screenshot shortcuts in System Settings › Keyboard › Keyboard Shortcuts › Screenshots."
           }
         }
       }
@@ -9661,6 +10357,102 @@
         }
       }
     },
+    "settings.uploadLink" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link:"
+          }
+        }
+      }
+    },
+    "settings.uploadLinkEarly" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy link when upload starts"
+          }
+        }
+      }
+    },
+    "settings.uploadMenuBar" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu bar:"
+          }
+        }
+      }
+    },
+    "settings.uploadQuality" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot quality:"
+          }
+        }
+      }
+    },
+    "settings.uploadQualityNote" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optimized makes a smaller file that opens faster. Recordings are uploaded as they are."
+          }
+        }
+      }
+    },
+    "settings.uploadQualityOptimized" : {
+      "comment" : "Used in RecentUpload.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optimized for sharing"
+          }
+        }
+      }
+    },
+    "settings.uploadQualityOriginal" : {
+      "comment" : "Used in RecentUpload.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "settings.uploadRecent" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show recently uploaded media"
+          }
+        }
+      }
+    },
     "settings.wallpaper.captureShadow" : {
       "comment" : "Used in WallpaperPane.",
       "extractionState" : "manual",
@@ -9673,14 +10465,14 @@
         }
       }
     },
-    "settings.wallpaper.hiddenIcons" : {
-      "comment" : "Used in WallpaperPane.",
+    "settings.wallpaper.choice" : {
+      "comment" : "Used in the settings window.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hidden desktop icons:"
+            "value" : "%(name)@:"
           }
         }
       }
@@ -9692,7 +10484,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What covers the desktop while Hide Desktop Icons is on in the menu bar menu."
+            "value" : "Choose a wallpaper to display when desktop icons are hidden:"
           }
         }
       }
@@ -9740,7 +10532,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold Option as you click a window to leave its shadow out this once."
+            "value" : "Hold ⌥ (option) as you click a window to leave its shadow out once."
           }
         }
       }
@@ -9752,7 +10544,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold Shift as you click a window to capture it transparent this once."
+            "value" : "Hold ⇧ Shift as you click a window to leave the background out once."
           }
         }
       }
@@ -10148,7 +10940,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Record Shortcut"
+            "value" : "Record shortcut"
           }
         }
       }
@@ -10208,7 +11000,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Smooth Blur"
+            "value" : "Blur (smooth)"
           }
         }
       }
@@ -10340,7 +11132,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Secure Blur"
+            "value" : "Blur (secure)"
           }
         }
       }
@@ -10405,18 +11197,6 @@
         }
       }
     },
-    "trim.mute" : {
-      "comment" : "Used in TrimBars.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mute"
-          }
-        }
-      }
-    },
     "trim.play" : {
       "comment" : "Used in TrimBars.",
       "extractionState" : "manual",
@@ -10461,18 +11241,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start"
-          }
-        }
-      }
-    },
-    "trim.unmute" : {
-      "comment" : "Used in TrimBars.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unmute"
           }
         }
       }
@@ -10561,30 +11329,6 @@
         }
       }
     },
-    "upload.tooLarge" : {
-      "comment" : "Used in UploadCoordinator.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Too large for this server."
-          }
-        }
-      }
-    },
-    "upload.unsupportedType" : {
-      "comment" : "Used in UploadCoordinator.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This server does not take this kind of file."
-          }
-        }
-      }
-    },
     "url.offDetail" : {
       "comment" : "Used in AppEnvironment+URLCommands.",
       "extractionState" : "manual",
@@ -10629,6 +11373,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Link not understood"
+          }
+        }
+      }
+    },
+    "video.aboutSize" : {
+      "comment" : "About how large the file will be. Used in SizeEstimate.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~%(size)@"
+          }
+        }
+      }
+    },
+    "video.audio" : {
+      "comment" : "Used in VideoOutputView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio:"
+          }
+        }
+      }
+    },
+    "video.audioMono" : {
+      "comment" : "Used in VideoStyleView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert to mono"
+          }
+        }
+      }
+    },
+    "video.audioMute" : {
+      "comment" : "Used in VideoStyleView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
+          }
+        }
+      }
+    },
+    "video.audioUnchanged" : {
+      "comment" : "Used in VideoStyleView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't change"
+          }
+        }
+      }
+    },
+    "video.audioVolume" : {
+      "comment" : "Used in VideoStyleView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change volume"
           }
         }
       }
@@ -10717,6 +11533,30 @@
         }
       }
     },
+    "video.dimensions" : {
+      "comment" : "Used in VideoOutputView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dimensions:"
+          }
+        }
+      }
+    },
+    "video.estimatedSize" : {
+      "comment" : "Used in TrimBars.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated file size: %(size)@"
+          }
+        }
+      }
+    },
     "video.followPointer" : {
       "comment" : "Used in VideoStyleView.",
       "extractionState" : "manual",
@@ -10729,14 +11569,14 @@
         }
       }
     },
-    "video.mono" : {
-      "comment" : "Used in VideoStyleView.",
+    "video.heightLabel" : {
+      "comment" : "Used in VideoOutputView.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mono"
+            "value" : "Height:"
           }
         }
       }
@@ -10801,18 +11641,6 @@
         }
       }
     },
-    "video.quality" : {
-      "comment" : "Used in VideoStyleView.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quality"
-          }
-        }
-      }
-    },
     "video.qualityHigh" : {
       "comment" : "Used in ExportOptions.",
       "extractionState" : "manual",
@@ -10821,6 +11649,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "High"
+          }
+        }
+      }
+    },
+    "video.qualityLabel" : {
+      "comment" : "Used in VideoOutputView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video quality:"
           }
         }
       }
@@ -10837,6 +11677,18 @@
         }
       }
     },
+    "video.qualityMaximum" : {
+      "comment" : "Used in ExportOptions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highest"
+          }
+        }
+      }
+    },
     "video.qualityMedium" : {
       "comment" : "Used in ExportOptions.",
       "extractionState" : "manual",
@@ -10845,6 +11697,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Medium"
+          }
+        }
+      }
+    },
+    "video.qualityMinimum" : {
+      "comment" : "Used in ExportOptions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowest"
+          }
+        }
+      }
+    },
+    "video.qualityVeryHigh" : {
+      "comment" : "Used in ExportOptions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Very high"
+          }
+        }
+      }
+    },
+    "video.qualityVeryLow" : {
+      "comment" : "Used in ExportOptions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Very low"
           }
         }
       }
@@ -10945,14 +11833,26 @@
         }
       }
     },
-    "video.size" : {
-      "comment" : "Used in VideoStyleView.",
+    "video.sizeCustom" : {
+      "comment" : "A size that was typed. Used in VideoOutputView.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Size"
+            "value" : "Custom"
+          }
+        }
+      }
+    },
+    "video.sizeNamed" : {
+      "comment" : "A size and its name, as in 1280 x 720  (720p). Used in VideoOutputView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%(width)@ x %(height)@  (%(name)@)"
           }
         }
       }
@@ -10970,13 +11870,25 @@
       }
     },
     "video.volume" : {
-      "comment" : "Used in VideoStyleView.",
+      "comment" : "Used in VideoOutputView.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume"
+          }
+        }
+      }
+    },
+    "video.widthLabel" : {
+      "comment" : "Used in VideoOutputView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Width:"
           }
         }
       }
@@ -11001,6 +11913,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom in on clicks"
+          }
+        }
+      }
+    },
+    "zoom.add" : {
+      "comment" : "Used in VideoStyleView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Zoom"
+          }
+        }
+      }
+    },
+    "zoom.addHint" : {
+      "comment" : "Used in VideoStyleView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zooms in from where the recording stands now."
+          }
+        }
+      }
+    },
+    "zoom.lane" : {
+      "comment" : "Used in ZoomLane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zooms"
+          }
+        }
+      }
+    },
+    "zoom.laneHint" : {
+      "comment" : "Used in ZoomLane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to add a zoom. Drag one to move it, or its ends to change how long it lasts. Delete removes it."
+          }
+        }
+      }
+    },
+    "zoom.on" : {
+      "comment" : "Used in ZoomPartView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom in on"
+          }
+        }
+      }
+    },
+    "zoom.partSpan" : {
+      "comment" : "Used in ZoomLane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom from %(start)@ to %(end)@"
+          }
+        }
+      }
+    },
+    "zoom.pointer" : {
+      "comment" : "Used in ZoomPartView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pointer"
+          }
+        }
+      }
+    },
+    "zoom.remove" : {
+      "comment" : "Used in ZoomPartView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Zoom"
+          }
+        }
+      }
+    },
+    "zoom.spot" : {
+      "comment" : "Used in ZoomPartView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One spot"
+          }
+        }
+      }
+    },
+    "zoom.spotHint" : {
+      "comment" : "Used in ZoomPartView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag the frame to what should fill the picture."
           }
         }
       }

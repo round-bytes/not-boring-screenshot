@@ -9,8 +9,9 @@ enum StyledExporter {
         let size = try await pictures.load(.naturalSize)
         // A Retina screen, when the track does not say.
         let pixelsPerPoint = track.pointsWide > 0 ? size.width / track.pointsWide : 2
-        let arrow = style.drawsPointer ? await PointerImage.arrow(scale: pixelsPerPoint * style.pointerSize) : nil
-        let frame = StyledFrame(style: style, source: size, track: track, pointer: arrow)
+        let scale = pixelsPerPoint * style.pointerSize
+        let arrow = style.drawsPointer ? await PointerImage.arrow(scale: scale) : nil
+        let frame = StyledFrame(style: style, source: size, track: track, pointer: arrow, shapes: style.drawsPointer ? track.shapes.map { $0.image(scale: scale) } : [])
         let composition = try await AVMutableVideoComposition.videoComposition(with: asset) { request in
             request.finish(with: frame.render(request.sourceImage, at: request.compositionTime.seconds), context: nil)
         }

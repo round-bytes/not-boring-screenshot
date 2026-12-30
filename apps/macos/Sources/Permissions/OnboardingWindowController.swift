@@ -13,7 +13,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
 
     init(model: OnboardingModel, onOpen: @escaping () -> Void, onClose: @escaping () -> Void,
          relaunch: (() -> Void)? = nil, openKeyboardSettings: (() -> Void)? = nil,
-         setUpCloud: @escaping (UploadDestinationKind) -> Void = { _ in }) {
+         setUpCloud: @escaping () -> Void = {}) {
         self.model = model
         self.onOpen = onOpen
         self.onClose = onClose

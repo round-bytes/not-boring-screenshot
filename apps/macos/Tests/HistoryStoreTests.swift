@@ -357,7 +357,8 @@ final class HistoryWindowTests: XCTestCase {
         history = HistoryStore(root: tmp.appendingPathComponent("History"), retention: { [unowned self] in retention }, now: { Date() })
         savedFile = tmp.appendingPathComponent("saved.png")
         try Data([1]).write(to: savedFile)
-        window = HistoryWindowController(history: history, isOff: { [unowned self] in retention == .never },
+        window = HistoryWindowController(history: history, retention: { [unowned self] in retention },
+                                         setRetention: { [unowned self] in retention = $0; history.purge() },
                                          perform: { [unowned self] in done.append(($0, $1.id)) },
                                          openSettings: { [unowned self] in openedSettings += 1 })
         window.confirmClear = { $0(true) }
@@ -411,24 +412,90 @@ final class HistoryWindowTests: XCTestCase {
     func testTheMenuOffersShowInFinderOnlyWhileTheFileExists() throws {
         let saved = try add(saved: true), unsaved = try add()
         window.show()
-        XCTAssertEqual(window.menu(for: unsaved).items.filter { !$0.isSeparatorItem }.map(\.title), ["Restore", "Copy", "Save", "Annotate", "Pin", "Delete"])
+        XCTAssertEqual(window.menu(for: unsaved).items.filter { !$0.isSeparatorItem }.map(\.title), ["Open Annotation Tool…", "Pin to the Screen", "Quick Look", "Copy", "Restore", "Save", "Delete"])
         XCTAssertTrue(window.menu(for: saved).items.contains { $0.title == "Show in Finder" })
         try FileManager.default.removeItem(at: savedFile)
         XCTAssertFalse(window.menu(for: saved).items.contains { $0.title == "Show in Finder" })
-        try XCTUnwrap(window.menu(for: saved).items.first as? ActionMenuItem).fire()
+        try XCTUnwrap(window.menu(for: saved).items.first { $0.title == "Restore" } as? ActionMenuItem).fire()
         XCTAssertEqual(done.map(\.0), [.restore])
     }
 
-    func testTheMoreMenuOpensSettingsAndClears() throws {
+    func testTheMoreMenuKeepsHistoryAndClearsIt() throws {
         window.show()
-        XCTAssertEqual(window.moreMenu().items.map(\.title), ["History Settings…", "Clear History…"])
-        XCTAssertFalse(window.moreMenu().items[1].isEnabled, "nothing to clear")
+        func items() -> [NSMenuItem] { window.moreMenu().items }
+        func press(_ title: String) throws { try XCTUnwrap(items().first { $0.title == title } as? ActionMenuItem).fire() }
+        XCTAssertEqual(items().map { $0.isSeparatorItem ? "-" : $0.title },
+                       ["Keep History"] + HistoryRetention.allCases.map(\.title) + ["-", "Clear History…"])
+        XCTAssertEqual(items().filter { $0.state == .on }.map(\.title), [HistoryRetention.week1.title])
+        XCTAssertEqual(items().last?.isEnabled, false, "nothing to clear")
+
+        let old = try add(ago: 2 * 24 * 3600), new = try add()
+        XCTAssertEqual(items().last?.isEnabled, true)
+        try press(HistoryRetention.month1.title)
+        XCTAssertEqual(retention, .month1); XCTAssertEqual(window.shown.map(\.id), [new, old])
+        try press(HistoryRetention.day1.title)
+        XCTAssertEqual(window.shown.map(\.id), [new])
+
+        window.confirmClear = { $0(false) }
+        try press(HistoryRetention.never.title)
+        XCTAssertEqual(retention, .day1, "keeping none clears it all, so it asks"); XCTAssertEqual(history.entries.count, 1)
+        window.confirmClear = { $0(true) }
+        try press(HistoryRetention.never.title)
+        XCTAssertEqual(retention, .never); XCTAssertTrue(history.entries.isEmpty)
+        XCTAssertEqual(window.emptyTitle, "Capture history is off")
+
+        try press(HistoryRetention.week1.title)
         try add()
-        XCTAssertTrue(window.moreMenu().items[1].isEnabled)
-        try XCTUnwrap(window.moreMenu().items[0] as? ActionMenuItem).fire()
-        XCTAssertEqual(openedSettings, 1)
-        try XCTUnwrap(window.moreMenu().items[1] as? ActionMenuItem).fire()
-        XCTAssertEqual(history.entries.count, 0)
+        try press("Clear History…")
+        XCTAssertTrue(history.entries.isEmpty)
+    }
+
+    func testTheMenuShowsTheKeysTheStripAnswersTo() throws {
+        let id = try add(), video = add(.video)
+        window.show()
+        let keys = window.menu(for: id).items.filter { !$0.keyEquivalent.isEmpty }
+        XCTAssertEqual(keys.map(\.title), ["Open Annotation Tool…", "Quick Look", "Copy", "Restore", "Delete"])
+        XCTAssertEqual(keys.map(\.keyEquivalent), ["e", " ", "c", "\r", "\u{8}"])
+        XCTAssertEqual(window.menu(for: video).items.filter { !$0.isSeparatorItem }.map(\.title), ["Quick Look", "Copy", "Restore", "Save", "Delete"])
+        window.select(id)
+        let commandE = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+                                                      windowNumber: 0, context: nil, characters: "e", charactersIgnoringModifiers: "e",
+                                                      isARepeat: false, keyCode: 14))
+        XCTAssertTrue(window.grid.performKeyEquivalent(with: commandE))
+        XCTAssertEqual(done.map(\.0), [.annotate])
+    }
+
+    func testSpaceLooksCloserAndFollowsTheChosenCapture() throws {
+        let old = try add(ago: 60), new = try add()
+        window.show()
+        let space = keyEvent(" ", keyCode: 49)
+        window.grid.keyDown(with: space)
+        XCTAssertEqual(window.quickLook.captureID, new)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(window.quickLook.panel).frame.maxY, try XCTUnwrap(window.window).frame.minY, "under the strip")
+        window.select(old)
+        window.collectionView(window.grid, didSelectItemsAt: window.grid.selectionIndexPaths)
+        XCTAssertEqual(window.quickLook.captureID, old)
+        history.remove(old)
+        XCTAssertEqual(window.quickLook.captureID, new)
+        window.grid.keyDown(with: space)
+        XCTAssertNil(window.quickLook.captureID)
+        window.grid.keyDown(with: space)
+        window.window?.cancelOperation(nil)
+        XCTAssertNil(window.quickLook.captureID); XCTAssertTrue(window.isOpen, "Esc puts the large look away first")
+        window.grid.keyDown(with: space)
+        window.close()
+        XCTAssertNil(window.quickLook.captureID)
+    }
+
+    func testQuickLookFitsUnderTheStrip() throws {
+        let visible = CGRect(x: 0, y: 0, width: 1470, height: 923), strip = HistoryWindowController.frame(in: visible)
+        func frame(_ width: CGFloat, _ height: CGFloat) -> CGRect? {
+            HistoryWindowController.quickLookFrame(for: CGSize(width: width, height: height), under: strip, in: visible)
+        }
+        XCTAssertEqual(frame(400, 250), CGRect(x: 535, y: 213, width: 400, height: 250), "no larger than it is")
+        let long = try XCTUnwrap(frame(1000, 9000))
+        XCTAssertEqual(long.height, 636); XCTAssertEqual(long.minY, 20)
+        XCTAssertNil(frame(0, 0))
     }
 
     private func add(_ media: MediaType) -> UUID {
@@ -507,6 +574,18 @@ final class HistoryWindowTests: XCTestCase {
         XCTAssertEqual(history.entries.count, 0); XCTAssertEqual(window.shown.count, 0)
     }
 
+    func testACaptureFillsItsTileFromItsMiddle() {
+        let tile = CGSize(width: 200, height: 100)
+        func shown(_ width: CGFloat, _ height: CGFloat) -> (part: CGRect, zoom: CGFloat) {
+            HistoryTileLayout.shown(of: CGSize(width: width, height: height), in: tile)
+        }
+        XCTAssertEqual(shown(400, 200).part, CGRect(x: 0, y: 0, width: 400, height: 200)); XCTAssertEqual(shown(400, 200).zoom, 0.5)
+        XCTAssertEqual(shown(400, 1000).part, CGRect(x: 0, y: 400, width: 400, height: 200))
+        XCTAssertEqual(shown(1000, 200).part, CGRect(x: 300, y: 0, width: 400, height: 200))
+        XCTAssertEqual(shown(40, 20).zoom, 5, "a small one is enlarged")
+        XCTAssertEqual(shown(0, 0).part, .zero)
+    }
+
     func testAnEditedCapturesPictureIsReadAgain() async throws {
         let id = try add()
         window.show()
@@ -517,7 +596,7 @@ final class HistoryWindowTests: XCTestCase {
         history.record(Capture(id: id, fileURL: file, pixelSize: CGSize(width: 6, height: 30), scale: 1, kind: .area, screenRect: nil, displayID: 1,
                                createdAt: Date(), savedURL: nil))
         let second = await window.thumbnail(for: id)
-        XCTAssertEqual(second?.size, NSSize(width: 6, height: 30))
+        XCTAssertEqual(second?.size.width, 6, "the new picture, not the old")
     }
 
     func testItIsAStripAcrossTheTopThatStaysOutOfCaptures() throws {
@@ -527,7 +606,7 @@ final class HistoryWindowTests: XCTestCase {
         XCTAssertTrue(panel.canBecomeKey)
         XCTAssertEqual(panel.title, "Capture History")
         XCTAssertEqual(HistoryWindowController.frame(in: CGRect(x: 0, y: 40, width: 1440, height: 860)),
-                       CGRect(x: 8, y: 592, width: 1424, height: 300))
+                       CGRect(x: 40, y: 653, width: 1360, height: 240))
         window.show()
         panel.cancelOperation(nil)
         XCTAssertFalse(window.isOpen)

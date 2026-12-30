@@ -40,8 +40,10 @@ final class AllInOneController: AllInOneProviding {
     var showsPanels: Bool { panels.isShown }
     /// What Return performs.
     private(set) var highlighted = AllInOneMode.area {
-        didSet { modePanel.highlighted = highlighted }
+        didSet { modePanel.highlighted = isChoosingByKey ? highlighted : nil }
     }
+    /// Tab was pressed: only then is a mode lit, to show where it is.
+    private var isChoosingByKey = false
     private var chosen = AllInOneResult.area
 
     init(overlay: SelectionOverlayController) {
@@ -57,6 +59,7 @@ final class AllInOneController: AllInOneProviding {
     }
 
     func choose(from rect: CGRect, displayID: CGDirectDisplayID, screenFrame: CGRect) async -> (result: AllInOneResult, selection: ChosenArea?) {
+        isChoosingByKey = false
         highlighted = .area
         chosen = .area
         let (result, last) = await panels.choose(from: rect, displayID: displayID, screenFrame: screenFrame)
@@ -108,6 +111,7 @@ final class AllInOneController: AllInOneProviding {
             perform(highlighted, modifiers: flags)
             return true
         case 48:                                                 // Tab
+            isChoosingByKey = true
             let modes = AllInOneMode.allCases
             let index = modes.firstIndex(of: highlighted) ?? 0
             highlighted = modes[(index + (flags.contains(.shift) ? modes.count - 1 : 1)) % modes.count]

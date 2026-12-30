@@ -91,7 +91,7 @@ const MIN_OVERLAP: usize = 24;
 const OVERLAP_DIVISOR: usize = 8;
 /// ...holding `max(MIN_INFORMATIVE, band / INFORMATIVE_DIVISOR)`
 /// informative lines.
-const MIN_INFORMATIVE: usize = 8;
+pub(super) const MIN_INFORMATIVE: usize = 8;
 const INFORMATIVE_DIVISOR: usize = 20;
 /// Displacements passed from the coarse pass to the fine pass.
 const FINE_CANDIDATES: usize = 8;

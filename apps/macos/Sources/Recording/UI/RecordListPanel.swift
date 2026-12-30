@@ -62,11 +62,11 @@ final class RecordRow: RecordCell {
             let frame = ChromeDrawing.frame(of: image.size, centredOn: CGPoint(x: ChromeDrawing.recordRowGlyphCenter, y: bounds.midY), scale: scale)
             ChromeDrawing.draw(image, in: frame, tint: .labelColor)
         }
-        let name = NSAttributedString(string: title, attributes: [.font: Typography.toolbarEmphasized, .foregroundColor: NSColor.labelColor])
-        ChromeDrawing.draw(name, font: Typography.toolbarEmphasized, x: ChromeDrawing.recordRowTitleX, centredIn: bounds, scale: scale)
+        let name = NSAttributedString(string: title, attributes: [.font: Typography.recordRow, .foregroundColor: NSColor.labelColor])
+        ChromeDrawing.draw(name, font: Typography.recordRow, x: ChromeDrawing.recordRowTitleX, centredIn: bounds, scale: scale)
         guard let key = shownKey else { return }
-        let shortcut = NSAttributedString(string: key, attributes: [.font: Typography.toolbar, .foregroundColor: NSColor.secondaryLabelColor])
+        let shortcut = NSAttributedString(string: key, attributes: [.font: Typography.recordRowKey, .foregroundColor: NSColor.secondaryLabelColor])
         let x = bounds.maxX - ChromeDrawing.recordRowKeyInset - shortcut.size().width.rounded(.up)
-        ChromeDrawing.draw(shortcut, font: Typography.toolbar, x: x, centredIn: bounds, scale: scale)
+        ChromeDrawing.draw(shortcut, font: Typography.recordRowKey, x: x, centredIn: bounds, scale: scale)
     }
 }

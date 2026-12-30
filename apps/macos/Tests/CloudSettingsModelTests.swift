@@ -173,92 +173,6 @@ final class FakeDriveAccount: DriveConnecting, @unchecked Sendable {
     }
 }
 
-/// A Not Boring Cloud service that answers what the test sets. `connect`
-/// takes the queued results in order, then succeeds.
-final class FakeCloudServer: CloudConnecting, @unchecked Sendable {
-    private let lock = NSLock()
-    private var state = (ready: false, calls: [String](), tokens: [String](), results: [Result<Instance, CloudError>]())
-    private var answersInstance = true
-    private var readyHold: FakeCallHold?
-    private var failure: (error: CloudError?, forgets: Bool) = (nil, true)
-    let home = Instance(name: "Home", maxSize: 5_000_000_000, partSize: 8_000_000)
-    /// Called on the main actor as `disconnect()` begins.
-    var onDisconnect: (@MainActor () -> Void)?
-    /// Holds `connect(token:)` until released.
-    var connectHold: FakeCallHold?
-    /// Called inside `reloadConfiguration()`.
-    var onReload: (@MainActor () -> Void)?
-
-    var ready: Bool {
-        get { lock.withLock { state.ready } }
-        set { lock.withLock { state.ready = newValue } }
-    }
-
-    /// `instance()` answers nil, as it does offline.
-    func goOffline() { lock.withLock { answersInstance = false } }
-
-    /// connect, disconnect, reload, in order.
-    var calls: [String] { lock.withLock { state.calls } }
-    /// The tokens `connect` was given.
-    var tokens: [String] { lock.withLock { state.tokens } }
-
-    func queue(_ result: Result<Instance, CloudError>) { lock.withLock { state.results.append(result) } }
-
-    private func record(_ call: String) { lock.withLock { state.calls.append(call) } }
-
-    /// Holds the next `isReady()` until released; it then answers what was
-    /// true when it was asked.
-    func holdNextReady(_ hold: FakeCallHold) { lock.withLock { readyHold = hold } }
-
-    /// `disconnect()` throws `error`; `forgets` says whether the token is
-    /// gone all the same.
-    func failDisconnect(_ error: CloudError, forgets: Bool) { lock.withLock { failure = (error, forgets) } }
-
-    func isConfigured() async -> Bool { true }
-
-    func isReady() async -> Bool {
-        let answer = ready
-        let hold = lock.withLock { () -> FakeCallHold? in
-            defer { readyHold = nil }
-            return readyHold
-        }
-        await hold?.wait()
-        return answer
-    }
-
-    func connect(token: String) async throws -> Instance {
-        record("connect")
-        await connectHold?.wait()
-        let next = lock.withLock { () -> Result<Instance, CloudError>? in
-            state.tokens.append(token)
-            return state.results.isEmpty ? nil : state.results.removeFirst()
-        }
-        let instance = try (next ?? .success(home)).get()
-        ready = true
-        return instance
-    }
-
-    func disconnect() async throws {
-        if let onDisconnect { await MainActor.run { onDisconnect() } }
-        record("disconnect")
-        let failure = lock.withLock { self.failure }
-        if let error = failure.error {
-            if failure.forgets { ready = false }
-            throw error
-        }
-        ready = false
-    }
-
-    func instance() async -> Instance? {
-        lock.withLock { answersInstance && state.ready ? home : nil }
-    }
-
-    @MainActor func reloadConfiguration() {
-        record("reload")
-        onReload?()
-    }
-}
-
 /// A `SecretStore` in memory that counts its calls, and those made on the
 /// main thread.
 final class CountingSecretStore: SecretStore, @unchecked Sendable {
@@ -307,7 +221,6 @@ final class CloudSettingsModelTests: XCTestCase {
     private var suiteName: String!
     private var settings: AppSettings!
     private var drive: FakeDriveAccount!
-    private var cloud: FakeCloudServer!
     private var secrets: CountingSecretStore!
     private var model: CloudSettingsModel!
     /// What the model asked VoiceOver to say, in order.
@@ -325,7 +238,6 @@ final class CloudSettingsModelTests: XCTestCase {
         settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), bundle: bundle)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("CloudSettingsModelTests-\(UUID().uuidString)")
         drive = FakeDriveAccount()
-        cloud = FakeCloudServer()
         secrets = CountingSecretStore()
         // A client secret is in the Keychain unless a test takes it away.
         secrets.plant(GoogleCredentials.secretKey, "s0")
@@ -339,7 +251,7 @@ final class CloudSettingsModelTests: XCTestCase {
     }
 
     private func makeModel() -> CloudSettingsModel {
-        let model = CloudSettingsModel(drive: drive, cloud: cloud, settings: settings, secrets: secrets, bundle: bundle)
+        let model = CloudSettingsModel(drive: drive, settings: settings, secrets: secrets, bundle: bundle)
         model.announce = { [weak self] text in self?.said.append(text) }
         return model
     }
@@ -361,13 +273,10 @@ final class CloudSettingsModelTests: XCTestCase {
     /// Signed in to Google and to a server, and the model knows it.
     private func startConnected() async {
         settings.googleClientID = Self.clientID
-        settings.cloudServerURL = "https://a.example.com"
         drive.ready = true
-        cloud.ready = true
         model = makeModel()
         await model.refresh()
         XCTAssertEqual(model.driveStatus, .connected(email: "a@example.com"))
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"))
     }
 
     /// Runs `work` in a task of its own; the expectation is met when it returns.
@@ -399,26 +308,18 @@ final class CloudSettingsModelTests: XCTestCase {
 
     func testEmptyClientIDIsNotConfigured() {
         XCTAssertEqual(model.driveStatus, .notConfigured)
-        XCTAssertEqual(model.cloudStatus, .checking)
         XCTAssertFalse(model.canConnectDrive)
     }
 
     func testStatusesStartAsCheckingAndRefreshSetsThem() async {
         settings.googleClientID = Self.clientID
-        settings.cloudServerURL = "https://c.example.com"
         drive.ready = true
-        cloud.ready = true
         model = makeModel()
         XCTAssertEqual(model.driveStatus, .checking)
-        XCTAssertEqual(model.cloudStatus, .checking)
         XCTAssertEqual(model.driveSentence, CloudSettingsModel.driveIntro, "checking says what the destination is")
-        XCTAssertEqual(model.cloudSentence, CloudSettingsModel.cloudIntro)
         await model.refresh()
         XCTAssertEqual(model.driveStatus, .connected(email: "a@example.com"))
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"))
         XCTAssertEqual(model.driveSentence, "Connected as a@example.com")
-        XCTAssertEqual(model.cloudSentence, "Connected to Home")
-        XCTAssertEqual(model.connectedAddress, "https://c.example.com")
     }
 
     func testRefreshFindsNobodySignedIn() async {
@@ -426,7 +327,6 @@ final class CloudSettingsModelTests: XCTestCase {
         model = makeModel()
         await model.refresh()
         XCTAssertEqual(model.driveStatus, .disconnected)
-        XCTAssertEqual(model.cloudStatus, .disconnected)
         XCTAssertTrue(model.canConnectDrive)
         drive.configured = false
         await model.refresh()
@@ -444,17 +344,12 @@ final class CloudSettingsModelTests: XCTestCase {
 
     func testConnectedButOfflineStillSaysConnected() async {
         settings.googleClientID = Self.clientID
-        settings.cloudServerURL = "https://c.example.com"
         drive.ready = true
-        cloud.ready = true
         drive.goOffline()
-        cloud.goOffline()
         model = makeModel()
         await model.refresh()
         XCTAssertEqual(model.driveStatus, .connected(email: nil))
         XCTAssertEqual(model.driveSentence, "Connected")
-        XCTAssertEqual(model.cloudStatus, .connected(name: "c.example.com"), "without an answer, the server is named by its host")
-        XCTAssertEqual(model.cloudSentence, "Connected to c.example.com")
     }
 
     // MARK: Google's credentials
@@ -602,6 +497,39 @@ final class CloudSettingsModelTests: XCTestCase {
         await model.refresh()
         XCTAssertEqual(model.secretPlaceholder, "Client secret", "none at all")
         XCTAssertEqual(secrets.callsOnTheMainThread, 0)
+    }
+
+    /// A build that carries the ID and its secret: nothing to fill in, and a
+    /// secret typed earlier for another client is not used with it.
+    func testABuiltInClientNeedsOnlyTheSignIn() async throws {
+        bundle = try makeInfoBundle([AppSettings.bundledGoogleClientIDKey: " \(Self.clientID) ",
+                                     GoogleCredentials.bundledSecretKey: "built-secret"], in: folder)
+        settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), bundle: bundle)
+        model = makeModel()
+        await model.refresh()
+        XCTAssertTrue(model.usesBuiltInClient)
+        XCTAssertEqual(model.driveStatus, .disconnected)
+        XCTAssertEqual(model.secretSource, .build)
+        XCTAssertNil(model.driveHint)
+        XCTAssertTrue(model.canConnectDrive)
+        let stored = MemorySecretStore()
+        try stored.set(key: GoogleCredentials.secretKey, value: "typed-secret")
+        XCTAssertEqual(GoogleCredentials.clientSecret(for: Self.clientID, secrets: stored, bundle: bundle), "built-secret")
+        XCTAssertEqual(GoogleCredentials.clientSecret(for: "own.apps.example", secrets: stored, bundle: bundle), "typed-secret")
+
+        drive.queue(.failure(.ClientRejected))
+        await model.connectDrive()
+        XCTAssertEqual(model.driveError, "Google did not accept this version of the app. Update the app, then try again.")
+        XCTAssertFalse(model.showsAdvanced)
+
+        settings.googleClientID = "own.apps.example"
+        XCTAssertFalse(model.usesBuiltInClient, "an ID of one's own keeps its fields")
+    }
+
+    func testABuildWithoutItsSecretIsNotBuiltIn() throws {
+        let half = try makeInfoBundle([AppSettings.bundledGoogleClientIDKey: Self.clientID], in: folder)
+        XCTAssertFalse(GoogleCredentials.isBuiltIn(Self.clientID, bundle: half))
+        XCTAssertFalse(GoogleCredentials.isBuiltIn("", bundle: bundle))
     }
 
     func testSavingASecretMakesConnectAvailable() async {
@@ -841,175 +769,15 @@ final class CloudSettingsModelTests: XCTestCase {
         let connecting = await startConnecting()
         model.cancelConnectDrive()
         await finish(connecting)
-        model.serverURL = "https://c.example.com"
-        model.token = "t1"
-        cloud.queue(.failure(.AccessDenied))
-        await model.connectCloud()
-        await model.connectCloud()
-        XCTAssertEqual(said, ["Connected as a@example.com", "Google did not give access.", "Sign-in cancelled.",
-                              "The server refused this token.", "Connected to Home"])
+        XCTAssertEqual(said, ["Connected as a@example.com", "Google did not give access.", "Sign-in cancelled."])
     }
 
     // MARK: Choosing
-
-    func testChoosingADestinationWritesTheSetting() {
-        model.destination = .notBoringCloud
-        XCTAssertEqual(settings.uploadDestination, .notBoringCloud)
-        model.destination = .googleDrive
-        XCTAssertEqual(settings.uploadDestination, .googleDrive)
-    }
 
     func testPublicSharingWritesTheSetting() {
         XCTAssertTrue(model.sharePublicly)
         model.sharePublicly = false
         XCTAssertFalse(settings.sharePublicly)
-    }
-
-    // MARK: Not Boring Cloud
-
-    func testConnectCloudStoresTheTrimmedAddressAndForgetsTheTypedToken() async {
-        await model.refresh()
-        var addressWhenReloading: String?
-        cloud.onReload = { [settings] in addressWhenReloading = settings?.cloudServerURL }
-        model.serverURL = " https://c.example.com/ "
-        model.token = "t1"
-        XCTAssertTrue(model.canConnectCloud)
-        await model.connectCloud()
-        XCTAssertEqual(settings.cloudServerURL, "https://c.example.com")
-        XCTAssertEqual(model.serverURL, "https://c.example.com")
-        XCTAssertEqual(addressWhenReloading, "https://c.example.com", "the service is reloaded with the new address before it connects")
-        XCTAssertEqual(cloud.calls, ["reload", "connect"])
-        XCTAssertEqual(cloud.tokens, ["t1"])
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"))
-        XCTAssertEqual(model.token, "")
-    }
-
-    func testConnectCloudNeedsAnAddressAndAToken() async {
-        await model.refresh()
-        model.serverURL = "https://c.example.com"
-        XCTAssertFalse(model.canConnectCloud)
-        await model.connectCloud()
-        XCTAssertEqual(cloud.calls, [])
-        model.token = "t1"
-        model.serverURL = "  "
-        XCTAssertFalse(model.canConnectCloud)
-    }
-
-    func testEachCloudRefusalHasItsOwnSentence() async {
-        await model.refresh()
-        model.serverURL = "https://c.example.com"
-        let cases: [(CloudError, String)] = [
-            (.NotConfigured, "The address must start with https:// and have no path."),
-            (.AccessDenied, "The server refused this token."),
-            (.Network("connection refused by c.example.com"), "No connection."),
-            (.Server(status: 500, message: "boom"), "Could not connect."),
-            (.TooLarge, "Could not connect."),
-        ]
-        for (error, sentence) in cases {
-            model.token = "t1"
-            cloud.queue(.failure(error))
-            await model.connectCloud()
-            XCTAssertEqual(model.cloudStatus, .error(sentence), "\(error)")
-            XCTAssertEqual(model.cloudError, sentence)
-            XCTAssertEqual(model.token, "t1", "kept for another try")
-        }
-        await model.connectCloud()
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"))
-        XCTAssertNil(model.cloudError)
-    }
-
-    func testChangingTheAddressWhileConnectedDisconnectsFirst() async {
-        await startConnected()
-        var addressWhenDisconnecting: String?
-        cloud.onDisconnect = { [settings] in addressWhenDisconnecting = settings?.cloudServerURL }
-        model.serverURL = "https://b.example.com"
-        model.token = "t2"
-        await model.connectCloud()
-        XCTAssertEqual(cloud.calls, ["disconnect", "reload", "connect"])
-        XCTAssertEqual(addressWhenDisconnecting, "https://a.example.com", "the old token is forgotten with its own server")
-        XCTAssertEqual(settings.cloudServerURL, "https://b.example.com")
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"))
-    }
-
-    func testASecondCloudConnectWhileConnectingIsIgnored() async {
-        await model.refresh()
-        let hold = FakeCallHold()
-        cloud.connectHold = hold
-        let held = expectation(description: "the server is being asked")
-        hold.onHeld = { held.fulfill() }
-        model.serverURL = "https://c.example.com"
-        model.token = "t1"
-        let connecting = start("connectCloud") { [model] in await model?.connectCloud() }
-        await fulfillment(of: [held], timeout: 5)
-        XCTAssertEqual(model.cloudStatus, .connecting)
-        XCTAssertEqual(model.cloudSentence, CloudSettingsModel.cloudIntro)
-        XCTAssertFalse(model.canConnectCloud)
-        await model.connectCloud()
-        await model.refresh()
-        XCTAssertEqual(model.cloudStatus, .connecting)
-        hold.release()
-        await finish(connecting)
-        XCTAssertEqual(cloud.calls, ["reload", "connect"])
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"))
-    }
-
-    func testARefusedAddressIsNotKeptInTheSettings() async {
-        settings.cloudServerURL = "https://a.example.com"
-        model = makeModel()
-        await model.refresh()
-        model.serverURL = "a-token-pasted-in-the-wrong-field"
-        model.token = "t1"
-        cloud.queue(.failure(.NotConfigured))
-        await model.connectCloud()
-        XCTAssertEqual(model.cloudStatus, .error(CloudSettingsModel.unusableAddress))
-        XCTAssertEqual(settings.cloudServerURL, "https://a.example.com", "only an address the server took is kept")
-        XCTAssertEqual(cloud.calls, ["reload", "connect", "reload"], "the service goes back to the kept address")
-        XCTAssertEqual(model.serverURL, "a-token-pasted-in-the-wrong-field", "the field keeps what was typed, to correct it")
-    }
-
-    func testAFailedCloudDisconnectShowsWhatIsTrue() async {
-        await startConnected()
-        cloud.failDisconnect(.Io("keychain"), forgets: false)
-        await model.disconnectCloud()
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"))
-        XCTAssertEqual(model.cloudError, "Could not disconnect.")
-        XCTAssertEqual(said, ["Could not disconnect."])
-        cloud.ready = false
-        await model.refresh()
-        XCTAssertEqual(model.cloudStatus, .disconnected)
-        XCTAssertNil(model.cloudError, "not left under the fields once the token is gone")
-        cloud.ready = true
-        await model.refresh()
-
-        cloud.failDisconnect(.Io("keychain"), forgets: true)
-        await model.disconnectCloud()
-        XCTAssertEqual(model.cloudStatus, .disconnected)
-        XCTAssertNil(model.cloudError)
-    }
-
-    func testALateCloudRefreshAnswerIsDropped() async {
-        await model.refresh()
-        let hold = FakeCallHold()
-        let held = expectation(description: "refresh asks whether a token is kept")
-        hold.onHeld = { held.fulfill() }
-        cloud.holdNextReady(hold)
-        let refreshing = start("refresh") { [model] in await model?.refresh() }
-        await fulfillment(of: [held], timeout: 5)
-        model.serverURL = "https://c.example.com"
-        model.token = "t1"
-        await model.connectCloud()
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"))
-        hold.release()
-        await finish(refreshing)
-        XCTAssertEqual(model.cloudStatus, .connected(name: "Home"), "the older answer, no token, is dropped")
-    }
-
-    func testDisconnectCloudClearsStatus() async {
-        await startConnected()
-        await model.disconnectCloud()
-        XCTAssertEqual(model.cloudStatus, .disconnected)
-        XCTAssertEqual(cloud.calls, ["disconnect"])
-        XCTAssertFalse(model.isCloudBusy)
     }
 
     func testTypedSecretsCanBeForgotten() async {
@@ -1018,20 +786,16 @@ final class CloudSettingsModelTests: XCTestCase {
         model.clientSecret = "s1"
         await model.saveCredentials()
         XCTAssertNotNil(model.credentialsMessage)
-        model.token = "t1"
         model.forgetTypedSecrets()
         XCTAssertEqual(model.clientSecret, "")
-        XCTAssertEqual(model.token, "")
         XCTAssertNil(model.credentialsMessage, "the message about them goes with them")
     }
 
     // MARK: The tab
 
-    func testTheGuidesAreOnGitHub() {
+    func testTheGuideIsOnGitHub() {
         XCTAssertEqual(CloudSettingsModel.driveGuideURL.absoluteString,
                        "https://github.com/round-bytes/not-boring-screenshot/blob/main/docs/google-drive-setup.md")
-        XCTAssertEqual(CloudSettingsModel.cloudGuideURL.absoluteString,
-                       "https://github.com/round-bytes/not-boring-screenshot/blob/main/cloud/README.md")
     }
 
     func testTheCloudTabIsAlwaysListed() {

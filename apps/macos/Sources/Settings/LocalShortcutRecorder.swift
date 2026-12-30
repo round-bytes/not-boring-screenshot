@@ -51,7 +51,7 @@ enum LocalShortcutRecording: Equatable {
 /// The recorder for a command of one place: click it, press a combination.
 /// Built on the same search field as the global shortcuts' recorder, so the
 /// two kinds of row look alike: a centred shortcut, a clear button while one
-/// is set, "Record Shortcut" when none is. The field is never edited as text.
+/// is set, "Record shortcut" when none is. The field is never edited as text.
 /// A click starts listening; until then it never takes the keyboard, so the
 /// window's own keys (⌘W, Tab) keep working. While it listens it reads key
 /// presses itself and the global shortcuts are off, so a combination one of
@@ -199,16 +199,17 @@ struct LocalShortcutRecorder<Command: LocalCommand>: NSViewRepresentable {
     @ObservedObject var store: CommandShortcutStore<Command>
     let command: Command
 
-    func makeNSView(context: Context) -> LocalShortcutRecorderField {
+    func makeNSView(context: Context) -> RecorderPlate {
         let field = LocalShortcutRecorderField()
         field.takesSpaceAndReturn = Command.takesSpaceAndReturn
         field.shortcut = store.shortcut(for: command)
         field.onChange = { [store, command] in store.set($0, for: command) }
         field.setAccessibilityLabel(command.title)
-        return field
+        return RecorderPlate(field: field) { [store, command] in store.shortcut(for: command) != nil }
     }
 
-    func updateNSView(_ field: LocalShortcutRecorderField, context: Context) {
-        if !field.isRecording { field.shortcut = store.shortcut(for: command) }
+    func updateNSView(_ plate: RecorderPlate, context: Context) {
+        if let field = plate.field as? LocalShortcutRecorderField, !field.isRecording { field.shortcut = store.shortcut(for: command) }
+        plate.refresh()
     }
 }

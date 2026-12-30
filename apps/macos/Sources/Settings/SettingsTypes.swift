@@ -6,8 +6,8 @@ enum OverlaySide: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .left: return String(localized: .settingsOptionBottomLeft)
-        case .right: return String(localized: .settingsOptionBottomRight)
+        case .left: return String(localized: .settingsOptionLeft)
+        case .right: return String(localized: .settingsOptionRight)
         }
     }
 }
@@ -145,27 +145,4 @@ enum ClipboardMode: String, CaseIterable {
 
     var includesImage: Bool { self != .fileOnly }
     var includesFile: Bool { self != .imageOnly }
-}
-
-/// How long a new Not Boring Cloud link works.
-enum LinkExpiry: String, CaseIterable {
-    case never, day, week, month
-
-    var seconds: UInt64? {
-        switch self {
-        case .never: nil
-        case .day: 24 * 60 * 60
-        case .week: 7 * 24 * 60 * 60
-        case .month: 30 * 24 * 60 * 60
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .never: String(localized: .settingsCloudExpiryNever)
-        case .day: String(localized: .settingsCloudExpiryDay)
-        case .week: String(localized: .settingsCloudExpiryWeek)
-        case .month: String(localized: .settingsCloudExpiryMonth)
-        }
-    }
 }

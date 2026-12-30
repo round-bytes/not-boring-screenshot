@@ -119,7 +119,7 @@ final class SelfTimerTests: XCTestCase {
         await counting {
             displays.connected[1] = ("D1", screen.offsetBy(dx: 1920, dy: 0))
             timer.screensChanged()
-            XCTAssertEqual(timer.countdown.frame.midX, rect.midX + 1920)
+            XCTAssertEqual(timer.countdown.frame.midX, screen.midX + 1920, accuracy: 1); XCTAssertEqual(timer.dim.hole, rect.offsetBy(dx: 1920, dy: 0))
             ticker.advance(5)
         }
         XCTAssertEqual(capturer.calls, [.rect(local, id: 1, showsCursor: false)], "the same place on the display")
@@ -199,22 +199,24 @@ final class SelfTimerTests: XCTestCase {
     }
 
     func testTheCountdownNeverAppearsInCaptures() {
-        for panel in [timer.countdown, timer.outline] as [NSPanel] {
+        for panel in [timer.countdown, timer.dim] as [NSPanel] {
             XCTAssertFalse(CaptureVisibility.appearsInCaptures(panel))
             XCTAssertFalse(panel is AppearsInCaptures); XCTAssertFalse(panel.canBecomeKey)
         }
-        XCTAssertTrue(timer.outline.ignoresMouseEvents, "the app under the area can still be used")
+        XCTAssertTrue(timer.dim.ignoresMouseEvents, "the app under the area can still be used")
         XCTAssertFalse(timer.countdown.ignoresMouseEvents)
     }
 
-    func testThePanelStaysOnTheScreen() {
-        for selection in [CGRect(x: 0, y: 0, width: 20, height: 20), CGRect(x: 1420, y: 880, width: 20, height: 20), screen] {
-            XCTAssertTrue(screen.contains(CountdownPanel.frame(over: selection, screen: screen)))
-            XCTAssertTrue(screen.contains(OutlinePanel.frame(around: selection, screen: screen)))
-        }
-        XCTAssertEqual(CountdownPanel.frame(over: rect, screen: screen).midX, rect.midX)
-        XCTAssertFalse(OutlinePanel.frame(around: rect, screen: screen).insetBy(dx: ChromeDrawing.outlineWidth, dy: ChromeDrawing.outlineWidth) != rect,
-                       "the line runs just outside the area")
+    func testThePanelIsAtTheTopOfTheScreen() {
+        let one = timer.countdown
+        one.text = "5"
+        let frame = CountdownPanel.frame(size: one.size, screen: screen)
+        XCTAssertEqual(frame.size, CGSize(width: 111, height: 64))
+        XCTAssertEqual(frame.midX, screen.midX, accuracy: 1); XCTAssertEqual(screen.maxY - frame.maxY, 58)
+        one.text = "10"
+        XCTAssertGreaterThan(one.size.width, frame.width, "room for the second digit")
+        let small = CGRect(x: 0, y: 0, width: 200, height: 80)
+        XCTAssertTrue(small.contains(CountdownPanel.frame(size: one.size, screen: small)))
     }
 
     func testTheIntervalIsStored() {

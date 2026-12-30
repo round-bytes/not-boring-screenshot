@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use nbs_core::document::COUNTER_SIZES;
 use nbs_core::render::{FontFallback, Image, RenderError, RenderOptions, Renderer, Viewport};
 use nbs_core::stage::{Alignment, Background, Fill, FrameRatio, Place, Tone};
 use nbs_core::{ArrowStyle, Color, Document, Point, Rect, Shape, Size, Style, TextStyle};
@@ -155,12 +156,21 @@ const THICK: f32 = 8.0;
 
 /// A style the existing goldens were drawn with: arrows straight, as they
 /// were before arrow styles (the default is now tapered).
+/// The style the pictures were first made with.
+fn plain() -> Style {
+    Style {
+        stroke_width: 4.0,
+        font_size: 18.0,
+        ..Style::default()
+    }
+}
+
 fn style(color: Color, stroke_width: f32) -> Style {
     Style {
         color,
         stroke_width,
         arrow_style: ArrowStyle::Straight,
-        ..Style::default()
+        ..plain()
     }
 }
 
@@ -472,7 +482,7 @@ fn buffer_size_mismatch_is_an_error() {
 fn degenerate_shapes_from_a_loaded_document_render_without_panic() {
     let (data, w, h) = base(1);
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    let s = Style::default();
+    let s = plain();
     let pt = Point::new(50., 50.);
     for shape in [
         Shape::Arrow {
@@ -577,13 +587,13 @@ fn shapes_outside_the_image_do_not_panic() {
         Shape::Rectangle {
             rect: Rect::new(-500., -500., 100., 100.),
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Rectangle {
             rect: Rect::new(10000., 10000., 50., 50.),
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Ellipse {
@@ -591,7 +601,7 @@ fn shapes_outside_the_image_do_not_panic() {
         },
         Style {
             filled: true,
-            ..Style::default()
+            ..plain()
         },
     );
     let viewport = Viewport {
@@ -668,7 +678,7 @@ fn golden_text_plain_and_boxed() {
     let boxed = |color| Style {
         color,
         text_style: nbs_core::TextStyle::Boxed,
-        ..Style::default()
+        ..plain()
     };
     doc.add(
         Shape::Text {
@@ -700,6 +710,8 @@ fn golden_counters() {
             Shape::Counter {
                 center: Point::new(x, 150.),
                 restart: false,
+                first: None,
+                size: None,
             },
             style(color, MEDIUM),
         );
@@ -715,10 +727,10 @@ fn golden_arrow_tapered() {
     let tapered = |color, stroke_width| Style {
         color,
         stroke_width,
-        ..Style::default()
+        ..plain()
     };
     assert_eq!(
-        Style::default().arrow_style,
+        plain().arrow_style,
         ArrowStyle::Tapered,
         "new arrows are tapered"
     );
@@ -770,7 +782,7 @@ fn golden_arrow_double() {
         color,
         stroke_width,
         arrow_style: ArrowStyle::Double,
-        ..Style::default()
+        ..plain()
     };
     doc.add(
         Shape::Arrow {
@@ -808,7 +820,7 @@ fn golden_text_outlined() {
         color,
         font_size,
         text_style: nbs_core::TextStyle::Outlined,
-        ..Style::default()
+        ..plain()
     };
     doc.add(
         Shape::Text {
@@ -854,13 +866,15 @@ fn golden_counter_letters() {
     let counter = |color, counter_style| Style {
         color,
         counter_style,
-        ..Style::default()
+        ..plain()
     };
     // A, B; then a run of Roman numerals from I, the eighth "VIII" wider.
     doc.add(
         Shape::Counter {
             center: Point::new(50., 50.),
             restart: false,
+            first: None,
+            size: None,
         },
         counter(RED, CounterStyle::UpperLetters),
     );
@@ -868,6 +882,8 @@ fn golden_counter_letters() {
         Shape::Counter {
             center: Point::new(110., 50.),
             restart: false,
+            first: None,
+            size: None,
         },
         counter(RED, CounterStyle::LowerLetters),
     );
@@ -877,6 +893,8 @@ fn golden_counter_letters() {
             Shape::Counter {
                 center: at,
                 restart: i == 0,
+                first: None,
+                size: None,
             },
             counter(BLUE, CounterStyle::Roman),
         );
@@ -885,6 +903,8 @@ fn golden_counter_letters() {
         Shape::Counter {
             center: Point::new(330., 50.),
             restart: false,
+            first: None,
+            size: None,
         },
         Style {
             stroke_width: THICK,
@@ -959,7 +979,7 @@ fn golden_spotlight_rounded() {
             form: SpotlightForm::RoundedRect,
             strength: 0.5,
         },
-        Style::default(),
+        plain(),
     );
     let out = render_on_base(&mut renderer(), &doc, &b);
     let px = |x: usize, y: usize| out[(y * 400 + x) * 4..(y * 400 + x) * 4 + 4].to_vec();
@@ -984,7 +1004,7 @@ fn golden_spotlight_ellipse_over_arrow() {
             form: SpotlightForm::Ellipse,
             strength: 0.7,
         },
-        Style::default(),
+        plain(),
     );
     // Drawn above the spotlight: not dimmed.
     doc.add(
@@ -996,7 +1016,7 @@ fn golden_spotlight_ellipse_over_arrow() {
         Style {
             color: YELLOW,
             stroke_width: 6.,
-            ..Style::default()
+            ..plain()
         },
     );
     let out = render_on_base(&mut renderer(), &doc, &b);
@@ -1026,10 +1046,85 @@ fn golden_highlighter() {
     let grey = &b.0[(26 * 400 + 200) * 4..(26 * 400 + 200) * 4 + 4];
     let tinted = px(200, 26);
     assert!(
-        tinted[0] <= grey[0] && tinted[2] < grey[2] / 2,
+        tinted[0] <= grey[0] && tinted[2] < grey[2] - 30,
         "{tinted:?} vs {grey:?}"
     );
     assert_golden("highlighter", &out, b.1, b.2);
+}
+
+#[test]
+fn golden_marker() {
+    let b = base(1);
+    let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
+    let at = |points: &[(f32, f32)]| Shape::Marker {
+        points: points.iter().map(|(x, y)| Point::new(*x, *y)).collect(),
+    };
+    doc.add(
+        at(&[(30., 40.), (180., 40.), (360., 40.)]),
+        style(YELLOW, 10.),
+    );
+    doc.add(
+        at(&[(60., 220.), (120., 120.), (200., 220.), (300., 120.)]),
+        style(RED, 15.),
+    );
+    let out = render_on_base(&mut renderer(), &doc, &b);
+    assert_golden("marker", &out, b.1, b.2);
+}
+
+#[test]
+fn golden_fancy_and_bent_double_arrows() {
+    let b = base(1);
+    let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
+    let mut add = |from: (f32, f32), via: Option<(f32, f32)>, to: (f32, f32), arrow_style| {
+        doc.add(
+            Shape::Arrow {
+                from: Point::new(from.0, from.1),
+                to: Point::new(to.0, to.1),
+                via: via.map(|(x, y)| Point::new(x, y)),
+            },
+            Style {
+                arrow_style,
+                ..style(RED, 7.)
+            },
+        );
+    };
+    add((40., 60.), None, (200., 60.), ArrowStyle::Fancy);
+    add((240., 30.), None, (360., 120.), ArrowStyle::Fancy);
+    add(
+        (40., 220.),
+        Some((120., 130.)),
+        (200., 220.),
+        ArrowStyle::Double,
+    );
+    add(
+        (240., 200.),
+        Some((300., 200.)),
+        (360., 200.),
+        ArrowStyle::Double,
+    );
+    let out = render_on_base(&mut renderer(), &doc, &b);
+    assert_golden("fancy_and_bent_double_arrows", &out, b.1, b.2);
+}
+
+#[test]
+fn golden_counter_sizes() {
+    let b = base(1);
+    let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
+    let mut x = 30.;
+    for (i, size) in COUNTER_SIZES.into_iter().enumerate() {
+        doc.add(
+            Shape::Counter {
+                center: Point::new(x, 150.),
+                restart: i == 0,
+                first: (i == 0).then_some(7),
+                size: Some(size),
+            },
+            plain(),
+        );
+        x += 40. + size;
+    }
+    let out = render_on_base(&mut renderer(), &doc, &b);
+    assert_golden("counter_sizes", &out, b.1, b.2);
 }
 
 fn blur_pixelate_doc() -> Document {
@@ -1039,21 +1134,21 @@ fn blur_pixelate_doc() -> Document {
             rect: Rect::new(20., 20., 170., 120.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Pixelate {
             rect: Rect::new(210., 20., 170., 120.),
             seed: 7,
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Pixelate {
             rect: Rect::new(100., 160., 200., 110.),
             seed: 8,
         },
-        Style::default(),
+        plain(),
     );
     doc
 }
@@ -1074,14 +1169,14 @@ fn golden_secure_blur() {
             rect: Rect::new(20., 20., 170., 120.),
             seed: Some(7),
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Blur {
             rect: Rect::new(100., 160., 200., 110.),
             seed: Some(8),
         },
-        Style::default(),
+        plain(),
     );
     let out = render_on_base(&mut renderer(), &doc, &b);
     assert_golden("secure_blur", &out, b.1, b.2);
@@ -1095,13 +1190,13 @@ fn golden_black_out() {
         Shape::BlackOut {
             rect: Rect::new(30.4, 25.6, 160.2, 70.),
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::BlackOut {
             rect: Rect::new(240., 170., 130., 60.),
         },
-        Style::default(),
+        plain(),
     );
     // A blur half over the second black-out reads the black beneath it.
     doc.add(
@@ -1109,7 +1204,7 @@ fn golden_black_out() {
             rect: Rect::new(200., 150., 100., 100.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     let out = render_on_base(&mut renderer(), &doc, &b);
     let px = |x: usize, y: usize| &out[(y * 400 + x) * 4..(y * 400 + x) * 4 + 4];
@@ -1164,14 +1259,14 @@ fn old_documents_with_blur_and_pixelate_still_load() {
             rect: Rect::new(20., 20., 170., 120.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     expected.add(
         Shape::Pixelate {
             rect: Rect::new(210., 20., 170., 120.),
             seed: 7,
         },
-        Style::default(),
+        plain(),
     );
     let mut same = vec![0u8; (w * h * 4) as usize];
     renderer()
@@ -1213,7 +1308,7 @@ fn pixelate_block_does_not_equal_plain_mean() {
             rect: Rect::new(100., 100., 100., 60.),
             seed: 1,
         },
-        Style::default(),
+        plain(),
     );
     let out = overlay(&mut renderer(), &doc, &b);
     let mut differing = 0;
@@ -1245,7 +1340,7 @@ fn blur_region_partly_outside_image_is_clamped() {
             rect: Rect::new(350., 250., 200., 200.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     let out = overlay(&mut renderer(), &doc, &b);
     for y in 0..300 {
@@ -1420,7 +1515,7 @@ fn final_render_of_a_6k_retina_image_completes() {
             rect: Rect::new(1000., 800., 2400., 1400.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Arrow {
@@ -1428,7 +1523,7 @@ fn final_render_of_a_6k_retina_image_completes() {
             to: Point::new(5000., 3000.),
             via: None,
         },
-        Style::default(),
+        plain(),
     );
     let start = std::time::Instant::now();
     let mut out = vec![0u8; (w * h * 4) as usize];
@@ -1536,7 +1631,7 @@ fn secret_base() -> (Vec<u8>, u32, u32) {
 }
 
 fn multiply(px: &[u8], c: Color) -> [u8; 3] {
-    let f = |v: u8, k: u8| (v as f32 * (0.1 + 0.9 * k as f32 / 255.0)).round() as u8;
+    let f = |v: u8, k: u8| (v as f32 * (0.7 + 0.3 * k as f32 / 255.0)).round() as u8;
     [f(px[0], c.r), f(px[1], c.g), f(px[2], c.b)]
 }
 
@@ -1553,7 +1648,7 @@ fn highlighter_over_pixelate_multiplies_the_pixelated_pixels() {
             rect: Rect::new(100., 100., 100., 100.),
             seed: 5,
         },
-        Style::default(),
+        plain(),
     );
     let pixelated = render_on_base(&mut renderer(), &doc, &b);
     doc.add(
@@ -1594,7 +1689,7 @@ fn blur_above_pixelate_samples_the_pixelated_pixels() {
             rect: Rect::new(50., 50., 300., 200.),
             seed: 9,
         },
-        Style::default(),
+        plain(),
     );
     let pixelated = render_on_base(&mut renderer(), &doc, &b);
     let mut blur_only = Document::new(Size::new(400., 300.), 1.).unwrap();
@@ -1603,7 +1698,7 @@ fn blur_above_pixelate_samples_the_pixelated_pixels() {
             rect: Rect::new(150., 100., 100., 100.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     let expected = render_on_base(&mut renderer(), &blur_only, &(pixelated, 400, 300));
     doc.add(
@@ -1611,7 +1706,7 @@ fn blur_above_pixelate_samples_the_pixelated_pixels() {
             rect: Rect::new(150., 100., 100., 100.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     let out = render_on_base(&mut renderer(), &doc, &b);
     for y in 100..200 {
@@ -1665,7 +1760,7 @@ fn changing_a_lower_pixelate_invalidates_the_cached_highlighter() {
             rect: Rect::new(100., 100., 100., 100.),
             seed: 5,
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Highlighter {
@@ -1714,7 +1809,7 @@ fn pixelate_replaces_translucent_pixels_in_the_export() {
             rect: Rect::new(100., 100., 100., 100.),
             seed: 2,
         },
-        Style::default(),
+        plain(),
     );
     let mut out = vec![0u8; (w * h * 4) as usize];
     renderer()
@@ -1770,7 +1865,7 @@ fn overlay_and_final(doc: &Document) -> (Vec<u8>, Vec<u8>) {
 
 fn one(shape: Shape) -> Document {
     let mut doc = Document::new(Size::new(400., 300.), 1.).unwrap();
-    doc.add(shape, Style::default());
+    doc.add(shape, plain());
     doc
 }
 
@@ -1854,27 +1949,27 @@ fn redaction_rects_are_snapped_clamped_and_follow_the_annotation() {
             rect: Rect::new(10.4, 20.6, 50.2, 30.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Pixelate {
             rect: Rect::new(350.5, 250., 100., -60.),
             seed: 1,
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Highlighter {
             rect: Rect::new(0., 0., 50., 50.),
         },
-        Style::default(),
+        plain(),
     );
     doc.add(
         Shape::Blur {
             rect: Rect::new(900., 900., 10., 10.),
             seed: None,
         },
-        Style::default(),
+        plain(),
     );
     let rects = nbs_core::render::redaction_rects(&doc);
     assert_eq!(
@@ -1926,7 +2021,7 @@ fn golden_background_gradient_3() {
         style(RED, THICK),
     );
     let (out, w, h) = final_of(&doc);
-    assert_eq!((w, h), (528, 428));
+    assert_eq!((w, h), (560, 460));
     assert_golden("background_gradient_3", &out, w, h);
 }
 
@@ -1963,11 +2058,13 @@ fn golden_background_transparent_aligned_end() {
         ..Background::default()
     });
     let (out, w, h) = final_of(&doc);
-    assert_eq!((w, h), (464, 464));
+    assert_eq!((w, h), (432, 432));
     assert_eq!(out[3], 0, "the top-left corner is clear");
+    let alpha = |x: u32, y: u32| out[(y * w + x) as usize * 4 + 3];
+    assert_eq!(alpha(w - 1, h - 1), 255, "square on the frame's corner");
     assert!(
-        out[((h - 1) * w + w - 1) as usize * 4 + 3] < 128,
-        "the card's corner is rounded off, only shadow there"
+        alpha(w - 400, h - 300) < 128,
+        "the corner inside the frame is rounded off, only shadow there"
     );
     assert_golden("background_transparent_aligned_end", &out, w, h);
 }
@@ -1984,7 +2081,7 @@ fn golden_background_blurred_dark() {
         Shape::BlackOut {
             rect: Rect::new(40., 40., 120., 40.),
         },
-        Style::default(),
+        plain(),
     );
     let (out, w, h) = final_of(&doc);
     assert_eq!((w, h), (496, 396));
@@ -2000,7 +2097,7 @@ fn golden_curved_arrows() {
         color,
         stroke_width,
         arrow_style: ArrowStyle::Curved,
-        ..Style::default()
+        ..plain()
     };
     let arrow = |from: (f32, f32), via: (f32, f32), to: (f32, f32)| Shape::Arrow {
         from: Point::new(from.0, from.1),
@@ -2038,7 +2135,7 @@ fn golden_text_styles_and_a_paragraph() {
         color,
         text_style,
         font_size: 24.0,
-        ..Style::default()
+        ..plain()
     };
     doc.add(text(30., 30., "Boxed", None), styled(RED, TextStyle::Boxed));
     doc.add(

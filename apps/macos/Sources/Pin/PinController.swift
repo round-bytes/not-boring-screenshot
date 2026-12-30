@@ -18,6 +18,8 @@ final class PinController: PinPanelDelegate {
     /// Readably named copies for dragging a pin's file out. Without one the
     /// drag handle does nothing.
     var dragCopies: DragCopyJanitor?
+    /// Reads the text in a pin's picture.
+    var extractText: ((Capture) -> Void)?
 
     /// Whether a quick-access card has the keyboard. Replaceable in tests.
     var cardHoldsKeyboard: () -> Bool = { PinController.isCard(NSApp.keyWindow) }
@@ -176,7 +178,7 @@ final class PinController: PinPanelDelegate {
 
     func pinSave(_ panel: PinPanel) {
         do {
-            guard let url = try actions.save(panel.capture) else { return }   // cancelled
+            guard let url = try actions.saveAs(panel.capture) else { return }   // cancelled
             hooks?.captureDidSave(panel.capture.saved(at: url))
             Notice.saved([url]).map { notices?.show($0) }
         } catch {
@@ -187,6 +189,20 @@ final class PinController: PinPanelDelegate {
     func pinAnnotate(_ panel: PinPanel) {
         hooks?.annotate(panel.capture)
     }
+
+    var pinCanUpload: Bool { hooks?.isCloudAvailable ?? false }
+
+    func pinUpload(_ panel: PinPanel) {
+        hooks?.upload(panel.capture)
+    }
+
+    func pinExtractText(_ panel: PinPanel) {
+        extractText?(panel.capture)
+    }
+
+    var pinHasOthers: Bool { panels.count > 1 }
+
+    func pinCloseAll() { closeAll() }
 
     func pinClose(_ panel: PinPanel) {
         panel.removeUnlockButton()

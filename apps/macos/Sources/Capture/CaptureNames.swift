@@ -22,7 +22,8 @@ final class CaptureNames {
         if let name = names[capture.id] { return name }
         let counter = settings.nameCounter
         let name = NameTemplate(pattern: settings.nameTemplate).name(date: capture.createdAt, kind: capture.kind, counter: counter,
-                                                                    timeZone: settings.nameTimeZone)
+                                                                    timeZone: settings.nameTimeZone, source: capture.source,
+                                                                    removesIllegal: settings.removesIllegalCharacters)
         settings.nameCounter = min(counter, Int.max - 1) + 1
         names[capture.id] = name
         return name

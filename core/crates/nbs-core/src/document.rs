@@ -69,13 +69,17 @@ impl Color {
 }
 
 /// Stroke widths a style may have, in points.
-pub const STROKE_WIDTHS: [f32; 6] = [2.0, 3.0, 4.0, 6.0, 8.0, 12.0];
-pub const DEFAULT_STROKE_WIDTH: f32 = 4.0;
+pub const STROKE_WIDTHS: [f32; 6] = [1.0, 3.0, 7.0, 10.0, 15.0, 25.0];
+pub const DEFAULT_STROKE_WIDTH: f32 = 7.0;
+/// The width format 1's counters get: the standard one of their time.
+const LEGACY_COUNTER_WIDTH: f32 = 4.0;
+/// The label sizes of counters, in points: one for each stroke width.
+pub const COUNTER_SIZES: [f32; 6] = [11.0, 14.0, 20.0, 24.0, 31.0, 45.0];
 /// Font sizes a style may have, in points.
-pub const FONT_SIZES: [f32; 11] = [
-    10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 24.0, 32.0, 48.0, 64.0,
+pub const FONT_SIZES: [f32; 13] = [
+    10.0, 13.0, 16.0, 20.0, 24.0, 30.0, 36.0, 48.0, 72.0, 96.0, 144.0, 216.0, 288.0,
 ];
-pub const DEFAULT_FONT_SIZE: f32 = 18.0;
+pub const DEFAULT_FONT_SIZE: f32 = 30.0;
 
 /// Format 1's three stroke sizes. Read from old documents only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -167,15 +171,19 @@ impl TextStyle {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ArrowStyle {
-    /// One filled shape: a shaft widening from tail to head.
+    /// One filled shape with round corners: a shaft widening from tail to
+    /// head.
     #[default]
     Tapered,
     /// An even shaft and a head (format 1's arrow).
     Straight,
-    /// `Straight` with a head at both ends.
+    /// `Curved` with a head at both ends.
     Double,
-    /// `Tapered` along a curve through the arrow's middle point.
+    /// An even line with an open head, bent through the arrow's middle
+    /// point.
     Curved,
+    /// Like `Tapered` with sharp corners, the barbs of its head swept back.
+    Fancy,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -211,7 +219,7 @@ pub struct Style {
 impl Default for Style {
     fn default() -> Self {
         Style {
-            color: Color::rgb(0xF2, 0x3D, 0x3D),
+            color: Color::rgb(0xF8, 0x34, 0x42),
             stroke_width: DEFAULT_STROKE_WIDTH,
             filled: false,
             text_style: TextStyle::Plain,
@@ -268,7 +276,7 @@ impl LegacyStyle {
     /// standard width, which keeps it the size it was.
     pub(crate) fn migrate(self, shape: &Shape) -> Style {
         let stroke_width = if matches!(shape, Shape::Counter { .. }) {
-            DEFAULT_STROKE_WIDTH
+            LEGACY_COUNTER_WIDTH
         } else {
             self.stroke.points()
         };
@@ -362,11 +370,25 @@ pub fn counter_label(index: u32, style: CounterStyle) -> String {
 
 pub type AnnotationId = u64;
 
+/// The highest number a run of counters may start at.
+pub const MAX_FIRST_NUMBER: u32 = 9999;
+
+/// The label size of a counter drawn with `stroke_width`: the size beside
+/// the nearest width in the table.
+pub fn counter_size(stroke_width: f32) -> f32 {
+    let off = |w: f32| (w - stroke_width).abs();
+    STROKE_WIDTHS
+        .into_iter()
+        .zip(COUNTER_SIZES)
+        .min_by(|a, b| off(a.0).total_cmp(&off(b.0)))
+        .map_or(COUNTER_SIZES[0], |(_, size)| size)
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Shape {
-    /// `via` is the point a curved arrow passes through halfway; arrows in
-    /// every other style have none.
+    /// `via` is the point a curved or double arrow passes through halfway;
+    /// arrows in every other style have none.
     Arrow {
         from: Point,
         to: Point,
@@ -386,8 +408,14 @@ pub enum Shape {
     Pencil {
         points: Vec<Point>,
     },
+    /// A highlight over lines of text, or a document's from before the
+    /// highlighter was a marker.
     Highlighter {
         rect: Rect,
+    },
+    /// The highlighter drawn freehand: a wide translucent stroke.
+    Marker {
+        points: Vec<Point>,
     },
     /// Lines longer than `wrap` pixels break between words; None keeps
     /// only the breaks typed.
@@ -398,11 +426,17 @@ pub enum Shape {
         wrap: Option<f32>,
     },
     /// The number is derived from the z-order, not stored. `restart` begins
-    /// a new run at 1.
+    /// a new run, at `first` or at 1. `size` is the label's size in points;
+    /// a counter without one (a document's from before counters had sizes)
+    /// takes it from the style's font size and stroke width.
     Counter {
         center: Point,
         #[serde(default)]
         restart: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        first: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<f32>,
     },
     /// Smooth without a `seed`: a Gaussian blur of what lies beneath. With
     /// one it is secure: a blur of the area's own block averages, jittered.
@@ -470,7 +504,7 @@ impl Shape {
                 let r = rect.normalised();
                 !(r.w >= MIN_EXTENT && r.h >= MIN_EXTENT)
             }
-            Shape::Pencil { points } => points.len() < 2,
+            Shape::Pencil { points } | Shape::Marker { points } => points.len() < 2,
             Shape::Text { text, .. } => text.trim().is_empty(),
             Shape::Counter { .. } => false,
         }
@@ -502,7 +536,7 @@ impl Shape {
                 rect.x += dx;
                 rect.y += dy;
             }
-            Shape::Pencil { points } => points.iter_mut().for_each(mv),
+            Shape::Pencil { points } | Shape::Marker { points } => points.iter_mut().for_each(mv),
             Shape::Text { origin, .. } => mv(origin),
             Shape::Counter { center, .. } => mv(center),
         }
@@ -535,7 +569,10 @@ impl Shape {
     /// True for shapes that draw a stroke with the style's stroke width.
     pub fn is_stroked(&self, style: &Style) -> bool {
         match self {
-            Shape::Arrow { .. } | Shape::Line { .. } | Shape::Pencil { .. } => true,
+            Shape::Arrow { .. }
+            | Shape::Line { .. }
+            | Shape::Pencil { .. }
+            | Shape::Marker { .. } => true,
             Shape::Rectangle { .. } | Shape::Ellipse { .. } => !style.filled,
             _ => false,
         }
@@ -550,65 +587,122 @@ pub mod metrics {
         style.stroke_width * scale
     }
 
-    /// Arrow head (length, width) in pixels.
+    /// The highlighter's marker is twice as wide as a pencil.
+    pub fn marker_px(style: &Style, scale: f32) -> f32 {
+        2.0 * stroke_px(style, scale)
+    }
+
+    /// The straight style's head (length, width) in pixels.
     pub fn arrow_head_px(style: &Style, scale: f32) -> (f32, f32) {
         let s = style.stroke_width;
-        match style.arrow_style {
-            ArrowStyle::Tapered | ArrowStyle::Curved => {
-                (TAPER_HEAD_LENGTH * s * scale, TAPER_HEAD_WIDTH * s * scale)
-            }
-            ArrowStyle::Straight | ArrowStyle::Double => {
-                ((4.0 * s + 6.0) * scale, (3.0 * s + 4.0) * scale)
-            }
+        ((4.0 * s + 6.0) * scale, (3.0 * s + 4.0) * scale)
+    }
+
+    /// An arrow drawn as one filled outline, in pixels.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct TaperedArrow {
+        /// From the tip back to the ends of the barbs, and across them.
+        pub head_length: f32,
+        pub head_width: f32,
+        /// From the tip back to where the shaft meets the head.
+        pub notch: f32,
+        /// The shaft's width there; it narrows to a point at the tail.
+        pub shaft: f32,
+        /// The round stroke that goes around all of it; none at 0.
+        pub join: f32,
+    }
+
+    /// The outline of the standard or the fancy arrow.
+    pub fn tapered_arrow_px(style: &Style, scale: f32) -> TaperedArrow {
+        let s = style.stroke_width;
+        if style.arrow_style == ArrowStyle::Fancy {
+            let head_length = (2.8 * s + 19.5) * scale;
+            return TaperedArrow {
+                head_length,
+                head_width: (2.75 * s + 18.0) * scale,
+                notch: 0.83 * head_length,
+                shaft: (1.05 * s + 8.0) * scale,
+                join: 0.0,
+            };
         }
+        // Measured across the join, which is as wide as the tail.
+        let join = 0.29 * s + 2.0;
+        let head_length = (2.87 * s + 12.5 - join) * scale;
+        TaperedArrow {
+            head_length,
+            head_width: (2.8 * s + 12.2 - join) * scale,
+            notch: 0.95 * head_length,
+            shaft: (0.97 * s + 4.9 - join) * scale,
+            join: join * scale,
+        }
+    }
+
+    /// The curved and double arrows: the width of their one even line, and
+    /// how far each barb of the open head goes back and out from the tip.
+    pub fn open_arrow_px(style: &Style, scale: f32) -> (f32, f32) {
+        let s = style.stroke_width;
+        ((0.69 * s + 1.2) * scale, (0.97 * s + 3.7) * scale)
     }
 
     /// How far an arrow reaches from its centre line, in pixels.
     pub fn arrow_reach_px(style: &Style, scale: f32) -> f32 {
-        let (_, head_w) = arrow_head_px(style, scale);
-        let joins = if matches!(style.arrow_style, ArrowStyle::Tapered | ArrowStyle::Curved) {
-            TAPER_JOIN * style.stroke_width * scale / 2.0
-        } else {
-            0.0
-        };
-        (stroke_px(style, scale) / 2.0).max(head_w / 2.0) + joins
+        match style.arrow_style {
+            ArrowStyle::Tapered | ArrowStyle::Fancy => {
+                let arrow = tapered_arrow_px(style, scale);
+                (arrow.head_width + arrow.join) / 2.0
+            }
+            ArrowStyle::Curved | ArrowStyle::Double => {
+                let (line, barb) = open_arrow_px(style, scale);
+                barb + line / 2.0
+            }
+            ArrowStyle::Straight => {
+                let (_, head_w) = arrow_head_px(style, scale);
+                stroke_px(style, scale).max(head_w) / 2.0
+            }
+        }
     }
 
-    /// The tapered arrow: head length and width, tail width and the round
-    /// joins' stroke, as multiples of the stroke width.
-    pub const TAPER_HEAD_LENGTH: f32 = 4.2;
-    pub const TAPER_HEAD_WIDTH: f32 = 3.6;
-    pub const TAPER_TAIL: f32 = 0.35;
-    pub const TAPER_JOIN: f32 = 0.2;
-
-    /// A counter grows with the stroke width: the standard 4 points keeps
-    /// the size it has always had.
-    pub fn counter_factor(style: &Style) -> f32 {
-        let w = style.stroke_width / super::DEFAULT_STROKE_WIDTH;
-        if w.is_finite() && w > 0.0 { w } else { 1.0 }
-    }
-
-    pub fn counter_diameter_px(style: &Style, scale: f32) -> f32 {
-        style.font_size * 1.6 * scale * counter_factor(style)
-    }
+    /// A counter without a size of its own grows with the stroke width.
+    const OLD_COUNTER_WIDTH: f32 = 4.0;
+    const OLD_COUNTER_DISC: f32 = 1.6;
+    /// The disc's diameter, in label sizes.
+    const COUNTER_DISC: f32 = 1.4;
 
     /// The label's font size in pixels.
-    pub fn counter_font_px(style: &Style, scale: f32) -> f32 {
-        style.font_size * scale * counter_factor(style)
+    pub fn counter_font_px(style: &Style, size: Option<f32>, scale: f32) -> f32 {
+        if let Some(size) = size {
+            return size * scale;
+        }
+        let w = style.stroke_width / OLD_COUNTER_WIDTH;
+        let factor = if w.is_finite() && w > 0.0 { w } else { 1.0 };
+        style.font_size * scale * factor
     }
 
     /// The counter's disc (width, height) for a label of `chars`
     /// characters: a circle for up to two, then a capsule wide enough for
     /// the rest.
-    pub fn counter_size_px(style: &Style, scale: f32, chars: usize) -> (f32, f32) {
-        let d = counter_diameter_px(style, scale);
-        let extra =
-            chars.saturating_sub(2) as f32 * counter_font_px(style, scale) * COUNTER_CHAR_WIDTH;
-        (d + extra, d)
+    pub fn counter_size_px(
+        style: &Style,
+        size: Option<f32>,
+        scale: f32,
+        chars: usize,
+    ) -> (f32, f32) {
+        let font = counter_font_px(style, size, scale);
+        let disc = if size.is_some() {
+            COUNTER_DISC
+        } else {
+            OLD_COUNTER_DISC
+        };
+        let d = font * disc;
+        (
+            d + chars.saturating_sub(2) as f32 * font * COUNTER_CHAR_WIDTH,
+            d,
+        )
     }
 
     /// The width a counter adds per character past two, in ems.
     pub const COUNTER_CHAR_WIDTH: f32 = 0.62;
+    /// The white ring of a counter without a size of its own.
     pub const COUNTER_RING_POINTS: f32 = 1.5;
     /// Outlined text: the outline's stroke as a fraction of the font size.
     pub const TEXT_OUTLINE: f32 = 0.12;
@@ -714,13 +808,17 @@ impl Document {
     }
 
     /// 1-based rank among counters in z-order, counted from the nearest
-    /// counter at or below it that restarts the numbering; None for
+    /// counter at or below it that starts a new run; None for
     /// anything else.
     pub fn counter_number(&self, id: AnnotationId) -> Option<u32> {
         let mut n: u32 = 0;
         for a in &self.annotations {
-            if let Shape::Counter { restart, .. } = a.shape {
-                n = if restart { 1 } else { n.saturating_add(1) };
+            if let Shape::Counter { restart, first, .. } = a.shape {
+                n = if restart {
+                    first.unwrap_or(1)
+                } else {
+                    n.saturating_add(1)
+                };
                 if a.id == id {
                     return Some(n);
                 }
@@ -960,7 +1058,7 @@ pub mod limits {
                 near(from) && near(to) && via.as_ref().is_none_or(near)
             }
             Shape::Line { from, to } => near(from) && near(to),
-            Shape::Pencil { points } => {
+            Shape::Pencil { points } | Shape::Marker { points } => {
                 points.len() <= MAX_PENCIL_POINTS && points.iter().all(near)
             }
             Shape::Text { origin, text, wrap } => {
@@ -968,7 +1066,16 @@ pub mod limits {
                     && text.chars().count() <= MAX_TEXT_CHARS
                     && wrap.is_none_or(|w| w > 0.0 && w <= super::MAX_WRAP)
             }
-            Shape::Counter { center, .. } => near(center),
+            Shape::Counter {
+                center,
+                first,
+                size,
+                ..
+            } => {
+                near(center)
+                    && first.is_none_or(|n| (1..=super::MAX_FIRST_NUMBER).contains(&n))
+                    && size.is_none_or(|s| FONT_SIZE_POINTS.contains(&s))
+            }
             Shape::Spotlight { rect, strength, .. } => {
                 rect_near(rect) && SPOTLIGHT_STRENGTH.contains(strength)
             }
@@ -1042,6 +1149,9 @@ pub fn shape_bounds(
         | Shape::Spotlight { rect, .. }
         | Shape::Image { rect, .. } => rect.normalised(),
         Shape::Pencil { points } => Rect::bounding(points).unwrap_or_default().inset(-half),
+        Shape::Marker { points } => Rect::bounding(points)
+            .unwrap_or_default()
+            .inset(-metrics::marker_px(style, scale) / 2.0),
         Shape::Text { origin, text, .. } => {
             let size =
                 text_size.unwrap_or_else(|| estimate_text_size(text, style.font_size * scale));
@@ -1060,8 +1170,8 @@ pub fn shape_bounds(
                 }),
             }
         }
-        Shape::Counter { center, .. } => {
-            let (w, h) = metrics::counter_size_px(style, scale, label_chars);
+        Shape::Counter { center, size, .. } => {
+            let (w, h) = metrics::counter_size_px(style, *size, scale, label_chars);
             let ring = metrics::COUNTER_RING_POINTS * scale;
             Rect::new(
                 center.x - w / 2.0 - ring,
@@ -1125,6 +1235,8 @@ mod tests {
             Shape::Counter {
                 center: Point::new(10., 10.),
                 restart: false,
+                first: None,
+                size: None,
             },
             s,
         );
@@ -1133,6 +1245,8 @@ mod tests {
             Shape::Counter {
                 center: Point::new(20., 10.),
                 restart: false,
+                first: None,
+                size: None,
             },
             s,
         );
@@ -1140,6 +1254,8 @@ mod tests {
             Shape::Counter {
                 center: Point::new(30., 10.),
                 restart: false,
+                first: None,
+                size: None,
             },
             s,
         );
@@ -1253,6 +1369,8 @@ mod tests {
             Shape::Counter {
                 center: Point::new(7., 7.),
                 restart: true,
+                first: None,
+                size: None,
             },
             s,
         );
@@ -1432,11 +1550,11 @@ mod tests {
             (&["background", "padding"][..], "1e300"),
             (&["background", "padding"], "null"),
             (&["background", "padding"], "-1"),
-            (&["background", "padding"], "240.5"),
-            (&["background", "inset"], "97"),
+            (&["background", "padding"], "301"),
+            (&["background", "inset"], "101"),
             (&["background", "shadow"], "1.01"),
             (&["background", "corners"], "-0.5"),
-            (&["background", "corners"], "49"),
+            (&["background", "corners"], "121"),
             (&["background", "fill"], r#"{"type":"gradient","id":20}"#),
             (&["background", "fill"], r#"{"type":"marble"}"#),
             (&["background", "fill"], r#"{"type":"image","id":""}"#),
@@ -1674,7 +1792,9 @@ mod tests {
         assert!(
             !Shape::Counter {
                 center: p(0., 0.),
-                restart: false
+                restart: false,
+                first: None,
+                size: None,
             }
             .is_degenerate()
         );
@@ -1708,8 +1828,8 @@ mod tests {
     #[test]
     fn bounds_include_the_stroke() {
         let mut d = doc();
-        let id = d.add(rect_shape(), Style::default()); // medium = 4 px at scale 1
-        assert_eq!(d.bounds(id), Some(Rect::new(8., 8., 54., 44.)));
+        let id = d.add(rect_shape(), Style::default()); // 7 px at scale 1
+        assert_eq!(d.bounds(id), Some(Rect::new(6.5, 6.5, 57., 47.)));
         let filled = d.add(
             rect_shape(),
             Style {

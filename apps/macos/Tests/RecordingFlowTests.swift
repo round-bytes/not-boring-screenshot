@@ -118,7 +118,7 @@ final class RecordingFlowTests: XCTestCase {
                              windowFrame: { [unowned self] in
                                  looks += 1
                                  return windowFrames[$0]
-                             }, focus: focus, pointer: { [unowned self] in pointerAt })
+                             }, focus: focus, pointer: { [unowned self] in pointerAt }, shapes: PointerShapes { .pointingHand })
         let permission = FakePermission(); permission.isGranted = true
         coordinator = CaptureCoordinator(
             capturer: capturer, permission: permission, permissionUI: FakePermissionUI(), selection: overlay, presenter: FakePresenter(),
@@ -189,6 +189,7 @@ final class RecordingFlowTests: XCTestCase {
         let track = ClickTrack.read(beside: movie)
         XCTAssertEqual(track.pointsWide, Double(half.width))
         XCTAssertEqual(track.pointer.first?.x, 0.5)
+        XCTAssertEqual(track.shapes.count, 1); XCTAssertEqual(track.looks.map(\.index), [0], "a hand all along")
         XCTAssertEqual(track.pointer.first?.y, 0.5)
         XCTAssertFalse(PointerTake.exists(beside: movie))
     }
@@ -711,7 +712,7 @@ final class RecordingFlowTests: XCTestCase {
             overlay.mouseDown(at: CGPoint(x: 150, y: 250), screenFrame: screen, displayID: 1)
         }
         XCTAssertEqual(stage.dims.map(\.hole), [w1.frame, w1.frame])
-        XCTAssertEqual(try XCTUnwrap(stage.controls).frame.midX, w1.frame.midX, accuracy: 0.5); XCTAssertEqual(stage.controls?.frame.maxY, w1.frame.minY - 12)
+        XCTAssertEqual(try XCTUnwrap(stage.controls).frame.midX, w1.frame.midX, accuracy: 0.5); XCTAssertEqual(stage.controls?.frame.maxY, w1.frame.minY - ChromeDrawing.recordingControlsGap)
     }
 
     private func recordWindow() async throws {
@@ -728,7 +729,7 @@ final class RecordingFlowTests: XCTestCase {
         let dims = stage.dims, controls = try XCTUnwrap(stage.controls)
         func assertRound(_ frame: CGRect, line: UInt = #line) {
             XCTAssertEqual(stage.dims.map(\.hole), [frame, frame], line: line)
-            XCTAssertEqual(controls.frame.midX, frame.midX, accuracy: 0.5, line: line); XCTAssertEqual(controls.frame.maxY, frame.minY - 12, line: line)
+            XCTAssertEqual(controls.frame.midX, frame.midX, accuracy: 0.5, line: line); XCTAssertEqual(controls.frame.maxY, frame.minY - ChromeDrawing.recordingControlsGap, line: line)
         }
         let moved = CGRect(x: 700, y: 400, width: 400, height: 300), larger = CGRect(x: 500, y: 300, width: 700, height: 450)
         for frame in [moved, larger] {
@@ -749,7 +750,7 @@ final class RecordingFlowTests: XCTestCase {
         windowFrames[w1.id] = there
         beat.advance()
         XCTAssertEqual(stage.dims.map(\.hole), [there, there])
-        XCTAssertEqual(controls.frame.minY, there.maxY + 12); XCTAssertEqual(controls.frame.midX, there.midX, accuracy: 0.5)
+        XCTAssertEqual(controls.frame.minY, there.maxY + ChromeDrawing.recordingControlsGap); XCTAssertEqual(controls.frame.midX, there.midX, accuracy: 0.5)
 
         // Minimised or hidden, they wait where it was.
         let before = controls.frame
@@ -826,7 +827,7 @@ final class RecordingFlowTests: XCTestCase {
         keys.onKey?(KeyPress(keyCode: 0, characters: "a", modifiers: []))
         XCTAssertNil(inPicture.keystrokes?.text)
         keys.onKey?(KeyPress(keyCode: 21, characters: "4", modifiers: [.command, .shift]))
-        XCTAssertEqual(inPicture.keystrokes?.text, "⇧⌘4")
+        XCTAssertEqual(inPicture.keystrokes?.text, "⌘⇧4")
 
         await session.stop()
         await settle()
@@ -1063,7 +1064,7 @@ final class RecordingFlowTests: XCTestCase {
         let notice = NoticeController(screen: { [screen] in screen }, after: { _, _ in })
         notice.show(Notice(title: "a", detail: "b", role: .record))
         try await record()
-        let ours: [NSWindow] = stage.panels + flow.chooser.bar.panels + [countdown.countdown, countdown.outline]
+        let ours: [NSWindow] = stage.panels + flow.chooser.bar.panels + [countdown.countdown, countdown.dim]
             + [try XCTUnwrap(notice.panel)]
         XCTAssertEqual(stage.panels.count, 3, "two dimmed displays and the controls")
         for window in ours {

@@ -60,17 +60,26 @@ struct VideoStyle: Equatable {
     var roundsCorners = true
     var castsShadow = true
     var zoomsOnClicks = false
+    /// Placed by hand, with those made from clicks among them; nil while
+    /// nobody changed what `zoomsOnClicks` makes.
+    var zooms: [ZoomPart]?
     var zoom = 2.0
     /// 0 for none, up to 1.
     var motionBlur = 0.0
     var showsClicks = false
-    /// The view goes where the pointer goes while zoomed in.
+    /// The view goes where the pointer goes while zoomed in on clicks.
     var followsPointer = true
     /// Only for a recording made without the pointer.
     var drawsPointer = false
     var pointerSize = 1.0
     /// 0 for the pointer as it moved, up to 1 for evened out.
     var pointerSmoothing = 0.5
+
+    func zooms(for track: ClickTrack, duration: TimeInterval? = nil) -> [ZoomPart] {
+        zooms ?? (zoomsOnClicks ? .fromClicks(track.clicks, duration: duration) : [])
+    }
+
+    private var hasZooms: Bool { zooms.map { !$0.isEmpty } ?? zoomsOnClicks }
 
     static let paddings = 0.0...0.2, zooms = 1.3...3.0, pointerSizes = 1.0...3.0
 
@@ -82,7 +91,7 @@ struct VideoStyle: Equatable {
     }
 
     /// Nothing but the pointer is added, so it can be drawn again later.
-    var keepsTheTake: Bool { backdrop == .none && shape == .original && !zoomsOnClicks && !showsClicks }
+    var keepsTheTake: Bool { backdrop == .none && shape == .original && !hasZooms && !showsClicks }
 
     /// Nothing to draw: the recording is written as it is.
     var isPlain: Bool { keepsTheTake && !drawsPointer }

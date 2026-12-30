@@ -6,8 +6,8 @@ struct OnboardingActions {
     /// Starts a fresh process (the permission applies to new processes).
     let relaunch: () -> Void
     let openKeyboardSettings: () -> Void
-    /// Opens the Cloud settings with this destination chosen.
-    let setUpCloud: (UploadDestinationKind) -> Void
+    /// Opens the Cloud settings.
+    let setUpCloud: () -> Void
     let learnAboutCloud: () -> Void
     /// Closes the window (the last step, or Skip for now).
     let close: () -> Void
@@ -121,22 +121,24 @@ struct OnboardingView: View {
 /// The guide's pill buttons; a longer title makes a wider pill.
 struct GuideButtonStyle: ButtonStyle {
     var isPrimary = false
+    var minimumWidth: CGFloat = 120
 
     func makeBody(configuration: Configuration) -> some View {
-        Pill(configuration: configuration, isPrimary: isPrimary)
+        Pill(configuration: configuration, isPrimary: isPrimary, minimumWidth: minimumWidth)
     }
 
     private struct Pill: View {
         @Environment(\.isEnabled) private var isEnabled
         let configuration: Configuration
         let isPrimary: Bool
+        let minimumWidth: CGFloat
 
         var body: some View {
             configuration.label
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
                 .padding(.horizontal, 18)
-                .frame(minWidth: 120, minHeight: 33)
+                .frame(minWidth: minimumWidth, minHeight: 33)
                 .foregroundStyle(isPrimary ? Color.white : Color.primary)
                 .background(Capsule().fill(isPrimary ? Color.accentColor : Color.primary.opacity(0.1)))
                 .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)

@@ -16,15 +16,6 @@ struct SystemKeysStep: View {
                 systemIcon("/System/Applications/Utilities/Screenshot.app")
             }
             row(4, String(localized: .onboardingSystemUntick)) { turnedOffBoxes }
-            if model.areSystemKeysTaken {
-                HStack(spacing: 8) {
-                    IconImage("checkmark.circle.fill")
-                    Text(String(localized: .onboardingSystemAnswered))
-                }
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.green)
-                .padding(.leading, 63)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 87)

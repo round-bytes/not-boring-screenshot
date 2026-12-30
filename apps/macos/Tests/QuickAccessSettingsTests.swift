@@ -117,6 +117,24 @@ final class QuickAccessSettingsTests: XCTestCase {
         XCTAssertFalse(controller.isHidden, "a new capture shows the cards again")
     }
 
+    /// While an area is chosen the cards are out of the way, and what the
+    /// user hid stays hidden.
+    func testCardsStandAsideForASelection() throws {
+        let a = try capture()
+        controller.present(a)
+        controller.standAside(true)
+        XCTAssertTrue(controller.isAside)
+        XCTAssertTrue(controller.isShowing(id: a.id), "not closed")
+        XCTAssertFalse(controller.isHidden, "not the user's doing")
+        controller.standAside(false)
+        XCTAssertFalse(controller.isAside)
+        XCTAssertTrue(controller.showsCard(for: a.id))
+        controller.toggleVisibility()
+        controller.standAside(true)
+        controller.standAside(false)
+        XCTAssertTrue(controller.isHidden)
+    }
+
     // MARK: Overlay size and placement
 
     func testOverlayScaleResizesTheLayout() async throws {

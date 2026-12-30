@@ -137,6 +137,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         ScreenPresence.runModal(alert)
     }
 
+    func menuNeedsUpdate(_ menu: NSMenu) { StatusMenuLayout.update(menu) }
+
     // While a menu is open the run loop is in tracking mode and hotkey events
     // would be buffered until it closes, so the shortcuts pause meanwhile.
     func menuWillOpen(_ menu: NSMenu) {

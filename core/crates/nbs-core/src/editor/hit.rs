@@ -20,13 +20,11 @@ pub(crate) fn hits(a: &Annotation, bounds: Rect, p: Point, scale: f32, tolerance
                 None => segment_distance(p, *from, *to) <= reach,
             }
         }
-        Shape::Pencil { points } => match points.as_slice() {
-            [] => false,
-            [only] => only.distance(p) <= reach,
-            _ => points
-                .windows(2)
-                .any(|w| segment_distance(p, w[0], w[1]) <= reach),
-        },
+        Shape::Pencil { points } => along(points, p, reach),
+        Shape::Marker { points } => {
+            let half = metrics::marker_px(&a.style, scale) / 2.0;
+            along(points, p, half + tolerance)
+        }
         Shape::Rectangle { rect } => {
             let r = rect.normalised();
             if a.style.filled {
@@ -64,6 +62,17 @@ pub(crate) fn hits(a: &Annotation, bounds: Rect, p: Point, scale: f32, tolerance
             );
             segment_distance(p, ends.0, ends.1) <= r + tolerance
         }
+    }
+}
+
+/// Whether `p` is within `reach` of a freehand stroke.
+fn along(points: &[Point], p: Point, reach: f32) -> bool {
+    match points {
+        [] => false,
+        [only] => only.distance(p) <= reach,
+        _ => points
+            .windows(2)
+            .any(|w| segment_distance(p, w[0], w[1]) <= reach),
     }
 }
 

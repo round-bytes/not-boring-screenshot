@@ -103,14 +103,19 @@ final class SavedLocationSyncTests: XCTestCase {
     }
 
     func testSaveFromAPinThenEditAndSaveReplacesTheEarlierFile() async throws {
+        let asking = FakeSavePanel()
+        asking.url = folder.appendingPathComponent("Pinned.png")
+        env.savePanel = asking
         env.annotate(capture)
         let editor = try XCTUnwrap(env.openEditor(for: capture.id))
         env.pin(capture)
         let panel = try XCTUnwrap(env.pins.panels.first { $0.capture.id == capture.id })
 
         env.pins.pinSave(panel)                                 // the pin's Save menu item
+        XCTAssertEqual(asking.askCount, 1)
         let files = try savedFiles()
-        XCTAssertEqual(files.count, 1)
+        XCTAssertEqual(files, ["Pinned.png"])
+        guard files.count == 1 else { return }
         let savedURL = folder.appendingPathComponent(files[0])
         XCTAssertEqual(editor.capture.savedURL?.standardizedFileURL, savedURL.standardizedFileURL)
         XCTAssertEqual(panel.capture.savedURL?.standardizedFileURL, savedURL.standardizedFileURL,

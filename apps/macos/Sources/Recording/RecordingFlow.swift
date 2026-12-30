@@ -33,6 +33,7 @@ final class RecordingFlow: RecordingFlowing {
     private let focus: FocusControlling?
     /// Where the pointer is now, in global coordinates; nil follows none.
     private let pointer: (() -> CGPoint)?
+    private let shapes: PointerShapes?
     private var following: Task<Void, Never>?
     /// Set from the moment a recording asks for Do Not Disturb until it ends;
     /// true when it was turned on.
@@ -51,7 +52,9 @@ final class RecordingFlow: RecordingFlowing {
          openSettings: @escaping (RecordingPermission) -> Void = { $0.openSettings() },
          countdown: CountingDown? = nil, displays: DisplayIdentifying = SystemDisplays(), stage: RecordingStage? = nil,
          windowDisplay: @escaping (CGRect) -> (id: CGDirectDisplayID, frame: CGRect)? = CaptureCoordinator.displayContaining,
-         windowFrame: @escaping (CGWindowID) -> CGRect? = RecordingWatch.frame(of:), tracker: ClickListening? = nil, focus: FocusControlling? = nil, pointer: (() -> CGPoint)? = nil) {
+         windowFrame: @escaping (CGWindowID) -> CGRect? = RecordingWatch.frame(of:), tracker: ClickListening? = nil, focus: FocusControlling? = nil, pointer: (() -> CGPoint)? = nil,
+         shapes: PointerShapes? = nil) {
+        self.shapes = shapes
         self.pointer = pointer
         self.tracker = tracker
         self.focus = focus
@@ -259,8 +262,14 @@ final class RecordingFlow: RecordingFlowing {
     private func followPointer() {
         guard following == nil, let pointer else { return }
         following = Task { [weak self] in
+            var round = 0
             while !Task.isCancelled {
-                if let self, let (at, wide) = self.inPicture(pointer()) { self.session.notePointer(at: at, pointsWide: wide) }
+                if let self, let (at, wide) = self.inPicture(pointer()) {
+                    self.session.notePointer(at: at, pointsWide: wide)
+                    // Its look changes less often than its place.
+                    if round.isMultiple(of: 2), let shape = self.shapes?.now() { self.session.notePointer(shape: shape) }
+                }
+                round += 1
                 try? await Task.sleep(for: .milliseconds(33))
             }
         }

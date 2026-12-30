@@ -19,13 +19,13 @@ final class EditorChromeTests: XCTestCase {
         func topBarDone() { done += 1 }
     }
 
-    static let red = FfiColor(r: 0xF2, g: 0x3D, b: 0x3D, a: 255)
-    static let style = FfiStyle(color: red, strokeWidth: 4, filled: false, textStyle: .plain, fontSize: 18,
+    static let red = FfiColor(r: 0xF8, g: 0x34, b: 0x42, a: 255)
+    static let style = FfiStyle(color: red, strokeWidth: 7, filled: false, textStyle: .plain, fontSize: 30,
                                 arrowStyle: .tapered, counterStyle: .numbers, effectStrength: 0)
 
     static func state(_ tool: Tool, selection: Tool? = nil, redaction: RedactionStyle = .pixelate, style: FfiStyle = style,
                       panels: Set<EditorPanel> = [.crop], lit: Set<EditorPanel> = [], colorNames: Bool = false) -> EditorChromeState {
-        EditorChromeState(tool: tool, style: style, options: ToolOptions.options(for: tool, selection: selection, redaction: redaction),
+        EditorChromeState(tool: tool, style: style, options: ToolOptions.options(for: tool == .select ? selection : tool, redaction: redaction),
                           redaction: redaction, spotlightForm: .roundedRect, spotlightStrength: 0.5, litPanels: lit,
                           availablePanels: panels, colorNames: colorNames)
     }
@@ -43,24 +43,24 @@ final class EditorChromeTests: XCTestCase {
     }
 
     private func choose(_ title: String, in pill: MenuPill, file: StaticString = #filePath, line: UInt = #line) {
-        let item = pill.menu().items.first { $0.title == title } as? ActionMenuItem
+        let item = pill.menu().items.first { ($0 as? ActionMenuItem)?.name == title } as? ActionMenuItem
         XCTAssertNotNil(item, "\(title) in \(pill.menu().items.map(\.title))", file: file, line: line)
         item?.fire()
     }
 
     private func checked(in pill: MenuPill) -> [String] {
-        pill.menu().items.filter { $0.state == .on }.map(\.title)
+        pill.menu().items.filter { $0.state == .on }.map { ($0 as? ActionMenuItem)?.name ?? $0.title }
     }
 
     func testStripHasTwelveToolsInOrderAndReportsClicks() throws {
         let bar = bar(Self.state(.select))
         XCTAssertEqual(bar.strip.tools, [.select, .rectangle, .filledRectangle, .ellipse, .line, .arrow, .text, .redaction,
                                          .spotlight, .counter, .pencil, .highlighter])
-        XCTAssertEqual(bar.strip.frame.height, 28)
+        XCTAssertEqual(bar.strip.frame.height, 24)
         XCTAssertEqual(bar.strip.frame.width, 12 * 36)
         var x: CGFloat = -1
         for segment in bar.strip.segments {
-            XCTAssertEqual(segment.frame.size, NSSize(width: 36, height: 28), segment.name)
+            XCTAssertEqual(segment.frame.size, NSSize(width: 36, height: 24), segment.name)
             XCTAssertGreaterThan(segment.frame.minX, x, "left to right")
             x = segment.frame.minX
         }
@@ -86,17 +86,17 @@ final class EditorChromeTests: XCTestCase {
         let bar = bar(Self.state(.text))
         XCTAssertEqual(bar.visiblePills, [.color, .fontSize, .textStyle])
         let frames = bar.visiblePills.map { bar.pill(for: $0).frame }
-        XCTAssertEqual(Set(frames.map(\.height)), [28], "every pill is 28 high")
+        XCTAssertEqual(Set(frames.map(\.height)), [26], "every pill is 26 high")
         XCTAssertEqual(Set(frames.map(\.minY)), [frames[0].minY], "on one line")
         XCTAssertEqual(frames[0].minX, bar.strip.frame.maxX + 12, "12 after the strip")
-        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 8, "8 apart") }
-        XCTAssertEqual(bar.saveAsButton.frame.height, 28)
-        XCTAssertEqual(bar.doneButton.frame.maxX, 1200 - 12)
-        XCTAssertEqual(bar.doneButton.frame.minX - bar.saveAsButton.frame.maxX, 8)
+        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 6, "6 apart") }
+        XCTAssertEqual(bar.saveAsButton.frame.height, 26)
+        XCTAssertEqual(bar.doneButton.frame.maxX, 1200 - 9)
+        XCTAssertEqual(bar.doneButton.frame.minX - bar.saveAsButton.frame.maxX, 6)
 
         // Font size: the table, the current one ticked.
         XCTAssertEqual(bar.fontSizePill.menu().items.map(\.title), fontSizes().map { "\(Int($0)) pt" })
-        XCTAssertEqual(checked(in: bar.fontSizePill), ["18 pt"])
+        XCTAssertEqual(checked(in: bar.fontSizePill), ["30 pt"])
         choose("24 pt", in: bar.fontSizePill)
         XCTAssertEqual(recorder.changes.last, .fontSize(24))
         choose("Outlined", in: bar.textStylePill)
@@ -107,38 +107,68 @@ final class EditorChromeTests: XCTestCase {
         let palette = bar.makeColorPalette()
         XCTAssertEqual(palette.dots.map(\.preset.name), EditorPalette.presets.map(\.name))
         XCTAssertEqual(palette.dots.filter(\.isCurrent).map(\.preset.name), ["Red"])
-        palette.choose(EditorPalette.presets[4])
-        XCTAssertEqual(recorder.changes.last, .color(EditorPalette.presets[4].ffi))
+        palette.choose(EditorPalette.presets[5])
+        XCTAssertEqual(recorder.changes.last, .color(EditorPalette.presets[5].ffi))
 
         // Arrow: width and style.
         bar.update(Self.state(.arrow))
         bar.layoutSubtreeIfNeeded()
         XCTAssertEqual(bar.visiblePills, [.color, .strokeWidth, .arrowStyle])
-        XCTAssertEqual(bar.strokePill.menu().items.map(\.title), ["2 pt", "3 pt", "4 pt", "6 pt", "8 pt", "12 pt"])
+        let widths = bar.strokePill.menu().items
+        XCTAssertEqual(widths.compactMap { ($0 as? ActionMenuItem)?.name }, ["1 pt", "3 pt", "7 pt", "10 pt", "15 pt", "25 pt"])
+        XCTAssertTrue(widths.allSatisfy { $0.title.isEmpty }, "samples only")
         XCTAssertTrue(bar.strokePill.menu().items.allSatisfy { $0.image != nil }, "each row shows a sample")
-        XCTAssertEqual(checked(in: bar.strokePill), ["4 pt"])
-        choose("8 pt", in: bar.strokePill)
-        XCTAssertEqual(recorder.changes.last, .strokeWidth(8))
-        XCTAssertEqual(checked(in: bar.arrowStylePill), ["Tapered"])
-        choose("Double-Headed", in: bar.arrowStylePill)
+        XCTAssertEqual(checked(in: bar.strokePill), ["7 pt"])
+        choose("10 pt", in: bar.strokePill)
+        XCTAssertEqual(recorder.changes.last, .strokeWidth(10))
+        XCTAssertEqual(checked(in: bar.arrowStylePill), ["Standard"])
+        choose("Double", in: bar.arrowStylePill)
         XCTAssertEqual(recorder.changes.last, .arrowStyle(.double))
 
-        // Counter: numbering, then Restart Numbering after a separator.
+        // Counter: numbering, the number to start from, the sizes.
         bar.update(Self.state(.counter))
         let counterMenu = bar.counterStylePill.menu()
-        XCTAssertEqual(counterMenu.items.map(\.title), ["123", "ABC", "abc", "I II III", "", "Restart Numbering"])
-        XCTAssertTrue(counterMenu.items[4].isSeparatorItem)
-        choose("I II III", in: bar.counterStylePill)
+        XCTAssertEqual(counterMenu.items.map(\.title), ["1, 2, 3, 4 …", "A, B, C, D …", "I, II, III, IV …", "a, b, c, d …", "", "Starting number:", "", "Size:"])
+        choose("I, II, III, IV …", in: bar.counterStylePill)
         XCTAssertEqual(recorder.changes.last, .counterStyle(.roman))
-        choose("Restart Numbering", in: bar.counterStylePill)
-        XCTAssertEqual(recorder.changes.last, .restartNumbering)
+        let start = try XCTUnwrap(counterMenu.items[5].view as? StartingNumberRow)
+        XCTAssertEqual(start.field.stringValue, "1")
+        start.field.stringValue = "12"
+        start.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        XCTAssertEqual(recorder.changes.last, .nextNumber(12))
+        XCTAssertEqual(start.stepper.integerValue, 12, "the stepper goes on from what was typed")
+        let count = recorder.changes.count
+        for wrong in ["", "0", "10000", "x", "-3"] {
+            start.field.stringValue = wrong
+            start.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        }
+        XCTAssertEqual(recorder.changes.count, count, "no change for what is not a number from 1 to 9999")
+        let sizes = try XCTUnwrap(counterMenu.items.last?.submenu)
+        XCTAssertEqual(sizes.items.map(\.title), ["11 pt", "14 pt", "20 pt", "24 pt", "31 pt", "45 pt"])
+        XCTAssertEqual(sizes.items.filter { $0.state == .on }.map(\.title), ["20 pt"])
+        (sizes.items[5] as? ActionMenuItem)?.fire()
+        XCTAssertEqual(recorder.changes.last, .strokeWidth(25), "a size is a width's")
+
+        // The lock of the pencil and highlighter, closed at first.
+        for tool in [Tool.pencil, .highlighter] {
+            var state = Self.state(tool)
+            bar.update(state)
+            bar.layoutSubtreeIfNeeded()
+            XCTAssertEqual(bar.visiblePills, [.color, .strokeWidth, .lock])
+            bar.lockButton.performClick()
+            XCTAssertEqual(recorder.changes.last, .drawsOver(false))
+            state.drawsOver = false
+            bar.update(state)
+            bar.lockButton.performClick()
+            XCTAssertEqual(recorder.changes.last, .drawsOver(true))
+        }
 
         // Redaction: style and strength.
         bar.update(Self.state(.redaction))
         bar.layoutSubtreeIfNeeded()
         XCTAssertEqual(bar.visiblePills, [.redactionStyle, .redactionStrength])
-        XCTAssertEqual(bar.redactionStylePill.menu().items.map(\.title), ["Pixelate", "Secure Blur", "Smooth Blur", "Black Out"])
-        choose("Smooth Blur", in: bar.redactionStylePill)
+        XCTAssertEqual(bar.redactionStylePill.menu().items.map(\.title), ["Pixelate", "Blur (secure)", "Blur (smooth)", "Black Out"])
+        choose("Blur (smooth)", in: bar.redactionStylePill)
         XCTAssertEqual(recorder.changes.last, .redactionStyle(.blur))
         XCTAssertEqual(bar.redactionStrengthPill.defaultValue, 0, "the tick is at the left end")
         bar.redactionStrengthPill.slider.doubleValue = 0.6
@@ -157,13 +187,6 @@ final class EditorChromeTests: XCTestCase {
         XCTAssertEqual(bar.spotlightStrengthPill.defaultValue, Double(spotlightDefaultStrength()), accuracy: 0.001)
         XCTAssertEqual(bar.spotlightStrengthPill.slider.minValue, 0.2, accuracy: 0.001)
         XCTAssertEqual(bar.spotlightStrengthPill.slider.maxValue, 0.9, accuracy: 0.001)
-
-        // Ellipse: the fill toggle.
-        bar.update(Self.state(.ellipse))
-        bar.layoutSubtreeIfNeeded()
-        XCTAssertEqual(bar.visiblePills, [.color, .strokeWidth, .fill])
-        bar.fillPill.performClick()
-        XCTAssertEqual(recorder.changes.last, .fill(true))
 
         // Move with nothing selected: no pills.
         bar.update(Self.state(.select))
@@ -219,8 +242,8 @@ final class EditorChromeTests: XCTestCase {
         let bar = bar(Self.state(.select))
         XCTAssertEqual(bar.visiblePanels, [.crop])
         let crop = try XCTUnwrap(bar.panelButtons[.crop])
-        XCTAssertEqual(crop.frame, NSRect(x: 91, y: 12, width: 36, height: 28))
-        XCTAssertEqual(bar.strip.frame.minX, crop.frame.maxX + 16)
+        XCTAssertEqual(crop.frame, NSRect(x: 91, y: 13, width: 36, height: 26))
+        XCTAssertEqual(bar.strip.frame.minX, crop.frame.maxX + 12)
         crop.performClick()
         XCTAssertEqual(recorder.panels, [.crop])
 
@@ -228,7 +251,7 @@ final class EditorChromeTests: XCTestCase {
         bar.layoutSubtreeIfNeeded()
         XCTAssertEqual(bar.visiblePanels, [.crop, .addScreenshot, .background])
         let frames = bar.visiblePanels.compactMap { bar.panelButtons[$0]?.frame }
-        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 8) }
+        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 6) }
 
         bar.update(Self.state(.select, panels: []))
         bar.layoutSubtreeIfNeeded()
@@ -273,11 +296,11 @@ final class EditorChromeTests: XCTestCase {
         }
         XCTAssertEqual(window.frame.width, 640)
         XCTAssertEqual(window.minSize.width, 640, "the window goes no narrower")
-        // At 640 the three panel buttons close up so the strip stays whole.
+        // At 640 the three panel buttons and the strip still fit at their full spacing.
         XCTAssertEqual(bar.visiblePanels, [.crop, .addScreenshot, .background])
         let frames = bar.visiblePanels.compactMap { bar.panelButtons[$0]?.frame }
-        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 4) }
-        XCTAssertEqual(bar.strip.frame.minX, try XCTUnwrap(frames.last).maxX + 8)
+        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 6) }
+        XCTAssertEqual(bar.strip.frame.minX, try XCTUnwrap(frames.last).maxX + 12)
     }
 
     private func makeController() throws -> EditorWindowController {
@@ -301,27 +324,29 @@ final class EditorChromeTests: XCTestCase {
         XCTAssertEqual(controller.topBar.visiblePills, [.color, .strokeWidth, .arrowStyle])
 
         controller.topBarChanged(.arrowStyle(.double))
-        controller.topBarChanged(.strokeWidth(8))
-        controller.topBarChanged(.color(EditorPalette.presets[4].ffi))
+        controller.topBarChanged(.strokeWidth(10))
+        controller.topBarChanged(.color(EditorPalette.presets[5].ffi))
         XCTAssertEqual(controller.editor.style().arrowStyle, .double)
-        XCTAssertEqual(controller.editor.style().strokeWidth, 8)
-        XCTAssertEqual(controller.editor.style().color, EditorPalette.presets[4].ffi)
+        XCTAssertEqual(controller.editor.style().strokeWidth, 10)
+        XCTAssertEqual(controller.editor.style().color, EditorPalette.presets[5].ffi)
         XCTAssertEqual(controller.topBar.colorPill.nameLabel.stringValue, "Teal", "the bar follows")
 
         controller.topBarChanged(.fontSize(24))
         controller.topBarChanged(.textStyle(.outlined))
         controller.topBarChanged(.counterStyle(.roman))
-        controller.topBarChanged(.fill(true))
         controller.topBarChanged(.redactionStrength(0.5))
         let style = controller.editor.style()
         XCTAssertEqual(style.fontSize, 24)
         XCTAssertEqual(style.textStyle, .outlined)
         XCTAssertEqual(style.counterStyle, .roman)
-        XCTAssertTrue(style.filled)
         XCTAssertEqual(style.effectStrength, 0.5)
 
-        controller.topBarChanged(.restartNumbering)
-        XCTAssertTrue(controller.editor.counterRestartNext())
+        controller.topBarChanged(.nextNumber(5))
+        XCTAssertEqual(controller.editor.nextCounterNumber(), 5)
+        XCTAssertEqual(controller.chromeState?.nextNumber, 5)
+        controller.topBarChanged(.drawsOver(false))
+        XCTAssertFalse(controller.editor.drawsOver())
+        XCTAssertEqual(controller.chromeState?.drawsOver, false)
         controller.topBarChanged(.spotlightForm(.ellipse))
         controller.topBarChanged(.spotlightStrength(0.8))
         XCTAssertEqual(controller.editor.spotlightForm(), .ellipse)
@@ -373,20 +398,20 @@ final class EditorChromeTests: XCTestCase {
         bar.layoutSubtreeIfNeeded()
         let menu = bar.zoomPill.menu()
         XCTAssertEqual(menu.items.map(\.title), ["Zoom to Fit", "50%", "100%", "200%", "400%", "", "Zoom In", "Zoom Out"])
-        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["100%"])
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map { ($0 as? ActionMenuItem)?.name ?? $0.title }, ["100%"])
         for title in ["Zoom to Fit", "200%", "Zoom In", "Zoom Out", "50%"] {
-            (menu.items.first { $0.title == title } as? ActionMenuItem)?.fire()
+            (menu.items.first { ($0 as? ActionMenuItem)?.name == title } as? ActionMenuItem)?.fire()
         }
         XCTAssertEqual(recorder.zooms, [.fit, .percent(200), .zoomIn, .zoomOut, .percent(50)])
 
         // Layout: zoom at the left, Drag Me in the middle, actions at the right.
-        XCTAssertEqual(bar.zoomPill.frame.minX, 12)
+        XCTAssertEqual(bar.zoomPill.frame.minX, 13)
         XCTAssertEqual(bar.dragPill.frame.midX, 550, accuracy: 1)
-        XCTAssertEqual(bar.actionButtons.last?.frame.maxX, 1100 - 12)
-        for button in bar.actionButtons { XCTAssertEqual(button.frame.size, NSSize(width: 36, height: 28)) }
+        XCTAssertEqual(bar.actionButtons.last?.frame.maxX, 1100 - 13)
+        for button in bar.actionButtons { XCTAssertEqual(button.frame.size, NSSize(width: 36, height: 26)) }
         let frames = bar.actionButtons.map(\.frame)
-        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 8) }
-        XCTAssertEqual(Set(([bar.zoomPill, bar.dragPill] + bar.actionButtons).map(\.frame.midY)), [26], "one line")
+        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 6) }
+        for view in [bar.zoomPill, bar.dragPill] + bar.actionButtons { XCTAssertEqual(view.frame.midY, 26, accuracy: 0.5, "one line") }
         bar.shareButton.performClick()
         bar.pinButton.performClick()
         bar.copyButton.performClick()
@@ -415,7 +440,7 @@ final class EditorChromeTests: XCTestCase {
         bar.layoutSubtreeIfNeeded()
         XCTAssertEqual(bar.actionButtons.map(\.name), ["Share", "Pin", "Copy", "Upload"])
         XCTAssertFalse(bar.uploadButton.isHidden)
-        XCTAssertEqual(bar.uploadButton.frame.maxX, 1100 - 12)
+        XCTAssertEqual(bar.uploadButton.frame.maxX, 1100 - 13)
     }
 
     @MainActor
@@ -484,7 +509,7 @@ final class EditorChromeTests: XCTestCase {
             XCTAssertFalse(controller.handleShortcut(keyEvent(key)), "\(key) is typed, not a tool")
         }
         XCTAssertEqual(controller.editor.tool(), .text)
-        XCTAssertEqual(controller.editor.style().strokeWidth, 4)
+        XCTAssertEqual(controller.editor.style().strokeWidth, 7)
     }
 
     func testUploadAndCloudNeverAppearHere() {

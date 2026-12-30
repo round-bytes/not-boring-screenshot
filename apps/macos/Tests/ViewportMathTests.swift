@@ -107,6 +107,16 @@ final class ViewportMathTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(s.maxY, 40 - 1e-9)
     }
 
+    func testAResizeKeepsTheMiddleInTheMiddle() {
+        var vm = sample()
+        vm.setZoom(1, around: CGPoint(x: vm.viewSize.width / 2, y: vm.viewSize.height / 2))
+        let before = vm.imagePoint(fromView: CGPoint(x: vm.viewSize.width / 2, y: vm.viewSize.height / 2))
+        vm.resize(to: CGSize(width: vm.viewSize.width - 120, height: vm.viewSize.height + 60))
+        let after = vm.imagePoint(fromView: CGPoint(x: vm.viewSize.width / 2, y: vm.viewSize.height / 2))
+        XCTAssertEqual(after.x, before.x, accuracy: 1e-9)
+        XCTAssertEqual(after.y, before.y, accuracy: 1e-9)
+    }
+
     func testPanMovesTheImageWithTheFingers() {
         var vm = sample()
         let before = vm.viewRect(fromImage: CGRect(x: 0, y: 0, width: 1, height: 1)).origin

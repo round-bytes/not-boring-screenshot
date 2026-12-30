@@ -16,7 +16,7 @@ final class EditorChromeSnapshotTests: XCTestCase {
         }
         dir = URL(fileURLWithPath: path)
         folder = try makeTempFolder("EditorChromeSnapshotTests")
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
     }
 
     override func tearDown() async throws {
@@ -36,8 +36,7 @@ final class EditorChromeSnapshotTests: XCTestCase {
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         try prepare()
-        let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: rep)
+        let rep = try ScreenPhoto.picture(of: view)
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent(name))
         window.contentView = nil
     }
@@ -121,7 +120,7 @@ final class EditorChromeSnapshotTests: XCTestCase {
     func testRenderColorPopover() throws {
         for (appearanceName, appearance) in Self.appearances {
             for names in [false, true] {
-                let palette = ColorPaletteView(current: EditorPalette.presets[4].ffi, showsNames: names)
+                let palette = ColorPaletteView(current: EditorPalette.presets[5].ffi, showsNames: names)
                 palette.frame.size = palette.fittingSize
                 // The popover's own background, which the palette sits on.
                 let backdrop = Backdrop(frame: palette.frame)
@@ -259,7 +258,7 @@ final class EditorChromeSnapshotTests: XCTestCase {
             ("crop-outward", { c in
                 _ = c.editor.setBackground(background: defaultBackground())
                 c.topBarTogglePanel(.crop)
-                c.cropSetFill(EditorPalette.presets[4].ffi)
+                c.cropSetFill(EditorPalette.presets[5].ffi)
                 c.cropTyped(820, in: .width)
             }),
             ("turned", { c in
@@ -313,8 +312,7 @@ final class EditorChromeSnapshotTests: XCTestCase {
                 let panel = controller.backgroundPanel
                 for bottom in [false, true] {
                     panel.scroll(toBottom: bottom)
-                    let rep = try XCTUnwrap(panel.bitmapImageRepForCachingDisplay(in: panel.bounds))
-                    panel.cacheDisplay(in: panel.bounds, to: rep)
+                    let rep = try ScreenPhoto.picture(of: panel)
                     let name = "background-panel-\(bottom ? "bottom" : "top")-\(appearanceName).png"
                     try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent(name))
                 }
@@ -381,8 +379,7 @@ final class EditorChromeSnapshotTests: XCTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
         canvas.fitToWindow()
         canvas.updateLayer()
-        let rep = try XCTUnwrap(frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds))
-        frameView.cacheDisplay(in: frameView.bounds, to: rep)
+        let rep = try ScreenPhoto.picture(of: frameView)
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent(name))
     }
 }

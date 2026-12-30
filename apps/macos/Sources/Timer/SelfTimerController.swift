@@ -42,12 +42,12 @@ protocol CountingDown: AnyObject {
     func cancel()
 }
 
-/// Shows the seconds left in the middle of the area and a thin line round
-/// it. The rest of the screen can be used meanwhile.
+/// Shows the seconds left at the top of the screen, which is dimmed but for
+/// the area. All of it can be used meanwhile.
 @MainActor
 final class SelfTimerController: CountingDown {
     let countdown: CountdownPanel
-    let outline = OutlinePanel()
+    private(set) lazy var dim = DimPanel(screenFrame: screenFrame)
     private(set) var showsPanels = false
 
     private let ticker: Ticking
@@ -92,7 +92,7 @@ final class SelfTimerController: CountingDown {
         countdown.text = "\(seconds)"
         place()
         showsPanels = true
-        ScreenPresence.orderFront(outline)
+        ScreenPresence.orderFront(dim)
         ScreenPresence.orderFront(countdown)
         // Esc cancels whichever app is being used meanwhile.
         cancelKey.enable { [weak self] in
@@ -110,6 +110,7 @@ final class SelfTimerController: CountingDown {
         remaining -= 1
         if remaining > 0 {
             countdown.text = "\(remaining)"
+            place()
         } else {
             finish(true)
         }
@@ -123,7 +124,7 @@ final class SelfTimerController: CountingDown {
         cancelKey.disable()
         showsPanels = false
         countdown.orderOut(nil)
-        outline.orderOut(nil)
+        dim.orderOut(nil)
         continuation.resume(returning: timeIsUp)
     }
 
@@ -139,7 +140,8 @@ final class SelfTimerController: CountingDown {
     }
 
     private func place() {
-        countdown.place(CountdownPanel.frame(over: area, screen: screenFrame))
-        outline.setFrame(OutlinePanel.frame(around: area, screen: screenFrame), display: true)
+        countdown.place(CountdownPanel.frame(size: countdown.size, screen: screenFrame))
+        dim.place(screenFrame)
+        dim.hole = area
     }
 }

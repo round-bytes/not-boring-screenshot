@@ -9,11 +9,12 @@ final class LocalizationTests: XCTestCase {
         "AppEnvironment.swift": ["previous area"],  // a log's label
         "BackgroundStore.swift": ["not a preset name", "not a valid background", "Backgrounds"],
         "CaptureStore.swift": ["Captures", "Drag", "Clipboard"],
-        "DriveService.swift": [#"DriveConfig(clientId: \(), clientSecret: <redacted>, endpoints: \())"#],
-        "EditorTopBar.swift": [#"\() × \() px"#, #"\() pt"#, "%.1f pt", "I II III", "Minimize", "None"],
+        "DriveService.swift": ["Google Drive", #"DriveConfig(clientId: \(), clientSecret: <redacted>, endpoints: \())"#],
+        "EditorTopBar.swift": [#"\() × \() px"#, #"\() pt"#, "%.1f pt", "I, II, III, IV …", "I, II..", "Minimize", "None"],
         "HistoryStore.swift": ["History"],
         "Icon.swift": ["Aa"],  // letter shapes on the rounded text style icon
         "KeychainSecretStore.swift": [#"keychain status \()"#],
+        "MenuSample.swift": ["Aa"],  // letter shapes that show a size
         "MainMenu.swift": ["Not Boring Screenshot"],
         // File names do not change with the language.
         "NameTemplate.swift": [
@@ -32,7 +33,6 @@ final class LocalizationTests: XCTestCase {
         ],
         "StatusItemLook.swift": ["Not Boring Screenshot"],
         "TrimWindowController.swift": ["Trim"],  // the toolbar's identifier
-        "UploadDestination.swift": ["Google Drive", "Not Boring Cloud"],
         "AppSettings.swift": ["Desktop"],
         "WindowBackdrop.swift": ["Wallpaper"],
     ]
@@ -86,8 +86,8 @@ final class LocalizationTests: XCTestCase {
 
     /// A sentence that shows a count has its singular.
     func testACountOfOneReadsAsOne() {
-        XCTAssertEqual(String(localized: .settingsOptionSeconds(count: 1)), "1 second")
-        XCTAssertEqual(String(localized: .settingsOptionSeconds(count: 5)), "5 seconds")
+        XCTAssertEqual(String(localized: .settingsOptionSeconds(count: 1)), "1 Second")
+        XCTAssertEqual(String(localized: .settingsOptionSeconds(count: 5)), "5 Seconds")
         XCTAssertEqual(String(localized: .errorTooManyPresets(count: 1)), "There is already 1 preset. Delete it first.")
         XCTAssertEqual(String(localized: .errorTooManyPresets(count: 50)), "There are already 50 presets. Delete one first.")
     }

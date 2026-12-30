@@ -1,4 +1,3 @@
-import AVFoundation
 import SwiftUI
 
 /// Settings › Recording, in three parts.
@@ -16,44 +15,69 @@ struct RecordingPane: View {
     }
 
     private enum Sheet: String, Identifiable {
-        case clicks, keystrokes
+        case clicks, keystrokes, audio
         var id: String { rawValue }
     }
 
     @ObservedObject var settings: AppSettings
-    let microphones: MicrophoneProviding
     @StateObject private var switches: RecordingSwitches
     @State private var segment: Segment
     @State private var sheet: Sheet?
 
-    init(settings: AppSettings, switches: @autoclosure @escaping () -> RecordingSwitches, microphones: MicrophoneProviding, segment: Segment = .general) {
+    init(settings: AppSettings, switches: @autoclosure @escaping () -> RecordingSwitches, segment: Segment = .general) {
         self.settings = settings
-        self.microphones = microphones
         _switches = StateObject(wrappedValue: switches())
         _segment = State(initialValue: segment)
     }
 
+    /// The box round a part, whose name buttons stand on its upper edge.
+    private static let box = (inset: panePadding, top: CGFloat(12), height: CGFloat(355), corner: CGFloat(5))
+
     var body: some View {
-        Pane {
+        ZStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 14) {
+                switch segment {
+                case .general: general
+                case .video: video
+                case .gif: gif
+                }
+            }
+            .environment(\.paneLabelEdge, labelEdge)
+            .padding(.top, 34)
+            .padding(.bottom, panePadding)
+            .frame(maxWidth: .infinity, minHeight: Self.box.height, alignment: .topLeading)
+            .background {
+                RoundedRectangle(cornerRadius: Self.box.corner).fill(Color.primary.opacity(0.03))
+                    .overlay(RoundedRectangle(cornerRadius: Self.box.corner).strokeBorder(Color(nsColor: .separatorColor)))
+                    .padding(.horizontal, Self.box.inset)
+            }
+            .padding(.top, Self.box.top)
             Picker(String(localized: .settingsRecordingPicker), selection: $segment) {
                 ForEach(Segment.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .frame(maxWidth: .infinity)
-            PaneGap()
-            switch segment {
-            case .general: general
-            case .video: VideoRows(settings: settings, switches: switches, microphones: microphones)
-            case .gif: gif
-            }
+            .background(Color(nsColor: .windowBackgroundColor), in: Capsule())
         }
+        .padding(.top, 10)
+        .padding(.bottom, panePadding)
+        .frame(width: settingsPaneWidth, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .clicks: ClickOptionsSheet(settings: settings)
             case .keystrokes: KeystrokeOptionsSheet(settings: settings)
+            case .audio: AudioOptionsSheet(settings: settings)
             }
+        }
+    }
+
+    private var labelEdge: CGFloat {
+        switch segment {
+        case .general: 242
+        case .video: 244
+        case .gif: 227
         }
     }
 
@@ -70,27 +94,26 @@ struct RecordingPane: View {
         }
         PaneRow(String(localized: .settingsRecordingNotificationsLabel)) {
             Toggle(String(localized: .settingsRecordingHideNotifications), isOn: $settings.hideNotificationsInRecordings)
-            PaneNote(String(localized: .settingsRecordingHideNotificationsNote))
+                .help(String(localized: .settingsRecordingHideNotificationsNote))
+            // What it takes to silence them is said once it matters.
+            if settings.hideNotificationsInRecordings { PaneNote(String(localized: .settingsRecordingHideNotificationsNote)) }
         }
-        PaneGap()
         PaneRow(String(localized: .settingsCursor)) {
             Toggle(String(localized: .settingsRecordingShowCursor), isOn: $settings.showCursorInRecordings)
+            options(String(localized: .settingsRecordingClickOptions), .clicks, isOn: settings.highlightClicks) {
+                Toggle(String(localized: .settingsRecordingHighlightClicks), isOn: $settings.highlightClicks)
+            }
             Toggle(String(localized: .settingsRecordingEditPointer), isOn: $settings.editPointerLater)
                 .disabled(!settings.showCursorInRecordings)
-            PaneNote(String(localized: .settingsRecordingEditPointerNote))
-            HStack {
-                Toggle(String(localized: .settingsRecordingHighlightClicks), isOn: $settings.highlightClicks)
-                Button(String(localized: .commonOptions)) { sheet = .clicks }.accessibilityLabel(String(localized: .settingsRecordingClickOptions))
-            }
+                .help(String(localized: .settingsRecordingEditPointerNote))
         }
         PaneRow(String(localized: .settingsRecordingKeyboard)) {
-            HStack {
-                Toggle(String(localized: .settingsRecordingShowKeystrokes), isOn: Binding(get: { settings.showKeystrokes }, set: { switches.set(.inputMonitoring, $0) }))
-                Button(String(localized: .commonOptions)) { sheet = .keystrokes }.accessibilityLabel(String(localized: .settingsRecordingKeystrokeOptions))
+            options(String(localized: .settingsRecordingKeystrokeOptions), .keystrokes, isOn: settings.showKeystrokes) {
+                Toggle(String(localized: .settingsRecordingShowKeystrokes),
+                       isOn: Binding(get: { settings.showKeystrokes }, set: { switches.set(.inputMonitoring, $0) }))
             }
             RefusalNote(part: .inputMonitoring, switches: switches)
         }
-        PaneGap()
         PaneRow(String(localized: .settingsRecordingArea)) {
             Toggle(String(localized: .settingsRememberLastSelection), isOn: $settings.rememberRecordingSelection)
             Toggle(String(localized: .settingsRecordingDimScreen), isOn: $settings.dimScreenWhileRecording)
@@ -98,69 +121,68 @@ struct RecordingPane: View {
         }
     }
 
+    /// A switch with Options… beside it, for while it is on.
+    private func options(_ name: String, _ sheet: Sheet, isOn: Bool, @ViewBuilder toggle: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            toggle()
+            Button(String(localized: .commonOptions)) { self.sheet = sheet }
+                .controlSize(.small)
+                .disabled(!isOn)
+                .accessibilityLabel(name)
+        }
+        .frame(height: 20)
+    }
+
+    @ViewBuilder
+    private var video: some View {
+        PaneRow(String(localized: .settingsRecordingMaxResolution)) {
+            PanePopUp(selection: $settings.maxVideoResolution, title: \.title)
+            PaneNote(String(localized: .settingsRecordingMaxResolutionNote))
+        }
+        .padding(.top, 7)
+        PaneRow(String(localized: .settingsRecordingVideoFps)) {
+            PanePopUp(selection: $settings.videoFPS, title: \.title)
+        }
+        .padding(.top, 4)
+        PaneRow(String(localized: .settingsRecordingAudio)) {
+            Button(String(localized: .settingsRecordingAudioSettings)) { sheet = .audio }
+            Toggle(String(localized: .settingsRecordingMono), isOn: $settings.recordAudioInMono)
+        }
+        .padding(.top, 4)
+        PaneRow(String(localized: .settingsRecordingAfterRecording)) {
+            Toggle(String(localized: .settingsRecordingOpenVideoEditor), isOn: $settings.openVideoEditorAfterRecording)
+            PaneNote(String(localized: .settingsRecordingOpenVideoEditorNote))
+        }
+        .padding(.top, 8)
+    }
+
     @ViewBuilder
     private var gif: some View {
         let range = AppSettings.gifFPSRange
         PaneRow(String(localized: .settingsRecordingGifFpsLabel)) {
-            HStack(alignment: .top, spacing: 8) {
-                PaneSlider(String(localized: .settingsRecordingGifFps), value: Binding(get: { Double(settings.gifFPS) }, set: { settings.gifFPS = Int($0.rounded()) }),
-                           in: Double(range.lowerBound)...Double(range.upperBound), captions: ["\(range.lowerBound)", "\(range.upperBound)"])
+            HStack(spacing: 6) {
                 PaneNumberField(String(localized: .settingsRecordingGifFps), value: $settings.gifFPS, in: range)
+                PaneSlider(String(localized: .settingsRecordingGifFps), value: Binding(get: { Double(settings.gifFPS) }, set: { settings.gifFPS = Int($0.rounded()) }),
+                           in: Double(range.lowerBound)...Double(range.upperBound), width: 200)
             }
         }
+        .padding(.top, 5)
         PaneRow(String(localized: .settingsRecordingGifQualityLabel)) {
-            PaneSlider(String(localized: .settingsRecordingGifQuality), value: $settings.gifQuality, in: 0...1, captions: [String(localized: .commonLow), String(localized: .commonHigh)])
+            HStack(alignment: .top, spacing: 12) {
+                PaneSlider(String(localized: .settingsRecordingGifQuality), value: $settings.gifQuality, in: 0...1, step: 0.1,
+                           captions: [String(localized: .commonLow), String(localized: .commonHigh)], width: 163)
+                Toggle(String(localized: .settingsRecordingOptimizeGifs), isOn: $settings.optimizeGIFs)
+                    .controlSize(.small)
+                    .help(String(localized: .settingsRecordingOptimizeGifsNote))
+            }
+            PaneNote(String(localized: .settingsRecordingGifQualityNote))
         }
-        PaneRow(String(localized: .settingsRecordingFileSize)) {
-            Toggle(String(localized: .settingsRecordingOptimizeGifs), isOn: $settings.optimizeGIFs)
-            PaneNote(String(localized: .settingsRecordingOptimizeGifsNote))
-        }
+        .padding(.top, 8)
         PaneRow(String(localized: .settingsRecordingGifSize)) {
             PanePopUp(selection: $settings.gifSize, title: \.title)
             PaneNote(String(localized: .settingsRecordingGifSizeNote))
         }
-    }
-}
-
-/// The Video part. It looks for microphones only when it is shown.
-private struct VideoRows: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var switches: RecordingSwitches
-    let microphones: MicrophoneProviding
-    @State private var devices: [InputDevice] = []
-
-    var body: some View {
-        PaneRow(String(localized: .settingsRecordingMaxResolution)) {
-            PanePopUp(selection: $settings.maxVideoResolution, title: \.title)
-        }
-        PaneRow(String(localized: .settingsRecordingVideoFps)) {
-            PanePopUp(selection: $settings.videoFPS, title: \.title)
-        }
-        PaneGap()
-        PaneRow(String(localized: .settingsRecordingAudio)) {
-            Toggle(String(localized: .settingsRecordingComputerAudio), isOn: $settings.recordComputerAudio)
-        }
-        PaneRow(String(localized: .settingsRecordingMicrophoneLabel)) {
-            PanePopUp(selection: Binding(get: { switches.microphone(among: devices) }, set: { switches.use($0) }),
-                      options: MicrophoneChoice.options(devices))
-                .accessibilityLabel(String(localized: .settingsRecordingMicrophone))
-            RefusalNote(part: .microphone, switches: switches)
-            Toggle(String(localized: .settingsRecordingMono), isOn: $settings.recordAudioInMono)
-            Picker(String(localized: .settingsRecordingTracks), selection: $settings.recordAudioOnOneTrack) {
-                Text(String(localized: .settingsRecordingTracksSeparate)).tag(false)
-                Text(String(localized: .settingsRecordingTracksSingle)).tag(true)
-            }
-            .pickerStyle(.radioGroup)
-            .labelsHidden()
-            PaneNote(String(localized: .settingsRecordingTracksNote))
-        }
-        PaneGap()
-        PaneRow(String(localized: .settingsRecordingAfterRecording)) {
-            Toggle(String(localized: .settingsRecordingOpenVideoEditor), isOn: $settings.openVideoEditorAfterRecording)
-        }
-        .onAppear { devices = microphones.devices() }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in devices = microphones.devices() }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in devices = microphones.devices() }
+        .padding(.top, 14)
     }
 }
 

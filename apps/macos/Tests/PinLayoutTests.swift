@@ -6,13 +6,12 @@ final class PinLayoutTests: XCTestCase {
         let layout = PinLayout.controls(in: CGSize(width: 400, height: 300))
         XCTAssertEqual(layout.close, CGRect(x: 10, y: 268, width: 22, height: 22), "top left")
         XCTAssertEqual(layout.lock, CGRect(x: 368, y: 268, width: 22, height: 22), "top right")
-        XCTAssertEqual(layout.size, CGRect(x: 174, y: 268, width: 52, height: 22), "top centre, level with the buttons")
-        XCTAssertEqual(layout.drag, CGRect(x: 172, y: 10, width: 56, height: 22), "bottom centre")
+        XCTAssertEqual(layout.size, CGRect(x: 176, y: 270, width: 49, height: 18), "top centre, level with the buttons")
+        XCTAssertEqual(layout.drag, CGRect(x: 174, y: 10, width: 52, height: 22), "bottom centre")
     }
 
     func testButtonsMatchTheCardsCornerButtons() {
         XCTAssertEqual(PinLayout.buttonDiameter, ThumbnailView.cornerButtonSize)
-        XCTAssertEqual(PinLayout.inset, ThumbnailView.cornerInset)
     }
 
     func testANarrowPinDropsTheSizeReadout() {
@@ -34,11 +33,14 @@ final class PinLayoutTests: XCTestCase {
         XCTAssertNil(PinLayout.controls(in: CGSize(width: 300, height: PinLayout.minimumHeightForDrag - 1)).drag)
     }
 
-    func testATinyPinShowsNoControls() {
+    func testASmallPinCanOnlyBeClosedAndATinyOneShowsNothing() {
+        XCTAssertEqual(PinLayout.controls(in: CGSize(width: 53, height: 33)), PinLayout(close: CGRect(x: 5, y: 6, width: 22, height: 22)))
+        XCTAssertEqual(PinLayout.controls(in: CGSize(width: 60, height: 300)), PinLayout(close: CGRect(x: 5, y: 273, width: 22, height: 22)),
+                       "no room for two buttons side by side")
+        XCTAssertNil(PinLayout.controls(in: CGSize(width: 300, height: 40)).lock)
+        XCTAssertNotNil(PinLayout.controls(in: PinLayout.minimumForButtons).lock)
+        XCTAssertEqual(PinLayout.controls(in: CGSize(width: 31, height: 60)), .none)
         XCTAssertEqual(PinLayout.controls(in: CGSize(width: 8, height: 8)), .none)
-        XCTAssertEqual(PinLayout.controls(in: CGSize(width: 60, height: 300)), .none, "no room for two buttons side by side")
-        XCTAssertEqual(PinLayout.controls(in: CGSize(width: 300, height: 40)), .none)
-        XCTAssertNotNil(PinLayout.controls(in: PinLayout.minimumForButtons).close)
     }
 
     func testControlsNeverOverlapOrLeaveThePin() {

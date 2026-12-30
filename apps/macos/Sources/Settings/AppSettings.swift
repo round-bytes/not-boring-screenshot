@@ -35,8 +35,17 @@ final class AppSettings: ObservableObject {
     @Published var uploadAfterCapture: Bool { didSet { defaults.set(uploadAfterCapture, forKey: Key.uploadAfterCapture) } }
 
     // MARK: Uploads
-    @Published var uploadDestination: UploadDestinationKind {
-        didSet { defaults.set(uploadDestination.rawValue, forKey: Key.uploadDestination) }
+    /// As it is, or smaller.
+    @Published var uploadQuality: UploadQuality { didSet { defaults.set(uploadQuality.rawValue, forKey: Key.uploadQuality) } }
+    /// The link is on the clipboard before the file is sent.
+    @Published var copyLinkWhenUploadStarts: Bool { didSet { defaults.set(copyLinkWhenUploadStarts, forKey: Key.copyLinkWhenUploadStarts) } }
+    @Published var showRecentUploads: Bool { didSet { defaults.set(showRecentUploads, forKey: Key.showRecentUploads) } }
+    /// Newest first.
+    @Published var recentUploads: [RecentUpload] { didSet { defaults.set(try? JSONEncoder().encode(recentUploads), forKey: Key.recentUploads) } }
+    /// A "Capture Area & …" shortcut does only what it says, without what
+    /// After capture says.
+    @Published var ignoreAfterCaptureInActionShortcuts: Bool {
+        didSet { defaults.set(ignoreAfterCaptureInActionShortcuts, forKey: Key.ignoreAfterCaptureInActionShortcuts) }
     }
     /// The Google client ID entered in Settings; while that is empty, the one
     /// the build supplies (`NBSGoogleClientID` in Info.plist). Always without
@@ -59,8 +68,6 @@ final class AppSettings: ObservableObject {
     private let bundledGoogleClientID: String
     /// Google Drive uploads are readable by anyone with the link.
     @Published var sharePublicly: Bool { didSet { defaults.set(sharePublicly, forKey: Key.sharePublicly) } }
-    /// The address of the Not Boring Cloud server; empty when there is none.
-    @Published var cloudServerURL: String { didSet { defaults.set(cloudServerURL, forKey: Key.cloudServerURL) } }
     /// Ignored while cloud upload is unavailable.
     @Published var uploadAfterRecording: Bool { didSet { defaults.set(uploadAfterRecording, forKey: Key.uploadAfterRecording) } }
 
@@ -107,6 +114,8 @@ final class AppSettings: ObservableObject {
     @Published var nameTemplate: String { didSet { defaults.set(nameTemplate, forKey: Key.nameTemplate) } }
     /// The date and time in a name are of UTC, not of this Mac's time zone.
     @Published var usesUTCInNames: Bool { didSet { defaults.set(usesUTCInNames, forKey: Key.usesUTCInNames) } }
+    /// A name leaves out what other systems refuse in one.
+    @Published var removesIllegalCharacters: Bool { didSet { defaults.set(removesIllegalCharacters, forKey: Key.removesIllegalCharacters) } }
     var nameTimeZone: TimeZone { usesUTCInNames ? .gmt : .current }
     /// What the Mac plays and the microphone become one track when both were recorded.
     @Published var recordAudioOnOneTrack: Bool { didSet { defaults.set(recordAudioOnOneTrack, forKey: Key.recordAudioOnOneTrack) } }
@@ -151,7 +160,7 @@ final class AppSettings: ObservableObject {
     @Published var highlightClicks: Bool { didSet { defaults.set(highlightClicks, forKey: Key.highlightClicks) } }
     @Published var clickStyle: ClickStyle {
         didSet {
-            defaults.set(clickStyle.colorHex, forKey: Key.clickColor)
+            defaults.set(clickStyle.color.rawValue, forKey: Key.clickColor)
             defaults.set(Double(clickStyle.size), forKey: Key.clickSize)
             defaults.set(clickStyle.isFilled, forKey: Key.clickFilled)
             defaults.set(clickStyle.isAnimated, forKey: Key.clickAnimated)
@@ -172,15 +181,10 @@ final class AppSettings: ObservableObject {
     @Published var cameraDeviceID: String? { didSet { defaults.set(cameraDeviceID, forKey: Key.cameraDeviceID) } }
     @Published var cameraSize: CameraSize { didSet { defaults.set(cameraSize.rawValue, forKey: Key.cameraSize) } }
     @Published var cameraShape: CameraShape { didSet { defaults.set(cameraShape.rawValue, forKey: Key.cameraShape) } }
-    /// Banners that arrive meanwhile are left out of the picture.
-    /// Whether links and scripts may drive the app. Off until it is wanted.
-    /// Not Boring Cloud only; Google Drive links have no expiry to set.
-    @Published var cloudLinkExpiry: LinkExpiry { didSet { defaults.set(cloudLinkExpiry.rawValue, forKey: Key.cloudLinkExpiry) } }
-    /// Set while a link password is kept, so an upload can fail instead of
-    /// going out open when the Keychain does not give the password up.
-    @Published var cloudLinkHasPassword: Bool { didSet { defaults.set(cloudLinkHasPassword, forKey: Key.cloudLinkHasPassword) } }
     @Published var editPointerLater: Bool { didSet { defaults.set(editPointerLater, forKey: Key.editPointerLater) } }
+    /// Whether links and scripts may drive the app. Off until it is wanted.
     @Published var urlAPIEnabled: Bool { didSet { defaults.set(urlAPIEnabled, forKey: Key.urlAPIEnabled) } }
+    /// Banners that arrive meanwhile are left out of the picture.
     @Published var hideNotificationsInRecordings: Bool {
         didSet { defaults.set(hideNotificationsInRecordings, forKey: Key.hideNotificationsInRecordings) }
     }
@@ -195,7 +199,7 @@ final class AppSettings: ObservableObject {
             defaults.set(allowed, forKey: Key.gifFPS)
         }
     }
-    static let gifFPSRange = 5...30
+    static let gifFPSRange = 5...60
     /// 0 is the smallest file, 1 the best picture.
     @Published var gifQuality: Double { didSet { defaults.set(gifQuality, forKey: Key.gifQuality) } }
     @Published var optimizeGIFs: Bool { didSet { defaults.set(optimizeGIFs, forKey: Key.optimizeGIFs) } }
@@ -314,14 +318,17 @@ final class AppSettings: ObservableObject {
         annotateAfterCapture = defaults.bool(forKey: Key.annotateAfterCapture, default: false)
         pinAfterCapture = defaults.bool(forKey: Key.pinAfterCapture, default: false)
         uploadAfterCapture = defaults.bool(forKey: Key.uploadAfterCapture, default: false)
-        uploadDestination = defaults.value(forKey: Key.uploadDestination, default: UploadDestinationKind.googleDrive)
+        uploadQuality = defaults.value(forKey: Key.uploadQuality, default: UploadQuality.original)
+        copyLinkWhenUploadStarts = defaults.bool(forKey: Key.copyLinkWhenUploadStarts, default: false)
+        showRecentUploads = defaults.bool(forKey: Key.showRecentUploads, default: true)
+        recentUploads = defaults.data(forKey: Key.recentUploads).flatMap { try? JSONDecoder().decode([RecentUpload].self, from: $0) } ?? []
+        ignoreAfterCaptureInActionShortcuts = defaults.bool(forKey: Key.ignoreAfterCaptureInActionShortcuts, default: true)
         enteredGoogleClientID = defaults.string(forKey: Key.googleClientID) ?? ""
         bundledGoogleClientID = (bundle.object(forInfoDictionaryKey: Self.bundledGoogleClientIDKey) as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         sharePublicly = defaults.bool(forKey: Key.sharePublicly, default: true)
-        cloudServerURL = defaults.string(forKey: Key.cloudServerURL) ?? ""
         uploadAfterRecording = defaults.bool(forKey: Key.uploadAfterRecording, default: false)
-        hideDesktopIconsWhileCapturing = defaults.bool(forKey: Key.hideDesktopIconsWhileCapturing, default: true)
+        hideDesktopIconsWhileCapturing = defaults.bool(forKey: Key.hideDesktopIconsWhileCapturing, default: false)
         desktopCover = defaults.value(forKey: Key.desktopCover, default: DesktopCover.wallpaper)
         desktopCoverImage = defaults.string(forKey: Key.desktopCoverImage).map { URL(fileURLWithPath: $0) }
         desktopCoverColor = defaults.string(forKey: Key.desktopCoverColor).flatMap { HexColor.color($0) == nil ? nil : $0 } ?? "#1E1E1E"
@@ -347,6 +354,7 @@ final class AppSettings: ObservableObject {
         retinaSuffix = defaults.bool(forKey: Key.retinaSuffix, default: true)
         nameTemplate = defaults.string(forKey: Key.nameTemplate) ?? NameTemplate.standard.pattern
         usesUTCInNames = defaults.bool(forKey: Key.usesUTCInNames)
+        removesIllegalCharacters = defaults.bool(forKey: Key.removesIllegalCharacters, default: true)
         recordAudioOnOneTrack = defaults.bool(forKey: Key.recordAudioOnOneTrack)
         nameCounter = defaults.int(forKey: Key.nameCounter, default: 1, in: 0...Int.max)
         askForNameAfterCapture = defaults.bool(forKey: Key.askForNameAfterCapture, default: false)
@@ -370,7 +378,7 @@ final class AppSettings: ObservableObject {
         showCursorInRecordings = defaults.bool(forKey: Key.showCursorInRecordings, default: true)
         highlightClicks = defaults.bool(forKey: Key.highlightClicks, default: false)
         let ring = ClickStyle()
-        clickStyle = ClickStyle(colorHex: defaults.string(forKey: Key.clickColor).flatMap { HexColor.color($0) == nil ? nil : $0 } ?? ring.colorHex,
+        clickStyle = ClickStyle(color: defaults.value(forKey: Key.clickColor, default: ring.color),
                                 size: defaults.double(forKey: Key.clickSize, default: ring.size, in: ClickStyle.sizes),
                                 isFilled: defaults.bool(forKey: Key.clickFilled, default: ring.isFilled),
                                 isAnimated: defaults.bool(forKey: Key.clickAnimated, default: ring.isAnimated))
@@ -378,14 +386,12 @@ final class AppSettings: ObservableObject {
         keystrokeStyle = KeystrokeStyle(onlyShortcuts: defaults.bool(forKey: Key.keystrokesOnlyShortcuts, default: true),
                                         position: defaults.value(forKey: Key.keystrokePosition, default: KeystrokePosition.bottomCenter),
                                         size: defaults.value(forKey: Key.keystrokeSize, default: KeystrokeSize.medium),
-                                        theme: defaults.value(forKey: Key.keystrokeTheme, default: KeystrokeTheme.automatic),
+                                        theme: defaults.value(forKey: Key.keystrokeTheme, default: KeystrokeTheme.dark),
                                         blursBackground: defaults.bool(forKey: Key.keystrokeBlur, default: true))
         showCamera = defaults.bool(forKey: Key.showCamera, default: false)
         cameraDeviceID = defaults.string(forKey: Key.cameraDeviceID)
         cameraSize = defaults.value(forKey: Key.cameraSize, default: CameraSize.medium)
         cameraShape = defaults.value(forKey: Key.cameraShape, default: CameraShape.circle)
-        cloudLinkExpiry = defaults.value(forKey: Key.cloudLinkExpiry, default: LinkExpiry.never)
-        cloudLinkHasPassword = defaults.bool(forKey: Key.cloudLinkHasPassword)
         editPointerLater = defaults.bool(forKey: Key.editPointerLater)
         urlAPIEnabled = defaults.bool(forKey: Key.urlAPIEnabled, default: false)
         hideNotificationsInRecordings = defaults.bool(forKey: Key.hideNotificationsInRecordings, default: false)
@@ -463,6 +469,12 @@ final class AppSettings: ObservableObject {
         return t <= 0.5 ? CGFloat(24 + (64 - 24) * (t / 0.5)) : CGFloat(64 + (128 - 64) * ((t - 0.5) / 0.5))
     }
 
+    /// The padding on a slider of seven stops with the default on the third.
+    var windowPaddingStop: Double {
+        get { windowPadding <= 0.5 ? windowPadding * 4 : 2 + (windowPadding - 0.5) * 8 }
+        set { windowPadding = newValue <= 2 ? newValue / 4 : 0.5 + (newValue - 2) / 8 }
+    }
+
     /// The five overlay sizes as factors of the standard card size.
     static let overlayScales: [CGFloat] = [0.7, 0.85, 1.0, 1.2, 1.4]
 
@@ -507,10 +519,13 @@ final class AppSettings: ObservableObject {
         static let annotateAfterCapture = "annotateAfterCapture"
         static let pinAfterCapture = "pinAfterCapture"
         static let uploadAfterCapture = "uploadAfterCapture"
-        static let uploadDestination = "uploadDestination"
+        static let uploadQuality = "uploadQuality"
+        static let copyLinkWhenUploadStarts = "copyLinkWhenUploadStarts"
+        static let showRecentUploads = "showRecentUploads"
+        static let recentUploads = "recentUploads"
+        static let ignoreAfterCaptureInActionShortcuts = "ignoreAfterCaptureInActionShortcuts"
         static let googleClientID = "googleClientID"
         static let sharePublicly = "sharePublicly"
-        static let cloudServerURL = "cloudServerURL"
         static let uploadAfterRecording = "uploadAfterRecording"
         static let hideDesktopIconsWhileCapturing = "hideDesktopIconsWhileCapturing"
         static let desktopCover = "desktopCover"
@@ -538,6 +553,7 @@ final class AppSettings: ObservableObject {
         static let retinaSuffix = "retinaSuffix"
         static let nameTemplate = "nameTemplate"
         static let usesUTCInNames = "usesUTCInNames"
+        static let removesIllegalCharacters = "removesIllegalCharacters"
         static let recordAudioOnOneTrack = "recordAudioOnOneTrack"
         static let nameCounter = "nameCounter"
         static let askForNameAfterCapture = "askForNameAfterCapture"
@@ -574,8 +590,6 @@ final class AppSettings: ObservableObject {
         static let clickAnimated = "clickAnimated"
         static let keystrokeSize = "keystrokeSize"
         static let keystrokeTheme = "keystrokeTheme"
-        static let cloudLinkExpiry = "cloudLinkExpiry"
-        static let cloudLinkHasPassword = "cloudLinkHasPassword"
         static let editPointerLater = "editPointerLater"
         static let urlAPIEnabled = "urlAPIEnabled"
         static let hideNotificationsInRecordings = "hideNotificationsInRecordings"

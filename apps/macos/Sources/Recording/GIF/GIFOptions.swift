@@ -28,5 +28,9 @@ enum GIFSize: String, CaseIterable {
     /// nil keeps the recording's own width.
     var maxWidth: Int? { Int(rawValue.dropFirst()) }
 
-    var title: String { maxWidth.map { String(localized: .recordingWidthByAuto(width: String($0))) } ?? String(localized: .settingsOptionOriginal) }
+    var title: String {
+        guard let maxWidth else { return String(localized: .settingsOptionOriginal) }
+        let size = String(localized: .recordingWidthByAuto(width: String(maxWidth)))
+        return self == .w800 ? String(localized: .settingsOptionUsual(name: size)) : size
+    }
 }

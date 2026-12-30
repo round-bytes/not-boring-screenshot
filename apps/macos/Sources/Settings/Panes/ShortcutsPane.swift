@@ -34,35 +34,38 @@ struct ShortcutsPane: View {
     @State private var confirmsRestore = false
     @State private var systemHoldsKeys = false
 
-    static let listHeight: CGFloat = 420
+    static let listHeight: CGFloat = 570
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Form {
-                ForEach(ShortcutCatalogue.groups(isCloudAvailable: isCloudAvailable), id: \.title) { group in
-                    Section(group.title) {
-                        ForEach(Array(group.rows.enumerated()), id: \.offset) { _, row in
-                            LabeledContent(row.title) { recorder(for: row) }
+        VStack(spacing: 15) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(Array(ShortcutCatalogue.groups(isCloudAvailable: isCloudAvailable).enumerated()), id: \.element.title) { index, group in
+                        Section {
+                            // The first group begins with the other shade.
+                            rows(of: group, shadesFirst: index > 0)
+                            Color.clear.frame(height: 20)
+                        } header: {
+                            GroupHeading(group: group)
                         }
                     }
                 }
             }
-            .formStyle(.grouped)
             .frame(height: listHeight)
+            .overlay(Rectangle().strokeBorder(Color(nsColor: .separatorColor)))
 
-            HStack(alignment: .top) {
-                PaneNote(String(localized: .settingsShortcutsSystemNote))
-                Spacer(minLength: 16)
-                VStack(alignment: .trailing, spacing: 6) {
-                    if let takeSystemKeys {
-                        Button(String(localized: .settingsShortcutsUseSystem)) { systemHoldsKeys = !takeSystemKeys() }
-                    }
-                    Button(String(localized: .settingsShortcutsRestoreEllipsis)) { confirmsRestore = true }
+            HStack(spacing: 12) {
+                if let settings { IgnoreAfterCapture(settings: settings) }
+                Spacer()
+                if let takeSystemKeys {
+                    Button(String(localized: .settingsShortcutsUseSystem)) { systemHoldsKeys = !takeSystemKeys() }
                 }
+                Button(String(localized: .settingsShortcutsRestore)) { confirmsRestore = true }
             }
-            .padding(.horizontal, 20)
         }
-        .padding(.bottom, 20)
+        .padding(.horizontal, panePadding)
+        .padding(.top, 12)
+        .padding(.bottom, panePadding)
         .frame(width: settingsPaneWidth, alignment: .topLeading)
         .alert(String(localized: .settingsShortcutsRestoreQuestion), isPresented: $confirmsRestore) {
             Button(String(localized: .settingsShortcutsRestore), role: .destructive) {
@@ -82,11 +85,29 @@ struct ShortcutsPane: View {
         }
     }
 
+    private func rows(of group: ShortcutGroup, shadesFirst: Bool) -> some View {
+        // Titles, since the list is lazy: numbers would repeat in every group.
+        ForEach(Array(group.rows.enumerated()), id: \.element.title) { index, row in
+            VStack(spacing: 0) {
+                HStack {
+                    Text(String(localized: .settingsShortcutsRowLabel(name: row.title))).font(.system(size: 12.5))
+                    Spacer()
+                    recorder(for: row).frame(width: RecorderPlate.size.width, height: RecorderPlate.size.height)
+                }
+                .padding(.leading, 47)
+                .padding(.trailing, 48)
+                .frame(height: 38)
+                .background(Color.primary.opacity(index.isMultiple(of: 2) == shadesFirst ? 0.05 : 0))
+                Divider()
+            }
+        }
+    }
+
     @ViewBuilder
     private func recorder(for row: ShortcutRow) -> some View {
         switch row {
-        case .global(let name, _):
-            KeyboardShortcuts.Recorder(for: name)
+        case .global(let name, let title):
+            GlobalShortcutRecorder(name: name, title: title)
         case .editor(let command):
             LocalShortcutRecorder(store: editorShortcuts, command: command)
         case .recording(let command):
@@ -94,5 +115,37 @@ struct ShortcutsPane: View {
         case .scrolling(let command):
             LocalShortcutRecorder(store: scrollingShortcuts, command: command)
         }
+    }
+}
+
+/// Whether a "Capture Area & …" shortcut does only what it says.
+private struct IgnoreAfterCapture: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        Toggle(String(localized: .settingsShortcutsIgnoreAfterCapture), isOn: $settings.ignoreAfterCaptureInActionShortcuts)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 260, alignment: .leading)
+    }
+}
+
+/// A group's emoji and name, which stay at the top while its rows go by.
+private struct GroupHeading: View {
+    let group: ShortcutGroup
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 9) {
+                Text(verbatim: group.emoji).font(.system(size: 17)).frame(width: 20).accessibilityHidden(true)
+                Text(group.title).font(.system(size: 15, weight: .semibold))
+                Spacer()
+            }
+            .padding(.leading, 18)
+            .padding(.top, 8)
+            .frame(height: 52)
+            Divider()
+        }
+        .background(.bar)
+        .accessibilityAddTraits(.isHeader)
     }
 }

@@ -39,9 +39,10 @@ final class Flag: @unchecked Sendable {
 /// the network or the Keychain.
 @MainActor
 final class FakeDestination: UploadDestination {
-    nonisolated let kind: UploadDestinationKind
     var ready = true
     var progressSteps: [Double] = []
+    /// Known before the first byte is sent.
+    var earlyLink: String?
     var result: Result<UploadedFile, Error> = .success(UploadedFile(link: "https://example.com/s/one", isPublic: true))
     /// `isReady()` waits for it.
     let readiness = UploadGate(open: true)
@@ -62,8 +63,6 @@ final class FakeDestination: UploadDestination {
     /// The upload's task was cancelled while it was held.
     let sawCancel = Flag()
 
-    init(_ kind: UploadDestinationKind = .googleDrive) { self.kind = kind }
-
     func isReady() async -> Bool {
         readinessCount += 1
         onReadinessAsked?()
@@ -80,9 +79,10 @@ final class FakeDestination: UploadDestination {
         lastToken = cancel
         fileWasThere.append(FileManager.default.fileExists(atPath: file.url.path))
         // As the core does: from another thread, before the call returns.
-        let steps = progressSteps
+        let steps = progressSteps, early = earlyLink
         await withCheckedContinuation { reported in
             DispatchQueue.global().async {
+                if let early { file.onLink?(early) }
                 steps.forEach(progress)
                 reported.resume()
             }
@@ -111,7 +111,6 @@ final class UploadCoordinatorTests: XCTestCase {
     private var actions: CaptureActions!
     private var store: CaptureStore!
     private var fake: FakeDestination!
-    private var cloud: FakeDestination!
     private var coordinator: UploadCoordinator!
     private var statuses: [CardStatus] = []
     private var statusIDs: [UUID] = []
@@ -126,14 +125,13 @@ final class UploadCoordinatorTests: XCTestCase {
         pb = makeTestPasteboard()
         actions = CaptureActions(settings: settings, pasteboard: pb, savePanel: FakeSavePanel())
         store = CaptureStore(root: tmp.appendingPathComponent("Captures"))
-        fake = FakeDestination(.googleDrive)
-        cloud = FakeDestination(.notBoringCloud)
+        fake = FakeDestination()
         statuses = []
         statusIDs = []
         settingsOpened = 0
         gifsBeingMade = []
         coordinator = UploadCoordinator(
-            destination: { [unowned self] in settings.uploadDestination == .googleDrive ? fake : cloud },
+            destination: fake,
             settings: settings, pasteboard: pb,
             setStatus: { [unowned self] status, id in statuses.append(status); statusIDs.append(id) },
             showCloudSettings: { [unowned self] in settingsOpened += 1 },
@@ -141,10 +139,8 @@ final class UploadCoordinatorTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for destination in [fake, cloud].compactMap({ $0 }) {
-            destination.readiness.open()
-            destination.finish.open()
-        }
+        fake?.readiness.open()
+        fake?.finish.open()
         await coordinator?.settled()
         coordinator = nil
         pb.releaseGlobally()
@@ -240,6 +236,86 @@ final class UploadCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.isUploading(capture.id))
     }
 
+    // MARK: Link first
+
+    /// The link is on the clipboard while the file is still being sent, and
+    /// what was copied meanwhile is left alone.
+    func testTheLinkIsCopiedWhenTheUploadStarts() async throws {
+        settings.copyLinkWhenUploadStarts = true
+        var told = 0
+        coordinator.onEarlyLink = { told += 1 }
+        fake.earlyLink = link; fake.result = .success(UploadedFile(link: link, isPublic: true)); fake.progressSteps = [0.5]
+        fake.finish.close()
+        coordinator.upload(try screenshot())
+        await untilHeld(fake)
+        try await reportLate(0.6, through: fake.lastProgress)
+        XCTAssertEqual(pb.string(forType: .string), link); XCTAssertEqual(told, 1)
+        pb.clearContents(); pb.setString("copied since", forType: .string)
+        fake.finish.open()
+        await coordinator.settled()
+        XCTAssertEqual(pb.string(forType: .string), "copied since")
+        XCTAssertEqual(statuses.last, .done(link: link, isPublic: true))
+    }
+
+    func testALinkThatWillNotOpenIsTakenBack() async throws {
+        settings.copyLinkWhenUploadStarts = true
+        fake.earlyLink = link; fake.result = .failure(CloudError.Network("gone")); fake.progressSteps = [0.5]
+        fake.finish.close()
+        coordinator.upload(try screenshot())
+        await untilHeld(fake)
+        try await reportLate(0.6, through: fake.lastProgress)
+        XCTAssertEqual(pb.string(forType: .string), link)
+        fake.finish.open()
+        await coordinator.settled()
+        XCTAssertNil(pb.string(forType: .string), "after a failure")
+        fake.finish.close()
+        let other = try screenshot()
+        coordinator.upload(other)
+        await untilHeld(fake)
+        try await reportLate(0.6, through: fake.lastProgress)
+        XCTAssertEqual(pb.string(forType: .string), link)
+        coordinator.cancel(id: other.id)
+        XCTAssertNil(pb.string(forType: .string), "after a cancel")
+        XCTAssertEqual(settings.recentUploads, [])
+    }
+
+    func testTheLinkIsNotAskedForEarlyByDefault() async throws {
+        await uploadToTheEnd(try screenshot())
+        XCTAssertNil(fake.lastFile?.onLink)
+    }
+
+    // MARK: Quality and the list
+
+    func testAnOptimizedScreenshotGoesUpAsAWebPOnlyWhenThatIsSmaller() async throws {
+        settings.uploadQuality = .optimized
+        let capture = try screenshot(saved: "Large.png")
+        // Far larger than the same picture as WebP.
+        var bytes = try Data(contentsOf: capture.fileURL); bytes.append(Data(count: 200_000))
+        try bytes.write(to: try XCTUnwrap(capture.savedURL)); try bytes.write(to: capture.fileURL)
+        await uploadToTheEnd(capture)
+        let file = try XCTUnwrap(fake.lastFile)
+        XCTAssertEqual(file.name, "Large.webp"); XCTAssertEqual(file.mimeType, "image/webp")
+        XCTAssertEqual(fake.fileWasThere, [true, true])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path), "removed afterwards")
+        let tiny = tmp.appendingPathComponent("tiny.png")
+        try ImageFileWriter.writePNG(makeTestImage(width: 1, height: 1), scale: 1, to: tiny)
+        await uploadToTheEnd(Capture(id: UUID(), fileURL: tiny, pixelSize: CGSize(width: 1, height: 1), scale: 1, kind: .area, screenRect: nil,
+                                     displayID: CGMainDisplayID(), createdAt: Date(), savedURL: nil))
+        XCTAssertNotNil(fake.lastFile)
+        await uploadToTheEnd(try recording(.video))
+        XCTAssertEqual(fake.lastFile?.mimeType, "video/mp4", "a recording goes as it is")
+    }
+
+    func testUploadsAreListedNewestFirst() async throws {
+        for number in 1...7 {
+            fake.result = .success(UploadedFile(link: "https://example.com/\(number)", isPublic: true))
+            await uploadToTheEnd(try screenshot(saved: "\(number).png"))
+        }
+        XCTAssertEqual(settings.recentUploads.map(\.name), ["7.png", "6.png", "5.png", "4.png", "3.png"])
+        XCTAssertEqual(AppSettings(defaults: UserDefaults(suiteName: suiteName)!).recentUploads, settings.recentUploads, "kept")
+        XCTAssertEqual(settings.recentUploads[2].added(to: settings.recentUploads).map(\.name), ["5.png", "7.png", "6.png", "4.png", "3.png"])
+    }
+
     func testPrivateResultIsReportedAsPrivate() async throws {
         fake.result = .success(UploadedFile(link: link, isPublic: false))
         await uploadToTheEnd(try screenshot())
@@ -262,12 +338,6 @@ final class UploadCoordinatorTests: XCTestCase {
         await uploadToTheEnd(try screenshot())
         XCTAssertEqual(statuses.last, .failed("Google Drive needs to be reconnected"))
         XCTAssertEqual(settingsOpened, 1)
-
-        settings.uploadDestination = .notBoringCloud
-        cloud.result = .failure(CloudError.ReconnectRequired)
-        await uploadToTheEnd(try screenshot())
-        XCTAssertEqual(statuses.last, .failed("Not Boring Cloud needs to be reconnected"))
-        XCTAssertEqual(settingsOpened, 2)
     }
 
     func testARejectedClientFailsAsAReconnectDoes() async throws {
@@ -275,15 +345,13 @@ final class UploadCoordinatorTests: XCTestCase {
         await uploadToTheEnd(try screenshot())
         XCTAssertEqual(statuses.last, .failed("Google Drive needs to be reconnected"))
         XCTAssertEqual(settingsOpened, 1, "Settings opens, where the client ID and secret are")
-        XCTAssertEqual(UploadCoordinator.failure(for: CloudError.ClientRejected, from: .googleDrive).message,
-                       UploadCoordinator.failure(for: CloudError.ReconnectRequired, from: .googleDrive).message)
+        XCTAssertEqual(UploadCoordinator.failure(for: CloudError.ClientRejected).message,
+                       UploadCoordinator.failure(for: CloudError.ReconnectRequired).message)
     }
 
     func testEachRefusalHasItsOwnMessage() async throws {
         let cases: [(Error, String)] = [
             (CloudError.QuotaExceeded, "Google Drive is full."),
-            (CloudError.TooLarge, "Too large for this server."),
-            (CloudError.UnsupportedType, "This server does not take this kind of file."),
             (CloudError.Network("dns lookup failed for a host"), "No connection. Try again."),
             (CloudError.Server(status: 500, message: "a payload that is never shown"), "Upload failed."),
             (CloudError.Io("a path that is never shown"), "Upload failed."),
@@ -435,7 +503,7 @@ final class UploadCoordinatorTests: XCTestCase {
     func testProgressArrivesOnTheMainThread() async throws {
         var onMain: [Bool] = []
         let capture = try screenshot()
-        coordinator = UploadCoordinator(destination: { [unowned self] in fake }, settings: settings, pasteboard: pb,
+        coordinator = UploadCoordinator(destination: fake, settings: settings, pasteboard: pb,
                                         setStatus: { _, _ in onMain.append(Thread.isMainThread) }, showCloudSettings: {},
                                         actions: actions, store: store)
         fake.progressSteps = [0.2, 0.4]
@@ -521,15 +589,6 @@ final class UploadCoordinatorTests: XCTestCase {
         XCTAssertNotEqual(copy.deletingLastPathComponent(), file.url.deletingLastPathComponent(), "a folder per upload")
     }
 
-    func testTheChosenDestinationIsAskedEachTime() async throws {
-        settings.uploadDestination = .googleDrive
-        await uploadToTheEnd(try screenshot())
-        settings.uploadDestination = .notBoringCloud
-        await uploadToTheEnd(try screenshot())
-        XCTAssertEqual([fake.uploadCount, cloud.uploadCount], [1, 1])
-        XCTAssertEqual([fake.readinessCount, cloud.readinessCount], [1, 1])
-    }
-
     func testAGifStillBeingMadeIsNotUploaded() async throws {
         let movie = try recording(.video)
         gifsBeingMade = [movie.id]
@@ -544,6 +603,6 @@ final class UploadCoordinatorTests: XCTestCase {
     }
 
     func testNothingIsAskedOfADestinationUntilSomeoneUploads() {
-        XCTAssertEqual([fake.readinessCount, cloud.readinessCount, fake.uploadCount, cloud.uploadCount], [0, 0, 0, 0])
+        XCTAssertEqual([fake.readinessCount, fake.uploadCount], [0, 0])
     }
 }

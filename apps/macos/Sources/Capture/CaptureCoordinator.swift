@@ -128,10 +128,10 @@ final class CaptureCoordinator {
     /// The height of a display's camera housing, in points.
     private let notchInset: @MainActor (CGDirectDisplayID) -> CGFloat
     var onSaved: ((Capture) -> Void)?
-    /// Called when a capture was saved, copied or both and nothing on screen
-    /// shows it: where the file went, and whether the copy worked (nil: none
-    /// was wanted).
-    var onUnseen: ((_ file: URL?, _ copied: Bool?) -> Void)?
+    /// The window in front as a capture begins, for the capture's name.
+    var frontWindow: () -> CaptureSource? = { nil }
+    /// Of the capture being taken.
+    private var source: CaptureSource?
 
     init(capturer: ScreenCapturer, permission: ScreenCapturePermission, permissionUI: PermissionPresenting,
          selection: SelectionProviding, presenter: CaptureDestinations, errors: ErrorPresenting,
@@ -275,6 +275,7 @@ final class CaptureCoordinator {
                 lastSelections.remember(rect, display: displayID, screenFrame: screenFrame)
                 return (image, rect, displayID, copyOnly, !flags.contains(.shift))
             case let .window(window):
+                source = CaptureSource(window: window)
                 return (try await takeWindow(window, flags: flags, frozen: frozen), nil, currentDisplay().id, copyOnly,
                         !flags.contains(.shift))
             }
@@ -523,6 +524,7 @@ final class CaptureCoordinator {
             permissionUI.showPermissions()
             return
         }
+        source = frontWindow()
         do {
             try await capture()
         } catch CaptureError.permissionDenied {
@@ -559,7 +561,7 @@ final class CaptureCoordinator {
             return (processed.image, processed.scale)
         }.value
         return Capture(id: id, fileURL: url, pixelSize: CGSize(width: image.width, height: image.height), scale: scale,
-                       kind: kind, screenRect: screenRect, displayID: displayID, createdAt: Date(), savedURL: nil)
+                       kind: kind, screenRect: screenRect, displayID: displayID, createdAt: Date(), savedURL: nil, source: source)
     }
 
     /// The window capture centred on the wallpaper behind it, with the
@@ -608,6 +610,7 @@ final class CaptureCoordinator {
         switch disposition {
         case .settings: wanted = AfterCaptureAction.checked(in: settings, isCloudAvailable: cloud)
         case .only(let action): wanted = [action]
+        case .also(let action): wanted = AfterCaptureAction.checked(in: settings, isCloudAvailable: cloud).union([action])
         }
         var capture = capture
         // One that is only copied has no use for a name.

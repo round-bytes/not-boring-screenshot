@@ -256,7 +256,7 @@ final class ShortcutsTests: XCTestCase {
             ["Hide/Show Overlays", "Save All Overlays", "Close All Overlays"],
             ["Choose and Pin an Image", "Toggle Pins Visibility", "Close All Pins", "Pin Last Screenshot"],
             ["Open File", "Open From Clipboard", "Annotate Last Screenshot", "Copy Object to Clipboard", "Duplicate Object", "Save",
-             "Save as", "Copy Screenshot to Clipboard", "Upload to Cloud", "Print", "Pin to the Screen", "Add New Screenshot"],
+             "Save as", "Copy Screenshot to Clipboard", "Upload to Cloud", "Print", "Pin to the Screen", "Add New Screenshot", "Add Screenshot From File"],
             ["Increase Tool Size", "Decrease Tool Size", "Background Tool", "Move Tool", "Crop Tool", "Draw Tool", "Highlighter Tool", "Line Tool",
              "Text Tool", "Arrow Tool", "Counter Tool", "Ellipse Tool", "Redaction Tool", "Spotlight Tool", "Rectangle Tool",
              "Filled Rectangle Tool"],
@@ -287,7 +287,7 @@ final class ShortcutsTests: XCTestCase {
             case .item(let item): return item.shortcut.map { [$0] } ?? []
             case .submenu(_, _, let children):
                 return children.compactMap { if case .item(let item) = $0 { return item.shortcut } else { return nil } }
-            case .separator: return []
+            case .separator, .recentUploads: return []
             }
         }
         for name in [KeyboardShortcuts.Name.restoreLastCapture, .closeAllOverlays, .togglePins, .closeAllPins,
@@ -298,13 +298,21 @@ final class ShortcutsTests: XCTestCase {
 
     // MARK: Global actions
 
+    func testAnActionShortcutLeavesTheAfterCaptureActionsOutUnlessAskedToRunThem() {
+        let suite = "ShortcutsTests.\(UUID().uuidString)", settings = AppSettings(defaults: UserDefaults(suiteName: suite)!)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        XCTAssertEqual(CaptureDisposition.shortcut(.copy, settings: settings), .only(.copy))
+        settings.ignoreAfterCaptureInActionShortcuts = false
+        XCTAssertEqual(CaptureDisposition.shortcut(.copy, settings: settings), .also(.copy))
+    }
+
     func testCaptureAreaAndSaveUsesOnlyDisposition() {
-        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaCopy.areaDisposition, .only(.copy))
-        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaSave.areaDisposition, .only(.save))
-        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaUpload.areaDisposition, .only(.upload))
-        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaAnnotate.areaDisposition, .only(.annotate))
-        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaPin.areaDisposition, .only(.pin))
-        XCTAssertNil(KeyboardShortcuts.Name.captureArea.areaDisposition)
+        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaCopy.areaAction, .copy)
+        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaSave.areaAction, .save)
+        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaUpload.areaAction, .upload)
+        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaAnnotate.areaAction, .annotate)
+        XCTAssertEqual(KeyboardShortcuts.Name.captureAreaPin.areaAction, .pin)
+        XCTAssertNil(KeyboardShortcuts.Name.captureArea.areaAction)
         for name in [KeyboardShortcuts.Name.captureAreaCopy, .captureAreaSave, .captureAreaAnnotate, .captureAreaPin] {
             XCTAssertTrue(KeyboardShortcuts.Name.captureNames.contains(name), "\(name.rawValue) gets a Control variant")
         }
@@ -392,12 +400,12 @@ final class ShortcutsTests: XCTestCase {
         XCTAssertEqual(controller.toolTip(for: .ellipse), "Ellipse (O)", "tooltips follow the store")
         XCTAssertFalse(controller.handleShortcut(keyEvent("e")), "E is free now")
         XCTAssertTrue(controller.handleShortcut(keyEvent("=")))
-        XCTAssertEqual(controller.editor.style().strokeWidth, 6, "= steps the size up")
+        XCTAssertEqual(controller.editor.style().strokeWidth, 10, "= steps the size up")
         XCTAssertTrue(controller.handleShortcut(keyEvent("-")))
         XCTAssertTrue(controller.handleShortcut(keyEvent("-")))
         XCTAssertTrue(controller.handleShortcut(keyEvent("-")))
         XCTAssertTrue(controller.handleShortcut(keyEvent("-")))
-        XCTAssertEqual(controller.editor.style().strokeWidth, 2, "and clamps at the smallest")
+        XCTAssertEqual(controller.editor.style().strokeWidth, 1, "and clamps at the smallest")
     }
 
     func testCopyObjectAndPasteAnAnnotation() throws {
@@ -441,5 +449,43 @@ final class ShortcutsTests: XCTestCase {
         }
         XCTAssertTrue(controller.handleShortcut(keyEvent("p", .command)))
         wait(for: [printed], timeout: 5)
+    }
+
+    /// A press beside the words of a plate begins listening too.
+    @MainActor
+    func testAPressOnThePlateBeginsRecording() throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 60), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let field = LocalShortcutRecorderField()
+        var isSet = false
+        let plate = RecorderPlate(field: field) { isSet }
+        window.contentView?.addSubview(plate)
+        XCTAssertEqual(field.placeholderAttributedString?.string, "Record shortcut")
+        let press = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                     context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        plate.mouseDown(with: press)
+        XCTAssertTrue(field.isRecording)
+        window.makeFirstResponder(nil)
+        XCTAssertFalse(field.isRecording)
+        isSet = true
+        plate.refresh()
+        XCTAssertEqual(field.textColor, .white)
+
+        // The x shows under the pointer alone.
+        field.shortcut = LocalShortcut(key: "k", modifiers: .command)
+        plate.refresh()
+        let clear = try XCTUnwrap((field.cell as? NSSearchFieldCell)?.cancelButtonCell)
+        XCTAssertTrue(clear.isTransparent)
+        plate.mouseEntered(with: press)
+        XCTAssertFalse(clear.isTransparent)
+        plate.mouseExited(with: press)
+        XCTAssertTrue(clear.isTransparent)
+    }
+
+    /// The list is lazy: a row it knows by a name twice would be drawn once.
+    @MainActor
+    func testNoGroupHasTwoRowsOfOneName() {
+        let titles = ShortcutCatalogue.groups(isCloudAvailable: true).flatMap { $0.rows.map(\.title) }
+        XCTAssertEqual(titles.count, Set(titles).count)
     }
 }

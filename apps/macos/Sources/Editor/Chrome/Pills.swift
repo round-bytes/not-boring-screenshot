@@ -10,6 +10,8 @@ enum PillPart: Equatable {
     case space(CGFloat)
     /// The small chevron that says a menu or popover opens.
     case chevron
+    /// The same in the editor's bars: smaller and fainter, at the pill's end.
+    case barChevron
 }
 
 /// The corners of a capture panel that a cell of it has too.
@@ -21,73 +23,147 @@ struct PanelCorners: OptionSet {
     static let bottomRight = PanelCorners(rawValue: 1 << 3)
     static let top: PanelCorners = [.topLeft, .topRight]
     static let bottom: PanelCorners = [.bottomLeft, .bottomRight]
+    static let left: PanelCorners = [.topLeft, .bottomLeft]
+    static let right: PanelCorners = [.topRight, .bottomRight]
 }
 
 /// The drawing shared by the bars' controls.
 @MainActor
 enum ChromeDrawing {
     static let pillHeight: CGFloat = 28
+    /// The editor's bars: their pills, the tools' capsule, Drag Me, and the
+    /// space between pills.
+    static let barPillHeight: CGFloat = 26
+    static let toolStripHeight: CGFloat = 24
+    static let dragPillHeight: CGFloat = 31
+    static let barPillGap: CGFloat = 6
+    /// The ink of a title or a label beside a control.
+    static let dimInk = NSColor(name: "nbs.dimInk") { NSColor(white: $0.isDark ? 1 : 0, alpha: 0.67) }
+    /// Between groups of pills.
+    static let barGroupGap: CGFloat = 12
+    /// A pill that opens a menu: this wide where it shows one glyph, whose
+    /// middle is this far in; the chevron's distance from the end.
+    static let samplePillWidth: CGFloat = 40
+    static let samplePillCenter: CGFloat = 15
+    static let barChevronInset: CGFloat = 5
+    /// A field of the crop bar, sunk into it.
+    static let barFieldSize = CGSize(width: 44, height: 22)
+    static let barFieldWell = NSColor(name: nil) { appearance in
+        appearance.isDark ? NSColor.white.withAlphaComponent(0.1) : NSColor.black.withAlphaComponent(0.06)
+    }
     /// The width of a button that holds one glyph (panel and action buttons).
     static let glyphButtonWidth: CGFloat = 36
-    static let dotSide: CGFloat = 16
+    static let dotSide: CGFloat = 15
     static let gap: CGFloat = 6
 
     // The Background panel.
     /// The panel's width, on the left of the canvas.
     static let backgroundPanelWidth: CGFloat = 250
     /// Between the panel's edges and its content.
-    static let panelInset: CGFloat = 7
+    static let panelInset: CGFloat = 15.5
     /// A background swatch: a rounded square, five to a row.
-    static let swatchSide: CGFloat = 44
-    static let swatchCornerRadius: CGFloat = 10
+    static let swatchSide: CGFloat = 35
+    static let swatchCornerRadius: CGFloat = 8
     /// Between swatches, across and down: room for the chosen one's ring.
-    static let swatchGap: CGFloat = 4
+    static let swatchGap: CGFloat = 11
     /// The chosen swatch's ring: this wide, this far outside the swatch.
-    static let ringWidth: CGFloat = 2
-    static let ringGap: CGFloat = 2
+    static let swatchRingWidth: CGFloat = 3
+    static let swatchRingGap: CGFloat = 1
     /// A plain colour dot, nine to a row.
-    static let panelDotSide: CGFloat = 20
-    /// An alignment button, three by three.
-    static let alignmentButtonSide: CGFloat = 26
+    static let panelDotSide: CGFloat = 16
+    /// From one row of them to the next.
+    static let panelDotStep: CGFloat = 24
+    /// An alignment button, three by three, and from one to the next.
+    static let alignmentButtonSize = CGSize(width: 18, height: 14)
+    static let alignmentStep = CGSize(width: 27, height: 23)
+    /// A menu in the panel, and None.
+    static let panelMenuHeight: CGFloat = 24
+    static let panelNoneHeight: CGFloat = 30
+    static let panelControlRadius: CGFloat = 7
     /// What a control shows while it cannot be used, faded this far.
     static let disabledAlpha: CGFloat = 0.4
     /// A capture's thumbnail in the Add Screenshot menu, its longer side.
     static let menuThumbnailSide: CGFloat = 32
 
     // The panels over a selection (All-In-One).
-    static let capturePanelHeight: CGFloat = 64
-    /// The corner every floating piece shares: cards, pins, these panels.
-    static let capturePanelCornerRadius = CornerRadius.floating
+    static let capturePanelHeight: CGFloat = 54
+    static let capturePanelCornerRadius = CornerRadius.panel
+    /// The scrolling capture's buttons, how far apart they are and how far
+    /// from the area; and the line of words that shows under them.
+    static let floatingPillHeight: CGFloat = 32
+    static let floatingPillSpacing: CGFloat = 20
+    static let floatingPillGap: CGFloat = 19
+    /// The cancel's glyph against its words.
+    static let floatingCancelAlpha: CGFloat = 0.68
+    static let floatingPillPadding: CGFloat = 10
+    static let floatingPillGlyphSide: CGFloat = 17
+    static let scrollingLineHeight: CGFloat = 28
     /// Between a panel's edges and its buttons.
-    static let capturePanelInset: CGFloat = 6
-    /// Between two panels side by side, and between them and the selection.
+    static let capturePanelInset: CGFloat = 4
+    /// Between a panel and the screen's edges.
     static let capturePanelSpacing: CGFloat = 8
+    /// Between a panel and what it stands beside.
     static let capturePanelGap: CGFloat = 12
+    /// Between All-In-One's two panels, and between them and the selection.
+    static let modePanelsBetween: CGFloat = 12
+    static let modePanelsGap: CGFloat = 37
     /// A mode's button: its symbol above its name.
-    static let modeButtonSize = CGSize(width: 78, height: 52)
+    static let modeButtonSize = CGSize(width: 62, height: 46)
     /// Between a mode's name and the edges of its button, at least.
-    static let modeNameInset: CGFloat = 9
+    static let modeNameInset: CGFloat = 4
+    /// From a mode's button's lower edge to its name's baseline.
+    static let modeNameBaseline: CGFloat = 8
+    /// The line between two groups of modes: the width it takes in the row
+    /// (its line in the middle), and how long it is.
+    static let modeDividerSize = CGSize(width: 7, height: 35)
+    /// A mode's glyph, and its name under it, dimmer.
+    static let modeGlyphInk = NSColor(name: nil) { $0.isDark ? .white : .labelColor }
+    static let modeNameInk = NSColor(name: nil) { appearance in
+        appearance.isDark ? NSColor.white.withAlphaComponent(0.62) : NSColor.black.withAlphaComponent(0.6)
+    }
     /// Follows the panel's own corner, an inset further in.
     static let modeButtonCornerRadius = capturePanelCornerRadius - capturePanelInset
     /// Between a field's ends and its text.
     static let fieldTextInset: CGFloat = 10
     /// A field sunk into a capture panel: as high as this, a little under a
     /// pill.
-    static let fieldWellHeight: CGFloat = 24
+    static let fieldWellHeight: CGFloat = 22
     /// Its fill: darker than the panel, in light and in dark.
     static let fieldWell = NSColor(name: nil) { appearance in
-        NSColor.black.withAlphaComponent(appearance.isDark ? 0.28 : 0.07)
+        NSColor.black.withAlphaComponent(appearance.isDark ? 0.23 : 0.07)
     }
-    /// Between the size panel's two fields, the × in its middle.
-    static let sizeTimesGap: CGFloat = 22
+    /// A size field in a capture panel, its text near its ends, so "8888" fits.
+    static let sizeFieldWidth: CGFloat = 44
+    static let sizeFieldTextInset: CGFloat = 3
+    /// The square a glyph of the menu bar item's menu is centred in; it
+    /// makes a row 30 high.
+    static let statusMenuIconSide: CGFloat = 24
+    /// The outlined square round the whole-screen glyph, its corners and its line.
+    static let sizeBoxSide: CGFloat = 18
+    static let sizeBoxCornerRadius: CGFloat = 4
+    static let sizeBoxEdge = NSColor(name: nil) { appearance in
+        (appearance.isDark ? NSColor.white : .black).withAlphaComponent(0.12)
+    }
+    // The size panel, left to right: its edge to the width field, the two
+    // fields apart with the × in the middle, to the square, to the line
+    // before the aspect button.
+    static let sizePanelInset: CGFloat = 12
+    static let sizeTimesGap: CGFloat = 16
+    static let sizeBoxGap: CGFloat = 10
+    static let sizeDividerGap: CGFloat = 9
+    /// From the line to the aspect button, and that button's own ends.
+    static let sizeAspectGap: CGFloat = 5
+    static let sizeAspectPadding: CGFloat = 7
 
     // The record bar: a grid of options above a list of the ways to record.
     /// A cell of the grid: the options and aspect buttons, and each toggle.
-    static let recordCellWidth: CGFloat = 56
+    static let recordCellWidth: CGFloat = 51
     /// Both panels: the five toggles of the grid's lower row.
     static let recordBarWidth = 5 * recordCellWidth
     /// Every row of both panels.
-    static let recordRowHeight: CGFloat = 44
+    static let recordRowHeight: CGFloat = 41
+    /// Between the two panels, one above the other.
+    static let recordPanelsBetween: CGFloat = 10
     /// The glyph in a cell.
     static let recordCellGlyph = Icon.Place.gridCell
     /// The glyph at the start of a row of the list.
@@ -98,38 +174,50 @@ enum ChromeDrawing {
     /// The panels sit in the selection when it is at least this much larger
     /// than them on every side.
     static let recordStackMargin: CGFloat = 24
-    /// A size field in the grid: narrower than the size panel's, its text
-    /// nearer its ends, so "8888" fits.
-    static let recordFieldWidth: CGFloat = 50
-    static let recordFieldTextInset: CGFloat = 4
     /// Between the two size fields; the × is in its middle.
     static let recordTimesGap: CGFloat = 18
-    /// Between the height field and the whole-screen button, a square as
-    /// tall as a pill.
-    static let recordExpandGap: CGFloat = 2
+    /// Between the height field and the whole-screen button's square.
+    static let recordBoxGap: CGFloat = 8
     /// A row of the list: the middle of its glyph and the start of its title
     /// from the left edge, the end of its shortcut from the right edge.
-    static let recordRowGlyphCenter: CGFloat = 26
-    static let recordRowTitleX: CGFloat = 48
+    static let recordRowGlyphCenter: CGFloat = 24
+    static let recordRowTitleX: CGFloat = 45
     static let recordRowKeyInset: CGFloat = 16
+
+    // The controls beside a recording: a row of cells, a line between two.
+    static let recordingControlsHeight: CGFloat = 46
+    static let recordingControlWidth: CGFloat = 43
+    /// Either side of the stop glyph and the time, in their one cell.
+    static let recordingStopInset: CGFloat = 11
+    /// The darker end the panel is moved by.
+    static let recordingGripWidth: CGFloat = 21
+    static let recordingGripFill = NSColor(name: nil) { NSColor.black.withAlphaComponent($0.isDark ? 0.2 : 0.06) }
+    /// Between the controls and the area being recorded.
+    static let recordingControlsGap: CGFloat = 31
 
     /// Over the parts of the screen that are not in the selection, or not
     /// being recorded.
-    static let screenDim = NSColor.black.withAlphaComponent(0.25)
+    static let screenDim = NSColor.black.withAlphaComponent(0.5)
+    /// Over the area being dragged out for a capture, and its edge.
+    static let areaFill = NSColor(white: 0.61, alpha: 0.26)
+    static let areaEdge = NSColor.white.withAlphaComponent(0.9)
 
-    /// The line round an area whose content is being scrolled, and how far
-    /// outside it lies.
-    static let areaOutlineWidth: CGFloat = 2
-    static let areaOutlineGap: CGFloat = 1
-    /// The picture so far beside it: at most this wide, or this tall when it
-    /// is scrolled sideways.
-    static let scrollPreviewWidth: CGFloat = 160
+    /// The picture so far beside an area whose content is being scrolled: at
+    /// most this wide, less inside the area, or this tall when it is scrolled
+    /// sideways.
+    static let scrollPreviewWidth: CGFloat = 300
+    static let scrollPreviewWidthInside: CGFloat = 160
     static let scrollPreviewHeight: CGFloat = 120
+    static let scrollPreviewGap: CGFloat = 10
+    static let scrollPreviewCornerRadius: CGFloat = 6
 
     // What is put into the picture of a recording.
     /// Between it and the edges of the recorded area.
     static let inPictureInset: CGFloat = 20
-    static let keystrokesInset = CGSize(width: 18, height: 10)
+    static let keystrokesInset = CGSize(width: 26, height: 8)
+    /// Between the keys and the edges of the recorded area: more in a larger
+    /// one.
+    static func keystrokesMargin(in area: CGRect) -> CGFloat { max(inPictureInset, (area.height * 0.09).rounded()) }
 
     // A notice.
     static let noticeInset: CGFloat = 14
@@ -141,22 +229,52 @@ enum ChromeDrawing {
     static let namePromptFieldWidth: CGFloat = 260
 
     // The Capture History strip, across the top of the screen.
-    static let historyStripHeight: CGFloat = 300
-    /// From the screen's edges to the strip.
-    static let historyStripInset: CGFloat = 8
-    /// The filter chips' row.
-    static let historyHeaderHeight: CGFloat = 52
-    /// A capture with its age under it.
-    static let historyTileSize = CGSize(width: 220, height: 196)
-    static let historyCaptionHeight: CGFloat = 36
+    static let historyStripHeight: CGFloat = 240
+    /// From the screen's sides and from the menu bar to the strip.
+    static let historyStripInset: CGFloat = 40
+    static let historyStripTop: CGFloat = 7
+    static let historyCornerRadius: CGFloat = 20
+    /// The filter chips' row; the captures are under it, down to the strip's
+    /// lower edge.
+    static let historyHeaderHeight: CGFloat = 42
+    /// From the strip's top to the middle of the chips.
+    static let historyChipMiddle: CGFloat = 26
+    /// A filter chip, at least this wide, and Restore.
+    static let historyChipSize = CGSize(width: 42, height: 22)
+    static let historyChipPadding: CGFloat = 10.75
+    static let historyChipSpacing: CGFloat = 15
+    static let historyRestoreSize = CGSize(width: 84, height: 25)
+    static let historyButtonRadius: CGFloat = 8
+    /// The "…" button, its dots, and from its middle to the strip's side.
+    static let historyMoreSize = CGSize(width: 32, height: 24)
+    static let historyDotSide: CGFloat = 4
+    static let historyDotStep: CGFloat = 7
+    static let historyMoreInset: CGFloat = 33.5
+    /// A capture's picture, and the ring round the chosen one: this wide, this
+    /// far outside it.
+    static let historyPictureSize = CGSize(width: 185, height: 130)
+    static let historyPictureRadius: CGFloat = 12
+    static let historyRingWidth: CGFloat = 4
+    static let historyRingGap: CGFloat = 1
+    /// A picture with its age under it and room for its shadow.
+    static let historyTileSize = CGSize(width: 215, height: 198)
+    /// From the foot of a tile to its picture.
+    static let historyPictureBottom: CGFloat = 51
+    /// From the strip's lower edge to the middle of the age, and of Restore.
+    static let historyCaptionMiddle: CGFloat = 27
+    static let historyRestoreMiddle: CGFloat = 23
     /// The source app's icon, over the picture's lower right corner.
     static let historyAppIconSide: CGFloat = 28
-    static let historySpacing: CGFloat = 12
-    static let historyInset: CGFloat = 16
+    /// Between tiles, and from the strip's sides to them.
+    static let historySpacing: CGFloat = 40
 
     // The Trim window.
     static let trimBarHeight: CGFloat = 68
     static let trimStripHeight: CGFloat = 44
+    /// The row with Cancel and Done.
+    static let trimFooterHeight: CGFloat = 52
+    /// The zoomed parts under the strip.
+    static let zoomLaneHeight: CGFloat = 18, zoomLaneGap: CGFloat = 6
     static let trimHandleWidth: CGFloat = 12
     static let trimCornerRadius: CGFloat = 6
     /// Above and below what is kept, and the marks on the handles.
@@ -164,49 +282,66 @@ enum ChromeDrawing {
     static let trimPlayheadWidth: CGFloat = 2
 
     // The self-timer.
-    static let countdownSize = CGSize(width: 96, height: 96)
-    static let countdownCornerRadius = CornerRadius.floating
-    /// The line round the area, dark edges included.
-    static let outlineWidth: CGFloat = 3
+    /// The guide lines of crosshair mode and their light sides.
+    static let guideLine = NSColor.black.withAlphaComponent(0.4)
+    static let guideLineEdge = NSColor.white.withAlphaComponent(0.18)
+    static let countdownHeight: CGFloat = 64
+    /// With one digit; each further one makes it wider.
+    static let countdownWidth: CGFloat = 111
+    /// From the top of the screen, the menu bar included.
+    static let countdownTop: CGFloat = 58
+    /// The middle of the clock and the start of the digits, from the left end.
+    static let countdownGlyphCenter: CGFloat = 31.5
+    static let countdownDigitsX: CGFloat = 61.5
+    static let countdownFill = NSColor(displayP3Red: 0.922, green: 0.369, blue: 0.306, alpha: 1)
+    static let countdownRim = NSColor(displayP3Red: 0.929, green: 0.471, blue: 0.408, alpha: 1)
+    static let countdownEdge = NSColor(displayP3Red: 0.651, green: 0.224, blue: 0.165, alpha: 1)
+    static let countdownGlyphInk = NSColor(displayP3Red: 0.933, green: 0.58, blue: 0.478, alpha: 1)
+    /// The clock across its ring, and its lines.
+    static let countdownGlyphSide: CGFloat = 26
+    static let countdownGlyphLine: CGFloat = 3.2
 
-    // The adjustable selection's handles: white marks just outside its edges.
+    // The adjustable selection's handles: white marks with round ends, centred on its edges.
     /// How far a corner bracket's arms reach along the edges.
     static let selectionArm: CGFloat = 16
-    static let selectionMarkThickness: CGFloat = 3
+    static let selectionMarkThickness: CGFloat = 4
     /// The short bar at the middle of an edge.
-    static let selectionEdgeBar: CGFloat = 24
+    static let selectionEdgeBar: CGFloat = 18
     /// The dark edge round each mark, so it shows on white.
     static let selectionMarkEdge: CGFloat = 1
+    static let selectionMarkEdgeInk = NSColor.black.withAlphaComponent(0.3)
     /// How far from an edge or corner a press still takes its handle.
     static let selectionHandleReach: CGFloat = 8
 
     static let chevron = Icon.image(.chevronDown, "", for: .chevron)
+    static let barChevron = Icon.image(.chevronDown, "", for: .barChevron)
 
-    static func attributed(_ text: String, color: NSColor) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: [.font: Typography.toolbar, .foregroundColor: color])
+    static func attributed(_ text: String, color: NSColor, font: NSFont = Typography.toolbar) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
     }
 
-    static func size(of part: PillPart) -> NSSize {
+    static func size(of part: PillPart, font: NSFont = Typography.toolbar) -> NSSize {
         switch part {
         case .image(let image): image.size
         case .text(let text):
-            NSSize(width: attributed(text, color: .labelColor).size().width.rounded(.up), height: Typography.toolbar.ascender)
+            NSSize(width: attributed(text, color: .labelColor, font: font).size().width.rounded(.up), height: font.ascender)
         case .dot: NSSize(width: dotSide, height: dotSide)
         case .space(let width): NSSize(width: width, height: 0)
         case .chevron: chevron?.size ?? NSSize(width: 9, height: 9)
+        case .barChevron: barChevron?.size ?? NSSize(width: 7, height: 7)
         }
     }
 
-    static func width(of parts: [PillPart]) -> CGFloat {
+    static func width(of parts: [PillPart], font: NSFont = Typography.toolbar) -> CGFloat {
         guard !parts.isEmpty else { return 0 }
-        return parts.reduce(0) { $0 + size(of: $1).width } + gap * CGFloat(parts.count - 1)
+        return parts.reduce(0) { $0 + size(of: $1, font: font).width } + gap * CGFloat(parts.count - 1)
     }
 
     /// Each part's frame in `bounds`, centred as a group.
-    static func frames(of parts: [PillPart], in bounds: NSRect, scale: CGFloat) -> [NSRect] {
-        var x = (bounds.midX - width(of: parts) / 2).rounded()
+    static func frames(of parts: [PillPart], in bounds: NSRect, scale: CGFloat, font: NSFont = Typography.toolbar) -> [NSRect] {
+        var x = (bounds.midX - width(of: parts, font: font) / 2).rounded()
         return parts.map { part in
-            let size = size(of: part)
+            let size = size(of: part, font: font)
             let y = ((bounds.height - size.height) / 2 * scale).rounded() / scale
             defer { x += size.width + gap }
             return NSRect(x: x, y: bounds.minY + y, width: size.width, height: size.height)
@@ -259,24 +394,27 @@ enum ChromeDrawing {
         return path
     }
 
-    /// Draws `parts` in `bounds` in `ink`.
-    static func draw(_ parts: [PillPart], in bounds: NSRect, ink: NSColor, scale: CGFloat) {
-        for (part, frame) in zip(parts, frames(of: parts, in: bounds, scale: scale)) {
+    /// Draws `parts` in `bounds` in `ink`, at `places` or centred as a group.
+    static func draw(_ parts: [PillPart], in bounds: NSRect, ink: NSColor, scale: CGFloat, font: NSFont = Typography.toolbar,
+                     places: [NSRect]? = nil) {
+        for (part, frame) in zip(parts, places ?? frames(of: parts, in: bounds, scale: scale, font: font)) {
             switch part {
             case .image(let image): draw(image, in: frame, tint: ink)
             case .text(let text):
-                draw(attributed(text, color: ink), font: Typography.toolbar, x: frame.minX, centredIn: bounds, scale: scale)
+                draw(attributed(text, color: ink, font: font), font: font, x: frame.minX, centredIn: bounds, scale: scale)
             case .dot(let color):
                 let path = NSBezierPath(ovalIn: frame)
                 color.setFill()
                 path.fill()
-                NSColor.tertiaryLabelColor.setStroke()
-                let ring = NSBezierPath(ovalIn: frame.insetBy(dx: 0.25, dy: 0.25))
-                ring.lineWidth = 0.5
+                NSColor.white.withAlphaComponent(0.9).setStroke()
+                let ring = NSBezierPath(ovalIn: frame.insetBy(dx: 0.5, dy: 0.5))
+                ring.lineWidth = 1
                 ring.stroke()
             case .space: break
             case .chevron:
                 if let chevron { draw(chevron, in: frame, tint: ink.withAlphaComponent(ink.alphaComponent * 0.7)) }
+            case .barChevron:
+                if let barChevron { draw(barChevron, in: frame, tint: ink.withAlphaComponent(ink.alphaComponent * 0.45)) }
             }
         }
     }
@@ -405,10 +543,14 @@ class PillBody: ChromeButton {
     /// The shape of the fill under the pointer, for `bounds`; nil for the
     /// pill's own. A cell of a panel has its cell's.
     var fillShape: (@MainActor (NSRect) -> NSBezierPath)? { didSet { needsDisplay = true } }
+    /// The colour of a thin line round `fillShape`; nil for none.
+    var outline: NSColor? { didSet { needsDisplay = true } }
     /// The colour of what it shows, for a cell that is on; nil for the
     /// label colour.
     var tint: NSColor? { didSet { lookChanged(tint != oldValue) } }
     var padding: CGFloat = 12
+    /// The words' font.
+    var wordFont = Typography.toolbar { didSet { needsDisplay = true } }
     var onPress: (() -> Void)?
 
     init(name: String) {
@@ -427,7 +569,34 @@ class PillBody: ChromeButton {
 
     @objc private func pressed() { onPress?() }
 
-    var naturalWidth: CGFloat { padding * 2 + ChromeDrawing.width(of: parts) }
+    /// A fill of its own that hides what is behind it, for a pill that
+    /// floats over the screen; nil for none.
+    enum Solid {
+        case light, dark
+        var fill: NSColor { NSColor(white: self == .light ? 0.89 : 0.16, alpha: 1) }
+        var ink: NSColor { self == .light ? NSColor(white: 0.12, alpha: 1) : NSColor(white: 0.93, alpha: 1) }
+    }
+    var solid: Solid? { didSet { lookChanged(solid != oldValue) } }
+
+    /// The least the pill is wide.
+    var minimumWidth: CGFloat = 0
+    /// From the pill's end to the chevron of a bar's menu.
+    var chevronInset = ChromeDrawing.barChevronInset
+
+    /// One glyph or dot before a bar's chevron: every such pill is as wide.
+    private var showsSample: Bool {
+        guard parts.count == 2, parts[1] == .barChevron else { return false }
+        return switch parts[0] {
+        case .image, .dot: true
+        default: false
+        }
+    }
+
+    var naturalWidth: CGFloat {
+        if showsSample { return ChromeDrawing.samplePillWidth }
+        let end = parts.last == .barChevron ? chevronInset : padding
+        return max(minimumWidth, padding + ChromeDrawing.width(of: parts, font: wordFont) + end)
+    }
 
     var scale: CGFloat { window?.backingScaleFactor ?? 2 }
 
@@ -445,20 +614,39 @@ class PillBody: ChromeButton {
             shape.fill()
             ink = .white
         }
+        if let solid {
+            solid.fill.setFill()
+            shape.fill()
+            ink = solid.ink
+        }
         drawPointerFill(shape)
+        if let outline {
+            outline.setStroke()
+            shape.lineWidth = 1
+            shape.stroke()
+        }
         guard !isEnabled, let context = NSGraphicsContext.current?.cgContext else {
-            return ChromeDrawing.draw(parts, in: bounds, ink: ink, scale: scale)
+            return ChromeDrawing.draw(parts, in: bounds, ink: ink, scale: scale, font: wordFont, places: frames())
         }
         // Faded as one layer, so symbols fade as much as words.
         context.saveGState()
         context.setAlpha(ChromeDrawing.disabledAlpha)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
-        ChromeDrawing.draw(parts, in: bounds, ink: ink, scale: scale)
+        ChromeDrawing.draw(parts, in: bounds, ink: ink, scale: scale, font: wordFont, places: frames())
         context.endTransparencyLayer()
         context.restoreGState()
     }
 
-    func frames() -> [NSRect] { ChromeDrawing.frames(of: parts, in: bounds, scale: scale) }
+    /// Where each part is drawn: centred as a group, or before a bar's
+    /// chevron from the pill's start, the chevron at its end.
+    func frames() -> [NSRect] {
+        var frames = ChromeDrawing.frames(of: parts, in: bounds, scale: scale, font: wordFont)
+        guard parts.last == .barChevron, let first = frames.first, let last = frames.last else { return frames }
+        let shift = showsSample ? ChromeDrawing.samplePillCenter - first.midX : padding - first.minX
+        for i in frames.indices.dropLast() { frames[i].origin.x = ((frames[i].minX + shift) * scale).rounded() / scale }
+        frames[frames.count - 1].origin.x = bounds.maxX - chevronInset - last.width
+        return frames
+    }
 }
 
 /// A capsule (or rounded square) in the bar: glass under `content`.
@@ -467,9 +655,10 @@ class Pill: NSView {
     let content: NSView
     private let plate: NSView?
 
-    init(content: NSView, cornerRadius: CGFloat = ChromeDrawing.pillHeight / 2, glass: Bool = true) {
+    init(content: NSView, cornerRadius: CGFloat = ChromeDrawing.pillHeight / 2, glass: Bool = true,
+         fill: NSColor = Glass.plateFill, edge: NSColor = Glass.plateEdge) {
         self.content = content
-        plate = glass ? Glass.plate(cornerRadius: cornerRadius, content: content) : nil
+        plate = glass ? Glass.plate(cornerRadius: cornerRadius, content: content, fill: fill, edge: edge) : nil
         super.init(frame: .zero)
         addSubview(plate ?? content)
     }
@@ -496,15 +685,20 @@ final class PillButton: Pill {
     /// A fixed width (the one-glyph panel and action buttons), or nil to fit the content.
     var fixedWidth: CGFloat?
 
-    init(name: String, parts: [PillPart], accent: Bool = false, square: Bool = false, glass: Bool = true) {
+    init(name: String, parts: [PillPart], accent: Bool = false, square: Bool = false, glass: Bool = true,
+         cornerRadius: CGFloat = ChromeDrawing.pillHeight / 2, fill: NSColor = Glass.plateFill) {
         self.name = name
         body = PillBody(name: name)
         body.parts = parts
         body.isAccent = accent
-        body.cornerRadius = ChromeDrawing.pillHeight / 2
+        body.cornerRadius = cornerRadius
+        if glass {
+            body.wordFont = Typography.bar
+            body.padding = 10
+        }
         fixedWidth = square ? ChromeDrawing.glyphButtonWidth : nil
         // An accent button is opaque: no glass under it.
-        super.init(content: body, cornerRadius: body.cornerRadius, glass: glass && !accent)
+        super.init(content: body, cornerRadius: cornerRadius, glass: glass && !accent, fill: fill)
     }
 
     override var naturalWidth: CGFloat { fixedWidth ?? body.naturalWidth }
@@ -561,12 +755,24 @@ final class CheckPill: Pill {
 /// A menu item that runs a closure.
 final class ActionMenuItem: NSMenuItem {
     private let handler: () -> Void
+    /// What the item is called, also when only its image shows.
+    let name: String
 
-    init(title: String, image: NSImage? = nil, checked: Bool = false, handler: @escaping () -> Void) {
+    /// `key` is shown beside the title, for what the window itself answers to.
+    init(title: String, image: NSImage? = nil, checked: Bool = false, showsTitle: Bool = true, key: String = "",
+         modifiers: NSEvent.ModifierFlags = .command, handler: @escaping () -> Void) {
         self.handler = handler
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        name = title
+        super.init(title: showsTitle ? title : "", action: #selector(fire), keyEquivalent: key)
+        keyEquivalentModifierMask = key.isEmpty ? [] : modifiers
+        if !showsTitle {
+            toolTip = title
+            setAccessibilityLabel(title)
+        }
         target = self
         self.image = image
+        // macOS 27 hides the pictures of menu items unless asked not to.
+        if image != nil, #available(macOS 27.0, *) { preferredImageVisibility = .visible }
         state = checked ? .on : .off
     }
 
@@ -574,6 +780,16 @@ final class ActionMenuItem: NSMenuItem {
     required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     @objc func fire() { handler() }
+}
+
+extension NSMenu {
+    /// A grey line over a group: as large as the items, not the system's
+    /// small bold heading.
+    func addHeading(_ title: String) {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        addItem(item)
+    }
 }
 
 /// A pill that opens a menu: its content, then a chevron.
@@ -586,10 +802,18 @@ final class MenuPill: Pill {
     /// of its way.
     var aroundMenu: (() -> Void) -> Void = { $0() }
 
-    init(name: String, glass: Bool = true) {
+    private let chevron: PillPart
+
+    init(name: String, glass: Bool = true, cornerRadius: CGFloat = ChromeDrawing.pillHeight / 2) {
         body = PillBody(name: name)
         body.setAccessibilityRole(.popUpButton)
-        super.init(content: body, glass: glass)
+        chevron = glass ? .barChevron : .chevron
+        if glass {
+            body.wordFont = Typography.bar
+            body.padding = 8
+            body.cornerRadius = cornerRadius
+        }
+        super.init(content: body, cornerRadius: cornerRadius, glass: glass)
         body.onPress = { [weak self] in
             guard let self else { return }
             self.aroundMenu { ScreenPresence.popUp(self.makeMenu(), below: self) }
@@ -606,7 +830,7 @@ final class MenuPill: Pill {
         didSet { showParts() }
     }
 
-    private func showParts() { body.parts = shown + (showsChevron ? [.chevron] : []) }
+    private func showParts() { body.parts = shown + (showsChevron ? [chevron] : []) }
 
     override var naturalWidth: CGFloat { body.naturalWidth }
 
@@ -631,8 +855,6 @@ final class FieldPill: Pill, NSTextFieldDelegate {
     /// Set when a commit or cancel has been handled, so the end of editing
     /// that follows does not commit again.
     private var settled = false
-    static let width: CGFloat = 72
-
     init(name: String, glass: Bool = true) {
         self.name = name
         body = FieldBody(field: field)
@@ -651,13 +873,16 @@ final class FieldPill: Pill, NSTextFieldDelegate {
         field.delegate = self
     }
 
-    override var naturalWidth: CGFloat { Self.width }
+    override var naturalWidth: CGFloat { ChromeDrawing.barFieldSize.width }
 
     /// For a field in a panel over other apps: one click is enough to type.
     var takesFirstClick: Bool {
         get { (field as? FirstClickField)?.takesFirstClick ?? false }
         set { (field as? FirstClickField)?.takesFirstClick = newValue }
     }
+
+    /// True from the first change made by hand until editing ends.
+    private var hasTyped = false
 
     /// True while the field has the keyboard.
     var isEditing: Bool { field.currentEditor() != nil }
@@ -675,11 +900,28 @@ final class FieldPill: Pill, NSTextFieldDelegate {
         set { body.isWell = newValue }
     }
 
-    /// Shows `text`. A field being typed in keeps its text unless `force`.
+    /// The well's fill.
+    var wellFill: NSColor {
+        get { body.wellFill }
+        set { body.wellFill = newValue }
+    }
+
+    /// Shows `text`. A field being typed in keeps its text unless `force`; one
+    /// that only has the keyboard, as a panel's first field gets it, does not:
+    /// the old text would be committed as if it had been typed.
     func show(_ text: String, force: Bool = false) {
-        guard force || !isEditing else { return }
+        guard force || !(isEditing && hasTyped) else { return }
+        hasTyped = false
+        guard field.stringValue != text else { return }
+        let editor = field.currentEditor() as? NSTextView
+        let wasAllSelected = editor.map { $0.selectedRange().length == ($0.string as NSString).length } ?? false
         field.stringValue = text
-        if let editor = field.currentEditor() as? NSTextView { editor.string = text }
+        editor?.string = text
+        if wasAllSelected { editor?.selectAll(nil) }
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        hasTyped = true
     }
 
     /// Commits what is typed now, as leaving the field would.
@@ -695,6 +937,7 @@ final class FieldPill: Pill, NSTextFieldDelegate {
 
     func controlTextDidEndEditing(_ obj: Notification) {
         body.isEditing = false
+        hasTyped = false
         if settled {
             settled = false
         } else {
@@ -733,6 +976,7 @@ private final class FieldBody: NSView {
     var isEditing = false { didSet { needsDisplay = true } }
     var textInset = ChromeDrawing.fieldTextInset { didSet { needsLayout = true } }
     var isWell = false { didSet { needsDisplay = true } }
+    var wellFill = ChromeDrawing.fieldWell { didSet { needsDisplay = true } }
 
     init(field: NSTextField) {
         self.field = field
@@ -752,7 +996,7 @@ private final class FieldBody: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let radius = isWell ? CornerRadius.well : bounds.height / 2
         if isWell {
-            ChromeDrawing.fieldWell.setFill()
+            wellFill.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
         }
         guard isEditing else { return }
@@ -784,7 +1028,9 @@ final class ColorPill: Pill {
         body = PillBody(name: name)
         body.setAccessibilityRole(.popUpButton)
         super.init(content: body)
-        nameLabel.font = Typography.toolbar
+        body.wordFont = Typography.bar
+        body.padding = 7.5
+        nameLabel.font = Typography.bar
         nameLabel.textColor = .labelColor
         nameLabel.isHidden = true
         nameLabel.setAccessibilityLabel(name)
@@ -810,8 +1056,8 @@ final class ColorPill: Pill {
     }
 
     private func refreshParts() {
-        let label = nameLabel.isHidden ? [] : [PillPart.space(ChromeDrawing.size(of: .text(nameLabel.stringValue)).width)]
-        body.parts = [.dot(color)] + label + [.chevron]
+        let label = nameLabel.isHidden ? [] : [PillPart.space(ChromeDrawing.size(of: .text(nameLabel.stringValue), font: Typography.bar).width)]
+        body.parts = [.dot(color)] + label + [.barChevron]
         needsLayout = true
     }
 
@@ -913,8 +1159,8 @@ final class LabelPill: Pill {
 
     init(text: String) {
         label = PassThroughLabel(labelWithString: text)
-        label.font = Typography.toolbar
-        label.textColor = .labelColor
+        label.font = Typography.barLabel
+        label.textColor = ChromeDrawing.dimInk
         super.init(content: NSView(), glass: false)
         content.addSubview(label)
     }
@@ -937,10 +1183,10 @@ final class BarDivider: NSView {
     /// The width it takes in a row, its line in the middle.
     static let width: CGFloat = 17
     /// As long as the tool strip's own dividers.
-    static let lineHeight: CGFloat = ChromeDrawing.pillHeight - 12
+    var lineHeight: CGFloat = ChromeDrawing.pillHeight - 12
 
     override func draw(_ dirtyRect: NSRect) {
-        ChromeDrawing.verticalHairline(x: bounds.midX, y: ((bounds.height - Self.lineHeight) / 2).rounded(), height: Self.lineHeight,
+        ChromeDrawing.verticalHairline(x: bounds.midX, y: ((bounds.height - lineHeight) / 2).rounded(), height: lineHeight,
                                        scale: window?.backingScaleFactor ?? 2)
     }
 

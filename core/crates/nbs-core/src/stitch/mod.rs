@@ -1,10 +1,13 @@
 //! Scrolling capture: stitching same-sized frames of a scrolling area into
 //! one long image. `lines` describes each frame per line along an axis;
 //! `estimate` finds the fixed bands of two frames and how far the content
-//! between them moved; `Stitcher` keeps the growing image. Nothing here
+//! between them moved; `edges` is asked when that cannot tell; `floating` keeps what hovers over the page from
+//! repeating; `Stitcher` keeps the growing image. Nothing here
 //! guesses: a frame that cannot be placed with confidence changes nothing.
 
+mod edges;
 mod estimate;
+mod floating;
 mod lines;
 #[cfg(test)]
 mod test_page;
@@ -12,7 +15,9 @@ mod test_page;
 pub use estimate::{Bands, Motion, estimate};
 pub use lines::{Axis, Lines};
 
+use edges::{confirmed, estimate_by_edges, place_on};
 use estimate::{Estimate, estimate_scored};
+use floating::Floating;
 
 /// The longest result along the axis; equals the stage's largest frame side.
 pub const MAX_SCROLL_LENGTH: u32 = 16_384;
@@ -93,8 +98,8 @@ const UNLOCKED: Lock = Lock {
 /// that band has grown since lines were last added, the content under it.
 /// The next frame that reaches further writes over them from the end of
 /// the content, so a footer appears once, at the end, even after scrolling
-/// back. Memory: the canvas and the reference frame's lines; the reference
-/// frame's pixels are not kept.
+/// back. Memory: the canvas, the reference frame's lines and pixels, and the
+/// same again to tell what floats.
 pub struct Stitcher {
     width: u32,
     height: u32,
@@ -115,6 +120,12 @@ pub struct Stitcher {
     /// The reference frame described along each axis still in question.
     rows: Option<Lines>,
     columns: Option<Lines>,
+    /// The reference frame as it was pushed.
+    pixels: Vec<u8>,
+    /// What hovers over the page; from the first movement on.
+    floating: Option<Floating>,
+    /// The content line shown by line 0 of the frame that reached furthest.
+    furthest: usize,
 }
 
 impl Stitcher {
@@ -142,6 +153,9 @@ impl Stitcher {
             full: false,
             rows: None,
             columns: None,
+            pixels: Vec::new(),
+            floating: None,
+            furthest: 0,
         })
     }
 
@@ -157,19 +171,68 @@ impl Stitcher {
             self.content = self.height as usize;
             self.rows = Some(Lines::of(bgra, self.width, self.height, Axis::Vertical));
             self.columns = Some(Lines::of(bgra, self.width, self.height, Axis::Horizontal));
+            self.pixels = bgra.to_vec();
             return Ok(Push::First);
         }
         if self.full {
             return Ok(Push::Full);
         }
+        // Rows built alike leave the estimate in doubt even while the page
+        // rests. The very same picture is no doubt, unless it is blank.
+        if bgra == self.pixels && self.shows_something() {
+            return Ok(Push::NoMotion);
+        }
         Ok(match self.lock {
             Some(lock) => {
                 let lines = Lines::of(bgra, self.width, self.height, lock.axis);
-                let e = estimate_scored(self.reference(lock.axis), &lines, true);
-                self.follow(bgra, e, lines)
+                let mut e = estimate_scored(self.reference(lock.axis), &lines, true);
+                self.check(&mut e, bgra, lock.axis);
+                if unsettled(&e) {
+                    e = self.look_closer(bgra, lock.axis).unwrap_or(e);
+                }
+                match self.follow(bgra, e, lines) {
+                    Push::Lost | Push::Ambiguous => self.find_again(bgra, lock, e),
+                    placed => placed,
+                }
             }
             None => self.push_unlocked(bgra),
         })
+    }
+
+    /// A frame that cannot be told from the last one placed, looked up in all
+    /// that is held: after a scroll that was too fast, or when what covered
+    /// the page has gone, going back anywhere takes the capture up again.
+    fn find_again(&mut self, bgra: &[u8], lock: Lock, e: Estimate) -> Push {
+        let doubt = match e.motion {
+            Motion::Ambiguous => Push::Ambiguous,
+            _ => Push::Lost,
+        };
+        let n = self.frame_lines(lock.axis);
+        let leading = self.floating.as_ref().map_or(0, Floating::leading);
+        let trailing = self.trailing;
+        if leading + trailing >= n {
+            return doubt;
+        }
+        let mut laid = vec![0; self.line_px * n * 4];
+        self.lay_out(bgra, lock, 0..n, &mut laid);
+        let held = &self.canvas[..self.content * self.line_px * 4];
+        let Some(at) = place_on(held, &laid, self.line_px, leading..n - trailing) else {
+            return doubt;
+        };
+        let by = (at - self.position) as i32;
+        let (head, tail) = if lock.forward {
+            (leading, trailing)
+        } else {
+            (trailing, leading)
+        };
+        let found = Estimate {
+            bands: Bands { head, tail },
+            motion: Motion::By(if lock.forward { by } else { -by }),
+            score: 1.0,
+            fallback: false,
+        };
+        let lines = Lines::of(bgra, self.width, self.height, lock.axis);
+        self.follow(bgra, found, lines)
     }
 
     /// Until the first movement both axes are estimated. The one that
@@ -183,14 +246,25 @@ impl Stitcher {
         let columns = Lines::of(bgra, self.width, self.height, Axis::Horizontal);
         let mut v = estimate_scored(self.reference(Axis::Vertical), &rows, false);
         let mut h = estimate_scored(self.reference(Axis::Horizontal), &columns, false);
+        self.check(&mut v, bgra, Axis::Vertical);
+        self.check(&mut h, bgra, Axis::Horizontal);
         let moved = |e: &Estimate| matches!(e.motion, Motion::By(_));
-        let unsettled = |e: &Estimate| matches!(e.motion, Motion::NoMatch | Motion::Ambiguous);
         if !moved(&v) && !moved(&h) {
             if unsettled(&v) {
                 v = estimate_scored(self.reference(Axis::Vertical), &rows, true);
             }
             if unsettled(&h) {
                 h = estimate_scored(self.reference(Axis::Horizontal), &columns, true);
+            }
+            self.check(&mut v, bgra, Axis::Vertical);
+            self.check(&mut h, bgra, Axis::Horizontal);
+        }
+        if !moved(&v) && !moved(&h) {
+            if unsettled(&v) {
+                v = self.look_closer(bgra, Axis::Vertical).unwrap_or(v);
+            }
+            if unsettled(&h) && !moved(&v) {
+                h = self.look_closer(bgra, Axis::Horizontal).unwrap_or(h);
             }
         }
         let horizontal = match (moved(&v), moved(&h)) {
@@ -229,12 +303,61 @@ impl Stitcher {
         self.follow(bgra, e, lines)
     }
 
+    /// Whether the reference has lines to go by.
+    fn shows_something(&self) -> bool {
+        [&self.rows, &self.columns]
+            .into_iter()
+            .flatten()
+            .any(|lines| lines.informative_in(0..lines.len()) >= estimate::MIN_INFORMATIVE)
+    }
+
     fn reference(&self, axis: Axis) -> &Lines {
         let lines = match axis {
             Axis::Vertical => self.rows.as_ref(),
             Axis::Horizontal => self.columns.as_ref(),
         };
         lines.expect("a reference frame along the axis")
+    }
+
+    /// Puts a movement right to the line, or leaves it in doubt if the pixels
+    /// do not allow it.
+    fn check(&self, e: &mut Estimate, bgra: &[u8], axis: Axis) {
+        let (w, h) = (self.width as usize, self.height as usize);
+        if let Motion::By(d) = e.motion {
+            let exact = confirmed(d, &self.pixels, bgra, w, h, axis);
+            e.motion = exact.map_or(Motion::Ambiguous, Motion::By);
+        }
+    }
+
+    /// When the lines cannot tell: first by the pixels at the edges of what is
+    /// drawn, then by the part of each line that changed. `Some` only for a
+    /// movement.
+    fn look_closer(&self, bgra: &[u8], axis: Axis) -> Option<Estimate> {
+        let (w, h) = (self.width as usize, self.height as usize);
+        estimate_by_edges(&self.pixels, bgra, w, h, axis)
+            .or_else(|| self.where_it_changed(bgra, axis))
+    }
+
+    /// A second look when whole lines cannot tell: only at the part of each
+    /// line that differs from the reference. A page's wide empty margins are
+    /// the same wherever it is, and with most of a line empty, paragraphs
+    /// that are built alike cannot be told apart. `Some` only for a movement.
+    fn where_it_changed(&self, bgra: &[u8], axis: Axis) -> Option<Estimate> {
+        let (w, h) = (self.width as usize, self.height as usize);
+        let across = changed_across(&self.pixels, bgra, w, axis)?;
+        let size = if axis == Axis::Vertical { w } else { h };
+        // All of it is what has been looked at. A small part is a spinner or
+        // a video, which says nothing about the page.
+        if across.len() == size || across.len() < size / 4 {
+            return None;
+        }
+        let part = |frame: &[u8]| {
+            let (frame, width, height) = cut(frame, w, h, &across, axis);
+            Lines::of(&frame, width, height, axis)
+        };
+        let mut e = estimate_scored(&part(&self.pixels), &part(bgra), true);
+        self.check(&mut e, bgra, axis);
+        matches!(e.motion, Motion::By(_)).then_some(e)
     }
 
     /// Fixes the axis and direction, and lays the first frame out along
@@ -267,6 +390,7 @@ impl Stitcher {
         self.pending = trailing;
         self.trailing = trailing;
         self.position = 0;
+        self.floating = Some(Floating::new(&self.canvas, self.line_px));
         self.lock = Some(lock);
     }
 
@@ -297,20 +421,35 @@ impl Stitcher {
         // Where the frame ends, in content lines.
         let end = position + n as i64;
         let before = self.content + self.pending;
+        // The first line not yet held. Under the frame's leading band, the
+        // lines in between were never seen moving: nothing is added rather
+        // than guessed.
+        let first_new = self.content as i64 - position;
+        if end > before as i64 && first_new < leading as i64 {
+            return Push::Lost;
+        }
+        let mut laid = vec![0; self.line_px * n * 4];
+        self.lay_out(bgra, lock, 0..n, &mut laid);
+        if let Some(floating) = &mut self.floating {
+            let bands = (leading, trailing_now);
+            floating.follow(
+                laid,
+                position,
+                d.unsigned_abs(),
+                bands,
+                &mut self.canvas,
+                self.content,
+            );
+        }
         if end <= before as i64 {
-            self.accept(lock.axis, position, trailing, lines);
+            self.accept(bgra, lock.axis, position, trailing, lines);
             return Push::Revisited;
         }
         // The frame reaches past the result: its lines from the end of the
         // content on are written there. Those in front of its trailing band
         // become content; the rest are pending, until a frame that reaches
-        // further writes over them. If the first line not yet held lies
-        // under the frame's leading band, the lines in between were never
-        // seen moving: nothing is added rather than guessed.
-        let first_new = self.content as i64 - position;
-        if first_new < leading as i64 {
-            return Push::Lost;
-        }
+        // further writes over them.
+        self.furthest = position.max(0) as usize;
         let first_new = first_new as usize;
         let content_end = (end as usize - trailing).max(self.content);
         if end > self.max_length as i64 {
@@ -326,14 +465,16 @@ impl Stitcher {
         self.write(bgra, lock, first_new..n, self.content);
         self.content = content_end;
         self.pending = end as usize - content_end;
-        self.accept(lock.axis, position, trailing, lines);
+        self.accept(bgra, lock.axis, position, trailing, lines);
         Push::Appended {
             added: (end as usize - before) as u32,
         }
     }
 
     /// Makes the frame the reference.
-    fn accept(&mut self, axis: Axis, position: i64, trailing: usize, lines: Lines) {
+    fn accept(&mut self, bgra: &[u8], axis: Axis, position: i64, trailing: usize, lines: Lines) {
+        self.pixels.clear();
+        self.pixels.extend_from_slice(bgra);
         self.position = position;
         self.trailing = trailing;
         match axis {
@@ -354,11 +495,20 @@ impl Stitcher {
             self.canvas.reserve_exact(grown - self.canvas.len());
         }
         self.canvas.resize(end, 0);
+        let mut canvas = std::mem::take(&mut self.canvas);
+        self.lay_out(bgra, lock, from.clone(), &mut canvas[at * line_bytes..]);
+        self.canvas = canvas;
+        if let Some(floating) = &mut self.floating {
+            floating.wrote(from, at);
+        }
+    }
+
+    /// The frame's lines `from` (in growth order) as RGBA canvas lines.
+    fn lay_out(&self, bgra: &[u8], lock: Lock, from: std::ops::Range<usize>, out: &mut [u8]) {
         let w = self.width as usize;
         let n = self.frame_lines(lock.axis);
-        for (k, line) in from.enumerate() {
+        for (line, to) in from.zip(out.chunks_exact_mut(self.line_px * 4)) {
             let natural = if lock.forward { line } else { n - 1 - line };
-            let to = &mut self.canvas[(at + k) * line_bytes..(at + k + 1) * line_bytes];
             match lock.axis {
                 Axis::Vertical => copy_bgra(&bgra[natural * w * 4..(natural + 1) * w * 4], to),
                 Axis::Horizontal => {
@@ -472,6 +622,9 @@ impl Stitcher {
         let cross = self.line_px;
         let mut canvas = self.canvas;
         canvas.truncate(lines * cross * 4);
+        if let Some(floating) = &self.floating {
+            floating.draw_once(&mut canvas, self.furthest);
+        }
         let rgba = match lock.axis {
             Axis::Vertical => {
                 if !lock.forward {
@@ -495,6 +648,61 @@ impl Stitcher {
             width: w as u32,
             height: h as u32,
             rgba,
+        }
+    }
+}
+
+fn unsettled(e: &Estimate) -> bool {
+    matches!(e.motion, Motion::NoMatch | Motion::Ambiguous)
+}
+
+/// The columns (for a vertical scroll) or rows (for a horizontal one) in
+/// which two frames `w` pixels wide differ, from the first to the last.
+fn changed_across(a: &[u8], b: &[u8], w: usize, axis: Axis) -> Option<std::ops::Range<usize>> {
+    let (mut first, mut end) = (usize::MAX, 0);
+    for (y, (a, b)) in a.chunks_exact(w * 4).zip(b.chunks_exact(w * 4)).enumerate() {
+        if a == b {
+            continue;
+        }
+        let differs = |x: &usize| a[x * 4..x * 4 + 3] != b[x * 4..x * 4 + 3];
+        match axis {
+            Axis::Vertical => {
+                if let Some(x) = (0..w).find(differs) {
+                    first = first.min(x);
+                    end = end.max((0..w).rfind(differs).unwrap_or(x) + 1);
+                }
+            }
+            Axis::Horizontal => {
+                if (0..w).any(|x| differs(&x)) {
+                    first = first.min(y);
+                    end = y + 1;
+                }
+            }
+        }
+    }
+    (first < end).then_some(first..end)
+}
+
+/// The part of a `w` x `h` frame within `across`, with its new size.
+fn cut(
+    frame: &[u8],
+    w: usize,
+    h: usize,
+    across: &std::ops::Range<usize>,
+    axis: Axis,
+) -> (Vec<u8>, u32, u32) {
+    match axis {
+        Axis::Vertical => {
+            let part = frame
+                .chunks_exact(w * 4)
+                .flat_map(|row| &row[across.start * 4..across.end * 4])
+                .copied()
+                .collect();
+            (part, across.len() as u32, h as u32)
+        }
+        Axis::Horizontal => {
+            let part = frame[across.start * w * 4..across.end * w * 4].to_vec();
+            (part, w as u32, across.len() as u32)
         }
     }
 }
@@ -586,6 +794,307 @@ mod tests {
     /// Rows `y0..y1` of a `w`-wide RGBA image.
     fn rows(rgba: &[u8], w: u32, y0: u32, y1: u32) -> &[u8] {
         &rgba[(y0 * w * 4) as usize..(y1 * w * 4) as usize]
+    }
+
+    /// A web page as most are: a header that stays, and one narrow column of
+    /// paragraphs, all built alike, between wide white margins.
+    fn web_page(w: u32, h: u32, column: u32, pitch: u32) -> Page {
+        let mut page = Page::filled(w, h, [255, 255, 255]);
+        let left = (w - column) / 2;
+        let mut rng = Rng::new(7);
+        for paragraph in 0..h / pitch {
+            let top = paragraph * pitch + 70;
+            for (line, height, width) in
+                [(0, 16, column / 3), (34, 10, column), (50, 10, column / 3)]
+            {
+                let mut x = 0;
+                while x < width {
+                    let word = rng.range(20, 60);
+                    page.fill(
+                        left + x,
+                        top + line,
+                        left + (x + word).min(width),
+                        top + line + height,
+                        [20, 20, 20],
+                    );
+                    x += word + 8;
+                }
+            }
+        }
+        page
+    }
+
+    #[test]
+    fn a_narrow_column_between_wide_margins_is_stitched() {
+        let (w, h) = (1100, 760);
+        let page = web_page(w, 2000, 400, 92);
+        for step in [6, 40, 90] {
+            let ys = [0, 1, 2, 3, 4, 5].map(|i| i * step);
+            let mut s = stitcher(w, h);
+            let out: Vec<Push> = ys
+                .iter()
+                .map(|&y| {
+                    let mut frame = crop(&page, 0, y, w, h);
+                    paste_rows(&mut frame, w, 0, &bar(w, 56, 21));
+                    s.push(&frame).unwrap()
+                })
+                .collect();
+            assert_eq!(out, appended(&ys), "steps of {step}");
+        }
+    }
+
+    /// A page of all sorts, `column` wide, between white margins.
+    fn varied_page(w: u32, h: u32, column: u32) -> Page {
+        let (inner, mut outer) = (page(column, h, 5), Page::filled(w, h, [255; 3]));
+        let left = (w - column) / 2;
+        for y in 0..h {
+            for x in 0..column {
+                let i = ((y * column + x) * 4) as usize;
+                let inner = &inner.bgra[i..i + 3];
+                outer.set(left + x, y, [inner[2], inner[1], inner[0]]);
+            }
+        }
+        outer
+    }
+
+    /// A round button of `color` with a white sign on it, its box at `x`, `y`.
+    fn round_button(frame: &mut [u8], w: u32, x: u32, y: u32, color: [u8; 3]) {
+        for (dy, dx) in (0..56i32).flat_map(|dy| (0..56i32).map(move |dx| (dy, dx))) {
+            if (dy - 28).pow(2) + (dx - 28).pow(2) <= 27 * 27 {
+                let sign = (22..34).contains(&dy) && (22..34).contains(&dx);
+                let at = (((y as i32 + dy) as u32 * w + (x as i32 + dx) as u32) * 4) as usize;
+                frame[at..at + 3].copy_from_slice(&if sign { [255; 3] } else { color });
+            }
+        }
+    }
+
+    const BLUE: [u8; 3] = [246, 130, 59];
+
+    /// Scrolls a web page with a dark part, a button in the margin at `corner`
+    /// and one over the text at `middle`, and checks each is there once.
+    fn check_floating(ys: &[u32], from: usize, turned: bool) {
+        let (w, h) = (1100, 760);
+        let last = *ys.iter().max().unwrap();
+        let mut page = varied_page(w, last + h, 600);
+        page.fill(0, 900, w, 1000, [30, 60, 40]);
+        let mut s = if turned {
+            stitcher(h, w)
+        } else {
+            stitcher(w, h)
+        };
+        for (i, &y) in ys.iter().enumerate() {
+            let mut frame = crop(&page, 0, y, w, h);
+            if i >= from {
+                round_button(&mut frame, w, 1000, 640, BLUE);
+                round_button(&mut frame, w, 500, 600, BLUE);
+            }
+            let frame = if turned {
+                transpose(&frame, w, h)
+            } else {
+                frame
+            };
+            let push = s.push(&frame).unwrap();
+            assert!(
+                !matches!(push, Push::Lost | Push::Ambiguous),
+                "frame {i}: {push:?}"
+            );
+        }
+        let mut want = crop(&page, 0, 0, w, last + h);
+        round_button(&mut want, w, 1000, last + 640, BLUE);
+        round_button(&mut want, w, 500, last + 600, BLUE);
+        let want = if turned {
+            transpose(&want, w, last + h)
+        } else {
+            want
+        };
+        let (got, want) = (s.finish(), to_rgba(&want));
+        assert_eq!(got.rgba.len(), want.len());
+        let wrong = got
+            .rgba
+            .chunks(4)
+            .zip(want.chunks(4))
+            .filter(|(a, b)| a != b)
+            .count();
+        assert_eq!(wrong, 0, "pixels differ");
+    }
+
+    fn every(step: u32, count: u32) -> Vec<u32> {
+        (0..count).map(|i| i * step).collect()
+    }
+
+    /// A list as many are: every row as high as the next, an icon, a name, a
+    /// line of text and a date, on a page with a plain strip above.
+    fn list_page(w: u32, rows: u32, pitch: u32) -> Page {
+        let mut page = Page::filled(w, 180 + rows * pitch, [255, 255, 255]);
+        page.fill(40, 90, w - 40, 180, [250, 248, 246]);
+        let mut rng = Rng::new(31);
+        let mut word = |page: &mut Page, x: u32, y: u32, width: u32| {
+            // Letters: upright strokes, some with a bar.
+            let mut at = x;
+            while at < x + width {
+                let tall = rng.range(7, 15);
+                page.fill(at, y + 14 - tall, at + 2, y + 14, [40, 35, 31]);
+                if rng.range(0, 2) == 0 {
+                    let bar = y + 14 - rng.range(1, tall);
+                    page.fill(at, bar, at + 6, bar + 2, [40, 35, 31]);
+                }
+                at += rng.range(6, 11);
+            }
+        };
+        word(&mut page, 120, 126, 300);
+        for row in 0..rows {
+            let y = 180 + row * pitch;
+            page.fill(40, y, w - 40, y + 1, [224, 217, 209]);
+            page.fill(60, y + 14, 74, y + 26, [161, 152, 145]);
+            word(&mut page, 90, y + 12, 120);
+            word(&mut page, 330, y + 12, 280);
+            word(&mut page, w - 160, y + 12, 90);
+        }
+        page
+    }
+
+    #[test]
+    fn a_list_of_rows_built_alike_is_stitched() {
+        let (w, h) = (1100, 700);
+        let page = list_page(w, 45, 40);
+        for step in [3, 27, 40, 80, 233] {
+            let mut s = stitcher(w, h);
+            let ys: Vec<u32> = (0..60)
+                .map(|i| i * step)
+                .take_while(|y| y + h <= 1980)
+                .collect();
+            for &y in &ys {
+                let frame = crop(&page, 0, y, w, h);
+                let push = s.push(&frame).unwrap();
+                assert!(
+                    !matches!(push, Push::Lost | Push::Ambiguous),
+                    "step {step} at {y}: {push:?}"
+                );
+                // It rests.
+                assert_eq!(s.push(&frame), Ok(Push::NoMotion));
+            }
+            let want = to_rgba(&crop(&page, 0, 0, w, ys.last().unwrap() + h));
+            assert!(s.finish().rgba == want, "step {step}");
+        }
+    }
+
+    /// A flick that went pages too far: whatever is seen there is not placed,
+    /// and going back anywhere, not only to where it was, takes it up again.
+    #[test]
+    fn after_a_flick_too_far_any_place_seen_before_goes_on() {
+        let (w, h) = (1100, 700);
+        let page = list_page(w, 90, 40);
+        let shown = |y: u32| crop(&page, 0, y, w, h);
+        for back in [30, 260, 870] {
+            let mut s = stitcher(w, h);
+            for y in (0..=900).step_by(150) {
+                s.push(&shown(y)).unwrap();
+            }
+            for y in (1700..3000).step_by(130) {
+                let push = s.push(&shown(y)).unwrap();
+                assert!(
+                    matches!(push, Push::Lost | Push::Ambiguous),
+                    "at {y}: {push:?}"
+                );
+            }
+            assert_eq!(s.push(&shown(back)), Ok(Push::Revisited), "back at {back}");
+            for y in (back..3000).step_by(210) {
+                s.push(&shown(y)).unwrap();
+            }
+            let want = to_rgba(&shown(0));
+            let whole = s.finish();
+            assert!(whole.height > 3400, "{}", whole.height);
+            assert!(whole.rgba == to_rgba(&crop(&page, 0, 0, w, whole.height)));
+            assert!(whole.rgba.starts_with(&want));
+        }
+    }
+
+    /// A header that is only there further down goes on the way back up, and
+    /// all of the first page is on the screen again at the end.
+    #[test]
+    fn going_back_to_the_top_changes_nothing() {
+        let (w, h) = (1100, 700);
+        let page = list_page(w, 60, 40);
+        let shown = |y: u32| {
+            let mut frame = crop(&page, 0, y, w, h);
+            if y > 500 {
+                paste_rows(&mut frame, w, 0, &bar(w, 60, 21));
+            }
+            frame
+        };
+        for step in [40, 74, 160] {
+            let mut s = stitcher(w, h);
+            let down: Vec<u32> = (0..=1840).step_by(step).collect();
+            for y in down.iter().chain(down.iter().rev()) {
+                let push = s.push(&shown(*y)).unwrap();
+                assert_eq!(s.position, i64::from(*y), "step {step}: {push:?}");
+                assert!(
+                    !matches!(push, Push::Lost | Push::Ambiguous),
+                    "step {step} at {y}: {push:?}"
+                );
+            }
+            let want = to_rgba(&crop(&page, 0, 0, w, down.last().unwrap() + h));
+            assert!(s.finish().rgba == want, "step {step}");
+        }
+    }
+
+    /// A plain strip looks the same while it passes by, and is no button.
+    #[test]
+    fn a_plain_strip_leaves_no_copy_after_scrolling_back() {
+        let (w, h) = (1100, 760);
+        let mut page = varied_page(w, 1400, 600);
+        page.fill(40, 420, w - 40, 516, [250, 240, 228]);
+        for back in [4, 12, 21] {
+            let mut s = stitcher(w, h);
+            let ys = every(20, 13)
+                .into_iter()
+                .chain((1..=10).map(|i| 240 - i * back));
+            for y in ys {
+                s.push(&crop(&page, 0, y, w, h)).unwrap();
+            }
+            let want = to_rgba(&crop(&page, 0, 0, w, 240 + h));
+            assert!(s.finish().rgba == want, "back by {back}");
+        }
+    }
+
+    #[test]
+    fn a_floating_button_is_there_once() {
+        for step in [23, 90, 210] {
+            check_floating(&every(step, 1300 / step), 0, false);
+        }
+    }
+
+    #[test]
+    fn a_floating_button_is_there_once_sideways() {
+        check_floating(&every(90, 14), 0, true);
+    }
+
+    #[test]
+    fn a_floating_button_that_comes_later_is_there_once() {
+        check_floating(&every(70, 18), 5, false);
+    }
+
+    #[test]
+    fn a_floating_button_is_there_once_after_scrolling_back() {
+        let mut ys = every(90, 10);
+        ys.extend([720, 600, 480, 700, 850, 1000, 1100]);
+        check_floating(&ys, 0, false);
+    }
+
+    /// In the first half of the frame it belongs to the start.
+    #[test]
+    fn a_floating_button_near_the_start_stays_there() {
+        let (w, h) = (1100, 760);
+        let page = varied_page(w, 1660, 600);
+        let mut s = stitcher(w, h);
+        for y in every(90, 11) {
+            let mut frame = crop(&page, 0, y, w, h);
+            round_button(&mut frame, w, 1000, 150, BLUE);
+            s.push(&frame).unwrap();
+        }
+        let mut want = crop(&page, 0, 0, w, 1660);
+        round_button(&mut want, w, 1000, 150, BLUE);
+        assert!(s.finish().rgba == to_rgba(&want));
     }
 
     #[test]

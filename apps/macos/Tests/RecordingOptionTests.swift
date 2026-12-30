@@ -44,9 +44,11 @@ final class RecordingOptionTests: XCTestCase {
             panel.pressed(KeyPress(keyCode: 36, characters: "\r", modifiers: .command))
             return panel
         }
-        let small = panel(KeystrokeStyle(size: .small)), large = panel(KeystrokeStyle(size: .large, theme: .dark))
+        let small = panel(KeystrokeStyle(size: .small, theme: .light)), large = panel(KeystrokeStyle(size: .large, theme: .dark))
         XCTAssertLessThan(small.frame.height, large.frame.height)
-        XCTAssertNil(small.appearance)
+        XCTAssertEqual(small.appearance?.name, .aqua)
+        XCTAssertEqual(KeystrokeSize.allCases.map(\.scale), KeystrokeSize.allCases.map(\.scale).sorted())
+        XCTAssertEqual(KeystrokeSize(rawValue: "medium")?.scale, 1, "what an earlier version stored")
         XCTAssertEqual(large.appearance?.name, .darkAqua)
     }
 

@@ -16,17 +16,16 @@ Shortcut presses are logged; to watch them, run
    bars; there is no Dock icon. In Finder, the app shows the glass pane icon
    with the white peeling corner on a blue ground (and a navy pane in dark
    mode on macOS 26).
-2. The menu is a standard menu with an SF Symbol beside every item, in
-   order: All-In-One (⌥⇧5), Scrolling Capture (its shortcut if set), Capture Area (⌥⇧4), Capture Previous Area (its
-   shortcut if set; disabled until an area has been captured), Capture
-   Fullscreen (⌥⇧3), Capture Window, Self-Timer, Capture Text and Record
-   Screen (each with its shortcut if set), a separator, Open…, Pin to the Screen…, a
-   separator, Hide Desktop Icons (its shortcut if set; a checkmark while it
-   is on), Capture History… (its shortcut if set), Overlays ▸ (Restore Recently Closed, Close All Overlays,
-   Hide/Show Pinned, Unlock All Pinned, Close All Pinned), a separator, About
-   Not Boring Screenshot… (opens Settings on the About tab), Welcome Guide…
-   (section 2), Settings… (⌘,),
-   Quit (⌘Q). There is no separate version line; the
+2. The menu is a standard menu with a glyph beside each feature, in order:
+   All-In-One (⌥⇧5), Capture Area (⌥⇧4), Capture Previous Area (disabled until
+   an area has been captured), Capture Fullscreen (⌥⇧3), Capture Window,
+   Scrolling Capture, Self-Timer, Capture Text (OCR) and Record Screen (each
+   with its shortcut if set); Hide Desktop Icons (a checkmark while it is on);
+   Open…, Pin to the Screen…; Capture History…, Overlays ▸ (Restore Recently
+   Closed, Close All Overlays, Hide/Show Pinned, Unlock All Pinned, Close All
+   Pinned); About Not Boring Screenshot… (opens Settings on the About tab),
+   Welcome Guide… (section 2); Settings… (⌘,); Quit (⌘Q).
+   There is no separate version line; the
    version is on the About tab. Check the icons in light and dark mode.
 3. Settings… opens the settings window and a Dock icon appears; closing the
    window removes the Dock icon.
@@ -67,8 +66,7 @@ open by itself for someone who finished the earlier first run.
    steps with I’ll do it later and Done. The System Settings link opens the
    Keyboard Shortcuts sheet.
 5. In that sheet choose Screenshots and untick the entries. Within about a
-   second the guide says the app now answers these keys, and Settings ›
-   Shortcuts shows ⇧⌘3, ⇧⌘4 and ⇧⌘5. A key you had recorded yourself is not
+   second Settings › Shortcuts shows ⇧⌘3, ⇧⌘4 and ⇧⌘5. A key you had recorded yourself is not
    replaced.
 6. Repeat with the macOS entries ticked again and the app’s keys back at
    ⌥⇧3, ⌥⇧4 and ⌥⇧5: answer Yes!, click I’ll do it later, then untick the
@@ -83,8 +81,7 @@ open by itself for someone who finished the earlier first run.
 9. Hide desktop icons: the switch shows Settings › General › Hide while
    capturing. Change it, check Settings, then Next.
 10. Share with a link: Learn more… opens the repository in the browser.
-    Google Drive (or Not Boring Cloud) opens Settings › Cloud with that
-    destination chosen; nothing is signed in or uploaded by itself. Back in
+    Connect Google Drive opens Settings › Cloud; nothing is signed in or uploaded by itself. Back in
     the guide, I’ll do it later moves on.
 11. Make it yours → Got it! → You’re all set!: a picture of the menu bar with
     the menu open shows the first items and the keys you have now. Start
@@ -143,10 +140,11 @@ touch System Settings or other apps.
 
 ## 4. Area capture
 
-1. Press ⌥⇧4. The overlay appears at once on every display: a light dim and
-   a small cross pointer with the pointer's position (x above y, in points
+1. Press ⌥⇧4. The overlay appears at once on every display: the screen
+   keeps its colours (no dim), and there is a small cross pointer with the pointer's position (x above y, in points
    from the screen's top-left corner) beside it. No full-length lines.
-2. Drag a rectangle. The size label follows the selection in points. Release:
+2. Drag a rectangle. It turns light grey, and its size in points is beside the
+   pointer. Cards that were showing are gone until you finish. Release:
    the overlay disappears and a thumbnail appears.
 3. Open the file: it contains exactly the selected pixels, at full resolution.
 4. Press ⌥⇧4, then Esc: the overlay closes, nothing is captured. Repeat with a
@@ -247,9 +245,9 @@ touch System Settings or other apps.
    Bottom right, the retired thumbnail slides out to the right.
 2. Hover a thumbnail: Copy and Save appear in the centre, close (top left),
    pin (top right), annotate (bottom left) and upload (bottom right) in the
-   corners. A recording's thumbnail has Trim (a video's, top right) and
-   upload in the same bottom-right corner, with its badge at the bottom
-   left. Typing in another app while hovering still goes to that app.
+   corners. A recording's thumbnail has Preview (top right),
+   Trim (a video's, bottom left) and upload (bottom right); its length badge
+   at the bottom left makes way for Trim. Typing in another app while hovering still goes to that app.
 3. Copy: the thumbnail closes and the image is on the clipboard.
 4. Save: the thumbnail closes and the file is in the save folder.
 5. Click a thumbnail, then press ⌘C, ⌘S and ⌘W on fresh thumbnails: each acts
@@ -304,24 +302,28 @@ touch System Settings or other apps.
    exactly where it was captured, at its natural size, with a thin border, a
    shadow and corners rounded exactly like the card's. **The card stays at the bottom left.** Click the
    card's pin button again: no second pin appears.
-2. Pin a fullscreen or window capture: it is centred on its display.
+2. Pin a fullscreen or window capture: it is centred across its display, a
+   small one a little above the middle.
 3. Move the pointer onto the pin: a close button (top left), "100%" (top
-   centre), a lock button (top right) and a drag handle (bottom centre) fade
+   centre, on a faint light capsule over a dark picture and a dark one over a
+   light picture), a lock button (top right) and a drag handle (bottom centre) fade
    in; they fade out when the pointer leaves. Rest the pointer on each: a
    tooltip appears, also while another app is in front. Rest it on each
    button of a card too: each has a tooltip.
 4. Drag the pin to move it. Click it, then use the arrow keys (1 point) and
    Shift+arrow keys (10 points).
-5. Scroll over it: opacity changes between about 20% and 100%.
+5. Scroll over it: up makes it smaller, down larger, around its centre, with a
+   mouse wheel in steps and with a trackpad gradually. Click it and press 2, 5
+   and 0: the picture fades to 20%, 50% and back; its buttons stay solid.
 6. Click it, then ⌘+ and ⌘−: it grows and shrinks around its centre in 10%
-   steps and the readout follows. Click the readout: back to 100%.
+   steps and the readout follows. Click the readout, or ⌘0: back to 100%.
 7. Drag the handle at the bottom into Finder or a chat window: the file is
    dropped there with a readable name and the pin does not move.
 8. Click the lock button: the controls go away, the pin stays visible under
-   the pointer, and a closed padlock sits where the lock button was. Move the
-   pointer off the pin: the padlock goes. Move back onto it: the picture stays
-   exactly as it was and the padlock shows again, with the tooltip "Unlock".
-   Everywhere but on the padlock, clicks reach the window beneath; the pin
+   the pointer, and a closed padlock sits where the lock button was, with Close
+   at the left. Move the pointer off the pin: both go. Move back onto it: the picture stays
+   exactly as it was and they show again, the padlock with the tooltip "Unlock".
+   Everywhere but on those two, clicks reach the window beneath; the pin
    cannot be dragged and the arrow keys and Esc do nothing. Click the padlock:
    the pin is unlocked, with its controls. Lock it again and use Menu bar ›
    Overlays › Unlock All Pinned: the same. Right-click › Lock does the same as
@@ -336,8 +338,11 @@ touch System Settings or other apps.
     it should.) The close button on the pin and a middle-click also close
     only the pin. Pin from the editor's Pin button: ⌘Z and the arrow keys
     still work in the editor.
-11. Make a very small area capture (about 50 × 30) and pin it: no controls
-    appear on hover; right-click still offers everything.
+11. Make a very small area capture (about 50 × 35) and pin it: only Close
+    appears on hover; right-click still offers everything.
+    Right-click a pin with another beside it: Close All is there, and Shadow,
+    Rounded Corners and Border change that pin alone. Try each zoom and
+    opacity, Extract text (the text is on the clipboard), Save As…, ⌘E and ⌘L.
 
 12. **Pin to the Screen…:** choose a PNG, then a JPEG (a Retina screenshot
    saved at 144 dpi shows at its point size). Each is pinned centred on the
@@ -379,9 +384,9 @@ and dark appearance.
    Add Screenshot and Background buttons (36-point capsules with one glyph
    each; hovering shows "Crop (K)", "Add Screenshot (⇧⌘I)" and "Background
    (B)"); the tool strip; the chosen tool's option pills;
-   then "Save As…" and the blue "Done" at the right edge. Pills are 28
-   points high capsules, all on one centre line with the traffic lights;
-   glyphs are 13-point bold outlines.
+   then "Save As…" and the blue "Done" at the right edge. Pills are 26
+   points high flat capsules (the tool strip 24), all on one centre line with the traffic lights;
+   glyphs are bold.
 6. The strip, in this order: Move, Rectangle, Filled Rectangle, Ellipse,
    Line, Arrow, Text, Redaction, Spotlight, Counter, Draw, Highlighter. Each
    segment is 36 points wide and the chosen one is lit. Hovering a segment
@@ -400,31 +405,51 @@ and dark appearance.
 7. Option pills for each tool:
    - Move: none, until an annotation is selected; then that annotation's
      tool's pills.
-   - Rectangle, Line, Draw: colour and stroke width.
-   - Filled Rectangle and Highlighter: colour.
-   - Ellipse: colour, stroke width and Fill (outline or filled).
-   - Arrow: colour, stroke width and arrow style (Tapered, the default,
-     Curved, Straight, Double-Headed).
-   - Text: colour, font size and text style (Standard, Rounded, Monospaced,
-     Outlined, Boxed, Rounded Box, Monospaced Box).
-   - Counter: colour, stroke width (the badge grows with it) and numbering
-     (123, ABC, abc, I II III, and Restart Numbering: the next counter
-     starts at 1).
-   - Redaction: style (Pixelate, Secure Blur, Smooth Blur, Black Out) and a
-     strength slider (none for Black Out); the slider only makes the effect
-     stronger.
-   - Spotlight: shape (Rounded Rectangle, Rectangle, Ellipse) and a dimming
+   - Rectangle, Ellipse, Line: colour and stroke width.
+   - Filled Rectangle: colour.
+   - Draw and Highlighter: colour, stroke width and a lock (closed at first).
+   - Arrow: colour, stroke width and arrow style: Standard (the default,
+     round corners, thin at the tail), Fancy (sharp, barbs swept back),
+     Curved and Double (an even line with open heads; both bend at the
+     middle handle).
+   - Text: colour, font size and text style (Standard, Rounded, Outlined,
+     Mono, Box, Mono Box, Rounded Box).
+   - Counter: colour, stroke width (the badge grows with it) and numbering:
+     "1, 2, 3, 4 …", "A, B, C, D …", "I, II, III, IV …", "a, b, c, d …";
+     Starting number, with a field and a stepper (type 5, Return: the next
+     counter reads 5, the one after it 6); Size, 11 to 45 pt, each the size
+     of one stroke width.
+   - Redaction: an icon that opens Pixelate, Blur (secure), Blur (smooth) and
+     Black Out, and a strength slider (none for Black Out); the slider only
+     makes the effect stronger.
+   - Spotlight: shape (Rectangle, Rounded Rectangle, Ellipse) and a dimming
      slider with one tick under it at the default.
+   The menus show samples with the current one bright and the others dim;
+   stroke widths and spotlight shapes have no words, only a tooltip.
    The colour pill opens a column of ten colours with the current one ringed
    and a rainbow button for the colour picker; with Settings › Annotate ›
    Show color names on, the pill reads the colour's name. Stroke widths are
-   2, 3, 4, 6, 8 and 12 points; font sizes 10 to 64.
-8. Narrow the window to 640: the option pills go first, then "Save As…"
+   1, 3, 7, 10, 15 and 25 points; font sizes 10 to 288.
+7a. Picking up: with Rectangle chosen, click an arrow. It is selected, the
+   Rectangle tool stays lit, and the pills are the arrow's. Drag it: it moves.
+   Click an empty place, then draw: a rectangle, in the Rectangle tool's own
+   colour and width. Redaction picks up only redactions, Spotlight only
+   spotlights. Draw and Highlighter do it only with the lock open; closed,
+   they draw over everything.
+7b. Highlighter: a stroke by hand is twice the stroke width, pale, with flat
+   ends; what is under it stays readable. Started on a line of text it snaps
+   to the line; hold Command for a stroke by hand.
+8. Narrow the window to 640: the option pills go first, then "Save as…"
    becomes a glyph and the strip segments narrow to 28 points, and the
    Crop, Add Screenshot and Background buttons close up; the strip and
    "Done" never clip, with or without the Background panel open.
-9. "Save As…" asks where; "Done" (or ⌘Return) closes the editor and the
+9. "Save as…" asks where; "Done" (or ⌘Return) closes the editor and the
    thumbnail shows the annotations. Both wait while text is being typed.
+9b. Draw something and close the window: it asks. Cancel: all as before. Save:
+   the file is in the export folder. Draw again, close, Don’t Save, annotate
+   again: the last drawing is gone. Close without a change: no question.
+9c. Copy a picture and open the menu bar menu: Open from Clipboard is there and
+   opens it. Copy some text: the item is gone.
 
 **Bottom bar**
 
@@ -619,17 +644,18 @@ and dark appearance.
 46. Press B (or the Background button): the button lights and a panel 250
     points wide opens on the left of the canvas, in the bars' material,
     with a hairline on its right edge; the canvas narrows and a picture
-    at Fit fits again. The first time, the picture gets gradient 3 with padding,
-    rounded corners and a shadow; later, the background used last. The
+    at Fit fits again. The picture does not change and None has the ring.
+    Click a gradient: the first time it comes with padding, rounded corners
+    and a shadow; later, with the settings used last. The
     tools stay usable while it is open. Press B again: it closes.
 47. From the top: the Presets popup and a plus; "None"; Gradients (five to
-    a row, "Show less" folds them to one row and becomes "Show more");
+    a row, "Show less" folds them to two rows and becomes "Show more");
     Wallpapers (the desktop picture of this screen, your added images,
     then a dashed plus tile); Blurred (Light, Mid and Dark, made from the
     capture); Plain color (two rows of nine dots: the checker dot makes the
     background transparent, the rainbow dot opens the colour panel);
     Padding; Inset with Auto-balance; Shadow and Corners side by side;
-    Alignment (a 3 × 3 grid); Ratio (Auto, 1:1, 4:3, 3:2, 16:9, 9:16). The
+    Alignment (a 3 × 3 grid) and beside it Ratio (Auto, 1:1, 4:3, 3:2, 16:9, 9:16). The
     chosen swatch has a ring just outside it. Nothing is clipped at the
     panel's width; it scrolls when the window is short. Check light and
     dark.
@@ -644,15 +670,17 @@ and dark appearance.
 50. Padding widens the background round the picture; Inset adds a card of
     the picture's edge colour round it (Auto-balance evens the space round
     the content); Shadow and Corners change the picture's shadow and
-    rounding; Alignment moves the picture inside a ratio; Ratio gives the
+    rounding; Alignment moves the picture to that side,
+    with no space there and square corners on that edge; Ratio gives the
     whole image that shape.
 51. Presets: set a background, press the plus, name it "Blue": it is in the
     Presets popup. Set another, choose "Blue": it comes back. Delete Preset
     › Blue removes it. Quit and relaunch: presets and the background used
     last are kept.
-52. "None" removes the background; the panel stays open with its controls
-    dimmed. Click any fill: the background comes back with the settings
-    shown.
+52. "None" removes the background; the panel stays open, None has the
+    ring and the sliders read zero. Click any fill: the background comes
+    back with the settings it had. With None, drag Padding: clear space
+    appears round the picture; one ⌘Z takes it away.
 53. **Security:** pixelate a password, crop part of the capture away, then
     pick each Blurred swatch and each fill: nothing of the pixelated text or
     of the cropped-out part shows anywhere in the background, in the
@@ -739,14 +767,18 @@ and dark appearance.
    mode, with System Settings › Accessibility › Display › Reduce
    transparency on, and with Increase contrast on: all follow the setting.
    **Cards:** capture a wide area, a tall thin one and a very small one. All
-   three thumbnails are the same size (240 × 150, rounded corners). Each capture is shown
-   whole and centred, never stretched, the small one at its real size, over
-   a blurred copy of itself. Dragging a thumbnail shows the capture at its
+   three thumbnails are the same size (210 × 150, rounded corners). Each capture
+   fills its card, centred and never stretched; what does not fit is cut off. Dragging a thumbnail shows the capture at its
    own shape.
-   **Hover:** the card dims; Copy and Save are white capsules with dark
-   12-point labels, the corner buttons white circles 10 points in from the
-   edges. The buttons look the same over a light capture, a dark capture,
+   **Hover:** the picture blurs to grey; Copy and Save are light capsules with
+   dark 12-point labels, the corner buttons light circles 6 points in from
+   the edges. Copy shows a check mark before the card slides away. The buttons look the same over a light capture, a dark capture,
    and in light and dark appearance.
+   **Preview:** rest the pointer on a card and press Space, without clicking:
+   a large preview opens beside it. A video plays once and stops on its last
+   picture, a GIF keeps moving. Space again, or moving the pointer off the
+   card, closes it. With the pointer elsewhere, Space types a space as usual.
+   On a recording the eye at the top right does the same.
    **Edit:** the pencil opens the editor with the capture showing, never a
    blank canvas.
    **Icons and type:** glyphs on thumbnails and in the editor's toolbar are
@@ -794,7 +826,7 @@ behaviour behind it.
    alert explains that the app keeps running. Close Settings. Press ⌥⇧4: the
    capture still works. Open the app from Finder (or Spotlight): Settings
    appears. Tick Show icon: the icon is back.
-2a. Desktop icons: Hide while capturing is ticked at first; see 11e.
+2a. Desktop icons: Hide while capturing is not ticked at first; see 11e.
 3. After capture: tick Pin to the screen with Show Quick Access Overlay on:
    a capture is pinned and no thumbnail appears. Untick Pin, tick Open
    Annotate tool: the thumbnail appears and the editor opens. Tick Save and
@@ -987,23 +1019,26 @@ behaviour behind it.
    cursor: the pointer is in the movie or not.
 3. Scale Retina videos to 1x: a movie of the same area is half as wide and
    half as high. A GIF is as before.
-4. Highlight clicks › Options…: the preview has the colour and the size as you
-   change them. Done, then record a few clicks: the rings look like it. Reset
-   goes back to yellow. The colour window closes with the sheet.
-5. Show keystrokes › Options…: All keys, Bottom left. Record and type: every
-   key shows, at the bottom left. Shortcuts only: typed text stays out.
-6. Show keystrokes and Microphone with their permission never asked for: each
-   question comes when you turn that one on, not before. Do not allow: the
+4. Highlight clicks on, then Options…: click in the box: a ring shows there,
+   in the size, colour and style chosen. OK, then record a few clicks: the
+   rings look like it. With the switch off, Options… is dim.
+5. Show keystrokes on, then Options…: Preview shows ⇧⌘F on the real screen until
+   the options close, in the chosen place, size and look, and follows a change. Choose Show all keys and
+   Bottom-Left, record and type: every key shows, at the bottom left. Show only
+   command keys: typed text stays out.
+6. Show keystrokes here and the microphone in the record bar, with their
+   permission never asked for: each question comes when you turn that one on,
+   not before. Do not allow: the
    switch stays off, a line says why, and Open Settings opens the right page.
    Nothing is asked again, here or in the record bar.
 7. Video: 1080p and 24 frames, then record the whole display: the movie is
    1080 pixels high (Finder, Get Info) and looks less smooth than at 60.
-8. Microphone: choose one by name and record: it is that one. Plug a USB
+8. Microphone, in the record bar: choose one by name and record: it is that one. Plug a USB
    microphone in with the list closed: it is in the list. Unplug it while it
-   is chosen: the list says System Default. None: the Microphone cell of the
-   record bar is off too.
+   is chosen: the list says System Default. None: the cell is
+   off.
 9. GIF: drag FPS and the number beside it follows; type 99 and press Return:
-   30. Make GIFs of the same thing at Low and High, and at 480 and Original:
+   60. Make GIFs of the same thing at Low and High, and at 480 and Original:
    they differ in size and looks as they say. Optimize GIFs off: a larger file
    that looks the same.
 
@@ -1018,8 +1053,9 @@ Capture Window has none of its own until you record one.
    update ⌥⇧5 opens All-In-One and Capture Window's field is empty. With
    another key recorded for Capture Window, that key still captures windows.
 2. Press ⌥⇧5. The screen dims except the selection (the last area taken on
-   this display, else the middle 60%). Eight white handles, no outline. The
-   two panels sit just below it, centred.
+   this display, else the middle 60%). Eight white handles with round
+   ends on its edges, no outline. The two panels sit below it, centred. No
+   mode is lit; Tab lights the next one, which Return then performs.
 3. Drag inside to move it, drag each handle to resize it, drag outside to
    draw a new one. A click inside never reaches the window underneath. The
    pointer is an arrow inside and over the panels, a resize pointer over the
@@ -1031,7 +1067,7 @@ Capture Window has none of its own until you record one.
 6. The button with two arrows fills the screen, with the panels inside the
    bottom edge; again brings the selection back.
 7. The crop button's menu opens above the dimmed screen, not behind it.
-   Choose 16:9: resizing keeps the shape. Esc with the menu open closes only
+   Choose 16 : 9: resizing keeps the shape. Esc with the menu open closes only
    the menu; Esc again leaves.
 8. A or Return captures the selection, F its display, W switches to picking
    a window (Space goes back), ⌘C copies with no thumbnail. Holding Control
@@ -1040,8 +1076,8 @@ Capture Window has none of its own until you record one.
    with the selection filling the screen too.
 10. Repeat 2 and 7 in light and in dark. The panels are glass and their text
     is easy to read over a white and over a black window. The width and
-    height sit in wells darker than the panel, with small corners, and the ×
-    between them is small and grey.
+    height sit in wells darker than the panel, with small corners, a small ×
+    between them. 8888 fits in a field.
 11. With two displays: it opens on the one with the pointer, each display
     has its own last selection, and a new selection can be drawn on the
     other one, with the panels following. Unplugging a display while it is
@@ -1058,12 +1094,12 @@ Capture Window has none of its own until you record one.
 ### 11b. Self-Timer
 
 1. Menu bar menu › Self-Timer: draw an area. Space does nothing here. On
-   mouse-up the dimming goes, a thin line stays round the area and a glass
-   panel in its middle counts 5, 4, 3, 2, 1. Then the capture is taken;
-   neither the panel nor the line is in it.
+   mouse-up the screen stays dimmed except the area, and a red pill in the
+   middle of the top of the screen counts 5, 4, 3, 2, 1. Then the capture is
+   taken; neither the pill nor the dimming is in it.
 2. While it counts, the app under the area can be clicked and typed in.
    Open one of its menus just before the end: the menu is in the capture.
-3. Esc, from any app, or a click on the panel cancels: no thumbnail, no
+3. Esc, from any app, or a click on the pill cancels: no thumbnail, no
    sound. Esc then works in other apps again.
 4. In All-In-One, T or Timer counts down on the current selection.
 5. Settings › Screenshots: Self-Timer interval 3 and 10 seconds are kept to.
@@ -1086,15 +1122,16 @@ Capture Window has none of its own until you record one.
    Capture Fullscreen, Previous Area and every timed capture do not.
 4. Thumbnails and the capture panels are never in a frozen capture; pinned
    and editor windows are, as in a live one.
-5. Crosshair mode on, Show magnifier on: a round loupe follows the pointer
-   with the position below it, before and during a drag. Its marked pixel is
-   the one under the pointer. Crosshair mode off: Show magnifier is dimmed
-   and there is no loupe.
-6. Move to each edge and corner: the loupe stays on the screen, and beyond
+5. Crosshair mode on, Show magnifier on: a rounded square with enlarged
+   pixels follows the pointer, before and during a drag; the numbers stay
+   beside the pointer. The clear spot where its two bars meet is the point
+   under the pointer. Crosshair mode off: Show magnifier is dimmed and there
+   is no magnifier.
+6. Move to each edge and corner: the magnifier stays on the screen, and beyond
    the edge it shows plain grey. It never covers the size of the selection.
-7. With two displays, one of them not Retina: the loupe and the frozen
+7. With two displays, one of them not Retina: the magnifier and the frozen
    picture are right on both.
-8. The loupe is never in a capture, and it is not shown when picking a
+8. The magnifier is never in a capture, and it is not shown when picking a
    window or in All-In-One.
 
 ### 11d. Capture Text
@@ -1128,7 +1165,7 @@ Capture Window has none of its own until you record one.
    Finder window are, and so is a notification banner. Nothing on the screen
    changes while capturing.
 2. Settings › General › Desktop icons: Hide while capturing off: the icons
-   are in the capture.
+   are in the capture. This is how a new install starts; tick it for the steps above and below.
 3. With Freeze screen on and icons hidden, the frozen picture shows the
    desktop without its icons while you select, as the capture will.
 4. Menu bar menu › Hide Desktop Icons: the icons go on every display and in
@@ -1156,8 +1193,10 @@ Capture Window has none of its own until you record one.
    Esc or a click outside it.
 2. ← → move the selection; the row scrolls with a trackpad and with a mouse
    wheel. Return and Restore bring the card back, a double-click annotates,
-   ⌫ deletes, ⌘C copies, and each item of the right-click menu works. Show
+   ⌫ deletes, ⌘C copies, ⌘E annotates, and each item of the right-click menu works. Show
    in Finder is only offered for a capture whose saved file still exists.
+   Space shows the chosen capture large under the strip, a recording playing;
+   ← → change what it shows; Space or Esc puts it away.
 3. The chips All, Screenshots, Videos and GIFs each list their kind. The
    strip is readable in light and in dark. It is not in a capture taken
    while it is open.
@@ -1174,19 +1213,23 @@ Capture Window has none of its own until you record one.
    holds no pictures. Back to 1 week: new captures are kept again.
 8. "…" › Clear History… asks first. Cancel keeps everything; Clear History
    empties the strip and the folder, and files saved elsewhere are still
-   there. "…" › History Settings… opens Settings.
+   there. "…" › Keep History ticks the current choice; another one takes effect
+   at once, and Never asks first, as it deletes what is there.
 
 ### 11g. File names
 
-1. Settings › Advanced › File name › Edit…: a sheet shows the pattern, a
-   button for each token, and an example that follows what is typed. Click
-   into the middle of the pattern and press a token's button: it goes in at
-   the caret. Reset brings the standard pattern back; Cancel, or Esc, changes
-   nothing.
-2. Save the pattern `Client/{counter} {day}`, then save two captures from
-   their cards: the files are `Client-1 …` and `Client-2 …`, counting every
+1. Settings › Advanced › File name › Edit: a sheet shows the pattern with its
+   elements as chips, and a preview that follows what is typed. Click into the
+   middle and press an element: it goes in at the caret. Drag another one in.
+   ⌫ removes a chip whole; ⌘C and ⌘V keep it. Restore Defaults brings the
+   standard pattern back; Cancel, or Esc, changes nothing.
+2. Make the pattern Client/ Auto-increment, Day, then save two captures from
+   their cards: the files are `Client1 …` and `Client2 …`, counting every
    capture taken in between, and dragging a card into Finder gives the same
-   name. Put the standard pattern back.
+   name. Untick Remove illegal characters: `Client-3 …`.
+   Then App name and Window title: capture a window, and the file has both; an
+   area capture has those of the window in front. AM/PM beside Hour turns the
+   hour to 12. Put the standard pattern back.
 3. Tick Ask for name after every capture and take one: the thumbnail comes at
    once, and a glass panel beside it has the name selected. Type straight
    away, without clicking: the letters go into the panel. ⌘A, ⌘C and ⌘V work
@@ -1251,8 +1294,9 @@ the camera or the keystrokes are turned on.
    Esc closes the menu alone.
 2. Put the area over a playing video and press Return. The rest of the
    screen stays a little dimmed and can still be clicked and typed in. Below
-   the area is a small glass panel: Stop, Pause, Restart, Discard and the
-   time. The app's icon in the menu bar is a stop symbol. After ten seconds
+   the area is a small glass panel: Stop with the time in red, Pause,
+   Restart, Discard and a darker end. Drag that end: the panel follows the
+   pointer, stays there, and never leaves the screen. The app's icon in the menu bar is a stop symbol. After ten seconds
    click it: the panel and the dimming go, and a thumbnail appears with the
    recording's length on it.
 3. Double-click the thumbnail. The movie is ten seconds long, plays without
@@ -1275,7 +1319,8 @@ the camera or the keystrokes are turned on.
    Minimise it and bring it back: they wait where it was.
    Close it: the recording ends and is kept, and a notice says why.
 8. The button with two arrows, then Return: the whole display is recorded
-   and nothing is dimmed. The controls are inside its bottom edge, or on the
+   and nothing is dimmed. An area as tall as the screen but not as wide has
+   the controls beside it. For the whole display they are inside its bottom edge, or on the
    other display when there is one, and are not in the movie.
 9. All-In-One, R or Recording: the same choice, on the selection as it was.
 10. Settings › Shortcuts › Screen Recording: record keys for Record Screen,
@@ -1445,7 +1490,7 @@ movie, unlike the controls and the dimming.
 ### 12f. Trimming
 
 1. Record half a minute with sound and with something that moves. Point at the
-   thumbnail: scissors at the top right. Click them, or press ⌘E after a click
+   thumbnail: scissors at the bottom left. Click them, or press ⌘E after a click
    on the thumbnail, or choose Trim… in its menu: a window with the movie and,
    under it, a strip of its pictures from beginning to end. A GIF's thumbnail
    has none of the three.
@@ -1462,8 +1507,8 @@ movie, unlike the controls and the dimming.
    last picture right. Copy, Save, a drag and Capture History give the same.
 5. Save a recording, then trim it and save again: the file in the save folder
    is replaced, not joined by a second one.
-6. The speaker: the movie is silent at once, and after Done the file has no
-   sound. It is not there for a recording without sound.
+6. Audio, Mute: the movie is silent at once, and after Done the file has no
+   sound. All of Audio is dimmed for a recording without sound.
 7. Save As… (also ⇧⌘S): asks where, writes the chosen part there, and leaves
    the window open and the recording whole. Over a file that exists: it is
    replaced.
@@ -1512,8 +1557,14 @@ movie, unlike the controls and the dimming.
    Editor in the after-capture table. Record while moving and clicking: the movie shows an arrow where the
    pointer was. In the editor, pointer size, smoothing and Show pointer change
    it; Done writes what was shown. Zoom on clicks follows the pointer.
-6. Editor, Quality, Size, Volume, Mono, then Done: the file is smaller, lower,
-   quieter, or has one channel, as chosen.
+5b. Under the strip: type a width; the height follows, Dimensions says Custom
+   and the estimated file size changes. Type more than the recording
+   has: its own size comes back. Choose 720p: the fields follow. Change
+   volume at 200%: it plays louder, and so does the file.
+6. Video quality, Dimensions, and Audio with mono or a volume, then Done: the
+   file is smaller, lower, quieter, or has one channel, as chosen.
+7. Cancel at the bottom left closes the window and changes nothing; while
+   something is written it stops that, and the window stays.
 
 ## 13. Scrolling capture
 
@@ -1531,27 +1582,32 @@ Look at these first, they are the ones only a real screen can show:
 ### 13a. A page
 
 1. Menu bar menu › Scrolling Capture: the screen dims except an area in its
-   middle, with one line of help, Auto-Scroll (off), Cancel and Start Capture
-   beside the size panel. Move and resize it, type a size, lock a shape: all as in All-In-One
-   (11a). Space does nothing. Esc and Cancel leave.
+   middle. Under it are Start Capture and Auto-Scroll (off), each a pill by
+   itself. Move and resize the area as in All-In-One (11a). Space does
+   nothing. Esc leaves.
 2. Put the area over a long web page and press Return. The page can be
-   scrolled and clicked at once. The rest of the screen stays a little dimmed,
-   and a thin line in the accent colour is round the area. The panel has the
-   length so far, Cancel, Done and "Scroll slowly. Press Done when you reach
-   the end."
+   scrolled and clicked at once. The rest of the screen stays dimmed. Under the
+   area are only Cancel and Done; a line of words shows under them only when
+   something needs saying.
 3. Scroll down slowly, with the trackpad and with a mouse wheel. The picture
-   so far appears beside the area and grows, always showing the newest part,
-   and stays on its side. Press Return at the end: a thumbnail with the top
+   so far appears beside the area, its foot level with the area's, and grows
+   up to the top of the screen, always showing the newest part. It stays on
+   its side. Press Return at the end: a thumbnail with the top
    of the page, and the shutter sound.
 4. Double-click the thumbnail. Every line is there once, none cut or doubled,
    and the colours are those of the page. Do 2 to 4 with a page of text, one of
    pictures, a long list in a native app and a chat.
+   Again with quick flicks of two fingers on the trackpad: the same picture. Do
+   it over a list of files, a table and a block of code, whose rows are built
+   alike.
 5. A page with a header that stays put, and one with a bar at the bottom as
    well: each is in the result once, the header at the top, the bar at the end.
 6. Scroll up again half way, then down: nothing is added twice, and it goes on
-   from where it was.
+   from where it was. Once more, all the way back to the top, and end there: no
+   pale rows of the top lie over the end of the picture.
 7. Jump far down (click in the scroll bar): "Lost track. Scroll back a little."
-   Scroll back until it knows the place again: it goes on. Over a playing
+   Scroll back to any part it has, not only the last: it goes on from there.
+   Over a playing
    video, or an empty stretch, it says that it cannot line things up, and what
    it has is kept.
 8. A wide table or a timeline, scrolled sideways: the picture so far is under
@@ -1585,8 +1641,8 @@ Look at these first, they are the ones only a real screen can show:
 
 ### 13c. Long captures elsewhere
 
-1. The thumbnail and Capture History show the start of a very long capture at
-   a width at which it can be made out; a wide one from its left.
+1. The thumbnail shows the start of a very long capture at a width at which it
+   can be made out; a wide one from its left. Capture History shows its middle.
 2. Annotate it: the editor opens on its beginning, as wide as the window or at
    100%. Scroll to the end, draw there, ⌘0 for all of it, zoom in again. Done,
    then Save: the whole length, with the drawing.
@@ -1639,10 +1695,8 @@ Accessibility must not list the app.
 
 ## 14. Cloud
 
-Google Drive needs a client ID and secret of your own: see
-[google-drive-setup.md](google-drive-setup.md). Not Boring Cloud is tested
-against `npx wrangler dev` in `cloud/` (see [cloud/README.md](../cloud/README.md));
-type `http://localhost:8787` as the server address.
+Google Drive needs a client ID and secret in the build, or of your own: see
+[google-drive-setup.md](google-drive-setup.md).
 
 How an upload shows, wherever it starts:
 
@@ -1667,44 +1721,43 @@ app stays and the upload goes on. Quit: the upload is called off, no link
 is put on the clipboard, and the app quits. With nothing uploading, Quit
 asks nothing.
 
-### 14a. Choosing
+### 14a. The tab
 
-1. Settings › Cloud shows "Upload to:" with Google Drive and Not Boring
-   Cloud. Choose each in turn: the part below changes at once, the choice is
-   kept after the app was quit and opened, and an upload goes to the chosen
-   one. The first time the tab is shown after the app starts, it looks for
+1. The first time the tab is shown after the app starts, it looks for
    an earlier sign-in: the part shows its sentence and a small spinner
    meanwhile (often too briefly to see; Google Drive without a client ID
    shows a dimmed Connect at once), never a Connect that turns into
    Disconnect. After that, each time the tab is shown it asks again without
    a spinner, and what it shows changes only when the answer differs.
    Connect, close the window and open Settings again from the menu bar: it
-   is still connected, with no spinner and no Connect first. 14c.6 shows it
-   asking again.
+   is still connected, with no spinner and no Connect first.
 2. With nothing connected, upload from a thumbnail (⌘U): it says
    "Uploading…", then "Connect a cloud in Settings", and Settings opens on
    the Cloud tab.
 3. Use the tab with the keyboard alone: Tab goes from top to bottom, Return
    presses Connect (or Save while Advanced is open with a change), Esc
    cancels a sign-in. VoiceOver reads every control and the status
-   sentence, and says the outcome of a sign-in or a connect when it comes.
-4. Type a client secret or a token, then choose another tab, or close the
+   sentence, and says the outcome of a sign-in when it comes.
+4. Type a client secret, then choose another tab, or close the
    window: back on Cloud, the field is empty.
 
 ### 14b. Google Drive
 
-1. Without a client ID, Connect is dimmed, the tab says "Add a client ID
+0. A build with `NBS_GOOGLE_CLIENT_ID` and `NBS_GOOGLE_CLIENT_SECRET` set
+   shows only "Sign in with Google": no Advanced, no client ID or secret.
+   The steps below that speak of Advanced need a build without them.
+1. Without a client ID, Sign in with Google is dimmed, the tab says "Add a client ID
    under Advanced first." with a Set-up guide link beside it that opens
    google-drive-setup.md in the browser, and Advanced is open already: on a
    new install, and whenever the client ID is taken away. Paste only the
-   ID, Save: Connect stays dimmed and the tab says "Add the client secret
+   ID, Save: the button stays dimmed and the tab says "Add the client secret
    under Advanced too."
    Paste the secret, Save: the secret field empties and says "Saved", and
-   Connect can be pressed. (A build with `NBS_GOOGLE_CLIENT_SECRET` set says
+   the button can be pressed. (A build with `NBS_GOOGLE_CLIENT_SECRET` set says
    "Supplied by this build" in the empty field instead.)
-2. Connect: the browser opens Google's sign-in and the tab says "Waiting for
-   the browser…" with Cancel. Cancel: it goes back to Connect with no
-   message. Connect again and allow access: Settings comes back in front of
+2. Sign in with Google: the browser opens Google's sign-in and the tab says "Waiting for
+   the browser…" with Cancel. Cancel: it goes back to Sign in with
+   Google with no message. Press it again and allow access: Settings comes back in front of
    the browser, with "Connected as" and your e-mail and "Anyone with the
    link can view". Close Settings while the browser waits, then allow
    access: Settings does not open again.
@@ -1755,43 +1808,6 @@ asks nothing.
 11. Disconnect: the tab shows Connect, and the app no longer appears under
     your Google account's third-party connections.
 
-### 14c. Not Boring Cloud
-
-1. Type the address and a wrong token, Connect: a spinner beside Connect,
-   then "The server refused this token." under the fields, marked as a
-   failure, and the token stays typed. An address with nothing behind it
-   says "No connection.", one that is not an address, or not `https://`, or
-   with a path after the host, "The address must start with https:// and
-   have no path." (`http://localhost` and `http://127.0.0.1` are taken.)
-   After a refusal, quit and open the app: the address field shows the
-   last address the server took (empty if none ever was), not the refused
-   one.
-2. The right token: "Connected to" and the server's name, with its address
-   under it. The token field is not shown again.
-3. Upload a screenshot and a video from their thumbnails, and a recording
-   through "Upload to Cloud & copy link" in the Recording column of
-   Settings › General › After capture, as in 14b.6: each ends in "Link
-   copied", and each link opens a page with the capture and a Download
-   button.
-4. A file the server refuses (one larger than its limit, or a kind it does
-   not take): the thumbnail, or the notice, says why in a sentence of ours.
-5. Disconnect: the address and token fields come back, with the token field
-   empty. Upload: "Connect a cloud in Settings", and Settings opens on
-   Cloud. Connect again with the token: uploads work again.
-6. With Settings open on Cloud showing "Connected to …", change `NBS_TOKEN`
-   in `cloud/.dev.vars`, start `npx wrangler dev` again, and upload a
-   screenshot from its thumbnail: it says "Not Boring Cloud needs to be
-   reconnected" and Settings comes to the front. With no spinner, the tab
-   turns into the address and an empty token field. Connect with the new
-   token: uploads work again.
-7. Settings › Cloud, connected: Links expire after 1 day, and a password, Set.
-   Upload: the link asks for the password, shows nothing of the file before it,
-   refuses a wrong one and opens with the right one. Its `/raw` address alone
-   answers "Not found" in a private window. Remove, Never: new links open as
-   before; the old one still asks.
-8. Against a server from before this feature, with a password set: the upload
-   fails and nothing is left on the server.
-
 ## 14d. Reference settings and menu
 
 1. The menu bar menu: an icon before each feature, none before About, Welcome
@@ -1822,21 +1838,21 @@ asks nothing.
 3. A command or a value that does not exist shows a notice or does nothing;
    none uploads anything.
 
-## 16. Notices: done, went wrong, not possible
+## Zooms, tips and the scrolling guide
 
-1. Copy from a thumbnail, a pin, the editor and Capture History: a notice
-   near the top of the screen says "Copied" with a green tick, and fades after
-   2.5 seconds or on a click.
-2. Save from the same places: "Saved" with the file's name. Show in Finder
-   shows the file. Save All with three thumbnails: one notice, "3 captures
-   saved".
-3. Hold Control while capturing: "Copied", as there is no thumbnail. A capture
-   that gets a thumbnail, a pin or the editor shows no notice.
-4. Move to Trash in a thumbnail's menu: "Moved to the Trash".
-5. Pin Last Screenshot with none taken: "No recent screenshot" with a grey
-   warning sign, and a beep.
-6. Turn the network off and upload with no thumbnail: "Upload failed" with a
-   red sign and the reason, for eight seconds.
-7. Settings › Shortcuts › Use System Default Shortcuts, with ⇧⌘5 turned off in
-   System Settings: "Shortcuts updated" names the keys the app took. With ⇧⌘5
-   on, press it first and turn the key off afterwards: the notice comes then.
+1. Open a recording in Trim, Style, Add Zoom. A blue part shows under the strip
+   and its settings open. Drag the frame on the small picture; play: the view
+   goes there and back.
+2. Drag the part, then its ends. It stops at its neighbours. Delete removes it;
+   with the last one gone the lane goes too.
+3. Settings, Recording: turn on Edit the pointer after recording. Record while
+   going over a link and a text field. The pointer in the movie is a hand and a
+   text beam there.
+4. Choose Scrolling Capture and click the "?". The guide's last page starts one.
+5. Take some captures. Every third one has a tip over the card, each tip once.
+6. With an upload destination set up, upload a card. It is under Recently Uploaded
+   in the menu bar menu.
+7. With widgets on the desktop and Hide desktop icons on, take a full-screen
+   capture: neither icons nor widgets are in it.
+8. Record with the camera on in Presenter Overlay (the green item in the menu bar):
+   our own camera picture goes away meanwhile.

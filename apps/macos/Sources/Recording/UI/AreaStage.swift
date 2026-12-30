@@ -30,18 +30,24 @@ class AreaStage {
         self.screens = screens
     }
 
+    /// Between the area and the panel.
+    var panelGap: CGFloat { ChromeDrawing.capturePanelGap }
+    /// Whether the panel may go right or left of the area.
+    var mayStandBeside: Bool { false }
+    /// Every display's part that windows may use.
+    var visibleFrames: [CGRect] { screens().map(\.visibleFrame) }
+
     var panels: [CapturePanel] { dims + [panel].compactMap { $0 } }
 
     /// The part of the area's display that windows may use.
     var visibleFrame: CGRect { screens().first { $0.id == area.displayID }?.visibleFrame ?? area.screenFrame }
 
     /// Dims everything but `area`.
-    func dim(around area: ChosenArea, outlined: Bool = false) {
+    func dim(around area: ChosenArea) {
         self.area = area
         dims.forEach { $0.orderOut(nil) }
         dims = screens().map { DimPanel(screenFrame: $0.frame) }
         for dim in dims {
-            dim.isOutlined = outlined
             dim.hole = area.rect
             ScreenPresence.orderFront(dim)
         }
@@ -78,13 +84,14 @@ class AreaStage {
     func screensChanged() {
         guard !panels.isEmpty, let moved = rearranged(area) else { return }
         area = moved
-        if let dim = dims.first { self.dim(around: area, outlined: dim.isOutlined) }
+        if !dims.isEmpty { dim(around: area) }
         placePanels()
     }
 
     func placePanels() {
         guard let panel else { return }
         panel.place(ControlsPlacement.frame(size: panel.size, area: area.rect, screen: visibleFrame,
-                                            others: screens().filter { $0.id != area.displayID }.map(\.visibleFrame), gap: ChromeDrawing.capturePanelGap))
+                                            others: screens().filter { $0.id != area.displayID }.map(\.visibleFrame),
+                                            gap: panelGap, beside: mayStandBeside))
     }
 }

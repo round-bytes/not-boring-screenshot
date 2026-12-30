@@ -1,11 +1,11 @@
 # Not Boring Screenshot
 
-An open-source screenshot app for macOS: capture or record an area, a window
+An open-source screenshot app for macOS, Windows and Linux: capture or record an area, a window
 or a display, then copy, save, drag out, annotate, pin or upload it. A capture
 stays on your machine unless you upload it, and an upload goes only to your
-own Google Drive or to a server you host yourself. The app is native (AppKit
-and SwiftUI) on top of a shared Rust core that later Windows and Linux apps
-will use too. The project runs no server of its own and collects no
+own Google Drive. The Mac app is native (AppKit
+and SwiftUI). The Windows and Linux apps use Tauri, and all three stand on one
+Rust core. The project runs no server of its own and collects no
 telemetry.
 
 ## Features
@@ -69,11 +69,9 @@ telemetry.
 - **Uploads**: send a screenshot, a recording or a GIF up from its thumbnail,
   a screenshot from the editor, or let screenshots, recordings and GIFs go up
   as they are made, and the link is on the clipboard. Uploads go to your own
-  Google Drive or to Not Boring Cloud, a small server you host yourself;
-  choose one in Settings › Cloud. See
-  [docs/google-drive-setup.md](docs/google-drive-setup.md) and
-  [cloud/README.md](cloud/README.md). Not Boring Cloud links can expire and
-  ask for a password.
+  Google Drive: press Sign in with Google in Settings › Cloud. A build needs a
+  Google client ID for that, see
+  [docs/google-drive-setup.md](docs/google-drive-setup.md).
 - **Pinned captures**: float any capture or image file above all windows;
   move, nudge, resize, fade, drag out into another app, or lock in place
   click-through.
@@ -85,9 +83,13 @@ telemetry.
   captures, plus a welcome guide that sets up the permission, the capture
   keys, opening at login, hiding desktop icons and where uploads go.
 
+The Windows and Linux apps are younger and do less, above all in recordings:
+[apps/desktop/README.md](apps/desktop/README.md) says what they leave out and how
+to build them.
+
 ## Building
 
-Requirements: Xcode 26 or later (the app runs on macOS 14 or later), Rust
+Requirements for the Mac app: Xcode 26 or later (the app runs on macOS 14 or later), Rust
 (via rustup) and
 [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
@@ -129,13 +131,14 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 - No update checks and no notarized builds yet: both need a release channel
   and a Developer ID certificate. `scripts/release.sh` is ready for the second.
+- The Windows app has been compiled but not yet tried on a Windows PC.
 - A window moved to another display while it is recorded is not followed there.
 
 ## Roadmap
 
 Update checks, matching the reference further
-([docs/parity](docs/parity/roadmap.md)), and the Windows and Linux apps on the
-same core.
+([docs/parity](docs/parity/roadmap.md)), and sound in recordings on Windows and
+Linux.
 
 ## Licence
 

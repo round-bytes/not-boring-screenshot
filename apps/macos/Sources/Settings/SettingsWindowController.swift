@@ -117,8 +117,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         case .annotate: return AnyView(AnnotatePane(settings: settings))
         case .about: return AnyView(AboutPane(actions: environment))
         case .recording:
-            return AnyView(RecordingPane(settings: settings, switches: RecordingSwitches(settings: settings, access: environment.recordingAccess),
-                                         microphones: environment.inputs.microphones))
+            return AnyView(RecordingPane(settings: settings, switches: RecordingSwitches(settings: settings, access: environment.recordingAccess)))
         }
     }
 

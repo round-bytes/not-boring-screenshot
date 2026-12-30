@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod drive;
 mod http;
-pub mod notboring;
 mod transfer;
 
 /// Where tokens and other secrets are kept. The app backs it with the Keychain.
@@ -18,6 +17,15 @@ pub trait SecretStore: Send + Sync {
 /// Receives the number of bytes sent so far while an upload runs.
 pub trait UploadProgress: Send + Sync {
     fn on_progress(&self, sent: u64, total: u64);
+
+    /// Whether the link is wanted before the upload is over.
+    fn wants_link(&self) -> bool {
+        false
+    }
+
+    /// The link the file will have, once the service has agreed to take it. It opens nothing
+    /// until the upload is over, and never will if that fails.
+    fn on_link(&self, _link: String) {}
 }
 
 /// A flag the caller raises to stop a running operation.
@@ -72,8 +80,6 @@ pub enum CloudError {
     AccessDenied,
     Network(String),
     QuotaExceeded,
-    TooLarge,
-    UnsupportedType,
     Server {
         status: u16,
         message: String,

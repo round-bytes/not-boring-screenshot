@@ -42,21 +42,21 @@ class SymbolButton: ChromeButton {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let radius = ChromeDrawing.modeButtonCornerRadius
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 0), xRadius: radius, yRadius: radius)
-        var ink = NSColor.labelColor
+        let shape = NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
+        var ink = ChromeDrawing.modeGlyphInk, nameInk = ChromeDrawing.modeNameInk
         if isLit {
             NSColor.controlAccentColor.setFill()
             shape.fill()
-            ink = .white
+            (ink, nameInk) = (.white, .white)
         }
         drawPointerFill(shape)
-        let text = NSAttributedString(string: title, attributes: [.font: Typography.modeLabel, .foregroundColor: ink])
+        let text = NSAttributedString(string: title, attributes: [.font: Typography.modeLabel, .foregroundColor: nameInk])
         let size = text.size()
         let font = Typography.modeLabel
         // The names share a line whatever the symbols' heights.
-        let baseline: CGFloat = 10
+        let baseline = ChromeDrawing.modeNameBaseline
         text.draw(at: CGPoint(x: ((bounds.width - size.width) / 2).rounded(), y: baseline + font.descender))
-        guard let image = Icon.image(role, title, for: .mode) else { return }
+        guard let image = Icon.image(role, title, for: .modeButton) else { return }
         let top = baseline + font.capHeight, middle = top + (bounds.height - top) / 2
         ChromeDrawing.draw(image, in: CGRect(x: ((bounds.width - image.size.width) / 2).rounded(),
                                              y: (middle - image.size.height / 2).rounded(),
@@ -75,9 +75,11 @@ final class SymbolRow: NSView {
         for (index, group) in groups.enumerated() {
             if index > 0 {
                 let divider = BarDivider()
-                divider.frame = CGRect(x: x, y: inset, width: BarDivider.width, height: ChromeDrawing.modeButtonSize.height)
+                let size = ChromeDrawing.modeDividerSize
+                divider.lineHeight = size.height
+                divider.frame = CGRect(x: x, y: 0, width: size.width, height: ChromeDrawing.capturePanelHeight)
                 addSubview(divider)
-                x += BarDivider.width
+                x += size.width
             }
             for view in group {
                 view.setFrameOrigin(CGPoint(x: x, y: ((ChromeDrawing.capturePanelHeight - view.frame.height) / 2).rounded()))

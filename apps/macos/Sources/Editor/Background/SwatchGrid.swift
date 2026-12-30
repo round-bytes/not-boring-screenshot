@@ -20,7 +20,7 @@ final class SwatchGrid: NSView {
 
     static let columns = 5
     /// Room around the swatches for the chosen one's ring.
-    static let margin = ChromeDrawing.ringGap + ChromeDrawing.ringWidth
+    static let margin = ChromeDrawing.swatchRingGap + ChromeDrawing.swatchRingWidth
 
     var items: [Item] = [] {
         didSet { changed() }
@@ -105,14 +105,14 @@ final class SwatchGrid: NSView {
             case .add:
                 let dashed = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: radius, yRadius: radius)
                 dashed.lineWidth = 1.5
-                dashed.setLineDash([4, 3], count: 2, phase: 0)
-                NSColor.secondaryLabelColor.setStroke()
+                dashed.setLineDash([3, 3], count: 2, phase: 0)
+                NSColor.labelColor.withAlphaComponent(0.35).setStroke()
                 dashed.stroke()
-                if let plus = Icon.image(.plus, String(localized: .commonAdd)) {
+                if let plus = Icon.image(.plus, String(localized: .commonAdd), for: .swatchPlus) {
                     let size = plus.size
                     let rect = NSRect(x: (frame.midX - size.width / 2).rounded(), y: (frame.midY - size.height / 2).rounded(),
                                       width: size.width, height: size.height)
-                    ChromeDrawing.draw(plus, in: rect, tint: .secondaryLabelColor)
+                    ChromeDrawing.draw(plus, in: rect, tint: .labelColor)
                 }
             }
             if pressed == index {
@@ -124,11 +124,11 @@ final class SwatchGrid: NSView {
         }
     }
 
-    /// The chosen look: an accent ring `ringGap` outside `frame`.
+    /// The chosen look: an accent ring `swatchRingGap` outside `frame`.
     static func ring(around frame: NSRect, radius: CGFloat) {
-        let out = ChromeDrawing.ringGap + ChromeDrawing.ringWidth / 2
+        let out = ChromeDrawing.swatchRingGap + ChromeDrawing.swatchRingWidth / 2
         let ring = NSBezierPath(roundedRect: frame.insetBy(dx: -out, dy: -out), xRadius: radius + out, yRadius: radius + out)
-        ring.lineWidth = ChromeDrawing.ringWidth
+        ring.lineWidth = ChromeDrawing.swatchRingWidth
         NSColor.controlAccentColor.setStroke()
         ring.stroke()
     }
@@ -244,20 +244,21 @@ final class ColorDots: NSView {
 
     override var isFlipped: Bool { true }
 
-    private var gap: CGFloat {
+    /// From one dot to the next across: the row is as wide as the swatches'.
+    private var step: CGFloat {
         let full = ChromeDrawing.backgroundPanelWidth - 2 * ChromeDrawing.panelInset
-        return ((full - CGFloat(Self.columns) * ChromeDrawing.panelDotSide) / CGFloat(Self.columns - 1)).rounded(.down)
+        return (full - ChromeDrawing.panelDotSide) / CGFloat(Self.columns - 1)
     }
 
     var fittingHeight: CGFloat {
         let rows = (dots.count + Self.columns - 1) / Self.columns
-        return CGFloat(rows) * ChromeDrawing.panelDotSide + CGFloat(rows - 1) * gap + 2 * SwatchGrid.margin
+        return ChromeDrawing.panelDotSide + CGFloat(rows - 1) * ChromeDrawing.panelDotStep + 2 * SwatchGrid.margin
     }
 
     func dotFrame(_ index: Int) -> NSRect {
-        let side = ChromeDrawing.panelDotSide, step = side + gap
+        let side = ChromeDrawing.panelDotSide
         return NSRect(x: ChromeDrawing.panelInset + CGFloat(index % Self.columns) * step,
-                      y: SwatchGrid.margin + CGFloat(index / Self.columns) * step, width: side, height: side)
+                      y: SwatchGrid.margin + CGFloat(index / Self.columns) * ChromeDrawing.panelDotStep, width: side, height: side)
     }
 
     func click(_ index: Int) {
@@ -290,9 +291,9 @@ final class ColorDots: NSView {
             NSColor.labelColor.withAlphaComponent(0.2).setStroke()
             edge.stroke()
             if chosen == index {
-                let out = ChromeDrawing.ringGap + ChromeDrawing.ringWidth / 2
+                let out = ChromeDrawing.swatchRingGap + ChromeDrawing.swatchRingWidth / 2
                 let ring = NSBezierPath(ovalIn: frame.insetBy(dx: -out, dy: -out))
-                ring.lineWidth = ChromeDrawing.ringWidth
+                ring.lineWidth = ChromeDrawing.swatchRingWidth
                 NSColor.controlAccentColor.setStroke()
                 ring.stroke()
             }
@@ -315,9 +316,9 @@ final class ColorDots: NSView {
         NSColor.white.setFill()
         frame.fill()
         NSColor(white: 0.75, alpha: 1).setFill()
-        let cell = frame.width / 4
-        for row in 0..<4 {
-            for column in 0..<4 where (row + column) % 2 == 0 {
+        let cell = frame.width / 2
+        for row in 0..<2 {
+            for column in 0..<2 where (row + column) % 2 == 0 {
                 NSRect(x: frame.minX + CGFloat(column) * cell, y: frame.minY + CGFloat(row) * cell, width: cell, height: cell).fill()
             }
         }
@@ -340,25 +341,22 @@ final class ColorDots: NSView {
     }
 }
 
-/// The card's place in the frame: three by three buttons, each drawn with
-/// its `Icon` glyph; the chosen one is lit.
+/// The card's place in the frame: three by three small frames, a block in
+/// each where the card goes; the chosen one is bright.
 @MainActor
 final class AlignmentGrid: NSView {
     static let places: [StagePlace] = [.start, .center, .end]
-    static let roles: [Icon.Role] = [.alignTopLeft, .alignTop, .alignTopRight, .alignLeft, .alignCenter, .alignRight,
-                                     .alignBottomLeft, .alignBottom, .alignBottomRight]
     static let names = [String(localized: .alignmentTopLeft), String(localized: .alignmentTop), String(localized: .alignmentTopRight), String(localized: .alignmentLeft), String(localized: .alignmentCentre), String(localized: .alignmentRight), String(localized: .alignmentBottomLeft), String(localized: .alignmentBottom), String(localized: .alignmentBottomRight)]
-    static let gap: CGFloat = 4
-    static var side: CGFloat { 3 * ChromeDrawing.alignmentButtonSide + 2 * gap }
+    static let cardSize = CGSize(width: 9, height: 7)
+    static var size: CGSize {
+        CGSize(width: 2 * ChromeDrawing.alignmentStep.width + ChromeDrawing.alignmentButtonSize.width,
+               height: 2 * ChromeDrawing.alignmentStep.height + ChromeDrawing.alignmentButtonSize.height)
+    }
 
     var chosen: FfiAlignment? {
         didSet { if chosen != oldValue { needsDisplay = true } }
     }
-    var isEnabled = true {
-        didSet { needsDisplay = true }
-    }
     var onChoose: ((FfiAlignment) -> Void)?
-    private let glyphs: [NSImage?] = zip(AlignmentGrid.roles, AlignmentGrid.names).map { Icon.image($0, $1) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -377,12 +375,19 @@ final class AlignmentGrid: NSView {
     }
 
     func buttonFrame(_ index: Int) -> NSRect {
-        let side = ChromeDrawing.alignmentButtonSide, step = side + Self.gap
-        return NSRect(x: CGFloat(index % 3) * step, y: CGFloat(index / 3) * step, width: side, height: side)
+        NSRect(origin: NSPoint(x: CGFloat(index % 3) * ChromeDrawing.alignmentStep.width, y: CGFloat(index / 3) * ChromeDrawing.alignmentStep.height),
+               size: ChromeDrawing.alignmentButtonSize)
+    }
+
+    /// The card's block in button `index`.
+    func cardFrame(_ index: Int) -> NSRect {
+        let frame = buttonFrame(index), card = Self.cardSize
+        return NSRect(x: frame.minX + CGFloat(index % 3) * (frame.width - card.width) / 2,
+                      y: frame.minY + CGFloat(index / 3) * (frame.height - card.height) / 2, width: card.width, height: card.height)
     }
 
     func click(_ index: Int) {
-        guard isEnabled, (0..<9).contains(index) else { return }
+        guard (0..<9).contains(index) else { return }
         onChoose?(Self.alignment(index))
     }
 
@@ -396,23 +401,13 @@ final class AlignmentGrid: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         for index in 0..<9 {
-            let frame = buttonFrame(index)
-            let path = NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6)
-            let lit = chosen == Self.alignment(index)
-            (lit ? NSColor.controlAccentColor : Glass.plateFill).setFill()
-            path.fill()
-            if !lit {
-                Glass.plateEdge.setStroke()
-                let edge = NSBezierPath(roundedRect: frame.insetBy(dx: 0.25, dy: 0.25), xRadius: 6, yRadius: 6)
-                edge.lineWidth = 0.5
-                edge.stroke()
-            }
-            guard let glyph = glyphs[index] else { continue }
-            let size = glyph.size
-            let rect = NSRect(x: (frame.midX - size.width / 2).rounded(), y: (frame.midY - size.height / 2).rounded(),
-                              width: size.width, height: size.height)
-            let ink: NSColor = lit ? .white : (isEnabled ? .labelColor : .tertiaryLabelColor)
-            ChromeDrawing.draw(glyph, in: rect, tint: ink)
+            let ink = chosen == Self.alignment(index) ? NSColor.labelColor : NSColor.labelColor.withAlphaComponent(0.25)
+            let edge = NSBezierPath(roundedRect: buttonFrame(index).insetBy(dx: 0.5, dy: 0.5), xRadius: 2.5, yRadius: 2.5)
+            ink.setStroke()
+            edge.lineWidth = 1
+            edge.stroke()
+            ink.setFill()
+            NSBezierPath(roundedRect: cardFrame(index), xRadius: 1.5, yRadius: 1.5).fill()
         }
     }
 
@@ -420,7 +415,10 @@ final class AlignmentGrid: NSView {
 
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if let index = (0..<9).first(where: { buttonFrame($0).contains(point) }) { click(index) }
+        let step = ChromeDrawing.alignmentStep, size = ChromeDrawing.alignmentButtonSize
+        // The space between two takes the click too.
+        let reach = (dx: -(step.width - size.width) / 2, dy: -(step.height - size.height) / 2)
+        if let index = (0..<9).first(where: { buttonFrame($0).insetBy(dx: reach.dx, dy: reach.dy).contains(point) }) { click(index) }
     }
 }
 
@@ -435,6 +433,7 @@ final class BackgroundSlider: NSSlider {
 
     init(name: String, range: ClosedRange<Double>) {
         super.init(frame: .zero)
+        cell = BackgroundSliderCell()
         minValue = range.lowerBound
         maxValue = range.upperBound
         controlSize = .small
@@ -478,5 +477,47 @@ final class BackgroundSlider: NSSlider {
         }
         tracking = false
         onEnd?()
+    }
+}
+
+/// A thin track, the accent colour up to a small white knob.
+private final class BackgroundSliderCell: NSSliderCell {
+    static let knob = CGSize(width: 16, height: 12)
+    static let track: CGFloat = 4
+
+    override var knobThickness: CGFloat { Self.knob.width }
+
+    override func barRect(flipped: Bool) -> NSRect {
+        let bounds = controlView?.bounds ?? .zero
+        return NSRect(x: 0, y: (bounds.height - Self.track) / 2, width: bounds.width, height: Self.track)
+    }
+
+    override func knobRect(flipped: Bool) -> NSRect {
+        let bounds = controlView?.bounds ?? .zero, span = maxValue - minValue
+        let share = span > 0 ? (doubleValue - minValue) / span : 0
+        return NSRect(x: (bounds.width - Self.knob.width) * share, y: (bounds.height - Self.knob.height) / 2,
+                      width: Self.knob.width, height: Self.knob.height)
+    }
+
+    override func drawBar(inside rect: NSRect, flipped: Bool) {
+        let bar = barRect(flipped: flipped), radius = Self.track / 2
+        NSColor.labelColor.withAlphaComponent(0.2).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: radius, yRadius: radius).fill()
+        let knob = knobRect(flipped: flipped)
+        guard knob.minX > 0 else { return }
+        NSColor.controlAccentColor.setFill()
+        NSBezierPath(roundedRect: NSRect(x: bar.minX, y: bar.minY, width: knob.midX, height: bar.height), xRadius: radius, yRadius: radius).fill()
+    }
+
+    override func drawKnob(_ knobRect: NSRect) {
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = .black.withAlphaComponent(0.3)
+        shadow.shadowBlurRadius = 1.5
+        shadow.shadowOffset = NSSize(width: 0, height: -0.5)
+        shadow.set()
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect: knobRect, xRadius: knobRect.height / 2, yRadius: knobRect.height / 2).fill()
+        NSGraphicsContext.restoreGraphicsState()
     }
 }

@@ -21,9 +21,11 @@ final class SelectionPanels {
     var onKey: ((NSEvent) -> Bool)?
 
     private enum Arrangement {
-        /// The caller's panel, and its size panel beside it (All-In-One,
-        /// Scrolling Capture).
+        /// The caller's panel, and its size panel beside it (All-In-One).
         case beside(CapturePanel, SizePanel)
+        /// The caller's panel alone, and a small one level with it at the
+        /// area's right edge (Scrolling Capture).
+        case alone(CapturePanel, corner: CapturePanel)
         /// The record bar's two panels, one above the other.
         case stack(RecordBar)
     }
@@ -32,6 +34,11 @@ final class SelectionPanels {
         self.overlay = overlay
         arrangement = .beside(leading, sizePanel)
         wire(sizePanel.controls)
+    }
+
+    init(overlay: SelectionOverlayController, alone panel: CapturePanel, corner: CapturePanel) {
+        self.overlay = overlay
+        arrangement = .alone(panel, corner: corner)
     }
 
     init(overlay: SelectionOverlayController, stack: RecordBar) {
@@ -44,14 +51,16 @@ final class SelectionPanels {
     private var panels: [CapturePanel] {
         switch arrangement {
         case let .beside(leading, sizePanel): [leading, sizePanel]
+        case let .alone(panel, corner): [panel, corner]
         case .stack(let bar): bar.panels
         }
     }
 
-    /// The fields for the selection's size, wherever they are.
-    private var size: SizeControls {
+    /// The fields for the selection's size, wherever they are; nil for none.
+    private var size: SizeControls? {
         switch arrangement {
         case .beside(_, let sizePanel): sizePanel.controls
+        case .alone: nil
         case .stack(let bar): bar.optionsPanel.sizeControls
         }
     }
@@ -83,7 +92,7 @@ final class SelectionPanels {
     }
 
     /// Takes what is being typed in a size field as if it had been entered.
-    func endEditing() { size.endEditing() }
+    func endEditing() { size?.endEditing() }
 
     /// Menus open at their own level, under the overlay's: everything goes
     /// below that level while one is open. Esc then closes the menu alone.
@@ -125,13 +134,17 @@ final class SelectionPanels {
     private func show(_ model: SelectionModel) {
         // A new selection that has not been dragged out yet has no size.
         guard let rect = model.rect else { return }
-        size.show(rect.size, aspect: model.aspect)
+        size?.show(rect.size, aspect: model.aspect)
         switch arrangement {
         case let .beside(leading, sizePanel):
             let frames = PanelPlacement.frames(selection: rect, screen: model.screenFrame, mode: leading.frame.size, size: sizePanel.size,
-                                               gap: ChromeDrawing.capturePanelGap)
+                                               gap: ChromeDrawing.modePanelsGap)
             leading.place(frames.mode)
             sizePanel.place(frames.size)
+        case let .alone(panel, corner):
+            let frame = ControlsPlacement.frame(size: panel.size, area: rect, screen: model.screenFrame, others: [], gap: ChromeDrawing.floatingPillGap)
+            panel.place(frame)
+            corner.place(ControlsPlacement.cornerFrame(size: corner.size, area: rect, screen: model.screenFrame, panel: frame))
         case .stack(let bar):
             bar.place(PanelPlacement.stackFrame(selection: rect, screen: model.screenFrame, size: RecordBar.size, gap: ChromeDrawing.capturePanelGap,
                                                 margin: ChromeDrawing.recordStackMargin))

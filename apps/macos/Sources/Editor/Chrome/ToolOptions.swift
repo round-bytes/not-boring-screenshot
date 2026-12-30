@@ -3,24 +3,21 @@ import Foundation
 /// One option pill in the editor's top bar.
 enum ToolOption: Equatable {
     case color, strokeWidth, fontSize, textStyle, arrowStyle, counterStyle,
-         redactionStyle, redactionStrength, spotlightForm, spotlightStrength, fill
+         redactionStyle, redactionStrength, spotlightForm, spotlightStrength, lock
 }
 
 /// Which options a tool shows, in the bar's order.
 enum ToolOptions {
-    /// `selection` is the tool that draws the selected annotation
-    /// (`Editor.selectionTool()`); it decides in the Move tool. `redaction`
-    /// is the style the Redaction options show (Black Out has no strength).
-    static func options(for tool: Tool, selection: Tool?, redaction: RedactionStyle) -> [ToolOption] {
-        let shown = tool == .select ? selection : tool
-        switch shown {
+    /// `tool` is the one whose options apply (`Editor.optionsTool()`): the
+    /// tool in use, or that of the drawing it works on. `redaction` is the
+    /// style the Redaction options show (Black Out has no strength).
+    static func options(for tool: Tool?, redaction: RedactionStyle) -> [ToolOption] {
+        switch tool {
         case nil, .select, .crop: return []
-        case .rectangle, .line, .pencil: return [.color, .strokeWidth]
-        // The fill toggle the editor already had for ellipses.
-        case .ellipse: return [.color, .strokeWidth, .fill]
+        case .rectangle, .ellipse, .line: return [.color, .strokeWidth]
+        // The lock: draw over what is there, or pick it up.
+        case .pencil, .highlighter: return [.color, .strokeWidth, .lock]
         case .filledRectangle: return [.color]
-        // A highlight is a rectangle of colour: a width would change nothing.
-        case .highlighter: return [.color]
         case .arrow: return [.color, .strokeWidth, .arrowStyle]
         case .text: return [.color, .fontSize, .textStyle]
         case .counter: return [.color, .strokeWidth, .counterStyle]
@@ -39,8 +36,8 @@ enum EditorPanel: CaseIterable {
 /// A change made with one of the option pills.
 enum StyleChange: Equatable {
     case color(FfiColor), strokeWidth(Float), fontSize(Float), textStyle(TextStyle), arrowStyle(ArrowStyle),
-         counterStyle(CounterStyle), restartNumbering, redactionStyle(RedactionStyle), redactionStrength(Float),
-         spotlightForm(SpotlightForm), spotlightStrength(Float), fill(Bool)
+         counterStyle(CounterStyle), nextNumber(UInt32), redactionStyle(RedactionStyle), redactionStrength(Float),
+         spotlightForm(SpotlightForm), spotlightStrength(Float), drawsOver(Bool)
 }
 
 /// Everything the top bar shows.
@@ -51,6 +48,10 @@ struct EditorChromeState: Equatable {
     var redaction: RedactionStyle
     var spotlightForm: SpotlightForm
     var spotlightStrength: Float
+    /// The number the next counter gets.
+    var nextNumber: UInt32 = 1
+    /// The pencil and highlighter draw over what is there: the lock is closed.
+    var drawsOver = true
     var litPanels: Set<EditorPanel>
     var availablePanels: Set<EditorPanel>
     var colorNames: Bool

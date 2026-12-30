@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// A slider with one stop per case of a settings enum, named underneath, at
-/// the pane's shared control width. The setting changes when the knob is let
+/// A slider with one stop per case of a settings enum, named underneath. The setting changes when the knob is let
 /// go, not at every stop it passes.
 struct PaneStops<Value: CaseIterable & Hashable>: View where Value.AllCases: RandomAccessCollection {
     @Binding var selection: Value
     let title: (Value) -> String
+    var width: CGFloat = paneControlWidth
 
     var body: some View {
         let stops = Array(Value.allCases)
@@ -21,11 +21,10 @@ struct PaneStops<Value: CaseIterable & Hashable>: View where Value.AllCases: Ran
                 }
             }
             .padding(.horizontal, stopInset)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.subheadline)
             .accessibilityHidden(true)
         }
-        .frame(width: paneControlWidth)
+        .frame(width: width)
     }
 }
 

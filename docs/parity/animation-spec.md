@@ -65,6 +65,5 @@ Priority 1 is felt on every capture.
 
 ## Screenshots that would help too
 
-The menu bar menu, every drop-down opened, the Recording tab's Video and GIF
-pages, both "Options…" sheets, right-click menus of a card, a pin and a history
-item. These need no motion, only one picture each.
+The video editor, and the Video page's drop-downs opened.
+These need no motion, only one picture each.

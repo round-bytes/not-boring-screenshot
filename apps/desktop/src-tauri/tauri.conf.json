@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Not Boring Screenshot",
+  "mainBinaryName": "not-boring-screenshot",
+  "version": "0.1.0",
+  "identifier": "com.roundbytes.notboringscreenshot",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' nbs: http://nbs.localhost data: blob:; media-src nbs: http://nbs.localhost; font-src 'self' nbs: http://nbs.localhost; connect-src 'self' ipc: http://ipc.localhost nbs: http://nbs.localhost; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "deb", "rpm", "appimage"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "category": "Utility",
+    "shortDescription": "Capture, annotate and share your screen",
+    "license": "MIT",
+    "licenseFile": "../../../LICENSE",
+    "resources": { "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md" },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" }
+    },
+    "linux": {
+      "deb": { "depends": ["libayatana-appindicator3-1"], "recommends": ["tesseract-ocr"] }
+    }
+  },
+  "plugins": { "deep-link": { "desktop": { "schemes": ["notboringscreenshot"] } } }
+}

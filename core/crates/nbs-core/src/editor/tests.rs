@@ -2,7 +2,7 @@
 //! session on a flat grey base, at zoom 1 unless it says otherwise.
 
 use super::*;
-use crate::document::{Color, Shape, TextStyle};
+use crate::document::{COUNTER_SIZES, Color, Shape, TextStyle};
 use crate::geometry::{Point, Rect};
 use crate::render::{FontFallback, RenderOptions, Viewport};
 
@@ -42,6 +42,14 @@ fn draw(s: &mut EditorSession, tool: Tool, from: Point, to: Point) -> Annotation
     s.set_tool(tool);
     drag(s, from, to, NONE);
     s.selection().expect("the new annotation is selected")
+}
+
+/// The session's style with text of 16 points.
+fn small_text(s: &EditorSession) -> Style {
+    Style {
+        font_size: 16.0,
+        ..s.style()
+    }
 }
 
 /// Draws with the Redaction tool in `style`.
@@ -127,6 +135,7 @@ fn shift_constrains_rectangle_to_square_and_line_to_45_degrees() {
             rect: Rect::new(0., 0., 60., 60.)
         }
     );
+    s.delete_selection();
     s.set_tool(Tool::Line);
     drag(&mut s, p(0., 0.), p(100., 40.), SHIFT);
     assert_eq!(
@@ -136,6 +145,7 @@ fn shift_constrains_rectangle_to_square_and_line_to_45_degrees() {
             to: p(100., 0.)
         }
     );
+    s.delete_selection();
     drag(&mut s, p(0., 0.), p(100., 90.), SHIFT);
     let Shape::Line { to, .. } = shape(&s, s.selection().unwrap()) else {
         panic!()
@@ -171,7 +181,7 @@ fn select_tool_picks_front_most_and_moves_it() {
         ..s.style()
     });
     let back = draw(&mut s, Tool::FilledRectangle, p(10., 10.), p(110., 110.));
-    let front = draw(&mut s, Tool::FilledRectangle, p(50., 50.), p(150., 150.));
+    let front = draw(&mut s, Tool::FilledRectangle, p(150., 150.), p(50., 50.));
     s.set_tool(Tool::Select);
     drag(&mut s, p(80., 80.), p(100., 90.), NONE);
     assert_eq!(s.selection(), Some(front));
@@ -224,13 +234,13 @@ fn hit_tolerance_scales_with_zoom() {
     let mut s = session();
     let id = draw(&mut s, Tool::Line, p(50., 100.), p(300., 100.));
     s.set_tool(Tool::Select);
-    s.pointer_down(p(150., 105.), NONE, 1.0, 1);
-    s.pointer_up(p(150., 105.), NONE, 1.0);
+    s.pointer_down(p(150., 108.), NONE, 1.0, 1);
+    s.pointer_up(p(150., 108.), NONE, 1.0);
     assert_eq!(s.selection(), Some(id));
     s.pointer_down(p(300., 250.), NONE, 1.0, 1);
     s.pointer_up(p(300., 250.), NONE, 1.0);
-    s.pointer_down(p(150., 105.), NONE, 4.0, 1);
-    s.pointer_up(p(150., 105.), NONE, 4.0);
+    s.pointer_down(p(150., 108.), NONE, 4.0, 1);
+    s.pointer_up(p(150., 108.), NONE, 4.0);
     assert_eq!(s.selection(), None);
 }
 
@@ -329,7 +339,7 @@ fn paste_adds_the_copy_offset_selected_and_undoable() {
     let mut s = session();
     let red = Style {
         color: Color::rgb(200, 10, 10),
-        stroke_width: 8.0,
+        stroke_width: 10.0,
         ..s.style()
     };
     s.set_style(red);
@@ -576,7 +586,7 @@ fn set_style_restyles_selection_as_one_undo_step() {
     let id = draw(&mut s, Tool::Rectangle, p(10., 10.), p(110., 60.));
     let blue = Style {
         color: Color::rgb(0, 0, 255),
-        stroke_width: 8.0,
+        stroke_width: 10.0,
         ..s.style()
     };
     assert_eq!(s.set_style(blue), EditorEvent::Changed);
@@ -1419,6 +1429,7 @@ fn inverse_setting_swaps_arrow_ends() {
         },
         "off: the head at the end"
     );
+    s.delete_selection();
     s.set_inverse_arrows(true);
     s.pointer_down(p(20., 30.), NONE, Z, 1);
     s.pointer_drag(p(70., 50.), NONE, Z);
@@ -1441,6 +1452,7 @@ fn inverse_setting_swaps_arrow_ends() {
             via: None
         }
     );
+    s.delete_selection();
     // Shift still snaps the free end around the drag start.
     drag(&mut s, p(0., 0.), p(100., 40.), SHIFT);
     assert_eq!(
@@ -1451,6 +1463,7 @@ fn inverse_setting_swaps_arrow_ends() {
             via: None
         }
     );
+    s.delete_selection();
     let line = draw(&mut s, Tool::Line, p(20., 30.), p(120., 80.));
     assert_eq!(
         shape(&s, line),
@@ -1476,6 +1489,7 @@ fn option_inverts_the_setting_for_one_arrow() {
             via: None
         }
     );
+    s.delete_selection();
     s.set_inverse_arrows(false);
     drag(&mut s, p(20., 30.), p(120., 80.), OPTION);
     assert_eq!(
@@ -1486,6 +1500,7 @@ fn option_inverts_the_setting_for_one_arrow() {
             via: None
         }
     );
+    s.delete_selection();
     drag(&mut s, p(20., 30.), p(120., 80.), NONE);
     assert_eq!(
         shape(&s, s.selection().unwrap()),
@@ -1895,7 +1910,9 @@ fn format_1_document_opens_with_the_same_look() {
         doc.annotations[2].shape,
         Shape::Counter {
             center: p(350., 60.),
-            restart: false
+            restart: false,
+            first: None,
+            size: None,
         }
     );
     assert_eq!(doc.counter_label(3).as_deref(), Some("1"));
@@ -1911,7 +1928,7 @@ fn format_1_document_opens_with_the_same_look() {
 fn format_3_round_trips() {
     let mut s = session();
     let style = Style {
-        stroke_width: 6.0,
+        stroke_width: 10.0,
         arrow_style: ArrowStyle::Double,
         counter_style: CounterStyle::Roman,
         text_style: TextStyle::Outlined,
@@ -1922,7 +1939,7 @@ fn format_3_round_trips() {
     s.set_style(style);
     assert_eq!(s.style(), style);
     draw(&mut s, Tool::Arrow, p(10., 10.), p(200., 100.));
-    s.set_counter_restart_next(true);
+    s.set_next_counter_number(3);
     s.set_tool(Tool::Counter);
     s.pointer_down(p(300., 40.), NONE, Z, 1);
     text_at(&mut s, p(50., 200.), "Hello");
@@ -1942,7 +1959,7 @@ fn format_3_round_trips() {
         r#""arrow_style":"double""#,
         r#""counter_style":"roman""#,
         "effect_strength",
-        r#""restart":true"#,
+        r#""restart":true,"first":3"#,
         r#""text_style":"outlined""#,
     ] {
         assert!(json.contains(field), "{field} in {json}");
@@ -1972,11 +1989,11 @@ fn a_stored_document_with_a_field_out_of_range_is_refused() {
     let cases = [
         (
             "width",
-            json.replace(r#""stroke_width":4.0"#, r#""stroke_width":1e9"#),
+            json.replace(r#""stroke_width":7.0"#, r#""stroke_width":1e9"#),
         ),
         (
             "thin width",
-            json.replace(r#""stroke_width":4.0"#, r#""stroke_width":0.5"#),
+            json.replace(r#""stroke_width":7.0"#, r#""stroke_width":0.5"#),
         ),
         (
             "strength",
@@ -1984,7 +2001,7 @@ fn a_stored_document_with_a_field_out_of_range_is_refused() {
         ),
         (
             "font",
-            json.replace(r#""font_size":18.0"#, r#""font_size":0.0"#),
+            json.replace(r#""font_size":30.0"#, r#""font_size":0.0"#),
         ),
         (
             "arrow style",
@@ -2002,12 +2019,12 @@ fn a_stored_document_with_a_field_out_of_range_is_refused() {
 #[test]
 fn step_tool_size_walks_the_width_table_and_clamps() {
     let mut s = session();
-    assert_eq!(s.style().stroke_width, 4.0);
+    assert_eq!(s.style().stroke_width, 7.0);
     let mut seen = vec![];
     while s.step_tool_size(true) == EditorEvent::Changed {
         seen.push(s.style().stroke_width);
     }
-    assert_eq!(seen, [6.0, 8.0, 12.0]);
+    assert_eq!(seen, [10.0, 15.0, 25.0]);
     assert_eq!(
         s.step_tool_size(true),
         EditorEvent::None,
@@ -2017,7 +2034,7 @@ fn step_tool_size_walks_the_width_table_and_clamps() {
     while s.step_tool_size(false) == EditorEvent::Changed {
         seen.push(s.style().stroke_width);
     }
-    assert_eq!(seen, [8.0, 6.0, 4.0, 3.0, 2.0]);
+    assert_eq!(seen, [15.0, 10.0, 7.0, 3.0, 1.0]);
     assert_eq!(
         s.step_tool_size(false),
         EditorEvent::None,
@@ -2025,7 +2042,7 @@ fn step_tool_size_walks_the_width_table_and_clamps() {
     );
     assert_eq!(
         s.style().font_size,
-        18.0,
+        30.0,
         "the font size is not a drawing tool's size"
     );
     assert!(!s.can_undo(), "without a selection nothing is recorded");
@@ -2036,11 +2053,11 @@ fn step_tool_size_walks_the_width_table_and_clamps() {
     assert_eq!(style.stroke_width, 3.0);
     assert!(style.filled, "nothing but the width changes");
     s.step_tool_size(true);
-    assert_eq!(s.document().get(id).unwrap().style.stroke_width, 4.0);
+    assert_eq!(s.document().get(id).unwrap().style.stroke_width, 7.0);
     s.undo();
     assert_eq!(s.document().get(id).unwrap().style.stroke_width, 3.0);
     s.undo();
-    assert_eq!(s.document().get(id).unwrap().style.stroke_width, 2.0);
+    assert_eq!(s.document().get(id).unwrap().style.stroke_width, 1.0);
     s.undo();
     assert!(!s.has_annotations());
 }
@@ -2050,16 +2067,16 @@ fn step_tool_size_walks_font_sizes_for_text() {
     let mut s = session();
     s.set_tool(Tool::Text);
     assert_eq!(s.step_tool_size(true), EditorEvent::Changed);
-    assert_eq!(s.style().font_size, 24.0);
+    assert_eq!(s.style().font_size, 36.0);
     assert_eq!(
         s.style().stroke_width,
-        4.0,
+        7.0,
         "the width is not the text's size"
     );
     for _ in 0..10 {
         s.step_tool_size(true);
     }
-    assert_eq!(s.style().font_size, 64.0);
+    assert_eq!(s.style().font_size, 288.0);
     assert_eq!(s.step_tool_size(true), EditorEvent::None);
     let mut seen = vec![];
     while s.step_tool_size(false) == EditorEvent::Changed {
@@ -2067,11 +2084,13 @@ fn step_tool_size_walks_font_sizes_for_text() {
     }
     assert_eq!(
         seen,
-        [48.0, 32.0, 24.0, 18.0, 16.0, 14.0, 13.0, 12.0, 11.0, 10.0]
+        [
+            216.0, 144.0, 96.0, 72.0, 48.0, 36.0, 30.0, 24.0, 20.0, 16.0, 13.0, 10.0
+        ]
     );
     // A selected text with the Move tool steps its font size, one undo step.
     s.set_style(Style {
-        font_size: 18.0,
+        font_size: 20.0,
         ..s.style()
     });
     let id = text_at(&mut s, p(50., 50.), "Hi");
@@ -2081,9 +2100,9 @@ fn step_tool_size_walks_font_sizes_for_text() {
     assert_eq!(s.selection(), Some(id));
     assert_eq!(s.step_tool_size(true), EditorEvent::Changed);
     assert_eq!(s.document().get(id).unwrap().style.font_size, 24.0);
-    assert_eq!(s.document().get(id).unwrap().style.stroke_width, 4.0);
+    assert_eq!(s.document().get(id).unwrap().style.stroke_width, 7.0);
     s.undo();
-    assert_eq!(s.document().get(id).unwrap().style.font_size, 18.0);
+    assert_eq!(s.document().get(id).unwrap().style.font_size, 20.0);
 }
 
 #[test]
@@ -2123,7 +2142,9 @@ fn restart_begins_a_new_run() {
     let mut s = session();
     let a = place_counter(&mut s, p(20., 50.));
     let b = place_counter(&mut s, p(60., 50.));
-    s.set_counter_restart_next(true);
+    assert_eq!(s.next_counter_number(), 3);
+    s.set_next_counter_number(1);
+    assert_eq!(s.next_counter_number(), 1);
     let c = place_counter(&mut s, p(100., 50.));
     let d = place_counter(&mut s, p(140., 50.));
     let labels = |s: &EditorSession| {
@@ -2134,24 +2155,28 @@ fn restart_begins_a_new_run() {
         shape(&s, c),
         Shape::Counter {
             center: p(100., 50.),
-            restart: true
+            restart: true,
+            first: Some(1),
+            size: Some(20.0),
         }
     );
     assert_eq!(
         shape(&s, d),
         Shape::Counter {
             center: p(140., 50.),
-            restart: false
+            restart: false,
+            first: None,
+            size: Some(20.0),
         },
-        "the flag clears after one counter"
+        "the number clears after one counter"
     );
     // Without the restarting counter the runs join again.
     s.select(c);
     s.delete_selection();
     assert_eq!(s.document().counter_number(d), Some(3));
-    // Turning the flag off before placing cancels it.
-    s.set_counter_restart_next(true);
-    s.set_counter_restart_next(false);
+    // Going back to the number that is next anyway cancels it.
+    s.set_next_counter_number(9);
+    s.set_next_counter_number(4);
     let e = place_counter(&mut s, p(180., 50.));
     assert_eq!(s.document().counter_number(e), Some(4));
     // Each counter shows its own numbering style.
@@ -2204,32 +2229,32 @@ fn a_counter_grows_with_the_stroke_width() {
     let standard = place_counter(&mut s, p(50., 50.));
     s.clear_selection();
     s.set_style(Style {
-        stroke_width: 8.0,
+        stroke_width: 25.0,
         ..s.style()
     });
     let thick = place_counter(&mut s, p(150., 50.));
     let doc = s.document();
     let d = |id| doc.bounds(id).unwrap().h;
-    // 18-point font: 28.8 across plus the 1.5-point ring each side.
-    assert!((d(standard) - 31.8).abs() < 0.01, "{}", d(standard));
-    assert!((d(thick) - (2.0 * 28.8 + 3.0)).abs() < 0.01, "{}", d(thick));
+    // Labels of 20 and 45 points: 1.4 times that across plus the 1.5-point ring each side.
+    assert!((d(standard) - 31.0).abs() < 0.01, "{}", d(standard));
+    assert!((d(thick) - 66.0).abs() < 0.01, "{}", d(thick));
 }
 
 #[test]
 fn a_width_outside_the_table_snaps_to_the_nearest() {
     let mut s = session();
     for (asked, got) in [
-        (5.0, 6.0),
+        (5.0, 7.0),
         (2.5, 3.0),
-        (100.0, 12.0),
-        (0.0, 2.0),
-        (-3.0, 2.0),
-        (f32::NAN, 4.0),
-        (f32::INFINITY, 12.0),
+        (100.0, 25.0),
+        (0.0, 1.0),
+        (-3.0, 1.0),
+        (f32::NAN, 7.0),
+        (f32::INFINITY, 25.0),
         (3.0, 3.0),
     ] {
         s.set_style(Style {
-            stroke_width: 8.0,
+            stroke_width: 10.0,
             ..s.style()
         });
         s.set_style(Style {
@@ -2239,14 +2264,14 @@ fn a_width_outside_the_table_snaps_to_the_nearest() {
         assert_eq!(s.style().stroke_width, got, "{asked}");
     }
     for (asked, got) in [
-        (20.0, 18.0),
-        (21.0, 24.0),
-        (1000.0, 64.0),
+        (21.0, 20.0),
+        (22.0, 24.0),
+        (1000.0, 288.0),
         (0.0, 10.0),
-        (f32::NAN, 18.0),
+        (f32::NAN, 30.0),
     ] {
         s.set_style(Style {
-            font_size: 12.0,
+            font_size: 13.0,
             ..s.style()
         });
         s.set_style(Style {
@@ -2258,10 +2283,10 @@ fn a_width_outside_the_table_snaps_to_the_nearest() {
     // A selection gets the snapped value too.
     let id = draw(&mut s, Tool::Line, p(10., 10.), p(100., 10.));
     s.set_style(Style {
-        stroke_width: 7.0,
+        stroke_width: 9.0,
         ..s.style()
     });
-    assert_eq!(s.document().get(id).unwrap().style.stroke_width, 8.0);
+    assert_eq!(s.document().get(id).unwrap().style.stroke_width, 10.0);
 }
 
 #[test]
@@ -2412,6 +2437,7 @@ fn selection_tool_names_the_kind() {
     for (drawn, named) in cases {
         draw(&mut s, drawn, p(10., 10.), p(100., 80.));
         assert_eq!(s.selection_tool(), Some(named), "{drawn:?}");
+        s.delete_selection();
     }
     for style in [
         RedactionStyle::Blur,
@@ -2420,6 +2446,7 @@ fn selection_tool_names_the_kind() {
     ] {
         redact(&mut s, style, p(10., 10.), p(100., 80.));
         assert_eq!(s.selection_tool(), Some(Tool::Redaction), "{style:?}");
+        s.delete_selection();
     }
     place_counter(&mut s, p(200., 200.));
     assert_eq!(s.selection_tool(), Some(Tool::Counter));
@@ -2464,7 +2491,7 @@ fn pasted_style_fields_are_validated() {
         ("width not a number", clip2(("stroke_width", "NaN"))),
         ("width 1e9", clip2(("stroke_width", "1e9"))),
         ("width infinite", clip2(("stroke_width", "1e39"))),
-        ("width below the table", clip2(("stroke_width", "1.0"))),
+        ("width below the table", clip2(("stroke_width", "0.5"))),
         ("width negative", clip2(("stroke_width", "-4"))),
         ("font 0", clip2(("font_size", "0"))),
         ("strength 7", clip2(("effect_strength", "7"))),
@@ -2533,7 +2560,7 @@ fn every_style_option_changes_what_is_drawn() {
             Tool::Arrow,
             base,
             Style {
-                stroke_width: 8.0,
+                stroke_width: 15.0,
                 ..base
             },
         ),
@@ -2617,7 +2644,7 @@ fn every_style_option_changes_what_is_drawn() {
             Tool::Text,
             base,
             Style {
-                font_size: 32.0,
+                font_size: 48.0,
                 ..base
             },
         ),
@@ -2653,7 +2680,7 @@ fn every_style_option_changes_what_is_drawn() {
             Tool::Counter,
             base,
             Style {
-                stroke_width: 8.0,
+                stroke_width: 15.0,
                 ..base
             },
         ),
@@ -2760,7 +2787,7 @@ fn two_spotlights_make_one_layer() {
     draw(&mut s, Tool::Spotlight, p(50., 50.), p(150., 150.));
     s.clear_selection();
     s.set_spotlight_strength(0.7);
-    draw(&mut s, Tool::Spotlight, p(100., 100.), p(250., 200.));
+    draw(&mut s, Tool::Spotlight, p(250., 200.), p(100., 100.));
     let out = final_render(&mut s);
     for (x, y) in [(120, 120), (60, 60), (240, 190)] {
         assert_eq!(pixel(&out, x, y), GREY, "inside one or both at {x},{y}");
@@ -4175,7 +4202,7 @@ fn corners_round_the_card() {
     assert_eq!(px_at(&fin, w, 40, 40), [255, 0, 0, 255]);
     assert_eq!(px_at(&fin, w, 439, 339), [255, 0, 0, 255]);
     assert_eq!(
-        px_at(&fin, w, 40 + 24, 40),
+        px_at(&fin, w, 40 + 38, 40),
         [128, 128, 128, 255],
         "past the curve, the capture"
     );
@@ -4416,7 +4443,7 @@ fn a_slider_drag_is_one_undo_step() {
         ..background(Fill::Gradient { id: 3 })
     }));
     let b = s.stage().background.unwrap();
-    assert_eq!((b.padding, b.shadow, b.corners), (240., 0., 12.));
+    assert_eq!((b.padding, b.shadow, b.corners), (300., 0., 16.));
     assert_eq!(
         s.set_background(Some(background(Fill::Gradient { id: 20 }))),
         EditorEvent::None,
@@ -5828,6 +5855,11 @@ fn changing_the_arrow_style_adds_and_removes_the_bend() {
         arrow_style: ArrowStyle::Double,
         ..s.style()
     });
+    assert_eq!(via(&s, id), Some(p(150., 100.)), "a double arrow bends too");
+    s.set_style(Style {
+        arrow_style: ArrowStyle::Fancy,
+        ..s.style()
+    });
     assert_eq!(via(&s, id), None);
 }
 
@@ -5875,6 +5907,7 @@ fn text_bounds(s: &EditorSession, id: AnnotationId) -> Rect {
 #[test]
 fn long_text_wraps_at_the_images_edge_and_short_text_does_not() {
     let mut s = session();
+    s.set_style(small_text(&s));
     let short = text_at(&mut s, p(40., 50.), "Hi");
     assert!(matches!(shape(&s, short), Shape::Text { wrap: None, .. }));
     let long = text_at(&mut s, p(200., 100.), PARAGRAPH);
@@ -5889,6 +5922,7 @@ fn long_text_wraps_at_the_images_edge_and_short_text_does_not() {
 #[test]
 fn editing_a_paragraph_keeps_its_column_and_the_request_carries_it() {
     let mut s = session();
+    s.set_style(small_text(&s));
     let id = text_at(&mut s, p(200., 100.), PARAGRAPH);
     s.set_tool(Tool::Select);
     let inside = p(210., 110.);
@@ -6080,20 +6114,24 @@ fn the_highlighter_takes_the_height_of_the_line_it_runs_along() {
 }
 
 #[test]
-fn command_and_a_stroke_off_the_text_keep_the_dragged_rectangle() {
-    let mut s = with_lines();
+fn command_and_a_stroke_off_the_text_leave_a_marker() {
     let command = Modifiers {
         command: true,
         ..NONE
     };
-    assert_eq!(
-        highlight(&mut s, p(60., 110.), p(180., 115.), command),
-        Some(Rect::new(60., 110., 120., 5.))
-    );
-    assert_eq!(
-        highlight(&mut s, p(60., 200.), p(180., 240.), NONE),
-        Some(Rect::new(60., 200., 120., 40.))
-    );
+    for (from, to, m) in [
+        (p(60., 110.), p(180., 115.), command),
+        (p(60., 200.), p(180., 240.), NONE),
+    ] {
+        let mut s = with_lines();
+        assert_eq!(highlight(&mut s, from, to, m), None);
+        assert_eq!(
+            shape(&s, s.selection().unwrap()),
+            Shape::Marker {
+                points: vec![from, to]
+            }
+        );
+    }
 }
 
 #[test]
@@ -6109,7 +6147,8 @@ fn the_lines_turn_with_the_picture_and_are_left_alone_on_its_side() {
     s.rotate_left();
     assert_eq!(
         highlight(&mut s, p(110., 200.), p(115., 300.), NONE),
-        Some(Rect::new(110., 200., 5., 100.))
+        None,
+        "a marker"
     );
 }
 
@@ -6206,4 +6245,159 @@ fn a_document_of_another_picture_is_refused() {
     assert_eq!(s.load_document(&other), Err(EditorError::InvalidDocument));
     assert_eq!(s.load_document("{}"), Err(EditorError::InvalidDocument));
     assert_eq!(s.document_json(), before);
+}
+
+fn marker(s: &mut EditorSession, points: &[Point]) -> AnnotationId {
+    s.set_tool(Tool::Highlighter);
+    s.pointer_down(points[0], NONE, Z, 1);
+    for at in &points[1..] {
+        s.pointer_drag(*at, NONE, Z);
+    }
+    s.pointer_up(points[points.len() - 1], NONE, Z);
+    s.selection().unwrap()
+}
+
+#[test]
+fn the_highlighter_follows_the_pointer() {
+    let mut s = session();
+    let path = [p(40., 40.), p(80., 60.), p(140., 40.)];
+    let id = marker(&mut s, &path);
+    assert_eq!(
+        shape(&s, id),
+        Shape::Marker {
+            points: path.to_vec()
+        }
+    );
+    assert_eq!(s.selection_tool(), Some(Tool::Highlighter));
+    let json = s.document_json();
+    assert_eq!(Document::from_json(&json).unwrap(), *s.document());
+}
+
+#[test]
+fn a_marker_is_twice_as_wide_as_a_pencil_and_tints_what_is_beneath() {
+    let mut s = EditorSession::new(
+        vec![255; 400 * 300 * 4],
+        400,
+        300,
+        1.0,
+        FontFallback::BundledOnly,
+    )
+    .unwrap();
+    s.set_style(Style {
+        stroke_width: 15.0,
+        ..s.style()
+    });
+    marker(&mut s, &[p(100., 100.), p(150., 100.), p(200., 100.)]);
+    s.clear_selection();
+    let out = final_render(&mut s);
+    let [r, g, b, a] = pixel(&out, 150, 100);
+    assert!(r > 240 && a == 255, "{r} {a}");
+    assert!(
+        (186..=202).contains(&g) && (190..=206).contains(&b),
+        "{g} {b}"
+    );
+    let tinted = |x: usize, y: usize| pixel(&out, x, y)[1] < 250;
+    let high = (0..300).filter(|y| tinted(150, *y)).count();
+    assert!((29..=31).contains(&high), "{high}");
+    // The ends reach past the stroke by the corners' radius.
+    let wide = (0..400).filter(|x| tinted(*x, 100)).count();
+    assert!((114..=117).contains(&wide), "{wide}");
+    assert!(!tinted(93, 86), "the corners are round");
+}
+
+#[test]
+fn a_drawing_tool_picks_up_what_is_there() {
+    let mut s = session();
+    let arrow = draw(&mut s, Tool::Arrow, p(50., 50.), p(150., 50.));
+    let blue = Style {
+        color: Color::rgb(0, 0, 255),
+        ..s.style()
+    };
+    s.set_style(blue);
+    s.set_tool(Tool::Rectangle);
+    s.clear_selection();
+    let red = Style {
+        color: Color::rgb(255, 0, 0),
+        ..s.style()
+    };
+    s.set_style(red);
+    assert_eq!(s.cursor_at(p(100., 50.), Z), CursorKind::Move);
+    drag(&mut s, p(100., 50.), p(100., 90.), NONE);
+    assert_eq!(s.document().annotations.len(), 1);
+    assert_eq!(s.selection(), Some(arrow));
+    assert_eq!(s.tool(), Tool::Rectangle);
+    assert_eq!(
+        s.style(),
+        blue,
+        "the options are those of what was picked up"
+    );
+    let Shape::Arrow { from, .. } = shape(&s, arrow) else {
+        panic!("still an arrow")
+    };
+    assert_eq!(from, p(50., 90.));
+    // On an empty place the tool draws, in its own style.
+    drag(&mut s, p(200., 150.), p(260., 200.), NONE);
+    assert_eq!(s.document().annotations.len(), 2);
+    let drawn = &s.document().annotations[1];
+    assert_eq!(drawn.style.color, red.color);
+}
+
+#[test]
+fn the_pencil_and_highlighter_draw_over_until_unlocked() {
+    for tool in [Tool::Pencil, Tool::Highlighter] {
+        let mut s = session();
+        assert!(s.draws_over());
+        let line = draw(&mut s, Tool::Line, p(50., 50.), p(150., 50.));
+        s.set_tool(tool);
+        drag(&mut s, p(100., 50.), p(100., 90.), NONE);
+        assert_eq!(s.document().annotations.len(), 2, "{tool:?}");
+        s.undo();
+        s.set_draws_over(false);
+        drag(&mut s, p(100., 50.), p(100., 90.), NONE);
+        assert_eq!(s.document().annotations.len(), 1, "{tool:?}");
+        assert_eq!(s.selection(), Some(line));
+    }
+}
+
+#[test]
+fn a_counters_size_goes_with_its_width() {
+    let mut s = session();
+    let id = place_counter(&mut s, p(100., 100.));
+    for (width, size) in STROKE_WIDTHS.into_iter().zip(COUNTER_SIZES) {
+        s.set_style(Style {
+            stroke_width: width,
+            ..s.style()
+        });
+        let Shape::Counter { size: got, .. } = shape(&s, id) else {
+            panic!("a counter")
+        };
+        assert_eq!(got, Some(size));
+    }
+}
+
+#[test]
+fn a_counter_without_a_size_keeps_the_one_it_had() {
+    let json = r#"{"center":{"x":10.0,"y":10.0},"restart":false,"type":"counter"}"#;
+    let old: Shape = serde_json::from_str(json).unwrap();
+    let style = Style {
+        stroke_width: 4.0,
+        font_size: 18.0,
+        ..Style::default()
+    };
+    let bounds = shape_bounds(&old, &style, 1.0, None, 1);
+    assert!((bounds.w - 31.8).abs() < 0.01, "{}", bounds.w);
+}
+
+#[test]
+fn the_options_are_those_of_a_drawing_that_was_picked_up() {
+    let mut s = session();
+    assert_eq!(s.options_tool(), None, "nothing selected in the Move tool");
+    draw(&mut s, Tool::Arrow, p(50., 100.), p(250., 100.));
+    assert_eq!(s.options_tool(), Some(Tool::Arrow));
+    s.set_tool(Tool::Rectangle);
+    assert_eq!(s.options_tool(), Some(Tool::Rectangle));
+    drag(&mut s, p(150., 100.), p(150., 100.), NONE);
+    assert_eq!(s.options_tool(), Some(Tool::Arrow), "picked up");
+    s.clear_selection();
+    assert_eq!(s.options_tool(), Some(Tool::Rectangle));
 }

@@ -1,11 +1,11 @@
-//! The cloud clients as UniFFI objects: Google Drive and Not Boring Cloud. Records and the
+//! The Google Drive client as a UniFFI object. Records and the
 //! error mirror the core types 1:1. Every call that can reach the network blocks, so the app
 //! makes it off the main thread. The secret store and the progress sink are implemented by the
 //! app.
 
 use std::sync::Arc;
 
-use nbs_cloud::{self as core, drive, notboring};
+use nbs_cloud::{self as core, drive};
 
 /// The longest `finish_sign_in` waits for the browser, so a huge value cannot overflow the
 /// deadline the core computes from it.
@@ -32,8 +32,6 @@ pub enum CloudError {
     AccessDenied,
     Network(String),
     QuotaExceeded,
-    TooLarge,
-    UnsupportedType,
     Server {
         status: u16,
         message: String,
@@ -57,8 +55,6 @@ impl std::fmt::Display for CloudError {
             CloudError::AccessDenied => f.write_str("access was not granted"),
             CloudError::Network(message) => write!(f, "network: {message}"),
             CloudError::QuotaExceeded => f.write_str("the storage is full"),
-            CloudError::TooLarge => f.write_str("the file is too large"),
-            CloudError::UnsupportedType => f.write_str("the file type is not accepted"),
             CloudError::Server { status, message } => write!(f, "server {status}: {message}"),
             CloudError::Io(message) => write!(f, "file: {message}"),
             CloudError::Store(message) => write!(f, "secret store: {message}"),
@@ -81,8 +77,6 @@ impl From<core::CloudError> for CloudError {
             core::CloudError::AccessDenied => CloudError::AccessDenied,
             core::CloudError::Network(message) => CloudError::Network(message),
             core::CloudError::QuotaExceeded => CloudError::QuotaExceeded,
-            core::CloudError::TooLarge => CloudError::TooLarge,
-            core::CloudError::UnsupportedType => CloudError::UnsupportedType,
             core::CloudError::Server { status, message } => CloudError::Server { status, message },
             core::CloudError::Io(message) => CloudError::Io(message),
             core::CloudError::Store(message) => CloudError::Store(message),
@@ -128,6 +122,10 @@ pub trait SecretStore: Send + Sync {
 #[uniffi::export(foreign)]
 pub trait UploadProgress: Send + Sync {
     fn on_progress(&self, sent: u64, total: u64);
+    /// Whether the link is wanted before the upload is over.
+    fn wants_link(&self) -> bool;
+    /// The link the file will have. It opens nothing until the upload is over.
+    fn on_link(&self, link: String);
 }
 
 /// The app's store, as the core's: a failure becomes its message.
@@ -159,6 +157,14 @@ struct ProgressBridge(Arc<dyn UploadProgress>);
 impl core::UploadProgress for ProgressBridge {
     fn on_progress(&self, sent: u64, total: u64) {
         self.0.on_progress(sent, total);
+    }
+
+    fn wants_link(&self) -> bool {
+        self.0.wants_link()
+    }
+
+    fn on_link(&self, link: String) {
+        self.0.on_link(link);
     }
 }
 
@@ -233,38 +239,6 @@ impl From<drive::Account> for Account {
     }
 }
 
-/// Which Not Boring Cloud server to talk to.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CloudConfig {
-    pub base_url: String,
-}
-
-impl From<CloudConfig> for notboring::CloudConfig {
-    fn from(c: CloudConfig) -> Self {
-        notboring::CloudConfig {
-            base_url: c.base_url,
-        }
-    }
-}
-
-/// What a Not Boring Cloud server says about itself.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct Instance {
-    pub name: String,
-    pub max_size: u64,
-    pub part_size: u64,
-}
-
-impl From<notboring::Instance> for Instance {
-    fn from(i: notboring::Instance) -> Self {
-        Instance {
-            name: i.name,
-            max_size: i.max_size,
-            part_size: i.part_size,
-        }
-    }
-}
-
 /// A file to upload.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct UploadRequest {
@@ -281,22 +255,6 @@ impl From<UploadRequest> for core::UploadRequest {
             name: r.name,
             mime_type: r.mime_type,
             make_public: r.make_public,
-        }
-    }
-}
-
-/// What a Not Boring Cloud link is asked to do besides opening.
-#[derive(Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LinkOptions {
-    pub expires_in: Option<u64>,
-    pub password: Option<String>,
-}
-
-impl From<LinkOptions> for notboring::LinkOptions {
-    fn from(o: LinkOptions) -> Self {
-        notboring::LinkOptions {
-            expires_in: o.expires_in,
-            password: o.password,
         }
     }
 }
@@ -415,67 +373,6 @@ impl DriveClient {
     }
 }
 
-/// Not Boring Cloud: the small server a person hosts themselves.
-#[derive(uniffi::Object)]
-pub struct CloudClient {
-    inner: notboring::CloudClient,
-}
-
-#[uniffi::export]
-impl CloudClient {
-    /// `NotConfigured` for an address the client may not use.
-    #[uniffi::constructor]
-    pub fn new(config: CloudConfig, store: Arc<dyn SecretStore>) -> Result<Arc<Self>, CloudError> {
-        let inner = notboring::CloudClient::new(config.into(), Arc::new(StoreBridge(store)))?;
-        Ok(Arc::new(CloudClient { inner }))
-    }
-
-    /// True when a token is stored for this client's address. Asks only the store.
-    pub fn is_connected(&self) -> bool {
-        self.inner.is_connected()
-    }
-
-    /// Asks the server about itself with this token and keeps the token only if it works.
-    pub fn connect(&self, token: String) -> Result<Instance, CloudError> {
-        Ok(self.inner.connect(token)?.into())
-    }
-
-    /// What the server says about itself, asked with the stored token.
-    pub fn instance(&self) -> Result<Instance, CloudError> {
-        Ok(self.inner.instance()?.into())
-    }
-
-    /// Forgets the token and the address it belongs to.
-    pub fn disconnect(&self) -> Result<(), CloudError> {
-        Ok(self.inner.disconnect()?)
-    }
-
-    /// Uploads a file and returns its share link.
-    pub fn upload(
-        &self,
-        request: UploadRequest,
-        options: LinkOptions,
-        progress: Arc<dyn UploadProgress>,
-        cancel: Arc<CancelToken>,
-    ) -> Result<UploadResult, CloudError> {
-        let progress = Arc::new(ProgressBridge(progress));
-        Ok(self
-            .inner
-            .upload_with(
-                request.into(),
-                options.into(),
-                progress,
-                cancel.inner.clone(),
-            )?
-            .into())
-    }
-
-    /// Removes an upload. One that is already gone counts as removed.
-    pub fn delete(&self, remote_id: String) -> Result<(), CloudError> {
-        Ok(self.inner.delete(remote_id)?)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -546,8 +443,6 @@ mod tests {
             core::CloudError::AccessDenied,
             core::CloudError::Network("could not connect".into()),
             core::CloudError::QuotaExceeded,
-            core::CloudError::TooLarge,
-            core::CloudError::UnsupportedType,
             core::CloudError::Server {
                 status: 503,
                 message: "Service Unavailable".into(),
@@ -568,8 +463,6 @@ mod tests {
                 core::CloudError::AccessDenied => CloudError::AccessDenied,
                 core::CloudError::Network(message) => CloudError::Network(message.clone()),
                 core::CloudError::QuotaExceeded => CloudError::QuotaExceeded,
-                core::CloudError::TooLarge => CloudError::TooLarge,
-                core::CloudError::UnsupportedType => CloudError::UnsupportedType,
                 core::CloudError::Server { status, message } => CloudError::Server {
                     status: *status,
                     message: message.clone(),
@@ -609,18 +502,7 @@ mod tests {
             core::SecretStore::delete(&bridged, "k".into()),
             Err("keychain status -25308".to_string())
         );
-        // And reports it as `Store`. Both calls only delete, so nothing is sent anywhere.
-        let cloud = CloudClient::new(
-            CloudConfig {
-                base_url: "https://cloud.example.com".into(),
-            },
-            failing.clone(),
-        )
-        .unwrap();
-        assert_eq!(
-            cloud.disconnect(),
-            Err(CloudError::Store("keychain status -25308".into()))
-        );
+        // And reports it as `Store`. Signing out only deletes, so nothing is sent anywhere.
         assert_eq!(
             drive(failing).sign_out(),
             Err(CloudError::Store("keychain status -25308".into()))
@@ -633,19 +515,6 @@ mod tests {
                 message: "some other error".into()
             }
         );
-    }
-
-    #[test]
-    fn an_unusable_address_is_not_configured() {
-        for address in ["ftp://x", "", "http://example.com"] {
-            let client = CloudClient::new(
-                CloudConfig {
-                    base_url: address.into(),
-                },
-                store(),
-            );
-            assert_eq!(client.err(), Some(CloudError::NotConfigured), "{address:?}");
-        }
     }
 
     #[test]

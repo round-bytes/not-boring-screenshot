@@ -40,15 +40,18 @@ final class SizeControls {
         height = FieldPill(name: String(localized: .editorHeight), glass: false)
         expand = PillButton(name: String(localized: .allInOneWholeScreen), parts: [], square: true, glass: false)
         aspect = MenuPill(name: String(localized: .editorAspectRatio), glass: false)
-        // In a cell, as large as the glyphs of the cells beside it, as the crop glyph is.
-        if let image = Icon.image(.expand, String(localized: .allInOneWholeScreen), for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph) {
-            expand.body.parts = [.image(image)]
+        if let image = Icon.image(.expand, String(localized: .allInOneWholeScreen), for: .boxed) { expand.body.parts = [.image(image)] }
+        expand.body.fillShape = { bounds in
+            let side = ChromeDrawing.sizeBoxSide, radius = ChromeDrawing.sizeBoxCornerRadius
+            return NSBezierPath(roundedRect: NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side).insetBy(dx: 0.5, dy: 0.5),
+                                xRadius: radius, yRadius: radius)
         }
-        // Small and dim between the numbers.
-        times.label.font = Typography.toolbarSecondary
-        times.label.textColor = .secondaryLabelColor
+        expand.body.outline = ChromeDrawing.sizeBoxEdge
+        times.label.font = Typography.sizeTimes
         for field in [width, height] {
             field.isWell = true
+            field.field.font = Typography.sizeField
+            field.textInset = ChromeDrawing.sizeFieldTextInset
             field.takesFirstClick = true
             field.onReturn = { [weak self] in self?.onDone?() }
             field.onCancel = { [weak self] in self?.onCancel?() }
@@ -71,10 +74,10 @@ final class SizeControls {
         self.lock = lock
         width.show("\(Int(size.width))")
         height.show("\(Int(size.height))")
-        let crop = Icon.image(.crop, String(localized: .editorAspectRatio), for: style == .row ? .toolbar : ChromeDrawing.recordCellGlyph).map { [PillPart.image($0)] } ?? []
+        let crop = Icon.image(.crop, String(localized: .editorAspectRatio), for: ChromeDrawing.recordCellGlyph).map { [PillPart.image($0)] } ?? []
         aspect.shown = crop + (lock == .freeform || style == .cell ? [] : [.text(lock.title)])
         // A cell has no room for the shape's name: the glyph is lit, as a toggle that is on.
-        aspect.body.tint = style == .cell && lock != .freeform ? .controlAccentColor : nil
+        aspect.body.tint = lock == .freeform ? .secondaryLabelColor : style == .cell ? .controlAccentColor : nil
         aspect.body.setAccessibilityValue(lock.title)
     }
 
@@ -95,7 +98,8 @@ final class SizeControls {
     private func aspectMenu() -> NSMenu {
         let menu = NSMenu()
         for option in AspectLock.allCases {
-            menu.addItem(ActionMenuItem(title: option.title, checked: option == lock) { [weak self] in self?.onAspect?(option) })
+            menu.addItem(ActionMenuItem(title: option.menuTitle, checked: option == lock) { [weak self] in self?.onAspect?(option) })
+            if option == .freeform { menu.addItem(.separator()) }
         }
         return menu
     }

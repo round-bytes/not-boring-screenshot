@@ -5,10 +5,10 @@ struct AnnotatePane: View {
     @ObservedObject var settings: AppSettings
 
     var body: some View {
-        Pane {
+        Pane(labelEdge: 237, spacing: 19) {
             PaneRow(String(localized: .settingsAnnotateArrowTool)) {
                 Toggle(String(localized: .settingsAnnotateInverseArrow), isOn: $settings.inverseArrowDirection)
-                PaneNote(String(localized: .settingsAnnotateInverseArrowNote))
+                PaneNote(String(localized: .settingsAnnotateInverseArrowNote), width: 350)
             }
             PaneRow(String(localized: .settingsAnnotatePencilTool)) {
                 Toggle(String(localized: .settingsAnnotateSmoothDrawing), isOn: $settings.smoothDrawing)
@@ -21,8 +21,9 @@ struct AnnotatePane: View {
             }
             PaneRow(String(localized: .settingsAnnotateCanvas)) {
                 Toggle(String(localized: .settingsAnnotateAutoExpand), isOn: $settings.canvasAutoExpand)
+                PaneNote(String(localized: .settingsAnnotateAutoExpandNote), width: 350)
             }
-            PaneGap()
+            PaneLine()
             PaneRow(String(localized: .settingsAnnotateAccessibility)) {
                 Toggle(String(localized: .settingsAnnotateColorNames), isOn: $settings.showColorNames)
             }

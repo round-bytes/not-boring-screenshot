@@ -20,12 +20,12 @@ final class InPictureTests: XCTestCase {
         let settings = AppSettings(defaults: defaults)
         XCTAssertTrue(settings.showCursorInRecordings)
         XCTAssertFalse(settings.highlightClicks); XCTAssertFalse(settings.showKeystrokes); XCTAssertFalse(settings.showCamera)
-        XCTAssertEqual(settings.clickStyle, ClickStyle(colorHex: "#FFCC00", size: 44))
+        XCTAssertEqual(settings.clickStyle, ClickStyle(color: .accent, size: 44))
         XCTAssertEqual(settings.keystrokeStyle, KeystrokeStyle(onlyShortcuts: true, position: .bottomCenter))
         XCTAssertNil(settings.cameraDeviceID); XCTAssertEqual(settings.cameraSize, .medium)
 
         settings.showCursorInRecordings = false; settings.highlightClicks = true; settings.showKeystrokes = true; settings.showCamera = true
-        settings.clickStyle = ClickStyle(colorHex: "#FF0000", size: 60)
+        settings.clickStyle = ClickStyle(color: .red, size: 60)
         settings.keystrokeStyle = KeystrokeStyle(onlyShortcuts: false, position: .bottomRight)
         settings.cameraDeviceID = "usb"; settings.cameraSize = .large
         let again = AppSettings(defaults: defaults)
@@ -34,9 +34,9 @@ final class InPictureTests: XCTestCase {
         XCTAssertEqual(again.clickStyle, settings.clickStyle); XCTAssertEqual(again.keystrokeStyle, settings.keystrokeStyle)
         XCTAssertEqual(again.cameraDeviceID, "usb"); XCTAssertEqual(again.cameraSize, .large)
 
-        // Edited by hand: a colour that is none, and a size no ring has.
-        defaults.set("yellow", forKey: "clickColor"); defaults.set(100_000, forKey: "clickSize")
-        XCTAssertEqual(AppSettings(defaults: defaults).clickStyle, ClickStyle(colorHex: "#FFCC00", size: ClickStyle.sizes.upperBound))
+        // From before the colours had names, and a size no ring has.
+        defaults.set("#FFCC00", forKey: "clickColor"); defaults.set(100_000, forKey: "clickSize")
+        XCTAssertEqual(AppSettings(defaults: defaults).clickStyle, ClickStyle(color: .accent, size: ClickStyle.sizes.upperBound))
     }
 
     // MARK: In the stream
@@ -79,6 +79,31 @@ final class InPictureTests: XCTestCase {
         XCTAssertTrue(panel.rings.isEmpty)
     }
 
+    func testTheSizeSliderShowsTheNearestStop() {
+        XCTAssertEqual(ClickStyle().stop, 1, "the usual size is in the middle")
+        XCTAssertEqual([24, 40, 96].map { ClickStyle(size: $0).stop }, [0, 1, 2])
+    }
+
+    func testTheOptionsShowARingWhereTheyAreClicked() throws {
+        let surface = ClickPreview.Surface()
+        surface.frame = CGRect(x: 0, y: 0, width: 300, height: 120)
+        surface.style = ClickStyle(color: .green, size: 60)
+        surface.click(at: CGPoint(x: 40, y: 30))
+        let ring = try XCTUnwrap(surface.layer?.sublayers?.last as? CAShapeLayer)
+        XCTAssertEqual(ring.position, CGPoint(x: 40, y: 30))
+        XCTAssertEqual(ring.strokeColor, NSColor.systemGreen.cgColor)
+    }
+
+    func testThePreviewShowsAShortcutOnTheScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        let panel = KeystrokesPanel.preview(KeystrokeStyle(position: .topLeft, size: .huge), on: screen)
+        defer { panel.orderOut(nil) }
+        XCTAssertNotNil(panel.text)
+        XCTAssertTrue(screen.contains(panel.frame))
+        XCTAssertEqual(panel.text, "⌘⇧F")
+        XCTAssertTrue(later.isEmpty, "it stays until the options close")
+    }
+
     func testClicksOutsideTheAreaAreIgnored() {
         let panel = ClickRingsPanel(area: area, style: ClickStyle(), after: after)
         for point in [CGPoint(x: 99, y: 300), CGPoint(x: 901, y: 300), CGPoint(x: 300, y: 199), CGPoint(x: 300, y: 701)] { panel.click(at: point) }
@@ -98,9 +123,9 @@ final class InPictureTests: XCTestCase {
     }
 
     func testKeystrokeFormatting() {
-        XCTAssertEqual(text(21, "4", [.shift, .command]), "⇧⌘4")
+        XCTAssertEqual(text(21, "4", [.shift, .command]), "⌘⇧4")
         XCTAssertEqual(text(8, "c", .control), "⌃C")
-        XCTAssertEqual(text(2, "d", [.command, .shift, .option, .control]), "⌃⌥⇧⌘D", "in the order menus use")
+        XCTAssertEqual(text(2, "d", [.command, .shift, .option, .control]), "⌘⌃⌥⇧D", "⌘ first, the others as menus order them")
         XCTAssertEqual(text(36, "\r"), "↩"); XCTAssertEqual(text(76, "\u{3}"), "↩")
         XCTAssertEqual(text(48, "\t"), "⇥"); XCTAssertEqual(text(49, " "), "Space"); XCTAssertEqual(text(53, "\u{1b}"), "⎋")
         XCTAssertEqual(text(51, "\u{7f}", .command), "⌘⌫"); XCTAssertEqual(text(117, "\u{F728}"), "⌦")
@@ -151,7 +176,7 @@ final class InPictureTests: XCTestCase {
     }
 
     func testKeystrokesSitInsideTheArea() {
-        let size = CGSize(width: 90, height: 50), inset = ChromeDrawing.inPictureInset
+        let size = CGSize(width: 90, height: 50), inset = ChromeDrawing.keystrokesMargin(in: area)
         func place(_ position: KeystrokePosition) -> CGRect { KeystrokesPanel.frame(size: size, area: area, position: position) }
         XCTAssertEqual(place(.bottomLeft), CGRect(x: 100 + inset, y: 200 + inset, width: 90, height: 50))
         XCTAssertEqual(place(.bottomCenter), CGRect(x: 455, y: 200 + inset, width: 90, height: 50))

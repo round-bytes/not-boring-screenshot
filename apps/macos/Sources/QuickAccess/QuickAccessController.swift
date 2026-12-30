@@ -61,6 +61,10 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// own `CaptureStore`.
     var dragCopies = DragCopyJanitor(store: CaptureStore(root: CaptureStore.defaultRoot))
 
+    /// The tips that come with some captures; nil for none.
+    var tips: QuickTips?
+    private(set) var tipPanel: QuickTipPanel?
+
     private let settings: AppSettings
     private let actions: CaptureActions
     private weak var hooks: CaptureHooks?
@@ -71,6 +75,15 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     private(set) var restingFrames: [UUID: CGRect] = [:]
     private var statuses: [UUID: CardStatus] = [:]
     private var hovered: Set<UUID> = []
+    /// The large look at the card under the pointer.
+    let preview = CardPreview()
+    /// Space, held from the whole system while the pointer is on a card: a
+    /// card has no keyboard until it is clicked.
+    var previewKey: ChordRegistering = CarbonChordHotKeys(signature: CarbonChordHotKeys.previewSignature)
+    /// The card Space is held for.
+    private var previewKeyCard: UUID?
+    /// Cards whose Copy shows its check mark, with the cancel of their close.
+    private var copiedCards: [UUID: () -> Void] = [:]
     /// Cancels for pending auto-close and close-after-upload timers.
     private var autoCloseTimers: [UUID: () -> Void] = [:]
     /// The display the pointer was on when the latest capture arrived.
@@ -134,13 +147,30 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// Hide/Show Overlays: every card is out of sight until shown again or
     /// a new capture arrives.
     private(set) var isHidden = false
+    /// While an area or a window is being chosen the cards are out of the way.
+    private(set) var isAside = false
 
     func toggleVisibility() {
         isHidden.toggle()
-        if isHidden {
+        showOrHide()
+    }
+
+    /// Takes the cards off the screen at once, or puts them back. They keep
+    /// their places, and cards the user hid stay hidden.
+    func standAside(_ aside: Bool) {
+        guard aside != isAside else { return }
+        isAside = aside
+        showOrHide()
+    }
+
+    private func showOrHide() {
+        if isHidden || isAside {
             panels.values.forEach { $0.orderOut(nil) }
+            leaving.forEach { $0.orderOut(nil) }
+            tipPanel?.orderOut(nil)
+            forgetPointer()
         } else {
-            panels.values.forEach { ScreenPresence.orderFront($0) }
+            panels.values.forEach { $0.present() }
             layout(animated: false)
         }
     }
@@ -166,12 +196,15 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     func present(_ capture: Capture) {
         if isHidden {
             isHidden = false
-            panels.values.forEach { ScreenPresence.orderFront($0) }
+            if !isAside { panels.values.forEach { $0.present() } }
         }
         activeDisplay = pointerDisplay() ?? capture.displayID
         stack.add(capture)
         retireEvicted()
+        if tipPanel == nil, let tip = tips?.next(for: capture.media) { tipPanel = QuickTipPanel(tip) { [weak self] in self?.dismissTip() } }
         layout(animated: true)
+        panels.values.forEach { $0.endNewestOutline() }
+        if stack.visible.count > 1 { panels[capture.id]?.showNewestOutline() }
         scheduleAutoClose(capture.id)
     }
 
@@ -179,15 +212,33 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     private func retireEvicted() {
         for capture in stack.drainEvicted() {
             forget(capture.id)
-            guard let panel = panels.removeValue(forKey: capture.id) else { continue }
-            let target = OverlayLayout.retiredFrame(from: panel.frame, side: settings.overlaySide)
-            Motion.animate({
-                panel.animator().setFrame(target, display: true)
-                panel.animator().alphaValue = 0
-            }, completion: {
-                panel.orderOut(nil)
-            })
+            if let panel = panels.removeValue(forKey: capture.id) { leave(panel) }
         }
+    }
+
+    /// Cards on their way off the screen.
+    private var leaving: Set<QuickAccessPanel> = []
+
+    /// The card slides off its side of the screen and fades; it takes no more
+    /// clicks, and gives the keyboard back.
+    private func leave(_ panel: QuickAccessPanel) {
+        guard panel.isVisible, Motion.Pace.leave.currentDuration > 0 else { return panel.orderOut(nil) }
+        panel.releaseKeyboard()
+        panel.ignoresMouseEvents = true
+        panel.endNewestOutline()
+        panel.thumbnail.pointerLeft()
+        leaving.insert(panel)
+        // Behind the cards that take its place.
+        let others = Set(panels.values.filter { $0 !== panel && $0.isVisible }.map(\.surround.windowNumber))
+        if let lowest = NSWindow.windowNumbers(options: [])?.last(where: { others.contains($0.intValue) }) {
+            panel.order(.below, relativeTo: lowest.intValue)
+        }
+        let target = OverlayLayout.retiredFrame(from: panel.frame, side: settings.overlaySide)
+        WindowSlide.move(panel, to: target.origin, at: .leave) { [weak self] in
+            panel.orderOut(nil)
+            self?.leaving.remove(panel)
+        }
+        Motion.animate(at: .leaveFade) { panel.fade(to: OverlayLayout.leavingOpacity, surround: 0) }
     }
 
     /// Same capture, new file contents or savedURL (after editing or saving).
@@ -195,7 +246,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         stack.replace(capture)
         if let panel = panels[capture.id] {
             panel.thumbnail.setImage(Self.thumbnailImage(for: capture, cardSize: cardSize))
-            panel.thumbnail.setMedia(capture.media, duration: capture.duration)
+            panel.thumbnail.setMedia(capture.media, duration: capture.duration, fileSize: Self.fileSize(of: capture))
         }
         layout(animated: true)
     }
@@ -303,7 +354,9 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         actions.names.settle(id)
         dragCopies.captureClosed(id)
         autoCloseTimers.removeValue(forKey: id)?()
+        copiedCards.removeValue(forKey: id)?()
         hovered.remove(id)
+        pointerDidChange()
         // The GIF is made whether its card is there or not.
         if !isMaking(id) { statuses[id] = nil }
     }
@@ -370,9 +423,10 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         let visible = stack.visible
         let visibleIDs = Set(visible.map(\.id))
         for (id, panel) in panels where !visibleIDs.contains(id) {
-            panel.orderOut(nil)
             panels[id] = nil
+            leave(panel)
         }
+        pointerDidChange()
 
         // Each card goes on its capture's display, or all on the active one.
         var byScreen: [CGDirectDisplayID: (screen: NSScreen, captures: [Capture])] = [:]
@@ -388,7 +442,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         restingFrames.removeAll()
         for (_, group) in byScreen {
             let frames = OverlayLayout.frames(count: group.captures.count, cardSize: cardSize,
-                                              visibleFrame: group.screen.visibleFrame, side: settings.overlaySide)
+                                              visibleFrame: OverlayLayout.area(of: group.screen), side: settings.overlaySide)
             for (capture, frame) in zip(group.captures, frames) {
                 restingFrames[capture.id] = frame
                 if let panel = panels[capture.id] {
@@ -398,15 +452,54 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
                 }
             }
         }
+        placeTip(over: visible.last.flatMap { restingFrames[$0.id] }, animated: animated)
+    }
+
+    // MARK: Tip
+
+    /// Over the newest card, and gone with the last one.
+    private func placeTip(over card: CGRect?, animated: Bool) {
+        guard let panel = tipPanel else { return }
+        guard let card else { return dismissTip() }
+        guard !isHidden, !isAside, let screen = NSScreen.screens.first(where: { $0.frame.intersects(card) }),
+              let frame = OverlayLayout.tipFrame(size: panel.frame.size, over: card, visibleFrame: screen.visibleFrame, side: settings.overlaySide) else {
+            return panel.orderOut(nil)
+        }
+        if panel.isVisible, animated { return WindowSlide.move(panel, to: frame.origin, at: .settle) }
+        WindowSlide.stop(panel)
+        panel.setFrame(frame, display: true)
+        guard !panel.isVisible else { return }
+        panel.setAlpha(animated ? 0 : 1)
+        panel.present()
+        if animated { Motion.animate(at: .arriveFade) { panel.fade(to: 1) } }
+    }
+
+    private func dismissTip() {
+        guard let panel = tipPanel else { return }
+        tipPanel = nil
+        panel.ignoresMouseEvents = true
+        guard panel.isVisible else { return panel.orderOut(nil) }
+        Motion.animate(at: .leaveFade, { panel.fade(to: 0) }, completion: { panel.orderOut(nil) })
     }
 
     private func move(_ panel: QuickAccessPanel, to frame: CGRect, animated: Bool) {
-        guard panel.frame != frame else { return }
+        let goal = WindowSlide.target(of: panel)
+        guard goal != frame.origin, goal != nil || panel.frame != frame else { return }
         if animated {
-            Motion.animate { panel.animator().setFrame(frame, display: true) }
+            // Its buttons show on the way when it goes to where the pointer is.
+            if panel.isVisible, frame.contains(NSEvent.mouseLocation) { panel.thumbnail.pointerIsInside() }
+            WindowSlide.move(panel, to: frame.origin, at: .settle) { [weak self] in self?.checkPointer(over: panel) }
         } else {
+            WindowSlide.stop(panel)
             panel.setFrame(frame, display: true)
         }
+    }
+
+    /// A card that moved under a still pointer shows its buttons.
+    private func checkPointer(over panel: QuickAccessPanel) {
+        guard panel.isVisible, panels[panel.thumbnail.captureID] === panel, ScreenPresence.isOurs(at: NSEvent.mouseLocation),
+              panel.frame.contains(NSEvent.mouseLocation) else { return }
+        panel.thumbnail.pointerIsInside()
     }
 
     /// Every card's size at the current Overlay size step.
@@ -416,6 +509,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     private func rebuildCards() {
         for panel in panels.values { panel.orderOut(nil) }
         panels.removeAll()
+        forgetPointer()
         layout(animated: false)
     }
 
@@ -425,7 +519,8 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// A thumbnail view for `capture`, wired to this controller.
     func makeThumbnail(for capture: Capture, size: CGSize) -> ThumbnailView {
         let thumbnail = ThumbnailView(captureID: capture.id, image: Self.thumbnailImage(for: capture, cardSize: size), size: size,
-                                      showsUpload: isUploadAvailable, media: capture.media, duration: capture.duration)
+                                      showsUpload: isUploadAvailable, media: capture.media, duration: capture.duration,
+                                      fileSize: Self.fileSize(of: capture))
         thumbnail.delegate = self
         return thumbnail
     }
@@ -435,21 +530,23 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
         if let status = statuses[capture.id] { thumbnail.setStatus(status) }
         let panel = QuickAccessPanel(thumbnail: thumbnail, frame: frame)
         panels[capture.id] = panel
-        if isHidden {
+        if isHidden || isAside {
             return
         } else if animated {
-            let offset: CGFloat = settings.overlaySide == .left ? -24 : 24
-            panel.setFrame(frame.offsetBy(dx: offset, dy: 0), display: false)
-            panel.alphaValue = 0
-            ScreenPresence.orderFront(panel)
-            Motion.animate {
-                panel.animator().setFrame(frame, display: true)
-                panel.animator().alphaValue = 1
-            }
+            panel.setFrame(OverlayLayout.arrivingFrame(to: frame, side: settings.overlaySide), display: false)
+            panel.setAlpha(0)
+            panel.present()
+            WindowSlide.move(panel, to: frame.origin, at: .arrive) { [weak self] in self?.checkPointer(over: panel) }
+            Motion.animate(at: .arriveFade) { panel.fade(to: 1) }
         } else {
-            ScreenPresence.orderFront(panel)
+            panel.present()
         }
-        panel.invalidateShadow()
+    }
+
+    /// How large a recording's file is.
+    private static func fileSize(of capture: Capture) -> Int64? {
+        guard capture.media.isRecording else { return nil }
+        return (try? capture.fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
     }
 
     /// A downsampled image for the card, so a 6K capture is not decoded in
@@ -457,19 +554,27 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     /// points, which is what the card fits it by.
     private static func thumbnailImage(for capture: Capture, cardSize: CGSize) -> NSImage? {
         let scale = NSScreen.screen(for: capture.displayID)?.backingScaleFactor ?? 2
-        let picture = try? PosterFrame.card(for: capture.fileURL, media: capture.media, pointSize: capture.pointSize, in: cardSize, scale: scale)
+        let picture = try? PosterFrame.part(OverlayLayout.keptPart(of: capture.pointSize, in: cardSize), of: capture.fileURL, media: capture.media,
+                                             pointSize: capture.pointSize, zoom: OverlayLayout.zoom(for: capture.pointSize, in: cardSize), scale: scale)
         return picture.map { NSImage(cgImage: $0.image, size: $0.size) }
     }
 
     // MARK: ThumbnailViewDelegate
 
     func thumbnailCopy(_ id: UUID) {
-        guard let capture = usable(id) else { return }
-        let worked = actions.copy(capture)
-        notices?.show(.copy(worked: worked))
-        // Not copied, it is still wanted.
-        if worked { close(id) }
+        guard copiedCards[id] == nil, let capture = usable(id) else { return }
+        actions.copy(capture)
+        guard let panel = panels[id], panel.isVisible, !Motion.reducesMotion else { return close(id) }
+        // The button says it is done before the card goes.
+        panel.thumbnail.showCopied()
+        copiedCards[id] = schedule(Self.copiedShowTime) { [weak self] in
+            self?.copiedCards[id] = nil
+            self?.close(id)
+        }
     }
+
+    /// How long the check mark shows on Copy before the card goes.
+    static let copiedShowTime: TimeInterval = 0.23
 
     /// The Save button: the export location or the Save panel, as Save
     /// button behavior says; Option-click does the other.
@@ -548,11 +653,44 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     func thumbnailHoverChanged(_ id: UUID, isInside: Bool) {
         if isInside {
             hovered.insert(id)
+            pointerDidChange()
         } else {
             hovered.remove(id)
+            pointerDidChange()
             resumeAutoClose(id)
         }
     }
+
+    /// The eye or Space: opens the preview, or closes it.
+    func thumbnailPreview(_ id: UUID) {
+        guard preview.captureID != id else { return preview.close() }
+        guard let capture = usable(id), let card = restingFrames[id],
+              let screen = NSScreen.screens.first(where: { $0.frame.intersects(card) }) else { return }
+        preview.show(capture, at: OverlayLayout.previewFrame(pointSize: capture.pointSize, pixelSize: capture.pixelSize, beside: card,
+                                                             visibleFrame: screen.visibleFrame, side: settings.overlaySide))
+    }
+
+    /// Space is held, and a preview stays, only for a card on screen with the
+    /// pointer on it.
+    private func pointerDidChange() {
+        let card = isHidden ? nil : hovered.first { panels[$0] != nil }
+        if preview.captureID != nil, preview.captureID != card { preview.close() }
+        guard card != previewKeyCard else { return }
+        previewKeyCard = card
+        previewKey.register(card.map { id in
+            [(Self.spaceKey, 0, { [weak self] in MainActor.assumeIsolated { self?.thumbnailPreview(id) } })]
+        } ?? [])
+    }
+
+    /// The cards were taken away from under the pointer, which nobody is told.
+    private func forgetPointer() {
+        let left = hovered
+        hovered = []
+        pointerDidChange()
+        left.forEach(resumeAutoClose)
+    }
+
+    private static let spaceKey = 49
 
     /// A copy with the capture's readable name, so the receiving app does
     /// not see a UUID.
@@ -572,6 +710,7 @@ final class QuickAccessController: CapturePresenting, ThumbnailViewDelegate {
     func thumbnailSwiping(_ id: UUID, travel: CGVector) {
         guard let panel = panels[id], let resting = restingFrames[id] else { return }
         let offset = canSwipeAway(id) ? CardSwipe.offset(for: travel, side: settings.overlaySide) : 0
+        WindowSlide.stop(panel)
         panel.setFrame(resting.offsetBy(dx: offset, dy: 0), display: true)
     }
 

@@ -64,7 +64,5 @@ docs/superpowers/
 core/crates/nbs-core/tests/golden/*.actual.png
 core/crates/nbs-core/tests/golden/*.diff.png
 
-# Cloud server
+# Web front ends
 node_modules/
-.wrangler/
-.dev.vars

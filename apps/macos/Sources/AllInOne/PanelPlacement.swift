@@ -11,7 +11,7 @@ enum PanelPlacement {
     /// wholly on `screen`, a little off its edges.
     static func frames(selection: CGRect, screen: CGRect, mode: CGSize, size: CGSize, gap: CGFloat) -> (mode: CGRect, size: CGRect) {
         let screen = usable(screen)
-        let between = ChromeDrawing.capturePanelSpacing
+        let between = ChromeDrawing.modePanelsBetween
         let isStacked = mode.width + between + size.width > screen.width
         let group = isStacked ? CGSize(width: max(mode.width, size.width), height: mode.height + between + size.height)
             : CGSize(width: mode.width + between + size.width, height: max(mode.height, size.height))

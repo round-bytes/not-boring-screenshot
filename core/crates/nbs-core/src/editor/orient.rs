@@ -84,7 +84,7 @@ pub(crate) fn shape(turn: Turn, size: Size, s: &mut Shape, text_center: Option<P
             pt(from);
             pt(to);
         }
-        Shape::Pencil { points } => points.iter_mut().for_each(pt),
+        Shape::Pencil { points } | Shape::Marker { points } => points.iter_mut().for_each(pt),
         Shape::Counter { center, .. } => pt(center),
         Shape::Text { origin, .. } => {
             let c = text_center.unwrap_or(*origin);

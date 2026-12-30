@@ -162,10 +162,10 @@ mod tests {
         e.set_tool(Tool::FilledRectangle);
         assert_eq!(e.tool(), Tool::FilledRectangle);
         assert_eq!(e.step_tool_size(true), EditorEvent::Changed);
-        assert_eq!(e.style().stroke_width, 6.0);
+        assert_eq!(e.style().stroke_width, 10.0);
         e.step_tool_size(true);
         e.step_tool_size(true);
-        assert_eq!(e.style().stroke_width, 12.0);
+        assert_eq!(e.style().stroke_width, 25.0);
         assert_eq!(e.step_tool_size(true), EditorEvent::None);
     }
 
@@ -173,11 +173,11 @@ mod tests {
     fn style_fields_tables_and_counter_labels_cross_the_boundary() {
         let e = editor();
         let none = Modifiers::default();
-        assert_eq!(stroke_widths(), vec![2.0, 3.0, 4.0, 6.0, 8.0, 12.0]);
+        assert_eq!(stroke_widths(), vec![1.0, 3.0, 7.0, 10.0, 15.0, 25.0]);
         assert_eq!(
             font_sizes(),
             vec![
-                10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 24.0, 32.0, 48.0, 64.0
+                10.0, 13.0, 16.0, 20.0, 24.0, 30.0, 36.0, 48.0, 72.0, 96.0, 144.0, 216.0, 288.0
             ]
         );
         assert_eq!(counter_label(27, CounterStyle::UpperLetters), "AA");
@@ -185,14 +185,14 @@ mod tests {
         let style = e.style();
         assert_eq!(
             (style.stroke_width, style.font_size, style.effect_strength),
-            (4.0, 18.0, 0.0)
+            (7.0, 30.0, 0.0)
         );
         assert_eq!(
             (style.arrow_style, style.counter_style, style.text_style),
             (ArrowStyle::Tapered, CounterStyle::Numbers, TextStyle::Plain)
         );
         let wanted = FfiStyle {
-            stroke_width: 5.0,
+            stroke_width: 5.5,
             arrow_style: ArrowStyle::Double,
             counter_style: CounterStyle::Roman,
             text_style: TextStyle::Outlined,
@@ -203,18 +203,22 @@ mod tests {
         assert_eq!(
             e.style(),
             FfiStyle {
-                stroke_width: 6.0,
+                stroke_width: 7.0,
                 ..wanted
             },
             "the width snaps to the table"
         );
-        e.set_counter_restart_next(true);
-        assert!(e.counter_restart_next());
+        assert_eq!(e.next_counter_number(), 1);
+        e.set_next_counter_number(5);
+        assert_eq!(e.next_counter_number(), 5);
         e.set_tool(Tool::Counter);
         e.pointer_down(FfiPoint { x: 50., y: 50. }, none, 1., 1);
-        assert!(!e.counter_restart_next(), "used by the counter just placed");
+        assert_eq!(e.next_counter_number(), 6, "the run goes on");
+        assert!(e.draws_over());
+        e.set_draws_over(false);
+        assert!(!e.draws_over());
         assert_eq!(e.selection_tool(), Some(Tool::Counter));
-        assert!(e.document_json().contains(r#""restart":true"#));
+        assert!(e.document_json().contains(r#""first":5"#));
     }
 
     #[test]
@@ -551,10 +555,10 @@ mod tests {
         assert_eq!(
             e.frame_rect(),
             FfiRect {
-                x: -64.,
-                y: -64.,
-                w: 528.,
-                h: 428.
+                x: -80.,
+                y: -80.,
+                w: 560.,
+                h: 460.
             }
         );
         assert!(!e.stage_is_trivial());
@@ -634,10 +638,10 @@ mod tests {
             Some(StitchError::BadSize)
         );
         let s = StitcherHandle::new(w as u32, h as u32, 16_384).unwrap();
-        assert_eq!(s.push(vec![0; 10]), Err(StitchError::BadBuffer));
-        assert_eq!(s.push(frame(0)), Ok(Push::First));
+        assert_eq!(s.push(&vec![0; 10]), Err(StitchError::BadBuffer));
+        assert_eq!(s.push(&frame(0)), Ok(Push::First));
         assert_eq!(s.axis(), None);
-        assert_eq!(s.push(frame(50)), Ok(Push::Appended { added: 50 }));
+        assert_eq!(s.push(&frame(50)), Ok(Push::Appended { added: 50 }));
         assert_eq!(s.axis(), Some(Axis::Vertical));
         assert_eq!(s.length(), 250);
         assert_eq!(s.preview(100).map(|p| (p.width, p.height)), Some((100, 83)));
@@ -651,7 +655,7 @@ mod tests {
         assert!(out.rgba == want);
 
         // Spent.
-        assert_eq!(s.push(frame(100)), Err(StitchError::Finished));
+        assert_eq!(s.push(&frame(100)), Err(StitchError::Finished));
         assert_eq!((s.length(), s.axis(), s.finish()), (0, None, None));
         assert_eq!(s.preview(100), None);
     }

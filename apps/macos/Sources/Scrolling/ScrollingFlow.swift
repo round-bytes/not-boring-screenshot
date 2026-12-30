@@ -9,9 +9,10 @@ final class ScrollingFlow: ScrollingCapturing {
     let stage: ScrollingStage
     /// Beside the area while it is being chosen.
     let start = ScrollingPanel.start()
+    let help = ScrollingHelpPanel()
+    /// How it is done; its last button begins again. Nil in tests.
+    private let guide: ScrollingGuiding?
     private(set) lazy var panels = makePanels()
-    /// The selection's size, beside Start Capture.
-    private(set) lazy var sizePanel = SizePanel()
     let autoScroll: AutoScrollSwitch
     private(set) lazy var scroller = makeScroller()
     private let scrolls: ScrollSending
@@ -39,7 +40,8 @@ final class ScrollingFlow: ScrollingCapturing {
          scrolls: ScrollSending, keys: SessionKeys? = nil, stage: ScrollingStage? = nil, pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation },
          isCovered: @escaping @MainActor (CGPoint) -> Bool = { ScreenPresence.isOurs(at: $0) },
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, later: @escaping Later.Runner = Later.onMain,
-         mayStart: @escaping () -> Bool = { true }) {
+         guide: ScrollingGuiding? = nil, mayStart: @escaping () -> Bool = { true }) {
+        self.guide = guide
         self.session = session
         self.autoScroll = autoScroll
         self.scrolls = scrolls
@@ -75,6 +77,16 @@ final class ScrollingFlow: ScrollingCapturing {
         guard mayStart() else {
             overlay.dismiss()
             return nil
+        }
+        // The first time it says how. It does not wait for the window: other
+        // captures can be taken while that is open.
+        if area == nil, let guide {
+            guard guide.wasShown else {
+                overlay.dismiss()
+                guide.show()
+                return nil
+            }
+            guide.close()
         }
         isActive = true
         defer { isActive = false }
@@ -151,9 +163,12 @@ final class ScrollingFlow: ScrollingCapturing {
     private func showSwitch() { start.autoScroll?.isOn = autoScroll.isOn }
 
     private func makePanels() -> SelectionPanels {
-        let panels = SelectionPanels(overlay: overlay, leading: start, size: sizePanel)
+        let panels = SelectionPanels(overlay: overlay, alone: start, corner: help)
         start.action.onPress = { [weak self] in self?.finishChoosing() }
-        start.cancel.onPress = { [weak self] in self?.overlay.cancel() }
+        help.button.onPress = { [weak self] in
+            self?.overlay.cancel()
+            self?.guide?.show()
+        }
         start.autoScroll?.onPress = { [weak self] in self?.autoScroll.press() }
         panels.onKey = { [weak self] event in
             if self?.shortcuts.command(matching: event) == .startStop {

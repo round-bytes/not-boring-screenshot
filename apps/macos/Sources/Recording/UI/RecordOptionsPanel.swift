@@ -38,7 +38,6 @@ final class RecordOptionsPanel: CapturePanel {
         }
         microphone.corners = .bottomLeft
         keystrokes.corners = .bottomRight
-        for field in [size.width, size.height] { field.textInset = ChromeDrawing.recordFieldTextInset }
         arrangeSize(in: CGRect(x: cell, y: row, width: width - 2 * cell, height: row))
         ([options, size.width, size.times, size.height, size.expand, size.aspect] + toggles).forEach(grid.addSubview)
     }
@@ -47,8 +46,8 @@ final class RecordOptionsPanel: CapturePanel {
     /// them, centred in `area`.
     private func arrangeSize(in area: CGRect) {
         let size = sizeControls
-        let field = ChromeDrawing.recordFieldWidth, height = ChromeDrawing.pillHeight, between = ChromeDrawing.recordTimesGap
-        let group = 2 * field + between + ChromeDrawing.recordExpandGap + height
+        let field = ChromeDrawing.sizeFieldWidth, box = ChromeDrawing.sizeBoxSide, height = ChromeDrawing.pillHeight, between = ChromeDrawing.recordTimesGap
+        let group = 2 * field + between + ChromeDrawing.recordBoxGap + box
         var x = (area.midX - group / 2).rounded()
         let y = (area.midY - height / 2).rounded(), wellY = (area.midY - ChromeDrawing.fieldWellHeight / 2).rounded()
         size.width.frame = CGRect(x: x, y: wellY, width: field, height: ChromeDrawing.fieldWellHeight)
@@ -57,8 +56,9 @@ final class RecordOptionsPanel: CapturePanel {
         size.times.frame = CGRect(x: (x + (between - times) / 2).rounded(), y: y, width: times, height: height)
         x += between
         size.height.frame = CGRect(x: x, y: wellY, width: field, height: ChromeDrawing.fieldWellHeight)
-        x += field + ChromeDrawing.recordExpandGap
-        size.expand.frame = CGRect(x: x, y: y, width: height, height: height)
+        x += field + ChromeDrawing.recordBoxGap
+        // The button is larger than the square drawn in it.
+        size.expand.frame = CGRect(x: x - (height - box) / 2, y: y, width: height, height: height)
     }
 
     /// For typing a size.

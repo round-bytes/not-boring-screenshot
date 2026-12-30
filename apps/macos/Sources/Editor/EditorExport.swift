@@ -44,17 +44,20 @@ enum EditorPalette {
     }
 
     static let presets: [Preset] = [
-        Preset(name: String(localized: .colorRed), hex: 0xF23D3D),
-        Preset(name: String(localized: .colorOrange), hex: 0xFF8A1F),
-        Preset(name: String(localized: .colorYellow), hex: 0xFFD21F),
-        Preset(name: String(localized: .colorGreen), hex: 0x2FBF71),
-        Preset(name: String(localized: .colorTeal), hex: 0x17B5C4),
-        Preset(name: String(localized: .colorBlue), hex: 0x1E88FF),
-        Preset(name: String(localized: .colorPurple), hex: 0x8E5CF7),
-        Preset(name: String(localized: .colorPink), hex: 0xFF4FA3),
-        Preset(name: String(localized: .colorBlack), hex: 0x1A1A1A),
+        Preset(name: String(localized: .colorBlack), hex: 0x000000),
+        Preset(name: String(localized: .colorRed), hex: 0xF83442),
+        Preset(name: String(localized: .colorOrange), hex: 0xFE8C00),
+        Preset(name: String(localized: .colorYellow), hex: 0xFCE00C),
+        Preset(name: String(localized: .colorGreen), hex: 0x3ED651),
+        Preset(name: String(localized: .colorTeal), hex: 0x31CEBF),
+        Preset(name: String(localized: .colorBlue), hex: 0x007AFF),
+        Preset(name: String(localized: .colorPurple), hex: 0x8A50FE),
+        Preset(name: String(localized: .colorPink), hex: 0xFB3169),
         Preset(name: String(localized: .colorWhite), hex: 0xFFFFFF),
     ]
+
+    /// The colour a new editor draws in.
+    static let red = FfiColor(r: 0xF8, g: 0x34, b: 0x42, a: 255)
 
     /// The preset's name, or the colour's hex code ("#12AB34").
     static func name(for c: FfiColor) -> String {

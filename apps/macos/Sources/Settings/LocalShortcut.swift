@@ -139,7 +139,7 @@ enum ScrollingCommand: String, LocalCommand {
 enum EditorCommand: String, LocalCommand {
     static let defaultsKey = "editorShortcuts"
 
-    case copyObject, duplicateObject, save, saveAs, copyScreenshot, upload, print, pin, addScreenshot, increaseToolSize, decreaseToolSize,
+    case copyObject, duplicateObject, save, saveAs, copyScreenshot, upload, print, pin, addScreenshot, addScreenshotFile, increaseToolSize, decreaseToolSize,
          backgroundTool, toolMove, toolCrop, toolDraw, toolHighlighter, toolLine, toolText, toolArrow, toolCounter, toolEllipse,
          toolRedaction, toolSpotlight, toolRectangle, toolFilledRectangle
 
@@ -154,6 +154,7 @@ enum EditorCommand: String, LocalCommand {
         case .print: return String(localized: .commandPrint)
         case .pin: return String(localized: .commonPinToScreen)
         case .addScreenshot: return String(localized: .commandAddScreenshot)
+        case .addScreenshotFile: return String(localized: .commandAddScreenshotFile)
         case .increaseToolSize: return String(localized: .commandIncreaseToolSize)
         case .decreaseToolSize: return String(localized: .commandDecreaseToolSize)
         case .backgroundTool: return String(localized: .commandBackgroundTool)
@@ -185,6 +186,7 @@ enum EditorCommand: String, LocalCommand {
         case .print: return LocalShortcut(key: "p", modifiers: cmd)
         case .pin: return nil
         case .addScreenshot: return LocalShortcut(key: "i", modifiers: shiftCmd)
+        case .addScreenshotFile: return LocalShortcut(key: "i", modifiers: cmd)
         case .increaseToolSize: return LocalShortcut(key: "=")
         case .decreaseToolSize: return LocalShortcut(key: "-")
         case .backgroundTool: return LocalShortcut(key: "b")

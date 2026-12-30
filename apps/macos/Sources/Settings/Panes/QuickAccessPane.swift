@@ -4,6 +4,8 @@ struct QuickAccessPane: View {
     @ObservedObject var settings: AppSettings
     let isCloudAvailable: Bool
 
+    private static let controlWidth: CGFloat = 194
+
     /// The pane's rows, in order. Close after uploading exists only while
     /// uploads work.
     enum Row: CaseIterable {
@@ -15,7 +17,7 @@ struct QuickAccessPane: View {
     }
 
     var body: some View {
-        Pane {
+        Pane(labelEdge: 274) {
             ForEach(Self.rows(isCloudAvailable: isCloudAvailable), id: \.self) { row in
                 view(for: row)
             }
@@ -27,7 +29,7 @@ struct QuickAccessPane: View {
         switch row {
         case .position:
             PaneRow(String(localized: .settingsQuickAccessPosition)) {
-                PanePopUp(selection: $settings.overlaySide, title: \.title)
+                PanePopUp(selection: $settings.overlaySide, title: \.title, width: Self.controlWidth)
             }
         case .activeScreen:
             PaneRow(String(localized: .settingsQuickAccessMultiDisplay)) {
@@ -37,22 +39,22 @@ struct QuickAccessPane: View {
         case .size:
             PaneRow(String(localized: .settingsQuickAccessOverlaySizeLabel)) {
                 PaneSlider(String(localized: .settingsQuickAccessOverlaySize), value: Binding(get: { Double(settings.overlaySize) }, set: { settings.overlaySize = Int($0.rounded()) }),
-                           in: 0...4, step: 1, captions: [String(localized: .commonSmall), String(localized: .commonLarge)])
+                           in: 0...4, step: 1, width: Self.controlWidth)
             }
-            PaneGap()
+            PaneLine()
         case .autoClose:
             PaneRow(String(localized: .settingsQuickAccessAutoClose)) {
                 Toggle(String(localized: .settingsQuickAccessEnable), isOn: $settings.autoCloseEnabled)
+                Group {
+                    PaneSubrow(label: String(localized: .settingsQuickAccessAction), labelWidth: 45) {
+                        PanePopUp(selection: $settings.autoCloseAction, title: \.title, width: 140)
+                    }
+                    PaneSubrow(label: String(localized: .settingsQuickAccessInterval), labelWidth: 45) {
+                        PanePopUp(selection: $settings.autoCloseInterval, title: \.title, width: 140)
+                    }
+                }
+                .disabled(!settings.autoCloseEnabled)
             }
-            PaneRow(String(localized: .settingsQuickAccessAction)) {
-                PanePopUp(selection: $settings.autoCloseAction, title: \.title)
-                    .disabled(!settings.autoCloseEnabled)
-            }
-            PaneRow(String(localized: .settingsQuickAccessInterval)) {
-                PanePopUp(selection: $settings.autoCloseInterval, title: \.title)
-                    .disabled(!settings.autoCloseEnabled)
-            }
-            PaneGap()
         case .dragAndDrop:
             PaneRow(String(localized: .settingsQuickAccessDragAndDrop)) {
                 Toggle(String(localized: .settingsQuickAccessCloseAfterDragging), isOn: $settings.closeAfterDragging)
@@ -64,7 +66,7 @@ struct QuickAccessPane: View {
             }
         case .saveButton:
             PaneRow(String(localized: .settingsQuickAccessSaveButton)) {
-                PanePopUp(selection: $settings.saveButtonBehavior, title: \.title)
+                PanePopUp(selection: $settings.saveButtonBehavior, title: \.title, width: Self.controlWidth)
                 PaneNote(String(localized: .settingsQuickAccessSaveButtonNote))
             }
         }

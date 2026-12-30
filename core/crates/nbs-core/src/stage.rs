@@ -28,12 +28,12 @@ pub mod ranges {
     use std::ops::RangeInclusive;
 
     /// Points.
-    pub const PADDING: RangeInclusive<f32> = 0.0..=240.0;
+    pub const PADDING: RangeInclusive<f32> = 0.0..=300.0;
     /// Points.
-    pub const INSET: RangeInclusive<f32> = 0.0..=96.0;
+    pub const INSET: RangeInclusive<f32> = 0.0..=100.0;
     pub const SHADOW: RangeInclusive<f32> = 0.0..=1.0;
     /// Points.
-    pub const CORNERS: RangeInclusive<f32> = 0.0..=48.0;
+    pub const CORNERS: RangeInclusive<f32> = 0.0..=120.0;
     pub const OUTPUT_SCALE: RangeInclusive<f32> = 0.05..=1.0;
 }
 
@@ -77,16 +77,17 @@ impl Default for Stage {
 #[serde(default)]
 pub struct Background {
     pub fill: Fill,
-    /// Points, 0...240.
+    /// Points, 0...300; none on a side the card is aligned to.
     pub padding: f32,
-    /// Points, 0...96.
+    /// Points, 0...100.
     pub inset: f32,
     /// Centres the capture's content inside the card by growing the inset
     /// on the side with the smaller margin.
     pub auto_balance: bool,
     /// 0...1.
     pub shadow: f32,
-    /// The card's corner radius in points, 0...48.
+    /// The card's corner radius in points, 0...120. A corner on a side the
+    /// card is aligned to stays square.
     pub corners: f32,
     pub alignment: Alignment,
     pub ratio: FrameRatio,
@@ -96,11 +97,11 @@ impl Default for Background {
     fn default() -> Self {
         Background {
             fill: Fill::Gradient { id: 3 },
-            padding: 64.0,
+            padding: 80.0,
             inset: 0.0,
             auto_balance: false,
-            shadow: 0.4,
-            corners: 12.0,
+            shadow: 0.28,
+            corners: 16.0,
             alignment: Alignment::default(),
             ratio: FrameRatio::Auto,
         }
@@ -341,7 +342,7 @@ impl Stage {
             canvas.w + insets.left + insets.right,
             canvas.h + insets.top + insets.bottom,
         );
-        let (fw, fh) = frame_size(card, px(b.padding), b.ratio);
+        let (fw, fh) = frame_size(card, px(b.padding), b.alignment, b.ratio);
         let free = |frame: f32, card: f32, place: Place| match place {
             Place::Start => 0.0,
             Place::Center => ((frame - card) / 2.0).floor(),
@@ -463,12 +464,14 @@ impl Stage {
     }
 }
 
-/// The frame's size round `card` with `padding` pixels on each side, grown
-/// in one axis to `ratio`. Over the cap, the padding shrinks to the most
+/// The frame's size round `card` with `padding` pixels on each side it is
+/// not aligned to, grown in one axis to `ratio`. Over the cap, the padding shrinks to the most
 /// that fits; when even no padding fits the ratio, the ratio gives way.
-fn frame_size(card: Rect, padding: f32, ratio: FrameRatio) -> (f32, f32) {
+fn frame_size(card: Rect, padding: f32, at: Alignment, ratio: FrameRatio) -> (f32, f32) {
+    let sides = |place: Place| if place == Place::Center { 2.0 } else { 1.0 };
+    let (across, down) = (sides(at.h), sides(at.v));
     let with = |pad: f32| -> (f32, f32) {
-        let (w, h) = (card.w + 2.0 * pad, card.h + 2.0 * pad);
+        let (w, h) = (card.w + across * pad, card.h + down * pad);
         match ratio {
             FrameRatio::Ratio { w: rw, h: rh } if rw > 0 && rh > 0 => {
                 // In whole numbers, so the result does not drift with f32.
@@ -484,7 +487,8 @@ fn frame_size(card: Rect, padding: f32, ratio: FrameRatio) -> (f32, f32) {
     };
     let fits = |(w, h): (f32, f32)| w <= MAX_FRAME_SIDE && h <= MAX_FRAME_SIDE;
     // The most padding that fits without the ratio.
-    let room = ((MAX_FRAME_SIDE - card.w.max(card.h)) / 2.0)
+    let room = ((MAX_FRAME_SIDE - card.w) / across)
+        .min((MAX_FRAME_SIDE - card.h) / down)
         .floor()
         .max(0.0);
     let most = padding.min(room).max(0.0);
@@ -627,9 +631,11 @@ mod tests {
 
     #[test]
     fn ratio_grows_one_axis_only() {
+        let padding = 64.0;
         let padded = Rect::new(-128.0, -128.0, 1256.0, 856.0);
         for (w, h) in [(16, 9), (9, 16), (1, 1), (4, 3), (3, 2)] {
             let b = Background {
+                padding,
                 ratio: FrameRatio::Ratio { w, h },
                 ..Background::default()
             };
@@ -646,6 +652,7 @@ mod tests {
             );
         }
         let wide = with_background(Background {
+            padding,
             ratio: FrameRatio::Ratio { w: 16, h: 9 },
             ..Background::default()
         })
@@ -688,6 +695,27 @@ mod tests {
     }
 
     #[test]
+    fn a_side_the_card_is_aligned_to_has_no_padding() {
+        let at = |h, v| {
+            with_background(Background {
+                padding: 50.0,
+                alignment: Alignment { h, v },
+                ..Background::default()
+            })
+            .geometry(capture(), 2.0, None)
+            .frame
+        };
+        assert_eq!(
+            at(Place::Start, Place::Start),
+            Rect::new(0.0, 0.0, 1100.0, 700.0)
+        );
+        assert_eq!(
+            at(Place::Center, Place::End),
+            Rect::new(-100.0, -100.0, 1200.0, 700.0)
+        );
+    }
+
+    #[test]
     fn inset_grows_the_card_not_the_canvas() {
         let g = with_background(Background {
             inset: 20.0,
@@ -712,7 +740,7 @@ mod tests {
     #[test]
     fn frame_is_capped() {
         let tall = Background {
-            padding: 240.0,
+            padding: 300.0,
             ratio: FrameRatio::Ratio { w: 9, h: 16 },
             ..Background::default()
         };
@@ -723,8 +751,8 @@ mod tests {
         );
         // The padding gives way first ...
         let g = with_background(Background {
-            padding: 240.0,
-            inset: 96.0,
+            padding: 300.0,
+            inset: 100.0,
             ..Background::default()
         })
         .geometry(Size::new(16000.0, 100.0), 2.0, None);
@@ -797,7 +825,7 @@ mod tests {
             r#"{"padding":1e999}"#.to_string(),
             r#"{"padding":"NaN"}"#.to_string(),
             r#"{"padding":-1}"#.to_string(),
-            r#"{"corners":49}"#.to_string(),
+            r#"{"corners":121}"#.to_string(),
             r#"{"shadow":2}"#.to_string(),
             r#"{"ratio":{"type":"ratio","w":0,"h":9}}"#.to_string(),
             "not json".to_string(),

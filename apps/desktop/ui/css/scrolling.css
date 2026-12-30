@@ -1,0 +1,6 @@
+body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 6px; }
+.so-far { flex: 0 1 auto; min-height: 0; max-width: 100%; max-height: 270px; object-fit: contain; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+.hint { padding: 6px 12px; border-radius: 12px; background: var(--panel); color: #f2f2f2; font-size: 12px; text-align: center; }
+.row { display: flex; gap: 10px; }
+.solid-pill { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 16px; background: #2b2c2d; color: #f2f2f2; font-weight: 500; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
+.solid-pill.main { background: #f0f0f0; color: #1b1b1b; }

@@ -20,7 +20,7 @@ final class OnboardingSnapshotTests: XCTestCase {
         let system = FakeSystemShortcuts()
         let model = OnboardingModel(permission: permission, settings: settings, shortcuts: FakeShortcutStore(),
                                     systemShortcuts: system)
-        let actions = OnboardingActions(relaunch: {}, openKeyboardSettings: {}, setUpCloud: { _ in }, learnAboutCloud: {},
+        let actions = OnboardingActions(relaunch: {}, openKeyboardSettings: {}, setUpCloud: {}, learnAboutCloud: {},
                                         close: {})
 
         var shots: [(String, () -> Void)] = OnboardingStep.allCases.map { step in
@@ -55,8 +55,7 @@ final class OnboardingSnapshotTests: XCTestCase {
                 window.appearance = NSAppearance(named: appearance)
                 window.contentView = host
                 host.layoutSubtreeIfNeeded()
-                let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-                host.cacheDisplay(in: host.bounds, to: rep)
+                let rep = try ScreenPhoto.picture(of: host)
                 let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
                 let suffix = appearance == .aqua ? "light" : "dark"
                 try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("guide-\(name)-\(suffix).png"))

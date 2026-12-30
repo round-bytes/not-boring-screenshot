@@ -13,7 +13,7 @@ enum AfterCaptureAction: String, CaseIterable {
         case .upload: return String(localized: .afterCaptureUpload)
         case .annotate: return String(localized: .afterCaptureAnnotate)
         case .pin: return String(localized: .commonPinToScreenSentence)
-        case .openVideoEditor: return String(localized: .settingsRecordingOpenVideoEditor)
+        case .openVideoEditor: return String(localized: .afterCaptureOpenVideoEditor)
         }
     }
 
@@ -63,4 +63,11 @@ enum AfterCaptureAction: String, CaseIterable {
 enum CaptureDisposition: Equatable {
     case settings
     case only(AfterCaptureAction)
+    /// What the settings say, and this as well.
+    case also(AfterCaptureAction)
+
+    /// What a "Capture Area & …" shortcut does.
+    static func shortcut(_ action: AfterCaptureAction, settings: AppSettings) -> CaptureDisposition {
+        settings.ignoreAfterCaptureInActionShortcuts ? .only(action) : .also(action)
+    }
 }

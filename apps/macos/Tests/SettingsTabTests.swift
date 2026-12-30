@@ -67,7 +67,7 @@ final class SettingsTabTests: XCTestCase {
     private func cloudWindow() -> (SettingsWindowController, CloudSettingsModel) {
         drive = FakeDriveAccount()
         secrets = CountingSecretStore()
-        let model = CloudSettingsModel(drive: drive, cloud: FakeCloudServer(), settings: settings, secrets: secrets,
+        let model = CloudSettingsModel(drive: drive, settings: settings, secrets: secrets,
                                        bundle: Bundle(for: Self.self))
         model.announce = { _ in }
         let env = AppEnvironment(settings: settings, permission: FakePermission(), cloudSettings: model, inputs: .fake())
@@ -163,10 +163,8 @@ final class SettingsTabTests: XCTestCase {
         model.clientSecret = "s1"
         await model.saveCredentials()
         XCTAssertNotNil(model.credentialsMessage)
-        model.token = "t1"
         controller.close()
         XCTAssertEqual(model.clientSecret, "")
-        XCTAssertEqual(model.token, "")
         XCTAssertNil(model.credentialsMessage)
     }
 
@@ -174,10 +172,8 @@ final class SettingsTabTests: XCTestCase {
         let (controller, model) = cloudWindow()
         controller.show(tab: .cloud)
         model.clientSecret = "s1"
-        model.token = "t1"
         controller.select(.general)
         XCTAssertEqual(model.clientSecret, "")
-        XCTAssertEqual(model.token, "")
         controller.close()
     }
 

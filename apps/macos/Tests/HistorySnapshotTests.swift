@@ -47,23 +47,22 @@ final class HistorySnapshotTests: XCTestCase {
                     history.record(Capture(id: id, fileURL: file, pixelSize: size, scale: 2, kind: .area, screenRect: nil, displayID: 1,
                                            createdAt: Date(timeIntervalSinceNow: -Double(i) * 9000), savedURL: nil), sourceApp: "com.apple.finder")
                 }
-                Glass.usesSystemMaterials = false
+                Glass.usesSystemMaterials = ScreenPhoto.isOn
                 defer { Glass.usesSystemMaterials = true }
-                let controller = HistoryWindowController(history: history, isOff: { retention == .never }, perform: { _, _ in }, openSettings: {})
+                let controller = HistoryWindowController(history: history, retention: { retention }, setRetention: { _ in }, perform: { _, _ in }, openSettings: {})
                 controller.appIcon = { _ in NSWorkspace.shared.icon(for: .application) }
                 defer { controller.close() }
                 let window = try XCTUnwrap(controller.window)
                 window.appearance = NSAppearance(named: appearance)
                 controller.show()
-                window.setFrame(CGRect(x: 0, y: 0, width: 1200, height: 300), display: false)
+                window.setFrame(CGRect(x: 0, y: 0, width: 1390, height: ChromeDrawing.historyStripHeight), display: false)
                 let view = try XCTUnwrap(window.contentView)
                 view.layoutSubtreeIfNeeded()
                 for entry in history.entries { _ = await controller.thumbnail(for: entry.id) }
                 try await Task.sleep(for: .milliseconds(100))
                 controller.reload()
                 view.layoutSubtreeIfNeeded()
-                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-                view.cacheDisplay(in: view.bounds, to: rep)
+                let rep = try ScreenPhoto.picture(of: view)
                 try XCTUnwrap(rep.representation(using: .png, properties: [:]))
                     .write(to: URL(fileURLWithPath: path).appendingPathComponent("history-\(name)-\(suffix).png"))
             }

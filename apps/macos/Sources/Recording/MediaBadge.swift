@@ -15,68 +15,64 @@ enum RecordingTime {
     }
 }
 
-/// The mark on a recording's picture: a play symbol with the length, or
-/// "GIF". Its colours are fixed, so it reads the same over any picture.
-@MainActor
-struct MediaBadge {
+/// The band along the foot of a recording's card, and of its picture in the
+/// history: a camera and the length, or "GIF", and how large the file is.
+final class MediaFooter: NSView {
+    static let height: CGFloat = 25
+    private static let leadingInset: CGFloat = 9, trailingInset: CGFloat = 8, gap: CGFloat = 7
+
+    /// "39s", "1:05" or "GIF".
     let text: String
+    /// "55 MB"; nil when it is not known.
+    let sizeText: String?
     private let symbol: NSImage?
 
-    static let height: CGFloat = 20
-    /// From the picture's edges: as far in as a card's corner buttons.
-    static let inset = ThumbnailView.cornerInset
-    private static let padding: CGFloat = 8, gap: CGFloat = 4
-
     /// nil for a screenshot.
-    init?(media: MediaType, duration: TimeInterval?) {
+    init?(media: MediaType, duration: TimeInterval?, fileSize: Int64?) {
         switch media {
         case .image: return nil
         case .gif:
             text = "GIF"
             symbol = nil
         case .video:
-            // Rounded, and never no time at all.
-            text = duration.map { RecordingTime.text(max($0.rounded(), 1)) } ?? ""
-            symbol = Icon.image(.play, String(localized: .cardRecording), for: .chevron)
+            text = duration.map(Self.length) ?? ""
+            symbol = Icon.image(.recordVideo, String(localized: .cardRecording), for: .card)
         }
-    }
-
-    private var label: NSAttributedString {
-        NSAttributedString(string: text, attributes: [.font: Typography.cardStatus, .foregroundColor: OverlayLayout.cardInk])
-    }
-
-    var size: CGSize {
-        let parts = [symbol?.size.width ?? 0, text.isEmpty ? 0 : ceil(label.size().width)].filter { $0 > 0 }
-        return CGSize(width: ceil(parts.reduce(0, +) + CGFloat(max(parts.count - 1, 0)) * Self.gap + 2 * Self.padding), height: Self.height)
-    }
-
-    /// Draws the badge with its lower left corner at `origin` (y up).
-    func draw(at origin: CGPoint) {
-        let frame = CGRect(origin: origin, size: size)
-        NSColor.black.withAlphaComponent(0.6).setFill()
-        NSBezierPath(roundedRect: frame, xRadius: Self.height / 2, yRadius: Self.height / 2).fill()
-        var x = frame.minX + Self.padding
-        if let symbol {
-            ChromeDrawing.draw(symbol, in: CGRect(origin: CGPoint(x: x, y: frame.midY - symbol.size.height / 2), size: symbol.size), tint: OverlayLayout.cardInk)
-            x += symbol.size.width + Self.gap
-        }
-        let line = label.size()
-        label.draw(at: CGPoint(x: x, y: (frame.midY - line.height / 2).rounded()))
-    }
-}
-
-/// The badge as a view that lets clicks through.
-final class MediaBadgeView: NSView {
-    let badge: MediaBadge
-
-    init(_ badge: MediaBadge) {
-        self.badge = badge
-        super.init(frame: CGRect(origin: .zero, size: badge.size))
+        sizeText = fileSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+        super.init(frame: .zero)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// Under a minute in seconds alone; never no time at all.
+    private static func length(_ seconds: TimeInterval) -> String {
+        let whole = max(seconds.rounded(), 1)
+        guard whole < 60 else { return RecordingTime.text(whole) }
+        return Duration.seconds(whole).formatted(.units(allowed: [.seconds], width: .narrow))
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func draw(_ dirtyRect: NSRect) { badge.draw(at: .zero) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        OverlayLayout.footerFill.setFill()
+        bounds.fill()
+        var x = bounds.minX + Self.leadingInset
+        if let symbol {
+            ChromeDrawing.draw(symbol, in: CGRect(origin: CGPoint(x: x, y: bounds.midY - symbol.size.height / 2), size: symbol.size),
+                               tint: OverlayLayout.cardInk)
+            x += symbol.size.width + Self.gap
+        }
+        write(text, Typography.card, OverlayLayout.cardInk) { _ in x }
+        if let sizeText {
+            write(sizeText, Typography.cardDetail, OverlayLayout.cardSecondaryInk) { bounds.maxX - Self.trailingInset - $0 }
+        }
+    }
+
+    /// Writes `text` centred on the band's height, from where `x` puts a line
+    /// of its width.
+    private func write(_ text: String, _ font: NSFont, _ ink: NSColor, x: (CGFloat) -> CGFloat) {
+        let line = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink]), size = line.size()
+        line.draw(at: CGPoint(x: x(size.width), y: (bounds.midY - size.height / 2).rounded()))
+    }
 }

@@ -28,9 +28,9 @@ final class EditorBottomBar: NSView {
     let zoomPill = MenuPill(name: String(localized: .editorZoom))
     let dragPill = DragMePill()
     let shareButton = EditorBottomBar.action(String(localized: .editorShare), .share)
-    let pinButton = EditorBottomBar.action(String(localized: .commonPin), .pin)
-    let copyButton = EditorBottomBar.action(String(localized: .commonCopy), .copy)
-    let uploadButton = EditorBottomBar.action(String(localized: .commonUpload), .upload)
+    let pinButton = EditorBottomBar.action(String(localized: .commonPin), .barPin)
+    let copyButton = EditorBottomBar.action(String(localized: .commonCopy), .barCopy)
+    let uploadButton = EditorBottomBar.action(String(localized: .commonUpload), .barUpload)
     let snapCheckbox = NSButton(checkboxWithTitle: String(localized: .editorSnapToEdges), target: nil, action: nil)
     let snapHint = PassThroughLabel(labelWithString: String(localized: .editorSnapHint))
     let revertButton = PillButton(name: String(localized: .editorRevert), parts: [.text(String(localized: .editorRevert))])
@@ -51,6 +51,9 @@ final class EditorBottomBar: NSView {
         addSubview(separator)
         for view in [zoomPill, dragPill, shareButton, pinButton, copyButton, uploadButton] as [NSView] { addSubview(view) }
         uploadButton.isHidden = true
+        zoomPill.body.minimumWidth = 70
+        zoomPill.body.padding = 7.5
+        zoomPill.body.chevronInset = 9
         zoomPill.makeMenu = { [weak self] in self?.zoomMenu() ?? NSMenu() }
         shareButton.onPress = { [weak self] in
             guard let self else { return }
@@ -59,10 +62,10 @@ final class EditorBottomBar: NSView {
         pinButton.onPress = { [weak self] in self?.delegate?.bottomBarPin() }
         copyButton.onPress = { [weak self] in self?.delegate?.bottomBarCopy() }
         uploadButton.onPress = { [weak self] in self?.delegate?.bottomBarUpload() }
-        snapCheckbox.font = Typography.toolbar
+        snapCheckbox.font = Typography.barCheckbox
         snapCheckbox.target = self
         snapCheckbox.action = #selector(snapChanged)
-        snapHint.font = Typography.toolbarSecondary
+        snapHint.font = Typography.barHint
         snapHint.textColor = .secondaryLabelColor
         revertButton.onPress = { [weak self] in self?.cropDelegate?.cropRevert() }
         for view in [snapCheckbox, snapHint, revertButton] as [NSView] {
@@ -133,7 +136,7 @@ final class EditorBottomBar: NSView {
         background.frame = bounds
         let scale = window?.backingScaleFactor ?? 2
         separator.frame = NSRect(x: 0, y: bounds.height - 1 / scale, width: bounds.width, height: 1 / scale)
-        let side = ChromeDrawing.pillHeight
+        let side = ChromeDrawing.barPillHeight
         let y = ((bounds.height - side) / 2).rounded()
         let inset = EditorTopBar.edgeInset
         zoomPill.frame = NSRect(x: inset, y: y, width: zoomPill.naturalWidth, height: side)
@@ -149,13 +152,14 @@ final class EditorBottomBar: NSView {
         for button in actionButtons.reversed() {
             x -= ChromeDrawing.glyphButtonWidth
             button.frame = NSRect(x: x, y: y, width: ChromeDrawing.glyphButtonWidth, height: side)
-            x -= 8
+            x -= ChromeDrawing.barPillGap
         }
         // Centred in the bar, kept clear of both sides.
         let width = dragPill.naturalWidth
-        let left = zoomPill.frame.maxX + 12, right = x + 8 - 12
+        let left = zoomPill.frame.maxX + 12, right = x + ChromeDrawing.barPillGap - 12
         let centred = ((bounds.width - width) / 2).rounded()
-        dragPill.frame = NSRect(x: min(max(centred, left), right - width), y: y, width: width, height: side)
+        let height = ChromeDrawing.dragPillHeight
+        dragPill.frame = NSRect(x: min(max(centred, left), right - width), y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
         dragPill.isHidden = right - left < width
     }
 
@@ -163,12 +167,12 @@ final class EditorBottomBar: NSView {
     /// they fit before "Revert to Original" at the right (the hint goes
     /// first).
     private func layoutCrop(y: CGFloat) {
-        let side = ChromeDrawing.pillHeight
+        let side = ChromeDrawing.barPillHeight
         let inset = EditorTopBar.edgeInset
         let revertWidth = revertButton.naturalWidth
         revertButton.frame = NSRect(x: bounds.width - inset - revertWidth, y: y, width: revertWidth, height: side)
         let limit = revertButton.frame.minX - 12
-        var x = zoomPill.frame.maxX + 16
+        var x = zoomPill.frame.maxX + 20
         let midY = y + side / 2
         let check = snapCheckbox.fittingSize
         snapCheckbox.isHidden = x + check.width > limit
@@ -208,7 +212,7 @@ final class DragMePill: Pill {
 
     init() {
         body = DragHandleView()
-        super.init(content: body)
+        super.init(content: body, cornerRadius: ChromeDrawing.dragPillHeight / 2, fill: Glass.groupFill, edge: Glass.outlinedEdge)
     }
 
     override var naturalWidth: CGFloat { body.naturalWidth }

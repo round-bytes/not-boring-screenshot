@@ -34,10 +34,18 @@ protocol AppActions: AnyObject {
     func toggleDesktopIcons()
     var desktopIconsHidden: Bool { get }
     func showCaptureHistory()
+    /// What was uploaded last, newest first; none while the menu is not to
+    /// list them.
+    var recentUploads: [RecentUpload] { get }
+    func copyLink(of upload: RecentUpload)
+    func openLink(of upload: RecentUpload)
+    func clearRecentUploads()
     func openImage()
     /// The image on the clipboard, opened in the editor; a beep when there
     /// is none.
     func annotateFromClipboard()
+    /// Whether there is an image on the clipboard to open.
+    var canOpenFromClipboard: Bool { get }
     /// The most recent capture of this session, pinned or opened in the
     /// editor; a beep when there is none.
     func pinLastScreenshot()

@@ -1,0 +1,13 @@
+{
+  "identifier": "main",
+  "description": "Our own pages: events, and moving and closing their own window. Everything else goes through the app's commands.",
+  "windows": ["*"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-set-title"
+  ]
+}

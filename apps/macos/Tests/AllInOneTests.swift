@@ -41,7 +41,7 @@ final class PanelPlacementTests: XCTestCase {
             let f = place(selection, on: narrow)
             XCTAssertTrue(narrow.contains(f.mode) && narrow.contains(f.size), "\(f)")
             XCTAssertEqual(f.mode.size, mode); XCTAssertEqual(f.size.size, size)
-            XCTAssertEqual(f.mode.midX, f.size.midX, accuracy: 1); XCTAssertEqual(f.mode.minY - f.size.maxY, ChromeDrawing.capturePanelSpacing, "the modes first")
+            XCTAssertEqual(f.mode.midX, f.size.midX, accuracy: 1); XCTAssertEqual(f.mode.minY - f.size.maxY, ChromeDrawing.modePanelsBetween, "the modes first")
             if isAbove { XCTAssertEqual(f.size.minY, selection.maxY + 12) } else if selection != narrow { XCTAssertEqual(f.mode.maxY, selection.minY - 12) }
         }
     }
@@ -361,11 +361,11 @@ final class AllInOneTests: XCTestCase {
             panel.expand.performClick()
             XCTAssertEqual(overlay.adjusted?.rect, half)
             let menu = panel.aspect.menu()
-            XCTAssertEqual(menu.items.map(\.title), ["Freeform", "1:1", "4:3", "5:4", "3:2", "16:9", "9:16"])
+            XCTAssertEqual(menu.items.map(\.title), ["Freeform", ""] + AspectLock.allCases.dropFirst().map(\.menuTitle))
             XCTAssertEqual(menu.items.first { $0.state == .on }?.title, "Freeform")
-            try XCTUnwrap(menu.items[1] as? ActionMenuItem).fire()
+            try XCTUnwrap(menu.items[2] as? ActionMenuItem).fire()
             XCTAssertEqual(overlay.adjusted?.rect?.size, CGSize(width: 540, height: 540))
-            XCTAssertEqual(panel.aspect.menu().items.first { $0.state == .on }?.title, "1:1")
+            XCTAssertEqual(panel.aspect.menu().items.first { $0.state == .on }?.title, "1 : 1 (Square)")
             overlay.cancel()
         }
     }

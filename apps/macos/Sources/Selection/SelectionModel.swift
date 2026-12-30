@@ -34,7 +34,7 @@ enum SelectionHandle: CaseIterable {
 
 /// The shape a selection keeps while it is resized.
 enum AspectLock: String, CaseIterable {
-    case freeform, r1x1, r4x3, r5x4, r3x2, r16x9, r9x16
+    case freeform, r1x1, r5x4, r4x3, r7x5, r3x2, r16x10, r16x9, r9x16
 
     /// Width over height; nil for any shape.
     var ratio: CGFloat? {
@@ -44,6 +44,8 @@ enum AspectLock: String, CaseIterable {
         case .r4x3: 4.0 / 3
         case .r5x4: 5.0 / 4
         case .r3x2: 3.0 / 2
+        case .r7x5: 7.0 / 5
+        case .r16x10: 16.0 / 10
         case .r16x9: 16.0 / 9
         case .r9x16: 9.0 / 16
         }
@@ -52,12 +54,24 @@ enum AspectLock: String, CaseIterable {
     var title: String {
         switch self {
         case .freeform: String(localized: .editorFreeform)
-        case .r1x1: "1:1"
-        case .r4x3: "4:3"
-        case .r5x4: "5:4"
-        case .r3x2: "3:2"
-        case .r16x9: "16:9"
-        case .r9x16: "9:16"
+        case .r1x1: "1 : 1"
+        case .r5x4: "5 : 4"
+        case .r4x3: "4 : 3"
+        case .r7x5: "7 : 5"
+        case .r3x2: "3 : 2"
+        case .r16x10: "16 : 10"
+        case .r16x9: "16 : 9"
+        case .r9x16: "9 : 16"
+        }
+    }
+
+    /// In the menu: with what else the shape is known as.
+    var menuTitle: String {
+        switch self {
+        case .r1x1: String(localized: .allInOneSquareRatio(ratio: title))
+        case .r5x4: "\(title) (10 : 8)"
+        case .r3x2: "\(title) (6 : 4)"
+        default: title
         }
     }
 }
@@ -112,12 +126,6 @@ struct SelectionModel {
         defer { start = nil }
         guard let rect, rect.width >= Self.minimumSize, rect.height >= Self.minimumSize else { return nil }
         return rect
-    }
-
-    /// "200 × 100", in whole points; nil before the drag starts.
-    var sizeLabel: String? {
-        guard let rect else { return nil }
-        return "\(Int(rect.width.rounded())) × \(Int(rect.height.rounded()))"
     }
 
     private func clamp(_ p: CGPoint) -> CGPoint {
@@ -341,14 +349,14 @@ enum SelectionMarks {
     static func rects(for handle: SelectionHandle, on r: CGRect, in bounds: CGRect) -> [CGRect] {
         let t = ChromeDrawing.selectionMarkThickness
         let h = handle.horizontal, v = handle.vertical
-        /// A mark's span outside an edge: `from` the edge, `t` thick.
-        func across(_ side: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { side < 0 ? low - t : high }
+        /// Where a mark `t` thick starts to be centred on an edge.
+        func across(_ side: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { (side < 0 ? low : high) - t / 2 }
         var marks: [CGRect]
         if handle.isCorner {
             let armX = min(ChromeDrawing.selectionArm, (r.width / 3).rounded()), armY = min(ChromeDrawing.selectionArm, (r.height / 3).rounded())
             let x = across(h, r.minX, r.maxX), y = across(v, r.minY, r.maxY)
-            marks = [CGRect(x: h < 0 ? x : r.maxX - armX, y: y, width: armX + t, height: t),
-                     CGRect(x: x, y: v < 0 ? y : r.maxY - armY, width: t, height: armY + t)]
+            marks = [CGRect(x: h < 0 ? x : r.maxX - armX, y: y, width: armX + t / 2, height: t),
+                     CGRect(x: x, y: v < 0 ? y : r.maxY - armY, width: t, height: armY + t / 2)]
         } else {
             let side = h == 0 ? r.width : r.height
             let bar = ChromeDrawing.selectionEdgeBar

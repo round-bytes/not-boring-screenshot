@@ -10,10 +10,36 @@ final class PinModelTests: XCTestCase {
         XCTAssertEqual(m.opacity, 1.0); XCTAssertEqual(m.zoom, 1.0); XCTAssertFalse(m.isLocked)
     }
 
-    func testOpacityClamps() { m.scroll(deltaY: -500); XCTAssertEqual(m.opacity, 0.2); m.scroll(deltaY: 500); XCTAssertEqual(m.opacity, 1.0) }
+    func testOpacityClamps() { m.setOpacity(0); XCTAssertEqual(m.opacity, 0.2); m.setOpacity(5); XCTAssertEqual(m.opacity, 1.0) }
 
-    func testScrollChangesOpacityGradually() {
-        m.scroll(deltaY: -30); XCTAssertEqual(m.opacity, 0.7, accuracy: 1e-9)
+    func testScrollingResizesByAFifthAStepAboutTheCentre() {
+        m.scroll(steps: 1)
+        XCTAssertEqual(m.zoom, 1 / 1.2, accuracy: 1e-9)
+        XCTAssertEqual(m.frame, CGRect(x: 117, y: 109, width: 167, height: 83), "up is smaller, on whole points")
+        m.scroll(steps: 1)
+        XCTAssertEqual(PinSizeReadout.text(zoom: m.zoom), "69%")
+        m.scroll(steps: -2)
+        XCTAssertEqual(m.zoom, 1, accuracy: 1e-9)
+        XCTAssertEqual(m.frame, CGRect(x: 100, y: 100, width: 200, height: 100), "and back where it was")
+        m.scroll(steps: -1)
+        XCTAssertEqual(m.frame.size, CGSize(width: 240, height: 120))
+        XCTAssertEqual(m.opacity, 1, "scrolling leaves the opacity alone")
+        for _ in 0..<40 { m.scroll(steps: 1) }
+        XCTAssertEqual(m.zoom, 0.1, accuracy: 1e-9)
+        m.isLocked = true
+        m.scroll(steps: -1)
+        XCTAssertEqual(m.zoom, 0.1, accuracy: 1e-9, "not while it is locked")
+    }
+
+    func testAPinIsAlwaysOnWholePoints() {
+        // A window asked to start between two points comes out a point larger.
+        var m = PinModel(pointSize: CGSize(width: 401, height: 300), origin: CGPoint(x: 519.5, y: 311.5))
+        XCTAssertEqual(m.frame, CGRect(x: 520, y: 312, width: 401, height: 300))
+        for _ in 0..<3 {
+            m.zoomIn(); XCTAssertEqual(m.frame, m.frame.integral)
+            m.actualSize()
+            XCTAssertEqual(m.frame, CGRect(x: 520, y: 312, width: 401, height: 300), "never creeps")
+        }
     }
 
     func testZoomKeepsCentreAndClamps() {
@@ -40,9 +66,14 @@ final class PinModelTests: XCTestCase {
         XCTAssertEqual(PinModel.initialOrigin(for: areaCapture, screenVisibleFrame: vf), areaCapture.screenRect!.origin)
     }
 
-    func testOtherCapturesAreCentred() {   // 400x200 points in visible frame (0,0,1440,875)
-        let windowCapture = makeCapture(kind: .window, pixelSize: CGSize(width: 800, height: 400), scale: 2)
-        XCTAssertEqual(PinModel.initialOrigin(for: windowCapture, screenVisibleFrame: vf), CGPoint(x: 520, y: 337.5))
+    func testOtherCapturesOpenALittleAboveTheMiddle() {
+        let visible = CGRect(x: 0, y: 0, width: 1470, height: 923)
+        func origin(_ width: CGFloat, _ height: CGFloat) -> CGPoint {
+            PinModel.initialOrigin(for: makeCapture(kind: .window, pixelSize: CGSize(width: width * 2, height: height * 2), scale: 2), screenVisibleFrame: visible)
+        }
+        XCTAssertEqual(origin(400, 250), CGPoint(x: 535, y: 410))
+        XCTAssertEqual(origin(600, 400), CGPoint(x: 435, y: 335))
+        XCTAssertEqual(origin(400, 900), CGPoint(x: 535, y: 23), "not under the menu bar")
     }
 
     // MARK: Larger than the screen

@@ -1,14 +1,17 @@
 import AppKit
 
-/// The row of captures: it turns Return, Delete, a double click and a right
-/// click into requests.
+/// The row of captures: it turns its keys, a double click and a right click
+/// into requests.
 @MainActor
 final class HistoryGrid: NSCollectionView {
     var onRestore: (() -> Void)?
     var onDelete: (() -> Void)?
-    /// ⌘C: handled here, as the app is not the active one while the strip
-    /// is up.
+    /// ⌘C and ⌘E: handled here, as the app is not the active one while the
+    /// strip is up.
     var onCopy: (() -> Void)?
+    var onAnnotate: (() -> Void)?
+    /// The space bar.
+    var onQuickLook: (() -> Void)?
     /// A double click.
     var onOpen: (() -> Void)?
     /// The menu for the capture at an index.
@@ -16,14 +19,16 @@ final class HistoryGrid: NSCollectionView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard window?.firstResponder === self, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-              event.charactersIgnoringModifiers?.lowercased() == "c", let onCopy else { return super.performKeyEquivalent(with: event) }
-        onCopy()
+              let request = ["c": onCopy, "e": onAnnotate][event.charactersIgnoringModifiers?.lowercased() ?? ""] ?? nil
+        else { return super.performKeyEquivalent(with: event) }
+        request()
         return true
     }
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 36, 76: onRestore?()                                // Return, Enter
+        case 49: onQuickLook?()                                  // Space
         case 51, 117: onDelete?()                                // Delete, Forward Delete
         default: super.keyDown(with: event)
         }
@@ -54,8 +59,8 @@ final class HistoryScrollView: NSScrollView {
     }
 }
 
-/// One capture: its picture, whole unless it is very long, on a plate, the
-/// icon of the app it was taken in, and its age. The chosen one offers
+/// One capture: its picture, filling the tile, the icon of the app it was
+/// taken in, and its age. The chosen one offers
 /// Restore in the age's place.
 @MainActor
 final class HistoryItem: NSCollectionViewItem {
@@ -78,7 +83,7 @@ final class HistoryItem: NSCollectionViewItem {
         tile.picture = picture
         tile.appIcon = appIcon
         tile.onRestore = restore
-        tile.badge = MediaBadge(media: entry.media, duration: entry.duration)
+        tile.footer = MediaFooter(media: entry.media, duration: entry.duration, fileSize: nil)
         tile.caption = Self.age.localizedString(for: min(entry.createdAt, now), relativeTo: now)
         let size = String(localized: .historyPixelSize(width: String(Int(entry.pixelSize.width)), height: String(Int(entry.pixelSize.height))))
         tile.toolTip = entry.name.map { "\($0)\n\(size)" } ?? size
@@ -98,11 +103,11 @@ final class HistoryItem: NSCollectionViewItem {
 final class HistoryTile: NSView {
     var picture: NSImage? { didSet { needsDisplay = true } }
     var appIcon: NSImage? { didSet { needsDisplay = true } }
-    /// On a recording: over the plate's lower left corner.
-    var badge: MediaBadge? { didSet { needsDisplay = true } }
+    /// On a recording: along the foot of the picture.
+    var footer: MediaFooter? { didSet { needsDisplay = true } }
     var caption = "" { didSet { needsDisplay = true } }
     var onRestore: (() -> Void)?
-    let restoreButton = NSButton(title: String(localized: .historyRestore), target: nil, action: nil)
+    let restoreButton = HistoryButton.restore()
     var isSelected = false {
         didSet {
             guard isSelected != oldValue else { return }
@@ -117,10 +122,6 @@ final class HistoryTile: NSView {
         super.init(frame: frame)
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        restoreButton.image = Icon.image(HistoryAction.restore.symbol, "", for: .menu)
-        restoreButton.imagePosition = .imageLeading
-        restoreButton.bezelStyle = .rounded
-        restoreButton.controlSize = .small
         restoreButton.target = self
         restoreButton.action = #selector(restorePressed)
         restoreButton.isHidden = true
@@ -134,48 +135,67 @@ final class HistoryTile: NSView {
 
     override func layout() {
         super.layout()
-        let size = restoreButton.fittingSize
-        restoreButton.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(),
-                                     y: ((ChromeDrawing.historyCaptionHeight - size.height) / 2).rounded(), width: size.width, height: size.height)
+        let size = restoreButton.intrinsicContentSize
+        restoreButton.frame = CGRect(x: (bounds.width - size.width) / 2, y: ChromeDrawing.historyRestoreMiddle - size.height / 2,
+                                     width: size.width, height: size.height)
     }
 
+    /// Where the picture is.
+    private var plate: CGRect {
+        let size = ChromeDrawing.historyPictureSize
+        return CGRect(x: (bounds.width - size.width) / 2, y: ChromeDrawing.historyPictureBottom,
+                      width: size.width, height: size.height)
+    }
+
+    private static let shadow: NSShadow = {
+        let shadow = NSShadow()
+        shadow.shadowColor = .black.withAlphaComponent(0.25)
+        shadow.shadowBlurRadius = 8
+        shadow.shadowOffset = NSSize(width: 0, height: -3)
+        return shadow
+    }()
+
     override func draw(_ dirtyRect: NSRect) {
-        let ring = ChromeDrawing.ringWidth + ChromeDrawing.ringGap
-        let plate = CGRect(x: ring, y: ChromeDrawing.historyCaptionHeight + ring, width: bounds.width - 2 * ring,
-                           height: bounds.height - ChromeDrawing.historyCaptionHeight - 2 * ring)
-        let radius = CornerRadius.floating(for: plate.size)
-        let shape = NSBezierPath(roundedRect: plate, xRadius: radius, yRadius: radius)
-        NSColor.quaternarySystemFill.setFill()
+        let plate = plate, radius = ChromeDrawing.historyPictureRadius
+        let shape = NSBezierPath.continuous(plate, radius: radius)
+        NSGraphicsContext.saveGraphicsState()
+        Self.shadow.set()
+        NSColor.underPageBackgroundColor.setFill()
         shape.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        NSGraphicsContext.saveGraphicsState()
+        shape.addClip()
         if let picture, picture.size.width > 0, picture.size.height > 0 {
-            NSGraphicsContext.saveGraphicsState()
-            shape.addClip()
-            // Whole, and no larger than it is.
-            let k = min(1, plate.width / picture.size.width, plate.height / picture.size.height)
-            let size = CGSize(width: picture.size.width * k, height: picture.size.height * k)
             NSGraphicsContext.current?.imageInterpolation = .high
-            picture.draw(in: CGRect(x: plate.midX - size.width / 2, y: plate.midY - size.height / 2, width: size.width, height: size.height))
-            NSGraphicsContext.restoreGraphicsState()
+            picture.draw(in: plate)
         }
-        NSColor.separatorColor.setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
-        badge?.draw(at: CGPoint(x: plate.minX + MediaBadge.inset, y: plate.minY + MediaBadge.inset))
+        if let footer {
+            footer.setFrameSize(CGSize(width: plate.width, height: MediaFooter.height))
+            let place = NSAffineTransform()
+            place.translateX(by: plate.minX, yBy: plate.minY)
+            place.concat()
+            footer.draw(footer.bounds)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let edge = NSBezierPath.continuous(plate.insetBy(dx: 0.5, dy: 0.5), radius: radius - 0.5)
+        Glass.outlinedEdge.setStroke()
+        edge.stroke()
         if isSelected {
-            let inset = ChromeDrawing.ringWidth / 2
-            let outline = NSBezierPath(roundedRect: plate.insetBy(dx: inset - ring, dy: inset - ring), xRadius: radius + ring - inset,
-                                       yRadius: radius + ring - inset)
-            outline.lineWidth = ChromeDrawing.ringWidth
+            let out = ChromeDrawing.historyRingGap + ChromeDrawing.historyRingWidth / 2
+            let ring = NSBezierPath.continuous(plate.insetBy(dx: -out, dy: -out), radius: radius + out)
+            ring.lineWidth = ChromeDrawing.historyRingWidth
             NSColor.controlAccentColor.setStroke()
-            outline.stroke()
+            ring.stroke()
         }
         let side = ChromeDrawing.historyAppIconSide
         appIcon?.draw(in: CGRect(x: plate.maxX - side, y: plate.minY - side / 3, width: side, height: side))
         guard !isSelected else { return }
         let text = NSAttributedString(string: caption, attributes: [
-            .font: Typography.toolbarSecondary, .foregroundColor: NSColor.secondaryLabelColor,
+            .font: Typography.history, .foregroundColor: NSColor.secondaryLabelColor,
         ])
         let size = text.size()
-        text.draw(at: CGPoint(x: ((bounds.width - size.width) / 2).rounded(), y: ((ChromeDrawing.historyCaptionHeight - size.height) / 2).rounded()))
+        text.draw(at: CGPoint(x: (bounds.width - size.width) / 2, y: ChromeDrawing.historyCaptionMiddle - size.height / 2))
     }
 }

@@ -2,7 +2,7 @@
 
 The goal: Not Boring Screenshot does what the reference does, and feels as good
 doing it, on the stack this repo already uses (Swift with AppKit and SwiftUI,
-a Rust core, a Cloudflare Worker for self-hosted uploads).
+a Rust core).
 
 | File | What it answers |
 | --- | --- |
@@ -11,6 +11,7 @@ a Rust core, a Cloudflare Worker for self-hosted uploads).
 | [animation-spec.md](animation-spec.md) | What we still need to be told or shown about motion and feel |
 | [test-plan.md](test-plan.md) | How each feature is proved to work |
 | [roadmap.md](roadmap.md) | The order of work, in phases |
+| [../design-guide.md](../design-guide.md) | Our colours, type, spacing, sizes and motion |
 | [../localization.md](../localization.md) | How text is kept apart from logic |
 
 ## Reference
@@ -36,12 +37,8 @@ tests have run (results in [roadmap.md](roadmap.md)), but the features have
 
 ## Not seen yet
 
-These need clicks inside the reference, which could not be done (computer
-control did not list the app): the menu bar menu, the capture and All-In-One
-overlays, the hover buttons on the Quick Access card, context menus, the
-recording controls, the video editor, the Recording tab's Video and GIF
-pages, its click and keystroke "Options…" sheets, drop-down contents, and the
-lower part of the Shortcuts list. Screen recordings of these (see
+These need clicks inside the reference, which have not been done: the video editor, some drop-down contents, how the
+history strip opens and closes, and the light look. Screen recordings of these (see
 [animation-spec.md](animation-spec.md)) close both gaps at once.
 
 ## What we copy and what we do not

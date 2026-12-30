@@ -14,6 +14,7 @@
 CODE_SIGN_IDENTITY = Apple Development
 DEVELOPMENT_TEAM = <team id>
 
-// Optional Google Drive client, used while Settings › Cloud has none (docs/google-drive-setup.md).
+// The app's own Google client (docs/google-drive-setup.md). With both set,
+// Settings › Cloud shows only "Sign in with Google".
 NBS_GOOGLE_CLIENT_ID =
 NBS_GOOGLE_CLIENT_SECRET =

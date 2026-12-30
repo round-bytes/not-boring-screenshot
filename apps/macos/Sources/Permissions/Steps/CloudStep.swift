@@ -22,16 +22,9 @@ struct CloudStep: View {
                 .buttonStyle(.link)
                 .font(.system(size: 13))
                 .padding(.top, 14)
-            HStack(spacing: 20) {
-                choice(.notBoringCloud)
-                choice(.googleDrive, isPrimary: true)
-            }
-            .padding(.top, 30)
+            Button(String(localized: .onboardingCloudConnectDrive), action: actions.setUpCloud)
+                .buttonStyle(GuideButtonStyle(isPrimary: true))
+                .padding(.top, 30)
         }
-    }
-
-    private func choice(_ kind: UploadDestinationKind, isPrimary: Bool = false) -> some View {
-        Button(kind.title) { actions.setUpCloud(kind) }
-            .buttonStyle(GuideButtonStyle(isPrimary: isPrimary))
     }
 }

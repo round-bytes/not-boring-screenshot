@@ -45,6 +45,7 @@ protocol ChordRegistering: AnyObject {
 final class CarbonChordHotKeys: ChordRegistering {
     static let controlCopySignature: OSType = 0x4E42_5343   // "NBSC"
     static let scrollingSignature: OSType = 0x4E42_5353     // "NBSS"
+    static let previewSignature: OSType = 0x4E42_5350       // "NBSP"
     /// Tells its keys from those of every other holder in the app: a key
     /// press is offered to all of them.
     private let signature: OSType

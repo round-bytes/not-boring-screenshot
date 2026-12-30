@@ -22,8 +22,9 @@ use crate::content_bounds::Measures;
 use crate::document::Color;
 use crate::document::{
     Annotation, AnnotationId, DEFAULT_FONT_SIZE, DEFAULT_STROKE_WIDTH, Document, FONT_SIZES,
-    MAX_IMAGE_OBJECT_SIDE, MAX_IMAGE_OBJECTS, SPOTLIGHT_DEFAULT_STRENGTH, STROKE_WIDTHS, Shape,
-    SpotlightForm, Style, clamp_spotlight_strength, metrics, nearest_in, shape_bounds, step_in,
+    MAX_FIRST_NUMBER, MAX_IMAGE_OBJECT_SIDE, MAX_IMAGE_OBJECTS, SPOTLIGHT_DEFAULT_STRENGTH,
+    STROKE_WIDTHS, Shape, SpotlightForm, Style, clamp_spotlight_strength, counter_size, metrics,
+    nearest_in, shape_bounds, step_in,
 };
 use crate::geometry::{Point, Rect, Size};
 use crate::history::History;
@@ -131,7 +132,7 @@ impl ShapeKind {
             Shape::Rectangle { .. } => ShapeKind::Rectangle,
             Shape::Ellipse { .. } => ShapeKind::Ellipse,
             Shape::Pencil { .. } => ShapeKind::Pencil,
-            Shape::Highlighter { .. } => ShapeKind::Highlighter,
+            Shape::Highlighter { .. } | Shape::Marker { .. } => ShapeKind::Highlighter,
             Shape::Text { .. } => ShapeKind::Text,
             Shape::Counter { .. } => ShapeKind::Counter,
             Shape::Blur { seed: None, .. } => ShapeKind::Blur,
@@ -309,7 +310,14 @@ pub struct EditorSession {
     /// The lines of text on the capture, in decoded pixels.
     text_lines: Vec<Rect>,
     /// The next counter placed begins a new run at 1.
-    restart_next: bool,
+    /// The number the next counter starts a new run at.
+    first_number: Option<u32>,
+    /// The pencil and highlighter draw over what is there; off, they pick
+    /// it up as the other tools do.
+    draws_over: bool,
+    /// The style of the drawing tool in use while something it picked up is
+    /// selected.
+    tool_style: Option<Style>,
     /// What the Spotlight tool draws.
     spotlight_form: SpotlightForm,
     spotlight_strength: f32,
@@ -464,7 +472,9 @@ impl EditorSession {
             chrome_scale: None,
             inverse_arrows: false,
             text_lines: Vec::new(),
-            restart_next: false,
+            first_number: None,
+            draws_over: true,
+            tool_style: None,
             spotlight_form: SpotlightForm::default(),
             spotlight_strength: SPOTLIGHT_DEFAULT_STRENGTH,
             stage_image: None,
@@ -490,6 +500,7 @@ impl EditorSession {
         if tool == self.tool {
             return EditorEvent::None;
         }
+        self.resume_tool_style();
         self.tool = tool;
         self.crop_draft = None;
         self.crop_start = None;
@@ -523,6 +534,7 @@ impl EditorSession {
         if a.style == restyled {
             return EditorEvent::None;
         }
+        size_counter(a, restyled.stroke_width);
         a.style = restyled;
         tools::sync_bend(&mut a.shape, &restyled);
         self.commit();
@@ -554,6 +566,7 @@ impl EditorSession {
         if let Some(a) = self.selection.and_then(|id| self.doc.get_mut(id))
             && *size(&mut a.style, text) != next
         {
+            size_counter(a, next);
             *size(&mut a.style, text) = next;
             self.commit();
             changed = true;
@@ -565,15 +578,38 @@ impl EditorSession {
         }
     }
 
-    /// Makes the next counter placed begin a new run at 1 (`on`), or
-    /// cancels that. The flag clears once a counter is placed.
-    pub fn set_counter_restart_next(&mut self, on: bool) {
-        self.restart_next = on;
+    /// The number the next counter gets: the first of a new run, when one
+    /// was asked for, else one more than the last counter's.
+    pub fn next_counter_number(&self) -> u32 {
+        self.first_number.unwrap_or_else(|| {
+            let last = self
+                .doc
+                .annotations
+                .iter()
+                .rev()
+                .find(|a| matches!(a.shape, Shape::Counter { .. }));
+            last.and_then(|a| self.doc.counter_number(a.id))
+                .map_or(1, |n| n.saturating_add(1))
+        })
     }
 
-    /// Whether the next counter placed begins a new run.
-    pub fn counter_restart_next(&self) -> bool {
-        self.restart_next
+    /// The next counter placed starts a new run at `number`.
+    pub fn set_next_counter_number(&mut self, number: u32) {
+        let number = number.clamp(1, MAX_FIRST_NUMBER);
+        self.first_number = None;
+        if number != self.next_counter_number() {
+            self.first_number = Some(number);
+        }
+    }
+
+    /// Whether the pencil and highlighter draw over what is already drawn
+    /// (the default); off, they pick it up as the other tools do.
+    pub fn draws_over(&self) -> bool {
+        self.draws_over
+    }
+
+    pub fn set_draws_over(&mut self, on: bool) {
+        self.draws_over = on;
     }
 
     /// The shape the Spotlight tool draws: rounded rectangle at first, then
@@ -637,12 +673,23 @@ impl EditorSession {
             Shape::Rectangle { .. } => Tool::Rectangle,
             Shape::Ellipse { .. } => Tool::Ellipse,
             Shape::Pencil { .. } => Tool::Pencil,
-            Shape::Highlighter { .. } => Tool::Highlighter,
+            Shape::Highlighter { .. } | Shape::Marker { .. } => Tool::Highlighter,
             Shape::Text { .. } => Tool::Text,
             Shape::Counter { .. } => Tool::Counter,
             Shape::Blur { .. } | Shape::Pixelate { .. } | Shape::BlackOut { .. } => Tool::Redaction,
             Shape::Spotlight { .. } => Tool::Spotlight,
         })
+    }
+
+    /// The tool whose options apply now: that of the selected drawing in the
+    /// Move tool or while a drawing tool works on one it picked up, else the
+    /// tool in use.
+    pub fn options_tool(&self) -> Option<Tool> {
+        if self.tool == Tool::Select || self.tool_style.is_some() {
+            self.selection_tool()
+        } else {
+            Some(self.tool)
+        }
     }
 
     /// The style the Redaction tool draws with: Pixelate at first, then the
@@ -693,6 +740,7 @@ impl EditorSession {
     /// Deselects (Esc outside the crop tool).
     pub fn clear_selection(&mut self) -> EditorEvent {
         self.abandon_gesture();
+        self.resume_tool_style();
         if self.selection.take().is_some() {
             EditorEvent::Changed
         } else {
@@ -907,21 +955,11 @@ impl EditorSession {
     ) -> EditorEvent {
         self.abandon_gesture();
         let zoom = sane_zoom(zoom);
-        // The arrow just drawn is bent by its middle handle without leaving
-        // the Arrow tool. Its ends are left alone, so that the next arrow
-        // can start where this one stops.
-        if self.tool == Tool::Arrow
-            && let Some(id) = self.selection
-            && self.selected_handle_at(p, zoom) == Some(Handle::Bend)
-            && let Some(a) = self.doc.get(id)
-        {
-            self.gesture = Gesture::Resize {
-                id,
-                handle: Handle::Bend,
-                start: p,
-                original: a.shape.clone(),
-            };
-            return EditorEvent::None;
+        // A drawing tool picks up what is already there: its handles, or
+        // the whole of it.
+        if self.picks_up(p, zoom) {
+            self.tool_style.get_or_insert(self.style);
+            return self.select_down(p, m.option, zoom, click_count);
         }
         match self.tool {
             Tool::Select => self.select_down(p, m.option, zoom, click_count),
@@ -939,10 +977,15 @@ impl EditorSession {
                 })
             }
             Tool::Counter => {
-                let restart = std::mem::take(&mut self.restart_next);
-                let id = self
-                    .doc
-                    .add(Shape::Counter { center: p, restart }, self.style);
+                self.resume_tool_style();
+                let first = self.first_number.take();
+                let counter = Shape::Counter {
+                    center: p,
+                    restart: first.is_some(),
+                    first,
+                    size: Some(counter_size(self.style.stroke_width)),
+                };
+                let id = self.doc.add(counter, self.style);
                 self.selection = Some(id);
                 self.expand_for(id);
                 self.commit();
@@ -981,8 +1024,11 @@ impl EditorSession {
             }
             tool => {
                 let had_selection = self.selection.take().is_some();
+                self.resume_tool_style();
                 let shape = if tool == Tool::Pencil {
                     Shape::Pencil { points: vec![p] }
+                } else if tool == Tool::Highlighter {
+                    Shape::Marker { points: vec![p] }
                 } else {
                     let seeded = tool == Tool::Redaction && self.redaction_style.is_seeded();
                     let seed = if seeded { self.rng.next_u64() } else { 0 };
@@ -1013,24 +1059,33 @@ impl EditorSession {
             Gesture::Draft { id, start } => {
                 // Option turns the arrow setting round for this arrow alone.
                 let reverse = self.inverse_arrows != m.option;
-                // Command leaves the highlighter as dragged.
+                // The highlighter fits itself to text it is drawn along;
+                // Command leaves it as drawn.
                 let line = (!m.command
                     && matches!(
                         self.doc.get(id).map(|a| &a.shape),
-                        Some(Shape::Highlighter { .. })
+                        Some(Shape::Highlighter { .. } | Shape::Marker { .. })
                     ))
                 .then(|| tools::snap_to_lines(&self.upright_lines(), start, p))
                 .flatten();
                 let Some(a) = self.doc.get_mut(id) else {
                     return EditorEvent::None;
                 };
-                if let Shape::Pencil { points } = &mut a.shape {
+                if let Some(rect) = line {
+                    a.shape = Shape::Highlighter { rect };
+                    return EditorEvent::Changed;
+                }
+                if let Shape::Highlighter { .. } = a.shape {
+                    // Command was pressed on the way.
+                    a.shape = Shape::Marker {
+                        points: vec![start],
+                    };
+                }
+                if let Shape::Pencil { points } | Shape::Marker { points } = &mut a.shape {
                     if points.last().is_some_and(|last| last.distance(p) < 0.5) {
                         return EditorEvent::None;
                     }
                     points.push(p);
-                } else if let Some(rect) = line {
-                    a.shape = Shape::Highlighter { rect };
                 } else if let Some(s) = tools::drag_shape(&a.shape, start, p, m.shift) {
                     a.shape = if reverse { tools::reversed(s) } else { s };
                     tools::sync_bend(&mut a.shape, &a.style);
@@ -1210,6 +1265,9 @@ impl EditorSession {
                     CropGrip::New => CursorKind::Crosshair,
                 }
             }
+            _ if self.picks_up(p, zoom) => self
+                .selected_handle_at(p, zoom)
+                .map_or(CursorKind::Move, |handle| handle.cursor()),
             _ => CursorKind::Crosshair,
         }
     }
@@ -2242,6 +2300,15 @@ impl EditorSession {
     /// shape when `p` is inside it, so an outlined shape, whose edges
     /// resize, is moved by its middle.
     fn hit(&self, p: Point, zoom: f32) -> Option<AnnotationId> {
+        self.drawn_at(p, zoom).map(|a| a.id).or_else(|| {
+            let a = self.selection.and_then(|id| self.doc.get(id))?;
+            let r = a.shape.rect()?.normalised();
+            (p.x >= r.x && p.x <= r.right() && p.y >= r.y && p.y <= r.bottom()).then_some(a.id)
+        })
+    }
+
+    /// The topmost annotation drawn at `p`.
+    fn drawn_at(&self, p: Point, zoom: f32) -> Option<&Annotation> {
         let tolerance = HIT_TOLERANCE_POINTS / zoom;
         self.doc
             .annotations
@@ -2249,12 +2316,41 @@ impl EditorSession {
             .rev()
             .filter(|a| !a.shape.is_degenerate() && Some(a.id) != self.editing)
             .find(|a| hit::hits(a, self.bounds(a), p, self.doc.scale, tolerance))
-            .map(|a| a.id)
-            .or_else(|| {
-                let a = self.selection.and_then(|id| self.doc.get(id))?;
-                let r = a.shape.rect()?.normalised();
-                (p.x >= r.x && p.x <= r.right() && p.y >= r.y && p.y <= r.bottom()).then_some(a.id)
-            })
+    }
+
+    /// Whether the tool in use picks up what is at `p` instead of drawing.
+    fn picks_up(&self, p: Point, zoom: f32) -> bool {
+        match self.tool {
+            Tool::Select | Tool::Text | Tool::Crop => return false,
+            Tool::Pencil | Tool::Highlighter if self.draws_over => return false,
+            _ => {}
+        }
+        let selected = self.selection.and_then(|id| self.doc.get(id));
+        if selected.is_some_and(|a| self.is_picked_up(&a.shape))
+            && self.selected_handle_at(p, zoom).is_some()
+        {
+            return true;
+        }
+        self.drawn_at(p, zoom)
+            .is_some_and(|a| self.is_picked_up(&a.shape))
+    }
+
+    /// Redactions and spotlights go over whatever is there, so their tools
+    /// pick up their own kind only. The other tools draw on added
+    /// screenshots and on what a spotlight shows.
+    fn is_picked_up(&self, shape: &Shape) -> bool {
+        match self.tool {
+            Tool::Redaction => shape.is_redaction(),
+            Tool::Spotlight => matches!(shape, Shape::Spotlight { .. }),
+            _ => !matches!(shape, Shape::Image { .. } | Shape::Spotlight { .. }),
+        }
+    }
+
+    /// Back to the drawing tool's own style, after something it picked up.
+    fn resume_tool_style(&mut self) {
+        if let Some(style) = self.tool_style.take() {
+            self.style = style;
+        }
     }
 
     fn selected_handle_at(&self, p: Point, zoom: f32) -> Option<Handle> {
@@ -2791,6 +2887,16 @@ fn grown_to_contain(canvas: Rect, b: Rect, capture: Rect) -> Rect {
         capture.bottom(),
     );
     Rect::new(x0, y0, x1 - x0, y1 - y0)
+}
+
+/// Gives a counter the size that goes with `width` when that is a change of
+/// its stroke width.
+fn size_counter(a: &mut Annotation, width: f32) {
+    if a.style.stroke_width != width
+        && let Shape::Counter { size, .. } = &mut a.shape
+    {
+        *size = Some(counter_size(width));
+    }
 }
 
 /// `current` with every field that differs between `from` and `to` taken

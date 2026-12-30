@@ -117,10 +117,10 @@ final class StageCanvasTests: XCTestCase {
         XCTAssertTrue(dividers[1].frame.minX >= top.flipButton.frame.maxX && dividers[1].frame.maxX <= top.imageSizeLabel.frame.minX)
         XCTAssertEqual(top.imageSizeLabel.label.stringValue, "Image size:")
         XCTAssertEqual(top.imageSizePill.body.parts.first, .text("400 × 300 px"))
-        XCTAssertEqual(top.canvasFillPill.body.accessibilityValue() as? String, "#000000", "black to begin with")
+        XCTAssertEqual(top.canvasFillPill.body.accessibilityValue() as? String, "Black", "black to begin with")
 
         // The fill pill's palette sets the canvas fill.
-        let red = EditorPalette.presets[0].ffi
+        let red = EditorPalette.presets[1].ffi
         top.makeCanvasFillPalette().onChoose?(red)
         XCTAssertEqual(editor.stage().canvasFill, red)
         XCTAssertEqual(top.canvasFillPill.body.accessibilityValue() as? String, "Red")

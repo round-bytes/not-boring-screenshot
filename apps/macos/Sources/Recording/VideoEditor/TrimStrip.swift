@@ -113,9 +113,9 @@ final class TrimStrip: NSView {
         let line = ChromeDrawing.trimFrameWidth, outer = start.union(end)
         let frame = NSBezierPath(roundedRect: outer, xRadius: radius, yRadius: radius)
         frame.append(NSBezierPath(rect: CGRect(x: start.maxX, y: line, width: max(end.minX - start.maxX, 0), height: bounds.height - 2 * line)).reversed)
-        NSColor.controlAccentColor.setFill()
+        NSColor.trimFrame.setFill()
         frame.fill()
-        NSColor.white.setFill()
+        NSColor.black.withAlphaComponent(0.4).setFill()
         for handle in [start, end] {
             let mark = CGRect(x: handle.midX - line / 2, y: handle.midY - handle.height / 6, width: line, height: handle.height / 3)
             NSBezierPath(roundedRect: mark, xRadius: line / 2, yRadius: line / 2).fill()
@@ -180,6 +180,11 @@ final class TrimStrip: NSView {
         onTrim?(edge, range[edge] + by)
         return true
     }
+}
+
+private extension NSColor {
+    /// The yellow that trimming has everywhere on a Mac, the same on either look.
+    static let trimFrame = NSColor(srgbRed: 0.99, green: 0.81, blue: 0.24, alpha: 1)
 }
 
 /// One end of the kept part, for VoiceOver.

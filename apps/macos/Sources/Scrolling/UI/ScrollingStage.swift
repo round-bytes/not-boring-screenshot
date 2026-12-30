@@ -1,22 +1,24 @@
 import AppKit
 
-/// What is on the screen while an area is scrolled: the dimming with a line
-/// round the area, the panel, and the picture so far.
+/// What is on the screen while an area is scrolled: the dimming
+/// round the area, the buttons, and the picture so far.
 @MainActor
 final class ScrollingStage: AreaStage {
     private(set) var controls: ScrollingPanel?
     private(set) var preview: ScrollingPreviewPanel?
     private var shown: ScrollingPreview?
 
+    override var panelGap: CGFloat { ChromeDrawing.floatingPillGap }
+
     override var panels: [CapturePanel] { super.panels + [preview].compactMap { $0 } }
 
     /// `key` does what Done does.
     func open(around area: ChosenArea, key: String?, onDone: @escaping () -> Void, onCancel: @escaping () -> Void) {
-        dim(around: area, outlined: true)
+        dim(around: area)
         let panel = ScrollingPanel.controls()
         panel.key = key
         panel.action.onPress = onDone
-        panel.cancel.onPress = onCancel
+        panel.cancel?.onPress = onCancel
         controls = panel
         show(panel, beside: area)
     }

@@ -1,37 +1,36 @@
 import AppKit
 import SwiftUI
 
-/// Recording › Highlight clicks › Options…: how the ring looks. A change
-/// counts at once.
+/// Recording › Highlight clicks › Options…: how a click shows, and a place to
+/// try it. A change counts at once.
 struct ClickOptionsSheet: View {
     @ObservedObject var settings: AppSettings
 
     var body: some View {
-        OptionsSheet(title: String(localized: .settingsRecordingHighlightClicks), isStandard: settings.clickStyle == ClickStyle(), reset: { settings.clickStyle = ClickStyle() }) {
-            RingPreview(style: settings.clickStyle)
-                .frame(maxWidth: .infinity)
-                .frame(height: 120)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
-                .accessibilityHidden(true)
-            OptionRow(String(localized: .settingsColorLabel)) {
-                // A well has no text to line up with the label.
-                HexColorWell(hex: $settings.clickStyle.colorHex, fallback: ClickStyle().colorHex)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+        OptionsSheet(width: 355, labelEdge: 119) {
+            PaneRow(String(localized: .settingsSizeLabel)) {
+                PaneSlider(String(localized: .commonSize),
+                           value: Binding(get: { Double(settings.clickStyle.stop) }, set: { settings.clickStyle.size = ClickStyle.stops[Int($0.rounded())] }),
+                           in: 0...Double(ClickStyle.stops.count - 1), step: 1, width: 162)
             }
-            OptionRow(String(localized: .settingsSizeLabel)) {
-                PaneSlider(String(localized: .commonSize), value: Binding(get: { Double(settings.clickStyle.size) }, set: { settings.clickStyle.size = CGFloat($0.rounded()) }),
-                           in: ClickStyle.sizes, captions: [String(localized: .commonSmall), String(localized: .commonLarge)])
+            PaneRow(String(localized: .settingsColorLabel)) {
+                PanePopUp(selection: $settings.clickStyle.color, title: \.title)
             }
-            OptionRow(String(localized: .settingsRecordingClickLookLabel)) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(String(localized: .settingsRecordingClickFilled), isOn: $settings.clickStyle.isFilled)
-                    Toggle(String(localized: .settingsRecordingClickAnimated), isOn: $settings.clickStyle.isAnimated)
-                }
+            PaneRow(String(localized: .settingsRecordingClickLookLabel)) {
+                PanePopUp(selection: $settings.clickStyle.isFilled,
+                          options: [(String(localized: .settingsRecordingClickOutline), false), (String(localized: .settingsRecordingClickFilled), true)])
             }
-        }
-        .onDisappear {
-            if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.close() }
+            PaneRow(String(localized: .settingsRecordingClickAnimationLabel)) {
+                Toggle(String(localized: .settingsRecordingClickAnimated), isOn: $settings.clickStyle.isAnimated)
+            }
+            ZStack {
+                Text(String(localized: .settingsRecordingClickPreview))
+                ClickPreview(style: settings.clickStyle)
+            }
+            .frame(width: 321, height: 120)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity)
+            .padding(.top, 8)
         }
     }
 }
@@ -39,128 +38,152 @@ struct ClickOptionsSheet: View {
 /// Recording › Show keystrokes › Options…: which keys show, and where.
 struct KeystrokeOptionsSheet: View {
     @ObservedObject var settings: AppSettings
+    /// Kept while it shows.
+    @State private var preview: KeystrokesPanel?
+
+    private var size: Binding<Double> {
+        let sizes = KeystrokeSize.allCases
+        return Binding(get: { Double(sizes.firstIndex(of: settings.keystrokeStyle.size) ?? 0) },
+                       set: { settings.keystrokeStyle.size = sizes[min(max(Int($0.rounded()), 0), sizes.count - 1)] })
+    }
 
     var body: some View {
-        OptionsSheet(title: String(localized: .settingsRecordingShowKeystrokes), isStandard: settings.keystrokeStyle == KeystrokeStyle(),
-                     reset: { settings.keystrokeStyle = KeystrokeStyle() }) {
-            KeystrokesPreview(style: settings.keystrokeStyle)
-                .frame(width: KeystrokesPreview.size.width, height: KeystrokesPreview.size.height)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
-                .accessibilityElement()
-                .accessibilityLabel(String(localized: .settingsRecordingKeysPreview))
-            OptionRow(String(localized: .settingsRecordingKeysLabel)) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Picker(String(localized: .settingsRecordingKeys), selection: $settings.keystrokeStyle.onlyShortcuts) {
-                        Text(String(localized: .settingsRecordingShortcutsOnly)).tag(true)
-                        Text(String(localized: .settingsRecordingAllKeys)).tag(false)
-                    }
-                    .pickerStyle(.radioGroup)
-                    .labelsHidden()
-                    PaneNote(String(localized: .settingsRecordingAllKeysNote))
-                }
+        OptionsSheet(width: 370, labelEdge: 117) {
+            PaneRow(String(localized: .settingsSizeLabel)) {
+                PaneSlider(String(localized: .commonSize), value: size, in: 0...Double(KeystrokeSize.allCases.count - 1), step: 1, width: 192)
             }
-            OptionRow(String(localized: .settingsRecordingPositionLabel)) {
+            PaneRow(String(localized: .settingsRecordingPositionLabel)) {
                 PanePopUp(selection: $settings.keystrokeStyle.position, title: \.title).accessibilityLabel(String(localized: .settingsRecordingPosition))
             }
-            OptionRow(String(localized: .settingsSizeLabel)) {
-                PanePopUp(selection: $settings.keystrokeStyle.size, title: \.title).accessibilityLabel(String(localized: .commonSize))
-            }
-            OptionRow(String(localized: .settingsRecordingThemeLabel)) {
+            PaneRow(String(localized: .settingsRecordingThemeLabel)) {
                 PanePopUp(selection: $settings.keystrokeStyle.theme, title: \.title).accessibilityLabel(String(localized: .settingsRecordingTheme))
+                Toggle(String(localized: .settingsRecordingBlurKeys), isOn: $settings.keystrokeStyle.blursBackground)
             }
-            Toggle(String(localized: .settingsRecordingBlurKeys), isOn: $settings.keystrokeStyle.blursBackground)
-                .padding(.leading, 72)
+            PaneRow(String(localized: .settingsRecordingKeysLabel)) {
+                Picker(String(localized: .settingsRecordingKeys), selection: $settings.keystrokeStyle.onlyShortcuts) {
+                    Text(String(localized: .settingsRecordingAllKeys)).tag(false)
+                    Text(String(localized: .settingsRecordingShortcutsOnly)).tag(true)
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                PaneNote(String(localized: .settingsRecordingAllKeysNote)).frame(width: 215, alignment: .leading)
+            }
+        } leading: {
+            Button(String(localized: .settingsRecordingPreview)) {
+                showPreview()
+            }
         }
+        .onChange(of: settings.keystrokeStyle) { if preview != nil { showPreview() } }
+        .onDisappear { preview?.fadeOut() }
+    }
+
+    private func showPreview() {
+        preview?.orderOut(nil)
+        preview = NSScreen.main.map { KeystrokesPanel.preview(settings.keystrokeStyle, on: $0.frame) }
     }
 }
 
-/// A title, the options, Reset and Done.
-private struct OptionsSheet<Content: View>: View {
-    let title: String
-    let isStandard: Bool
-    let reset: () -> Void
+/// Recording › Video › Computer Audio Settings…: whether the Mac's own sound
+/// is recorded, and how it goes with the microphone's.
+struct AudioOptionsSheet: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        OptionsSheet(width: 409, labelEdge: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(String(localized: .settingsRecordingComputerAudio), isOn: $settings.recordComputerAudio)
+                note(String(localized: .settingsRecordingComputerAudioNote))
+                Text(String(localized: .settingsRecordingTracksLabel)).fontWeight(.medium).padding(.top, 36)
+                note(String(localized: .settingsRecordingTracksNote))
+                track(false, String(localized: .settingsRecordingTracksSeparate)).padding(.top, 14)
+                note(String(localized: .settingsRecordingTracksSeparateNote))
+                track(true, String(localized: .settingsRecordingTracksSingle)).padding(.top, 14)
+                note(String(localized: .settingsRecordingTracksSingleNote))
+            }
+            .padding(.horizontal, 40)
+            .padding(.vertical, 12)
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// One button of the group, with its own explanation under it.
+    private func track(_ isOne: Bool, _ title: String) -> some View {
+        Picker(String(localized: .settingsRecordingTracks), selection: $settings.recordAudioOnOneTrack) { Text(title).tag(isOne) }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+    }
+}
+
+/// The options in rows, and OK under them on the right.
+private struct OptionsSheet<Content: View, Leading: View>: View {
+    let width: CGFloat
+    let labelEdge: CGFloat
     @ViewBuilder let content: Content
+    /// On the left of OK.
+    @ViewBuilder var leading: Leading
     @Environment(\.dismiss) private var dismiss
 
+    init(width: CGFloat, labelEdge: CGFloat, @ViewBuilder content: () -> Content, @ViewBuilder leading: () -> Leading = { EmptyView() }) {
+        (self.width, self.labelEdge) = (width, labelEdge)
+        self.content = content()
+        self.leading = leading()
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.headline)
+        VStack(alignment: .leading, spacing: 20) {
             content
             HStack {
-                Button(String(localized: .commonReset), action: reset).disabled(isStandard)
+                leading
                 Spacer()
-                Button(String(localized: .commonDone)) { dismiss() }.keyboardShortcut(.defaultAction)
+                Button { dismiss() } label: { Text(String(localized: .commonOk)).frame(width: 58) }.keyboardShortcut(.defaultAction)
             }
+            .padding(.horizontal, 16)
+            .padding(.top, -4)
         }
-        .padding(panePadding)
-        .frame(width: 340)
+        .environment(\.paneLabelEdge, labelEdge)
+        .padding(.top, 28)
+        .padding(.bottom, 17)
+        .frame(width: width)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// One option of a sheet, its name in a column of its own as in a pane.
-private struct OptionRow<Content: View>: View {
-    let label: String
-    @ViewBuilder let content: Content
-
-    init(_ label: String, @ViewBuilder content: () -> Content) {
-        self.label = label
-        self.content = content()
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label).frame(width: 64, alignment: .trailing)
-            content
-        }
-    }
-}
-
-/// The ring as it is drawn in a recording, at its widest, round a pointer.
-private struct RingPreview: NSViewRepresentable {
+/// Shows a click where it is clicked, as a recording does.
+struct ClickPreview: NSViewRepresentable {
     let style: ClickStyle
 
-    func makeNSView(context: Context) -> RingView { RingView() }
-    func updateNSView(_ view: RingView, context: Context) { view.style = style }
+    func makeNSView(context: Context) -> Surface { Surface() }
+    func updateNSView(_ view: Surface, context: Context) { view.style = style }
 
-    final class RingView: NSView {
-        var style = ClickStyle() { didSet { needsLayout = true } }
-        private var ring: CALayer?
-        private let pointer = NSImageView(image: NSCursor.arrow.image)
+    final class Surface: NSView {
+        var style = ClickStyle()
 
         init() {
             super.init(frame: .zero)
             wantsLayer = true
-            addSubview(pointer)
+            layer?.masksToBounds = true
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel(String(localized: .settingsRecordingClickPreview))
         }
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        override func layout() {
-            super.layout()
-            ring?.removeFromSuperlayer()
-            let ring = ClickRingsPanel.ring(style, scale: window?.backingScaleFactor ?? 2)
-            ring.position = CGPoint(x: bounds.midX, y: bounds.midY)
-            layer?.insertSublayer(ring, at: 0)
-            self.ring = ring
-            // The tip of the pointer is where the click is.
-            let size = NSCursor.arrow.image.size, tip = NSCursor.arrow.hotSpot
-            pointer.frame = CGRect(x: bounds.midX - tip.x, y: bounds.midY - size.height + tip.y, width: size.width, height: size.height)
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { click(at: convert(event.locationInWindow, from: nil)) }
+
+        override func accessibilityPerformPress() -> Bool {
+            click(at: CGPoint(x: bounds.midX, y: bounds.midY))
+            return true
         }
-    }
-}
 
-/// The keys as a recording shows them, where they would be.
-private struct KeystrokesPreview: NSViewRepresentable {
-    static let size = CGSize(width: 300, height: 130)
-
-    let style: KeystrokeStyle
-
-    func makeNSView(context: Context) -> NSView { NSView(frame: CGRect(origin: .zero, size: Self.size)) }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        view.subviews.forEach { $0.removeFromSuperview() }
-        view.addSubview(KeystrokesPanel.preview(style, size: Self.size))
+        func click(at point: CGPoint) {
+            guard let layer else { return }
+            ClickRingsPanel.show(style, at: point, in: layer, scale: window?.backingScaleFactor ?? 2)
+        }
     }
 }

@@ -128,30 +128,31 @@ final class LongCaptureTests: XCTestCase {
         return rep
     }
 
-    func testVeryTallCaptureIsShownFromItsTopAt96Points() throws {
-        let view = try card(long)
-        XCTAssertEqual(view.imageFrame, CGRect(x: 72, y: 0, width: 96, height: 150))
+    func testTheMiddleOfAVeryTallCaptureCoversTheCard() throws {
+        // At the card's width 420 rows of it show, from 5790 on.
+        let view = try card(capture(CGSize(width: 588, height: 12_000), marked: CGRect(x: 0, y: 5000, width: 588, height: 1000)))
+        XCTAssertEqual(view.imageFrame, CGRect(origin: .zero, size: OverlayLayout.cardSize))
         let rep = try drawn(view), x = rep.pixelsWide / 2
-        // 900 rows at 16% of two pixels per point: 72 points.
-        XCTAssertTrue(isRed(rep.colorAt(x: x, y: rep.pixelsHigh / 10)), "its top is at the card's")
-        XCTAssertFalse(isRed(rep.colorAt(x: x, y: rep.pixelsHigh * 6 / 10)))
+        XCTAssertTrue(isRed(rep.colorAt(x: x, y: rep.pixelsHigh / 4)))
+        XCTAssertFalse(isRed(rep.colorAt(x: x, y: rep.pixelsHigh * 3 / 4)))
     }
 
-    func testVeryWideCaptureIsShownFromItsLeadingEdgeAt96Points() throws {
-        // 300 points high at 32%: 750 of it fill the card's 240.
-        let view = try card(capture(CGSize(width: 6000, height: 300), marked: CGRect(x: 0, y: 0, width: 375, height: 300)))
-        XCTAssertEqual(view.imageFrame, CGRect(x: 0, y: 27, width: 240, height: 96))
+    func testTheMiddleOfAVeryWideCaptureCoversTheCard() throws {
+        let view = try card(capture(CGSize(width: 6000, height: 300), marked: CGRect(x: 2000, y: 0, width: 1000, height: 300)))
+        XCTAssertEqual(view.imageFrame, CGRect(origin: .zero, size: OverlayLayout.cardSize))
         let rep = try drawn(view), y = rep.pixelsHigh / 2
-        XCTAssertTrue(isRed(rep.colorAt(x: rep.pixelsWide / 10, y: y)))
-        XCTAssertFalse(isRed(rep.colorAt(x: rep.pixelsWide * 6 / 10, y: y)))
+        XCTAssertTrue(isRed(rep.colorAt(x: rep.pixelsWide / 4, y: y)))
+        XCTAssertFalse(isRed(rep.colorAt(x: rep.pixelsWide * 3 / 4, y: y)))
     }
 
     func testThumbnailOfALongCaptureIsDownsampled() throws {
         let card = OverlayLayout.cardSize
-        let picture = try PosterFrame.card(for: long.fileURL, media: .image, pointSize: long.pointSize, in: card, scale: 2)
-        XCTAssertLessThanOrEqual(CGFloat(picture.image.width * picture.image.height), 4 * card.width * card.height)
-        XCTAssertEqual(picture.image.width, 192, "as sharp as the display")
-        XCTAssertEqual(picture.size, CGSize(width: 600, height: 937.5))
+        let picture = try PosterFrame.part(OverlayLayout.keptPart(of: long.pointSize), of: long.fileURL, media: .image, pointSize: long.pointSize,
+                                             zoom: OverlayLayout.zoom(for: long.pointSize), scale: 2)
+        XCTAssertLessThanOrEqual(CGFloat(picture.image.width * picture.image.height), 4 * card.width * card.height + 1000)
+        XCTAssertEqual(picture.image.width, 420, "as sharp as the display")
+        XCTAssertEqual(picture.size.width, 600)
+        XCTAssertEqual(picture.size.height, 600 * card.height / card.width, accuracy: 0.01)
     }
 
     // MARK: The editor
@@ -253,7 +254,7 @@ final class LongCaptureTests: XCTestCase {
             controller.window?.contentView?.layoutSubtreeIfNeeded()
             try write(try XCTUnwrap(controller.window?.contentView), "editor-\(name)")
         }
-        let history = HistoryWindowController(history: env.history, isOff: { false }, perform: { _, _ in }, openSettings: {})
+        let history = HistoryWindowController(history: env.history, retention: { .week1 }, setRetention: { _ in }, perform: { _, _ in }, openSettings: {})
         defer { history.close() }
         history.show()
         for entry in env.history.entries { _ = await history.thumbnail(for: entry.id) }

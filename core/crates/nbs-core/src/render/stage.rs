@@ -11,23 +11,42 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use tiny_skia::{
-    FillRule, FilterQuality, Mask, Pixmap, PixmapMut, PixmapPaint, PixmapRef, Transform,
+    FillRule, FilterQuality, Mask, Path, Pixmap, PixmapMut, PixmapPaint, PixmapRef, Transform,
 };
 
 use super::Image;
 use super::composite::{blur_channels_extended, gaussian_blur};
 use super::gradients;
-use super::shapes::{paint, rounded_rect};
+use super::shapes::{paint, smooth_rect};
 use crate::content_bounds::Measures;
 use crate::document::{Color, Document};
 use crate::geometry::{Rect, Size};
-use crate::stage::{Fill, Stage, StageGeometry, Tone};
+use crate::stage::{Alignment, Fill, Place, Stage, StageGeometry, Tone};
 
-/// The card's shadow at strength 1, in points (blur and offset) and as an
-/// opacity; each scales with the strength.
-const SHADOW_BLUR_POINTS: f32 = 48.0;
-const SHADOW_OFFSET_POINTS: f32 = 16.0;
-const SHADOW_OPACITY: f32 = 0.45;
+/// One layer of the card's shadow at strength 1, blur and offset in points.
+/// The opacity scales with the strength, the sizes with its power `spread`.
+struct ShadowLayer {
+    sigma: f32,
+    offset: f32,
+    opacity: f32,
+    spread: f32,
+}
+
+/// A wide soft layer, then a tight one that sets the card off its ground.
+const SHADOW: [ShadowLayer; 2] = [
+    ShadowLayer {
+        sigma: 101.0,
+        offset: 80.0,
+        opacity: 0.75,
+        spread: 1.25,
+    },
+    ShadowLayer {
+        sigma: 16.5,
+        offset: 25.5,
+        opacity: 0.45,
+        spread: 1.0,
+    },
+];
 /// The Blurred fill's radius: this share of the capture's longer side, and
 /// never less than `BLURRED_MIN_RADIUS` pixels. It is computed on a copy
 /// reduced by `BLURRED_REDUCTION`.
@@ -209,10 +228,15 @@ pub(crate) fn draw(
     }
     let card = g.card.translated(-g.frame.x, -g.frame.y);
     let radius = corner_radius(b.corners * extras.scale, card);
-    draw_shadow(&mut pixmap, card, radius, b.shadow, extras.scale);
-    let mask = (radius > 0.0)
-        .then(|| card_mask(fw, fh, card, radius))
-        .flatten();
+    let shape = smooth_rect(card, radius, rounded_corners(b.alignment));
+    if let Some(shape) = &shape {
+        for layer in &SHADOW {
+            draw_shadow(&mut pixmap, card, shape, layer, b.shadow, extras.scale);
+        }
+    }
+    let mask = shape
+        .filter(|_| radius > 0.0)
+        .and_then(|shape| card_mask(fw, fh, &shape));
     // The inset: the card round the canvas.
     let c = g.canvas;
     for band in bands(g.card, c) {
@@ -257,11 +281,18 @@ fn corner_radius(px: f32, card: Rect) -> f32 {
     px.min(card.w.min(card.h) / 2.0).round()
 }
 
-/// The card's rounded rectangle as a clip, anti-aliased.
-fn card_mask(fw: u32, fh: u32, card: Rect, radius: f32) -> Option<Mask> {
+/// Which of the card's corners are round, clockwise from the top left: not
+/// those on a side it is aligned to, which is the frame's own edge.
+fn rounded_corners(at: Alignment) -> [bool; 4] {
+    let (left, right) = (at.h != Place::Start, at.h != Place::End);
+    let (top, bottom) = (at.v != Place::Start, at.v != Place::End);
+    [top && left, top && right, bottom && right, bottom && left]
+}
+
+/// The card's shape as a clip, anti-aliased.
+fn card_mask(fw: u32, fh: u32, shape: &Path) -> Option<Mask> {
     let mut mask = Mask::new(fw, fh)?;
-    let path = rounded_rect(card, radius)?;
-    mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+    mask.fill_path(shape, FillRule::Winding, true, Transform::identity());
     Some(mask)
 }
 
@@ -282,16 +313,23 @@ fn bands(outer: Rect, inner: Rect) -> Vec<Rect> {
     .collect()
 }
 
-/// The card's soft shadow: black, `SHADOW_OPACITY` times `strength`,
-/// blurred and moved down with it. Computed at a reduced resolution: it is
+/// One layer of the card's soft shadow: black, blurred and moved down. Computed at a reduced resolution: it is
 /// soft, so nothing is lost.
-fn draw_shadow(pixmap: &mut PixmapMut, card: Rect, radius: f32, strength: f32, scale: f32) {
+fn draw_shadow(
+    pixmap: &mut PixmapMut,
+    card: Rect,
+    shape: &Path,
+    shadow: &ShadowLayer,
+    strength: f32,
+    scale: f32,
+) {
     if !(strength > 0.0) || !(scale > 0.0) {
         return;
     }
-    let sigma = SHADOW_BLUR_POINTS * strength * scale / 2.0;
-    let offset = (SHADOW_OFFSET_POINTS * strength * scale).round();
-    let opacity = SHADOW_OPACITY * strength;
+    let spread = strength.powf(shadow.spread) * scale;
+    let sigma = shadow.sigma * spread;
+    let offset = (shadow.offset * spread).round();
+    let opacity = shadow.opacity * strength;
     let k = (sigma / 4.0).floor().clamp(1.0, 16.0);
     let margin = (sigma * 3.0).ceil();
     let region = card.inset(-margin);
@@ -300,15 +338,13 @@ fn draw_shadow(pixmap: &mut PixmapMut, card: Rect, radius: f32, strength: f32, s
         return;
     };
     let to_layer = Transform::from_row(1.0 / k, 0.0, 0.0, 1.0 / k, -region.x / k, -region.y / k);
-    if let Some(path) = rounded_rect(card, radius) {
-        layer.fill_path(
-            &path,
-            &paint(Color::BLACK),
-            FillRule::Winding,
-            to_layer,
-            None,
-        );
-    }
+    layer.fill_path(
+        shape,
+        &paint(Color::BLACK),
+        FillRule::Winding,
+        to_layer,
+        None,
+    );
     let mut alpha: Vec<f32> = layer
         .data()
         .as_chunks::<4>()

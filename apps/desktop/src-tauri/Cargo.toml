@@ -1,0 +1,74 @@
+[package]
+name = "not-boring-screenshot"
+description = "Not Boring Screenshot for Windows and Linux."
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Its own workspace: the core must build without a web view.
+[workspace]
+
+[lib]
+name = "nbs_desktop"
+crate-type = ["lib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+nbs-core = { path = "../../../core/crates/nbs-core" }
+nbs-cloud = { path = "../../../core/crates/nbs-cloud" }
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-deep-link = "2.6"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
+arboard = { version = "3.7", features = ["wayland-data-control"] }
+drag = "2.2"
+enigo = { version = "0.6", default-features = false, features = ["x11rb"] }
+getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+keyring = "4.2"
+muxide = { version = "0.5", default-features = false }
+mp4 = "0.14"
+openh264 = "0.9"
+rqrr = { version = "0.11", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", features = ["local-offset", "macros", "parsing", "formatting"] }
+xcap = "0.11"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+device_query = "4.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+x11rb = "0.13"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev.package.nbs-core]
+opt-level = 2

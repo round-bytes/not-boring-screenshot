@@ -42,7 +42,7 @@ struct EditorStyleDefaults: Equatable {
     static let maxStoredBytes = 4096
 
     private static let arrowStyles: [String: ArrowStyle] = [
-        "tapered": .tapered, "curved": .curved, "straight": .straight, "double": .double,
+        "tapered": .tapered, "curved": .curved, "straight": .straight, "double": .double, "fancy": .fancy,
     ]
     private static let counterStyles: [String: CounterStyle] = [
         "numbers": .numbers, "upper_letters": .upperLetters, "lower_letters": .lowerLetters, "roman": .roman,

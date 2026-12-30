@@ -111,13 +111,13 @@ final class TrimWindowTests: XCTestCase {
         }
         window.trim(.end, to: 2)
         window.done(nil)
-        await untilPlayed({ self.window.topBar.timeText == "Trimming… 42%" }, "says how far it is")
-        XCTAssertFalse(window.topBar.cancelButton.isHidden); XCTAssertTrue(window.topBar.doneButton.isHidden)
+        await untilPlayed({ self.window.bottomBar.statusText == "Trimming… 42%" }, "says how far it is")
+        XCTAssertFalse(window.bottomBar.cancelButton.isHidden); XCTAssertTrue(window.bottomBar.doneButton.isHidden); XCTAssertTrue(window.styleModel.isWriting)
         XCTAssertFalse(window.windowShouldClose(window.window!)); XCTAssertFalse(window.strip.isEnabled)
-        window.topBar.cancelButton.performClick()
+        window.bottomBar.cancelButton.performClick()
         await window.finish()
         XCTAssertFalse(window.isExporting); XCTAssertEqual(host.errors, []); XCTAssertEqual(host.closed, 0)
-        XCTAssertTrue(window.topBar.cancelButton.isHidden); XCTAssertFalse(window.topBar.doneButton.isHidden); XCTAssertTrue(window.strip.isEnabled)
+        XCTAssertFalse(window.styleModel.isWriting); XCTAssertFalse(window.bottomBar.doneButton.isHidden); XCTAssertTrue(window.strip.isEnabled)
         XCTAssertEqual(try Data(contentsOf: movie.fileURL), before); XCTAssertEqual(files, [movie.fileURL.lastPathComponent])
     }
 
@@ -166,13 +166,20 @@ final class TrimWindowTests: XCTestCase {
 
     // MARK: Sound
 
-    func testMuteIsOnlyThereWithSound() async throws {
-        XCTAssertTrue(window.bottomBar.muteButton.isHidden)
+    func testCancelClosesTheWindowWhileNothingIsWritten() async throws {
+        let before = try Data(contentsOf: movie.fileURL)
+        window.trim(.end, to: 2)
+        window.bottomBar.cancelButton.performClick()
+        XCTAssertEqual(host.closed, 1); XCTAssertEqual(host.trimmed, []); XCTAssertEqual(try Data(contentsOf: movie.fileURL), before)
+    }
+
+    func testMuteDropsTheSound() async throws {
+        XCTAssertFalse(window.styleModel.hasSound)
         movie = try await capture(sound: true)
         window.discard()
         window = try await open(movie)
-        XCTAssertFalse(window.bottomBar.muteButton.isHidden); XCTAssertFalse(window.isMuted)
-        window.bottomBar.muteButton.performClick()
+        XCTAssertTrue(window.styleModel.hasSound); XCTAssertFalse(window.isMuted)
+        window.styleModel.sound = .mute
         XCTAssertTrue(window.isMuted); XCTAssertTrue(window.playback.player.isMuted)
         window.done(nil)
         await window.finish()

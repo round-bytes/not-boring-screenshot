@@ -9,14 +9,27 @@ enum GoogleCredentials {
     /// The Info.plist key of the secret a build supplies.
     static let bundledSecretKey = "NBSGoogleClientSecret"
 
-    /// Without surrounding spaces. Empty when there is none, which Google
-    /// allows for some clients. Reads the Keychain, so never call it on the
-    /// main thread.
-    static func clientSecret(secrets: SecretStore, bundle: Bundle = .main) -> String {
+    /// Whether `clientID` is the build's own and the build has its secret too:
+    /// then signing in needs nothing from the person.
+    static func isBuiltIn(_ clientID: String, bundle: Bundle = .main) -> Bool {
+        !clientID.isEmpty && clientID == bundled(AppSettings.bundledGoogleClientIDKey, in: bundle)
+            && !bundled(bundledSecretKey, in: bundle).isEmpty
+    }
+
+    /// The secret that goes with `clientID`, without surrounding spaces. A
+    /// built-in client always uses the build's: a secret typed for another
+    /// client would be refused. Empty when there is none, which Google allows
+    /// for some clients. Reads the Keychain, so never call it on the main
+    /// thread.
+    static func clientSecret(for clientID: String = "", secrets: SecretStore, bundle: Bundle = .main) -> String {
+        if isBuiltIn(clientID, bundle: bundle) { return bundled(bundledSecretKey, in: bundle) }
         let stored = secrets.get(key: secretKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !stored.isEmpty { return stored }
-        let bundled = bundle.object(forInfoDictionaryKey: bundledSecretKey) as? String ?? ""
-        return bundled.trimmingCharacters(in: .whitespacesAndNewlines)
+        return bundled(bundledSecretKey, in: bundle)
+    }
+
+    private static func bundled(_ key: String, in bundle: Bundle) -> String {
+        (bundle.object(forInfoDictionaryKey: key) as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -44,7 +57,8 @@ final class DriveService: UploadDestination {
     /// How long a sign-in waits for the browser to come back.
     static let signInTimeoutSeconds: UInt64 = 300
 
-    let kind = UploadDestinationKind.googleDrive
+    /// Google's own name for it, the same in every language.
+    static let name = "Google Drive"
     private let settings: AppSettings
     private let openURL: @MainActor (URL) -> Bool
     /// Built from the client ID; none while no client ID is set.
@@ -62,7 +76,7 @@ final class DriveService: UploadDestination {
         self.openURL = openURL
         client = LazyClient(name: "drive", configuration: settings.googleClientID) { clientID in
             guard !clientID.isEmpty else { return nil }
-            let config = DriveConfig(clientId: clientID, clientSecret: GoogleCredentials.clientSecret(secrets: secrets, bundle: bundle),
+            let config = DriveConfig(clientId: clientID, clientSecret: GoogleCredentials.clientSecret(for: clientID, secrets: secrets, bundle: bundle),
                                      endpoints: endpoints ?? googleEndpoints())
             return try? DriveClient(config: config, store: secrets)
         }
@@ -145,7 +159,7 @@ final class DriveService: UploadDestination {
                 cancel: CancelToken) async throws -> UploadedFile {
         guard let client = await client.get() else { throw CloudError.NotConfigured }
         let request = UploadRequest(file, makePublic: makePublic)
-        let fraction = UploadFraction(progress)
+        let fraction = UploadFraction(progress, link: file.onLink)
         let result = try await BlockingCall.run(raising: cancel) {
             try client.upload(request: request, progress: fraction, cancel: cancel)
         }

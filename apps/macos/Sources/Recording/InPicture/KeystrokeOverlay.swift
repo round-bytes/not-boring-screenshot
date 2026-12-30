@@ -9,10 +9,11 @@ struct KeyPress: Equatable {
 }
 
 enum KeystrokeFormatter {
-    /// "⇧⌘4", "↩", "F5"; nil for what is not to be shown.
+    /// "⌘⇧4", "↩", "F5", with ⌘ first; nil for what is not to be shown.
     static func text(_ press: KeyPress, onlyShortcuts: Bool) -> String? {
         if onlyShortcuts && !isShortcut(press) { return nil }
-        return name(of: press).map { press.modifiers.symbols + $0 }
+        let command = press.modifiers.contains(.command) ? "⌘" : ""
+        return name(of: press).map { command + press.modifiers.subtracting(.command).symbols + $0 }
     }
 
     /// Option alone types letters of its own ("@" is ⌥L on a German
@@ -61,19 +62,21 @@ final class KeystrokesPanel: CapturePanel, MadeForRecordings {
         super.init(content: view, glass: style.blursBackground)
         ignoresMouseEvents = true
         level = Self.recordingLevel
-        appearance = style.theme.appearanceName.flatMap(NSAppearance.init(named:))
+        appearance = NSAppearance(named: style.theme.appearanceName)
         view.scale = style.size.scale
         alphaValue = 0
         move(to: area)
     }
 
-    func pressed(_ press: KeyPress) {
+    /// `stays` keeps it on until the panel goes, for the options' preview.
+    func pressed(_ press: KeyPress, stays: Bool = false) {
         guard let text = KeystrokeFormatter.text(press, onlyShortcuts: style.onlyShortcuts) else { return }
         self.text = text
         view.text = text
         move(to: area)
         Motion.animate { animator().alphaValue = 1 }
         count += 1
+        guard !stays else { return }
         after(Self.seconds) { [weak self, count] in
             guard let self, self.count == count else { return }
             self.text = nil
@@ -87,7 +90,7 @@ final class KeystrokesPanel: CapturePanel, MadeForRecordings {
     }
 
     static func frame(size: CGSize, area: CGRect, position: KeystrokePosition) -> CGRect {
-        let inset = ChromeDrawing.inPictureInset
+        let inset = ChromeDrawing.keystrokesMargin(in: area)
         let x = switch position {
         case .bottomLeft, .topLeft: area.minX + inset
         case .bottomCenter, .topCenter: (area.midX - size.width / 2).rounded()
@@ -96,20 +99,13 @@ final class KeystrokesPanel: CapturePanel, MadeForRecordings {
         return CGRect(origin: CGPoint(x: x, y: position.isAtTop ? area.maxY - inset - size.height : area.minY + inset), size: size)
     }
 
-    /// An area of `size` with the keys of `style` in it, for its options.
-    static func preview(_ style: KeystrokeStyle, size: CGSize) -> NSView {
-        let keys = KeystrokesView()
-        keys.scale = style.size.scale
-        keys.drawsPlate = !style.blursBackground
-        let press = KeyPress(keyCode: 21, characters: "4", modifiers: [.command, .shift])
-        keys.text = KeystrokeFormatter.text(press, onlyShortcuts: true) ?? ""
-        keys.frame = CGRect(origin: .zero, size: keys.size)
-        let shown = style.blursBackground ? Glass.container(cornerRadius: ChromeDrawing.capturePanelCornerRadius, content: keys) : keys
-        shown.frame = frame(size: keys.size, area: CGRect(origin: .zero, size: size), position: style.position)
-        let area = NSView(frame: CGRect(origin: .zero, size: size))
-        area.appearance = style.theme.appearanceName.flatMap(NSAppearance.init(named:))
-        area.addSubview(shown)
-        return area
+    /// Shows on `screen` what a recording of it would, until it is taken
+    /// away, for the options.
+    static func preview(_ style: KeystrokeStyle, on screen: CGRect) -> KeystrokesPanel {
+        let panel = KeystrokesPanel(area: screen, style: style)
+        ScreenPresence.orderFront(panel)
+        panel.pressed(KeyPress(keyCode: 3, characters: "f", modifiers: [.command, .shift]), stays: true)
+        return panel
     }
 }
 
@@ -138,7 +134,7 @@ private final class KeystrokesView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         if drawsPlate {
-            let radius = min(ChromeDrawing.capturePanelCornerRadius, bounds.height / 2)
+            let radius = min(CornerRadius.floating, bounds.height / 2)
             Glass.panelFill.withAlphaComponent(1).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
         }

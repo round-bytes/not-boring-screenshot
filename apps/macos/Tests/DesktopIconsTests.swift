@@ -221,12 +221,12 @@ final class DesktopIconsTests: XCTestCase {
 
     func testDesktopSettingsPersist() {
         let defaults = UserDefaults(suiteName: suiteName)!
-        XCTAssertTrue(settings.hideDesktopIconsWhileCapturing); XCTAssertEqual(settings.desktopCover, .wallpaper)
+        XCTAssertFalse(settings.hideDesktopIconsWhileCapturing); XCTAssertEqual(settings.desktopCover, .wallpaper)
         XCTAssertNil(settings.desktopCoverImage); XCTAssertEqual(settings.desktopCoverColor, "#1E1E1E"); XCTAssertFalse(settings.keepCoverAcrossSpaces)
-        settings.hideDesktopIconsWhileCapturing = false; settings.desktopCover = .customImage; settings.keepCoverAcrossSpaces = true
+        settings.hideDesktopIconsWhileCapturing = true; settings.desktopCover = .customImage; settings.keepCoverAcrossSpaces = true
         settings.desktopCoverImage = URL(fileURLWithPath: "/tmp/cover.png"); settings.desktopCoverColor = "#ABCDEF"
         let again = AppSettings(defaults: defaults)
-        XCTAssertFalse(again.hideDesktopIconsWhileCapturing); XCTAssertEqual(again.desktopCover, .customImage); XCTAssertTrue(again.keepCoverAcrossSpaces)
+        XCTAssertTrue(again.hideDesktopIconsWhileCapturing); XCTAssertEqual(again.desktopCover, .customImage); XCTAssertTrue(again.keepCoverAcrossSpaces)
         XCTAssertEqual(again.desktopCoverImage?.path, "/tmp/cover.png"); XCTAssertEqual(again.desktopCoverColor, "#ABCDEF")
         defaults.set("nonsense", forKey: "desktopCoverColor")
         XCTAssertEqual(AppSettings(defaults: defaults).desktopCoverColor, "#1E1E1E")

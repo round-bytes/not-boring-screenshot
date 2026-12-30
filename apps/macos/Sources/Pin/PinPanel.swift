@@ -10,6 +10,14 @@ protocol PinPanelDelegate: AnyObject {
     /// A copy of the file with its readable name, for dragging out.
     func pinDragFileURL(_ panel: PinPanel) -> URL?
     func pinDragEnded(_ panel: PinPanel, operation: NSDragOperation)
+    /// Whether there is somewhere to upload to.
+    var pinCanUpload: Bool { get }
+    func pinUpload(_ panel: PinPanel)
+    /// Puts the text in the picture on the clipboard.
+    func pinExtractText(_ panel: PinPanel)
+    /// Whether other captures are pinned too.
+    var pinHasOthers: Bool { get }
+    func pinCloseAll()
     /// The pin was locked or unlocked.
     func pinLockChanged(_ panel: PinPanel)
 }
@@ -34,15 +42,18 @@ extension PinStyle {
 ///
 /// Unlocked, it is dragged to move it and shows its controls while the
 /// pointer is on it. Locked, it cannot be moved by any means, lets clicks
-/// through to what is beneath, and hides while the pointer is over it; it is
-/// unlocked from the menu bar menu.
+/// through to what is beneath, and shows only a button to close and one to
+/// unlock it while the pointer is over it.
 final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
     private(set) var capture: Capture
     private(set) var model: PinModel
     private(set) var style: PinStyle
     weak var pinDelegate: PinPanelDelegate?
     private let room: PinRoom?
+    private let content = PinContentView()
     private let imageView = PinImageView()
+    /// The picture in its frame: `imageView`, or the glass around it.
+    private var body: NSView?
 
     @MainActor
     init(capture: Capture, origin: CGPoint, style: PinStyle = .standard, room: PinRoom? = nil) {
@@ -65,10 +76,9 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
         // tooltip on a pin would ever show.
         allowsToolTipsWhenApplicationIsInactive = true
         delegate = self
-        imageView.panel = self
+        content.panel = self
+        contentView = content
         wireControls()
-        imageView.frame = CGRect(origin: .zero, size: model.frame.size)
-        imageView.autoresizingMask = [.width, .height]
         buildFrame()
         reloadImage()
     }
@@ -84,22 +94,27 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
     }
 
     /// The image's corners and edge. On macOS 26 the system glass edge
-    /// frames the image in place of a drawn border; with Border off there is
-    /// neither.
+    /// frames the image in place of a drawn border, but not a faded one's,
+    /// which the glass would show behind; with Border off there is neither.
     @MainActor
     private func buildFrame() {
         let radius = cornerRadiusNow
         imageView.cornerRadius = radius
         imageView.showsBorder = style.border
+        body?.removeFromSuperview()
         imageView.removeFromSuperview()
-        imageView.frame = CGRect(origin: .zero, size: frame.size)
-        if #available(macOS 26.0, *), style.border {
+        imageView.frame = content.bounds
+        var body: NSView = imageView
+        imageView.usesSystemFrame = false
+        if #available(macOS 26.0, *), style.border, model.opacity == 1 {
             imageView.usesSystemFrame = true
-            contentView = Glass.container(cornerRadius: radius, content: imageView)
-        } else {
-            imageView.usesSystemFrame = false
-            contentView = imageView
+            body = Glass.container(cornerRadius: radius, content: imageView)
         }
+        body.frame = content.bounds
+        body.autoresizingMask = [.width, .height]
+        body.alphaValue = model.opacity
+        content.addSubview(body, positioned: .below, relativeTo: controls)
+        self.body = body
     }
 
     /// The pin's corners: the shared floating radius, none with Rounded
@@ -109,7 +124,9 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
     }
 
     /// Whether the image sits in the system glass frame (tests).
-    var usesGlassFrame: Bool { contentView !== imageView }
+    var usesGlassFrame: Bool { body !== imageView }
+    /// How solid the picture is; the buttons over it always are.
+    var pictureAlpha: CGFloat { body?.alphaValue ?? 1 }
     var imageCornerRadius: CGFloat { imageView.cornerRadius }
     var drawsHairline: Bool { imageView.drawsHairline }
 
@@ -119,7 +136,7 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
 
     // MARK: Hover controls
 
-    var controls: PinControlsView { imageView.controls }
+    var controls: PinControlsView { content.controls }
 
     @MainActor
     private func wireControls() {
@@ -158,13 +175,12 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
         apply()
     }
 
-    /// The capture changed (for example after annotating). Keeps the centre.
-    @MainActor
     /// Replaces the capture without reloading the image (same pixels).
     func setCapture(_ capture: Capture) {
         self.capture = capture
     }
 
+    /// The capture changed (for example after annotating). Keeps the centre.
     func update(_ capture: Capture) {
         self.capture = capture
         let centre = CGPoint(x: frame.midX, y: frame.midY)
@@ -175,7 +191,7 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
                                                                        y: centre.y - capture.pointSize.height * zoom / 2), zoom: zoom)
         model.isLocked = wasLocked
         // Restore the opacity the user chose.
-        model.scroll(deltaY: CGFloat((opacity - 1) * 100))
+        model.setOpacity(opacity)
         apply()
         reloadImage()
     }
@@ -184,6 +200,8 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
         let image = NSImage(contentsOf: capture.fileURL)
         image?.size = capture.pointSize
         imageView.image = image
+        let pixels = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        controls.sizeReadout.isOnDark = pixels.map { PinSizeReadout.isDark($0, size: capture.pointSize) } ?? false
         invalidateShadow()
     }
 
@@ -194,7 +212,6 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
         model.isLocked = locked
         ignoresMouseEvents = locked
         isMovable = !locked
-        imageView.isLocked = locked
         if locked {
             // Click-through from now on, so no mouse-exit is coming: put the
             // controls away here, and give the keyboard back.
@@ -216,7 +233,7 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
     }
 
     /// Where the pointer is now, for a locked pin: over it or not. Over it,
-    /// its unlock button shows; the pin itself looks the same either way.
+    /// its two buttons show; the pin itself looks the same either way.
     func pointerSeen(inside: Bool) {
         guard model.isLocked else { return removeUnlockButton() }
         setUnlockShown(inside)
@@ -226,7 +243,9 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
 
     /// The unlock button's panel, while the pin is locked and has been
     /// hovered.
-    private(set) var unlockPanel: PinUnlockPanel?
+    private(set) var unlockPanel: PinLockedButton?
+    /// The one that closes it, on a pin with room for both.
+    private(set) var closePanel: PinLockedButton?
     /// Whether the unlock button is showing (or fading in).
     private(set) var isUnlockShown = false
 
@@ -250,34 +269,44 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
         guard shown != isUnlockShown else { return }
         isUnlockShown = shown
         if shown, unlockPanel == nil {
-            let panel = PinUnlockPanel()
-            panel.onUnlock = { [weak self] in self?.setLocked(false) }
-            unlockPanel = panel
-        }
-        guard let unlockPanel else { return }
-        if shown {
-            unlockPanel.setFrame(unlockFrame, display: true)
-            if ScreenPresence.isEnabled, unlockPanel.parent == nil {
-                // Above the pin, and gone from the screen whenever it is.
-                addChildWindow(unlockPanel, ordered: .above)
+            unlockPanel = .unlock { [weak self] in self?.setLocked(false) }
+            if PinLayout.controls(in: frame.size).lock != nil {
+                closePanel = .close { [weak self] in
+                    guard let self else { return }
+                    MainActor.assumeIsolated { self.pinDelegate?.pinClose(self) }
+                }
             }
         }
-        // An unseen button must not swallow clicks meant for what is beneath.
-        unlockPanel.ignoresMouseEvents = !shown
-        Motion.animate { unlockPanel.animator().alphaValue = shown ? 1 : 0 }
+        for panel in [unlockPanel, closePanel].compactMap({ $0 }) {
+            if shown {
+                panel.setFrame(panel === unlockPanel ? unlockFrame : closeFrame, display: true)
+                if ScreenPresence.isEnabled, panel.parent == nil {
+                    // Above the pin, and gone from the screen whenever it is.
+                    addChildWindow(panel, ordered: .above)
+                }
+            }
+            // An unseen button must not swallow clicks meant for what is beneath.
+            panel.ignoresMouseEvents = !shown
+            Motion.animate { panel.animator().alphaValue = shown ? 1 : 0 }
+        }
     }
 
-    /// Takes the unlock button away: on unlocking and before the pin closes.
+    private var closeFrame: CGRect {
+        (PinLayout.controls(in: frame.size).close ?? .zero).offsetBy(dx: frame.minX, dy: frame.minY)
+    }
+
+    /// Takes a locked pin's buttons away: on unlocking and before it closes.
     func removeUnlockButton() {
         isUnlockShown = false
-        guard let unlockPanel else { return }
-        if unlockPanel.parent != nil { removeChildWindow(unlockPanel) }
-        unlockPanel.orderOut(nil)
-        self.unlockPanel = nil
+        for panel in [unlockPanel, closePanel].compactMap({ $0 }) {
+            if panel.parent != nil { removeChildWindow(panel) }
+            panel.orderOut(nil)
+        }
+        unlockPanel = nil
+        closePanel = nil
     }
 
     private func apply() {
-        alphaValue = CGFloat(model.opacity)
         if frame != model.frame {
             setFrame(model.frame, display: true)
             // A pin resized past the point where the radius fits takes the
@@ -286,20 +315,49 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
             invalidateShadow()
         }
         controls.zoom = model.zoom
+        if pictureAlpha != CGFloat(model.opacity) {
+            MainActor.assumeIsolated { buildFrame() }
+            invalidateShadow()
+        }
     }
 
     // MARK: Input
 
+    /// Fingers on a trackpad travel this far for one step of a mouse wheel.
+    private static let trackpadStep: CGFloat = 40
+
+    func setZoom(_ zoom: Double) {
+        model.setZoom(zoom)
+        apply()
+    }
+
+    func setOpacity(_ opacity: Double) {
+        model.setOpacity(opacity)
+        apply()
+    }
+
+    private func toggle(_ part: WritableKeyPath<PinStyle, Bool>) {
+        var style = style
+        style[keyPath: part].toggle()
+        MainActor.assumeIsolated { apply(style: style) }
+    }
+
+
     override func scrollWheel(with event: NSEvent) {
-        guard !model.isLocked else { return }
-        // Line-based mouse wheels report small deltas; scale them like a trackpad.
-        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 10
-        model.scroll(deltaY: delta)
+        // Its size stops with the fingers, not some time after them.
+        guard !model.isLocked, event.momentumPhase.isEmpty, event.scrollingDeltaY != 0 else { return }
+        // A wheel turned fast reports more than one line, and is one step still.
+        let steps = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / Self.trackpadStep : event.scrollingDeltaY > 0 ? 1 : -1
+        model.scroll(steps: steps)
         apply()
     }
 
     override func keyDown(with event: NSEvent) {
         guard !model.isLocked else { return }
+        if event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
+           let opacity = PinModel.menuOpacities.first(where: { Self.key(forOpacity: $0) == event.charactersIgnoringModifiers }) {
+            return setOpacity(opacity)
+        }
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
         switch event.keyCode {
         case 123: model.nudge(dx: -step, dy: 0)       // left
@@ -318,16 +376,21 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
               let key = event.charactersIgnoringModifiers else {
             return super.performKeyEquivalent(with: event)
         }
-        switch key {
-        case "+", "=": model.zoomIn()
-        case "-", "_": model.zoomOut()
-        case "c": MainActor.assumeIsolated { pinDelegate?.pinCopy(self) }; return true
-        case "s": MainActor.assumeIsolated { pinDelegate?.pinSave(self) }; return true
-        case "w": MainActor.assumeIsolated { pinDelegate?.pinClose(self) }; return true
-        default: return super.performKeyEquivalent(with: event)
+        return MainActor.assumeIsolated {
+            switch key {
+            case "+", "=": model.zoomIn(); apply()
+            case "-", "_": model.zoomOut(); apply()
+            case "0": actualSize()
+            case "l": setLocked(true)
+            case "c": pinDelegate?.pinCopy(self)
+            case "e": pinDelegate?.pinAnnotate(self)
+            case "s": pinDelegate?.pinSave(self)
+            case "u" where pinDelegate?.pinCanUpload == true: pinDelegate?.pinUpload(self)
+            case "w": pinDelegate?.pinClose(self)
+            default: return super.performKeyEquivalent(with: event)
+            }
+            return true
         }
-        apply()
-        return true
     }
 
     override func cancelOperation(_ sender: Any?) {
@@ -346,55 +409,65 @@ final class PinPanel: NSPanel, NSWindowDelegate, AppearsInCaptures {
 
     // MARK: Menu
 
+    /// The key that sets an opacity: "2", "5", and "0" for all of it.
+    private static func key(forOpacity opacity: Double) -> String { String(Int((opacity * 10).rounded()) % 10) }
+
     @MainActor
     func contextMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: String(localized: .commonCopy), action: #selector(menuCopy), keyEquivalent: "").target = self
-        menu.addItem(withTitle: String(localized: .commonSaveShort), action: #selector(menuSave), keyEquivalent: "").target = self
-        menu.addItem(withTitle: String(localized: .cardAnnotate), action: #selector(menuAnnotate), keyEquivalent: "").target = self
-        menu.addItem(withTitle: String(localized: .pinLock), action: #selector(menuLock), keyEquivalent: "").target = self
+        func add(_ title: String, _ key: String = "", modifiers: NSEvent.ModifierFlags = .command, checked: Bool = false, _ handler: @escaping (PinPanel) -> Void) {
+            menu.addItem(ActionMenuItem(title: title, checked: checked, key: key, modifiers: modifiers) { [weak self] in self.map(handler) })
+        }
+        add(String(localized: .commonClose), "w") { $0.pinDelegate?.pinClose($0) }
+        if pinDelegate?.pinHasOthers == true { add(String(localized: .cardCloseAll)) { $0.pinDelegate?.pinCloseAll() } }
         menu.addItem(.separator())
-        menu.addItem(withTitle: String(localized: .commonClose), action: #selector(menuClose), keyEquivalent: "").target = self
+        add(String(localized: .commonOpenAnnotationTool), "e") { $0.pinDelegate?.pinAnnotate($0) }
+        add(String(localized: .pinCopyToClipboard), "c") { $0.pinDelegate?.pinCopy($0) }
+        if pinDelegate?.pinCanUpload == true { add(String(localized: .afterCaptureUploadToCloud), "u") { $0.pinDelegate?.pinUpload($0) } }
+        add(String(localized: .pinExtractText)) { $0.pinDelegate?.pinExtractText($0) }
+        add(String(localized: .commonSaveAs), "s") { $0.pinDelegate?.pinSave($0) }
+        menu.addItem(.separator())
+        add(String(localized: .pinLock), "l") { $0.setLocked(true) }
+        menu.addItem(.separator())
+        menu.addHeading(String(localized: .mainMenuZoom))
+        for zoom in PinModel.menuZooms { add(PinSizeReadout.text(zoom: zoom), zoom == 1 ? "0" : "") { $0.setZoom(zoom) } }
+        menu.addItem(.separator())
+        menu.addHeading(String(localized: .pinOpacity))
+        for opacity in PinModel.menuOpacities {
+            add(PinSizeReadout.text(zoom: opacity), Self.key(forOpacity: opacity), modifiers: []) { $0.setOpacity(opacity) }
+        }
+        menu.addItem(.separator())
+        // Of this pin; Settings has them for every pin.
+        add(String(localized: .commonShadow), checked: style.shadow) { $0.toggle(\.shadow) }
+        add(String(localized: .pinRoundedCorners), checked: style.roundedCorners) { $0.toggle(\.roundedCorners) }
+        add(String(localized: .settingsAdvancedBorder), checked: style.border) { $0.toggle(\.border) }
         return menu
     }
-
-    @objc private func menuCopy() { MainActor.assumeIsolated { pinDelegate?.pinCopy(self) } }
-    @objc private func menuSave() { MainActor.assumeIsolated { pinDelegate?.pinSave(self) } }
-    @objc private func menuAnnotate() { MainActor.assumeIsolated { pinDelegate?.pinAnnotate(self) } }
-    @objc private func menuLock() { setLocked(true) }
-    @objc private func menuClose() { MainActor.assumeIsolated { pinDelegate?.pinClose(self) } }
 }
 
-/// The image with rounded corners and a hairline border. Dragging anywhere
-/// moves the panel.
-final class PinImageView: NSView {
+/// All of a pin: the picture in its frame, and the controls over it, which
+/// stay solid when the picture is faded. Dragging it moves the panel.
+final class PinContentView: NSView {
     weak var panel: PinPanel?
-    var image: NSImage? { didSet { layer?.contents = image } }
-    var isLocked = false { didSet { updateBorder() } }
-    /// On macOS 26 the pin sits in a glass frame and draws no border itself.
-    var usesSystemFrame = false { didSet { updateBorder() } }
-    /// Border off in Settings: no hairline at all.
-    var showsBorder = true { didSet { updateBorder() } }
-    var cornerRadius: CGFloat = CornerRadius.floating { didSet { layer?.cornerRadius = cornerRadius } }
     /// Close, size, lock and the drag handle, shown while the pointer is on
-    /// the pin. Inside this view because the panel rebuilds its content view
-    /// when the look changes.
+    /// the pin.
     let controls = PinControlsView()
     private var tracking: NSTrackingArea?
 
-    var drawsHairline: Bool { showsBorder && !usesSystemFrame }
-
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true
-        layer?.cornerRadius = cornerRadius
-        layer?.masksToBounds = true
-        layer?.contentsGravity = .resize
-        layer?.borderWidth = 1
-        updateBorder()
         controls.frame = bounds
         controls.autoresizingMask = [.width, .height]
         addSubview(controls)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// A control, or the pin as a whole.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let place = superview.map { convert(point, from: $0) } ?? point
+        return controls.hitTest(place) ?? (bounds.contains(place) ? self : nil)
     }
 
     override func updateTrackingAreas() {
@@ -415,16 +488,8 @@ final class PinImageView: NSView {
         panel?.pointerChanged(inside: false)
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
     override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    private func updateBorder() {
-        layer?.borderWidth = drawsHairline ? 1 : 0
-        layer?.borderColor = NSColor.separatorColor.withAlphaComponent(isLocked ? 0.3 : 1).cgColor
-    }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeKey()
@@ -439,5 +504,37 @@ final class PinImageView: NSView {
     override func otherMouseDown(with event: NSEvent) {
         guard event.buttonNumber == 2, let panel else { return super.otherMouseDown(with: event) }
         MainActor.assumeIsolated { panel.pinDelegate?.pinClose(panel) }
+    }
+}
+
+/// The picture with rounded corners and, where the system draws no frame, a
+/// hairline border.
+final class PinImageView: NSView {
+    var image: NSImage? { didSet { layer?.contents = image } }
+    /// On macOS 26 the pin sits in a glass frame and draws no border itself.
+    var usesSystemFrame = false { didSet { updateBorder() } }
+    /// Border off in Settings: no hairline at all.
+    var showsBorder = true { didSet { updateBorder() } }
+    var cornerRadius: CGFloat = CornerRadius.floating { didSet { layer?.cornerRadius = cornerRadius } }
+
+    var drawsHairline: Bool { showsBorder && !usesSystemFrame }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = cornerRadius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.contentsGravity = .resize
+        layer?.borderWidth = 1
+        updateBorder()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private func updateBorder() {
+        layer?.borderWidth = drawsHairline ? 1 : 0
+        layer?.borderColor = NSColor.separatorColor.cgColor
     }
 }

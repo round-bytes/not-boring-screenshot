@@ -23,7 +23,7 @@ final class ScrollingInAppTests: InAppRecordingCase {
     }
 
     override func tearDown() async throws {
-        if env.scrollingFlow.panels.isOpen { env.scrollingFlow.start.cancel.onPress?() }
+        if env.scrollingFlow.panels.isOpen { env.scrollingFlow.start.cancel?.onPress?() }
         env.scrollingSession.cancel()
         try await super.tearDown()
     }

@@ -37,7 +37,7 @@ struct GeneralPane: View {
     @StateObject private var launchAtLogin = LaunchAtLogin()
 
     var body: some View {
-        Pane {
+        Pane(labelEdge: 264) {
             PaneRow(String(localized: .settingsGeneralStartup)) {
                 Toggle(String(localized: .settingsGeneralStartAtLogin), isOn: Binding(get: { launchAtLogin.isEnabled }, set: { launchAtLogin.set($0) }))
                 if let message = launchAtLogin.errorMessage {
@@ -46,27 +46,30 @@ struct GeneralPane: View {
             }
             PaneRow(String(localized: .settingsGeneralSounds)) {
                 Toggle(String(localized: .settingsGeneralPlaySounds), isOn: $settings.playSounds)
-            }
-            PaneRow(String(localized: .settingsGeneralShutterSound)) {
-                PanePopUp(selection: $settings.shutterSound, title: \.title) { [sound] chosen in
-                    sound?.play(chosen)
+                PaneSubrow(label: String(localized: .settingsGeneralShutterSound)) {
+                    PanePopUp(selection: $settings.shutterSound, title: \.title, width: 133) { [sound] chosen in
+                        sound?.play(chosen)
+                    }
+                    .disabled(!settings.playSounds)
                 }
-                .disabled(!settings.playSounds)
             }
             PaneRow(String(localized: .settingsMenuBar)) {
                 Toggle(String(localized: .settingsGeneralShowIcon), isOn: $settings.showMenuBarIcon)
             }
-            PaneGap()
+            PaneLine()
             PaneRow(String(localized: .settingsGeneralExportLocation)) {
-                ExportLocationPopUp(settings: settings)
+                ExportLocationPopUp(settings: settings).controlSize(.large)
             }
             PaneRow(String(localized: .settingsGeneralDesktopIcons)) {
                 Toggle(String(localized: .settingsGeneralHideWhileCapturing), isOn: $settings.hideDesktopIconsWhileCapturing)
             }
-            PaneGap()
+            PaneLine()
             PaneRow(String(localized: .settingsGeneralAfterCapture)) {
-                AfterCaptureTable(settings: settings, rows: AfterCaptureAction.rows(isCloudAvailable: isCloudAvailable))
+                PaneNote(String(localized: .settingsGeneralAfterCaptureNote)).frame(width: 200, alignment: .leading)
             }
+            AfterCaptureTable(settings: settings, rows: AfterCaptureAction.rows(isCloudAvailable: isCloudAvailable))
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, panePadding)
         }
         .onAppear { launchAtLogin.refresh() }
     }
@@ -78,47 +81,51 @@ struct AfterCaptureTable: View {
     @ObservedObject var settings: AppSettings
     let rows: [AfterCaptureAction]
 
-    private static let checkColumn: CGFloat = 80
+    private static let checkColumns: (screenshot: CGFloat, recording: CGFloat) = (82, 76)
+    private static let size = (width: CGFloat(340), header: CGFloat(28), row: CGFloat(26))
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text(String(localized: .settingsGeneralAction))
-                Spacer()
-                Text(String(localized: .settingsGeneralScreenshotColumn)).frame(width: Self.checkColumn)
-                Text(String(localized: .settingsGeneralRecordingColumn)).frame(width: Self.checkColumn)
+                Text(String(localized: .settingsGeneralScreenshotColumn)).frame(width: Self.checkColumns.screenshot)
+                rule
+                Text(String(localized: .settingsGeneralRecordingColumn)).frame(width: Self.checkColumns.recording)
+                rule
+                Text(String(localized: .settingsGeneralAction)).padding(.leading, 6)
+                Spacer(minLength: 0)
             }
-            .font(.callout.weight(.medium))
-            .foregroundStyle(.secondary)
-            .padding(.leading, 10)
-            .padding(.vertical, 5)
+            .font(.system(size: NSFont.smallSystemFontSize, weight: .medium))
+            .frame(height: Self.size.header)
             Divider()
             ForEach(Array(rows.enumerated()), id: \.element) { index, action in
                 HStack(spacing: 0) {
-                    Text(action.title)
-                    Spacer()
                     box(String(localized: .settingsGeneralActionScreenshots(action: action.title)), action.setting)
+                        .frame(width: Self.checkColumns.screenshot)
                     box(String(localized: .settingsGeneralActionRecordings(action: action.title)), action.recordingSetting)
+                        .frame(width: Self.checkColumns.recording)
+                    Text(action.title).font(.callout).padding(.leading, 6)
+                    Spacer(minLength: 0)
                 }
-                .padding(.leading, 10)
-                .padding(.vertical, 4)
-                .background(index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.04))
+                .frame(height: Self.size.row)
+                .background(index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.05))
             }
         }
-        .frame(width: 372)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+        .frame(width: Self.size.width)
+        .overlay(Rectangle().strokeBorder(Color(nsColor: .separatorColor)))
     }
 
-    /// Empty where there is nothing to choose.
+    /// Between two headings.
+    private var rule: some View {
+        Divider().frame(height: 16)
+    }
+
+    /// A dash where there is nothing to choose.
     @ViewBuilder private func box(_ name: String, _ setting: ReferenceWritableKeyPath<AppSettings, Bool>?) -> some View {
         if let setting {
             Toggle(name, isOn: Binding(get: { settings[keyPath: setting] }, set: { settings[keyPath: setting] = $0 }))
                 .labelsHidden()
-                .frame(width: Self.checkColumn)
         } else {
-            Color.clear.frame(width: Self.checkColumn, height: 0)
+            Text(verbatim: "–").foregroundStyle(.secondary).accessibilityHidden(true)
         }
     }
 }
@@ -145,8 +152,14 @@ struct ExportLocationPopUp: View {
                 return options.compactMap(\.value).first { $0.standardizedFileURL == current }
             },
             set: { url in if let url { settings.saveFolder = url } }),
-                  options: options,
+                  options: options, width: paneControlWidth, image: { $0.map(Self.icon) },
                   onPick: { url in if url == nil { chooseOther() } })
+    }
+
+    private static func icon(of folder: URL) -> NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: folder.path)
+        icon.size = NSSize(width: 16, height: 16)
+        return icon
     }
 
     private func chooseOther() {

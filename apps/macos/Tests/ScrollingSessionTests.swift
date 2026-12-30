@@ -75,17 +75,28 @@ final class ScrollingSessionTests: XCTestCase {
         _ = try await capture.value
     }
 
-    func testOnlyTheNewestWaitingFrameIsKept() async throws {
+    /// While one is being placed the page goes on moving. Placing only the
+    /// newest afterwards would skip too far to line up again.
+    func testFramesThatWaitAreAllPlacedInOrder() async throws {
         stitcher.gate = DispatchSemaphore(value: 0)
         let capture = try await begin()
         sources.frames.onVideo?(try frame(.warm))
         await eventually("no push") { stitcher.pushes.count == 1 }
-        for tone in [TestMedia.Tone.grey, .grey, .grey, .cool] { sources.frames.onVideo?(try frame(tone)) }
-        stitcher.gate?.signal()
-        stitcher.gate?.signal()
+        for tone in [TestMedia.Tone.grey, .cool, .warm] { sources.frames.onVideo?(try frame(tone)) }
+        for _ in 0..<4 { stitcher.gate?.signal() }
         session.done()
         _ = try await capture.value
-        XCTAssertEqual(stitcher.pushes.map { $0[0] }, [40, 190])
+        XCTAssertEqual(stitcher.pushes.map { $0[0] }, [40, 120, 190, 40])
+    }
+
+    /// Frames are megabytes each, so only so many wait. Past that every other
+    /// one goes, the oldest and the newest stay.
+    func testWaitingFramesAreThinnedOutPastTheLimit() {
+        XCTAssertEqual(FramePump.thinned([1, 2, 3, 4, 5, 6], limit: 5), [1, 3, 5, 6])
+        XCTAssertEqual(FramePump.thinned([1, 2, 3, 4, 5], limit: 4), [1, 3, 5])
+        XCTAssertEqual(FramePump.thinned([1, 2], limit: 4), [1, 2])
+        XCTAssertEqual(FramePump.limit(width: 2200, height: 1520), 30)
+        XCTAssertEqual(FramePump.limit(width: 8000, height: 8000), 2)
     }
 
     func testIncompleteFramesAndOnesOfAnotherSizeAreSkipped() async throws {
@@ -432,6 +443,16 @@ final class ScrollingSessionTests: XCTestCase {
 
 /// The piece of a display that is captured, pixel for pixel.
 final class ScrollingSourceTests: XCTestCase {
+    /// A frame of the screen is millions of bytes, thirty times a second. One
+    /// of the wrong size is refused at once, so the time is that of handing it
+    /// to the stitcher.
+    func testAFrameIsHandedToTheStitcherQuickly() throws {
+        let stitcher = try StitcherHandle(width: 64, height: 64, maxLength: 1000)
+        let frame = Data(count: 2880 * 1800 * 4), clock = ContinuousClock()
+        let took = try clock.measure { XCTAssertThrowsError(try stitcher.push(bgra: frame)) }
+        XCTAssertLessThan(took, .milliseconds(30))
+    }
+
     private let screen = CGRect(x: 100, y: 0, width: 1440, height: 900)
 
     func testThePieceIsWholePixelsOfTheDisplay() {
@@ -455,7 +476,7 @@ final class ScrollingSourceTests: XCTestCase {
         XCTAssertFalse(configuration.capturesAudio)
         XCTAssertEqual(configuration.pixelFormat, kCVPixelFormatType_32BGRA)
         XCTAssertEqual(configuration.colorSpaceName as String, CGColorSpace.displayP3 as String)
-        XCTAssertEqual(configuration.minimumFrameInterval, CMTime(value: 1, timescale: 30))
+        XCTAssertEqual(configuration.minimumFrameInterval, CMTime(value: 1, timescale: 60))
         XCTAssertEqual(configuration.queueDepth, 3)
     }
 

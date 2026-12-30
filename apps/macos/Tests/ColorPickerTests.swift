@@ -38,7 +38,7 @@ final class ColorPickerTests: XCTestCase {
     }
 
     func testDraggingChoosesOnceWhenTheButtonIsReleased() {
-        let picker = ColorPickerView(current: EditorPalette.presets[0].ffi, store: nil)
+        let picker = ColorPickerView(current: EditorPalette.presets[1].ffi, store: nil)
         var chosen: [FfiColor] = []
         picker.onChoose = { chosen.append($0) }
         picker.hueBar.move(to: CGPoint(x: picker.hueBar.bounds.width / 3, y: 0))
@@ -104,8 +104,8 @@ extension ColorPickerTests {
         guard let folder = ProcessInfo.processInfo.environment["NBS_SNAPSHOT_DIR"] else { return }
         let kept = Kept()
         kept.favoriteColors = ["#336699", "#17B5C480"]
-        let picker = ColorPickerView(current: EditorPalette.presets[5].ffi, store: kept)
-        let palette = ColorPaletteView(current: EditorPalette.presets[5].ffi, showsNames: false)
+        let picker = ColorPickerView(current: EditorPalette.presets[6].ffi, store: kept)
+        let palette = ColorPaletteView(current: EditorPalette.presets[6].ffi, showsNames: false)
         palette.frame.size = palette.fittingSize
         for (name, view) in [("picker", picker as NSView), ("strip", palette as NSView)] {
             view.appearance = NSAppearance(named: .darkAqua)

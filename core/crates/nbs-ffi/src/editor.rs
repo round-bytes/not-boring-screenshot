@@ -136,6 +136,7 @@ pub enum ArrowStyle {
     Straight,
     Double,
     Curved,
+    Fancy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -356,6 +357,7 @@ impl From<FfiStyle> for Style {
                 ArrowStyle::Straight => CoreArrow::Straight,
                 ArrowStyle::Double => CoreArrow::Double,
                 ArrowStyle::Curved => CoreArrow::Curved,
+                ArrowStyle::Fancy => CoreArrow::Fancy,
             },
             counter_style: s.counter_style.into(),
             effect_strength: s.effect_strength,
@@ -389,6 +391,7 @@ impl From<Style> for FfiStyle {
                 CoreArrow::Straight => ArrowStyle::Straight,
                 CoreArrow::Double => ArrowStyle::Double,
                 CoreArrow::Curved => ArrowStyle::Curved,
+                CoreArrow::Fancy => ArrowStyle::Fancy,
             },
             counter_style: match s.counter_style {
                 CoreCounter::Numbers => CounterStyle::Numbers,
@@ -904,13 +907,24 @@ impl Editor {
         self.event(|s| s.step_tool_size(up))
     }
 
-    /// Makes the next counter placed begin a new run at 1, or cancels that.
-    pub fn set_counter_restart_next(&self, on: bool) {
-        let _ = self.with(|s| s.set_counter_restart_next(on));
+    /// The number the next counter placed gets.
+    pub fn next_counter_number(&self) -> u32 {
+        self.get(1, |s| s.next_counter_number())
     }
 
-    pub fn counter_restart_next(&self) -> bool {
-        self.get(false, |s| s.counter_restart_next())
+    /// The next counter placed starts a new run at `number` (1...9999).
+    pub fn set_next_counter_number(&self, number: u32) {
+        let _ = self.with(|s| s.set_next_counter_number(number));
+    }
+
+    /// Whether the pencil and highlighter draw over what is already drawn
+    /// (the default); off, they pick it up as the other tools do.
+    pub fn draws_over(&self) -> bool {
+        self.get(true, |s| s.draws_over())
+    }
+
+    pub fn set_draws_over(&self, on: bool) {
+        self.get((), |s| s.set_draws_over(on))
     }
 
     /// The shape the Spotlight tool draws.
@@ -940,6 +954,12 @@ impl Editor {
     /// The tool that draws the selected annotation's kind.
     pub fn selection_tool(&self) -> Option<Tool> {
         self.get(None, |s| s.selection_tool().map(Into::into))
+    }
+
+    /// The tool whose options apply now: the selected drawing's in the Move
+    /// tool or when another tool picked it up, else the tool in use.
+    pub fn options_tool(&self) -> Option<Tool> {
+        self.get(None, |s| s.options_tool().map(Into::into))
     }
 
     pub fn redaction_style(&self) -> RedactionStyle {
@@ -1510,8 +1530,8 @@ pub fn background_from_json(json: String) -> Option<FfiBackground> {
     Background::from_json(&json).map(Into::into)
 }
 
-/// The background a capture gets the first time: gradient 3, padding 64,
-/// no inset, shadow 0.4, corners 12, centred, Auto.
+/// The background a capture gets the first time: gradient 3, padding 80,
+/// no inset, shadow 0.28, corners 16, centred, Auto.
 #[uniffi::export]
 pub fn default_background() -> FfiBackground {
     Background::default().into()
@@ -1527,6 +1547,12 @@ pub fn spotlight_default_strength() -> f32 {
 #[uniffi::export]
 pub fn stroke_widths() -> Vec<f32> {
     nbs_core::STROKE_WIDTHS.to_vec()
+}
+
+/// A counter's label size for each of `stroke_widths()`, in points.
+#[uniffi::export]
+pub fn counter_sizes() -> Vec<f32> {
+    nbs_core::document::COUNTER_SIZES.to_vec()
 }
 
 /// The font sizes a style may have, in points.

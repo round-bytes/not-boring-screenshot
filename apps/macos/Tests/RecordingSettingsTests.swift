@@ -34,7 +34,7 @@ final class RecordingSettingsTests: XCTestCase {
         XCTAssertEqual(VideoResolution.allCases.map(\.maxHeight), [nil, 2160, 1440, 1080, 720, 480])
         XCTAssertEqual(VideoResolution.allCases.map(\.title), ["Original", "2160p", "1440p", "1080p", "720p", "480p"])
         XCTAssertEqual(VideoFPS.allCases.map(\.framesPerSecond), [60, 50, 48, 30, 25, 24, 15, 10])
-        XCTAssertEqual(GIFSize.allCases.map(\.title), ["Original", "1200 × auto", "960 × auto", "800 × auto", "640 × auto", "500 × auto", "480 × auto", "320 × auto", "256 × auto", "200 × auto"])
+        XCTAssertEqual(GIFSize.allCases.map(\.title), ["Original", "1200 × auto", "960 × auto", "800 × auto (default)", "640 × auto", "500 × auto", "480 × auto", "320 × auto", "256 × auto", "200 × auto"])
     }
 
     func testRecordingSettingsPersist() {

@@ -57,6 +57,12 @@ struct FileId {
     id: Option<String>,
 }
 
+/// Ids Drive has set aside for files to come.
+#[derive(Deserialize)]
+struct IdList {
+    ids: Vec<String>,
+}
+
 /// The answer to a folder lookup. An empty list may be left out altogether.
 #[derive(Deserialize)]
 struct FileList {
@@ -84,6 +90,10 @@ enum Step {
     Done(String),
     /// The session holds this many bytes.
     Next(u64),
+}
+
+fn file_link(id: &str) -> String {
+    format!("https://drive.google.com/file/d/{id}/view")
 }
 
 impl DriveClient {
@@ -123,7 +133,16 @@ impl DriveClient {
             return Err(CloudError::Cancelled);
         }
         let folder = self.ensure_folder(&cancel)?;
-        let session = self.start_session(&request, &folder, total)?;
+        // Drive names a file when it is complete, unless it was given a name of its own before.
+        let early = if progress.wants_link() {
+            self.reserve_id()
+        } else {
+            None
+        };
+        let session = self.start_session(&request, &folder, early.as_deref(), total)?;
+        if let Some(id) = &early {
+            progress.on_link(file_link(id));
+        }
         let reporter = Arc::new(Reporter::new(progress, total));
         let id = match self.send_chunks(&session, &request.path, total, &reporter, &cancel) {
             Ok(id) => id,
@@ -150,7 +169,7 @@ impl DriveClient {
         };
         reporter.finish();
         Ok(UploadResult {
-            link: format!("https://drive.google.com/file/d/{id}/view"),
+            link: file_link(&id),
             remote_id: id,
             is_public,
         })
@@ -253,16 +272,49 @@ impl DriveClient {
         created.id.ok_or_else(unexpected_response)
     }
 
+    /// An id for a file that does not exist yet; `None` when Drive gives none, and the link is
+    /// then known at the end, as usual.
+    fn reserve_id(&self) -> Option<String> {
+        let url = format!(
+            "{}/files/generateIds?count=1&space=drive&type=files",
+            self.config.endpoints.api
+        );
+        let response = self
+            .send(|token| {
+                Ok(self
+                    .http
+                    .get(&url)
+                    .timeout(self.request_timeout)
+                    .bearer_auth(token))
+            })
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let list: IdList = response.json().ok()?;
+        // It becomes part of an address on the clipboard.
+        list.ids.into_iter().next().filter(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
+    }
+
     /// Opens a resumable session and returns its address.
     fn start_session(
         &self,
         request: &UploadRequest,
         folder: &str,
+        id: Option<&str>,
         total: u64,
     ) -> Result<String, CloudError> {
         let upload = &self.config.endpoints.upload;
         let url = format!("{upload}/files?uploadType=resumable");
-        let metadata = serde_json::json!({ "name": request.name, "parents": [folder] });
+        let mut metadata = serde_json::json!({ "name": request.name, "parents": [folder] });
+        if let Some(id) = id {
+            metadata["id"] = id.into();
+        }
         let response = self.send(|token| {
             Ok(self
                 .http

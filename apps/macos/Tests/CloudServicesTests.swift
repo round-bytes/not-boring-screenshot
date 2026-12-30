@@ -123,11 +123,6 @@ final class CloudServicesTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// What the core stores for a connection: the token and the address it was issued for.
-    private func connection(for origin: String) -> String {
-        #"{"origin":"\#(origin)","token":"t0ken"}"#
-    }
-
     /// What the core stores for a Google sign-in: the refresh token and the client ID it was issued for.
     private func googleSignIn(for clientID: String) -> String {
         #"{"client_id":"\#(clientID)","refresh_token":"r"}"#
@@ -166,7 +161,6 @@ final class CloudServicesTests: XCTestCase {
 
     func testDriveIsNotConfiguredWithoutAClientID() async throws {
         let drive = makeDrive()
-        XCTAssertEqual(drive.kind, .googleDrive)
         var configured = await drive.isConfigured()
         var ready = await drive.isReady()
         XCTAssertFalse(configured); XCTAssertFalse(ready)
@@ -393,89 +387,6 @@ final class CloudServicesTests: XCTestCase {
         }
     }
 
-    // MARK: Not Boring Cloud
-
-    func testCloudIsNotConfiguredForAnUnusableAddress() async throws {
-        try secrets.set(key: "cloud.token", value: connection(for: "http://example.com"))
-        for address in ["", "http://example.com", "ftp://x"] {
-            settings.cloudServerURL = address
-            let cloud = CloudService(settings: settings, secrets: secrets)
-            XCTAssertEqual(cloud.kind, .notBoringCloud)
-            let configured = await cloud.isConfigured()
-            let ready = await cloud.isReady()
-            XCTAssertFalse(configured, address); XCTAssertFalse(ready, address)
-            await assertUploadIsNotConfigured(cloud, address)
-            await assertThrows(.NotConfigured, address) { try await cloud.connect(token: "t0ken") }
-            let instance = await cloud.instance()
-            XCTAssertNil(instance, address)
-        }
-    }
-
-    func testCloudIsReadyOnlyWithAUsableAddressAndATokenStoredForThatAddress() async throws {
-        settings.cloudServerURL = "https://cloud.example.com"
-        let cloud = CloudService(settings: settings, secrets: secrets)
-        var configured = await cloud.isConfigured()
-        var ready = await cloud.isReady()
-        XCTAssertTrue(configured); XCTAssertFalse(ready)
-        try secrets.set(key: "cloud.token", value: connection(for: "https://other.example.com"))
-        ready = await cloud.isReady()
-        XCTAssertFalse(ready, "a token for another address does not count")
-        try secrets.set(key: "cloud.token", value: connection(for: "https://cloud.example.com"))
-        ready = await cloud.isReady()
-        XCTAssertTrue(ready)
-        settings.cloudServerURL = "https://other.example.com"
-        cloud.reloadConfiguration()
-        configured = await cloud.isConfigured()
-        ready = await cloud.isReady()
-        XCTAssertTrue(configured); XCTAssertFalse(ready)
-    }
-
-    func testCloudReadsNothingUntilItIsFirstNeeded() async {
-        settings.cloudServerURL = "https://cloud.example.com"
-        let store = GatedSecretStore()
-        let cloud = CloudService(settings: settings, secrets: store)
-        cloud.reloadConfiguration()
-        _ = await cloud.isConfigured()
-        XCTAssertEqual(store.reads, 0, "setting up or building the client read the store")
-        let ready = await cloud.isReady()
-        XCTAssertFalse(ready)
-        XCTAssertEqual(store.reads, 1)
-        XCTAssertEqual(store.readsOnTheCallersThread, 0)
-    }
-
-    func testCloudNeverWaitsForTheStoreOnTheCallersThread() async throws {
-        settings.cloudServerURL = "https://cloud.example.com"
-        let store = GatedSecretStore()
-        try store.set(key: "cloud.token", value: connection(for: "https://cloud.example.com"))
-        let held = expectation(description: "a read is held")
-        held.assertForOverFulfill = false
-        store.onHeld = { held.fulfill() }
-        store.close()
-        addTeardownBlock { store.open() }
-
-        let cloud = CloudService(settings: settings, secrets: store)
-        let first = Task { await cloud.isReady() }
-        await fulfillment(of: [held], timeout: 10)
-        cloud.reloadConfiguration()
-        CloudService(settings: settings, secrets: store).reloadConfiguration()
-        let second = Task { await cloud.isReady() }
-        XCTAssertEqual(store.readsOnTheCallersThread, 0)
-
-        store.open()
-        let firstAnswer = await first.value
-        let secondAnswer = await second.value
-        XCTAssertTrue(firstAnswer); XCTAssertTrue(secondAnswer)
-        XCTAssertEqual(store.readsOnTheCallersThread, 0)
-        XCTAssertEqual(store.readsHeldTooLong, 0)
-    }
-
-    func testCancellingTheTaskRaisesTheCloudUploadsCancelToken() async throws {
-        settings.cloudServerURL = "http://127.0.0.1:9"
-        let store = GatedSecretStore()
-        try store.set(key: "cloud.token", value: connection(for: "http://127.0.0.1:9"))
-        try await assertCancellingRaisesTheToken(CloudService(settings: settings, secrets: store), store)
-    }
-
     /// A store whose every write fails with `error`.
     private final class FailingSecretStore: SecretStore, @unchecked Sendable {
         private let error: Error
@@ -488,16 +399,16 @@ final class CloudServicesTests: XCTestCase {
     private struct OtherError: Error {}
 
     func testAStoreFailureReachesTheCallerAsAStoreError() async {
-        settings.cloudServerURL = "https://cloud.example.com"
-        // Disconnecting only deletes from the store, so nothing is sent.
+        settings.googleClientID = clientID
+        // Signing out only deletes from the store, so nothing is sent.
         let failures: [(Error, String)] = [
             (SecretStoreError.Failed(message: "keychain status -25308"), "keychain status -25308"),
             // Any other error crosses as its description, instead of stopping the app.
             (OtherError(), String(describing: OtherError())),
         ]
         for (thrown, message) in failures {
-            let cloud = CloudService(settings: settings, secrets: FailingSecretStore(thrown))
-            await assertThrows(.Store(message)) { try await cloud.disconnect() }
+            let drive = makeDrive(FailingSecretStore(thrown))
+            await assertThrows(.Store(message)) { try await drive.disconnect() }
         }
     }
 

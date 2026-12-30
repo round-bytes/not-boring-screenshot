@@ -94,7 +94,7 @@ final class RecordedCaptureTests: XCTestCase {
         for media in [MediaType.video, .gif] {
             let view = card(media, duration: 3, delegate: calls)
             // ⌘E and the corner button cut a video; a GIF has neither.
-            XCTAssertEqual(view.allButtons.compactMap(\.toolTip), ["Copy (⌘C)", "Save (⌘S)", "Close (⌘W)"] + (media == .video ? ["Trim (⌘E)"] : []))
+            XCTAssertEqual(view.allButtons.compactMap(\.toolTip), ["Copy (⌘C)", "Save (⌘S)", "Close (⌘W)"] + (media == .video ? ["Trim (⌘E)"] : []) + ["Preview (Space)"])
             XCTAssertEqual(view.performKeyEquivalent(with: keyEvent("e", .command)), media == .video)
         }
         XCTAssertEqual(calls.calls, ["trim"])
@@ -107,6 +107,71 @@ final class RecordedCaptureTests: XCTestCase {
         let titles = controller.thumbnailMenu(movie.id).items.map(\.title)
         XCTAssertEqual(titles, ["Copy", "Save", "Save As…", "", "Trim…", "", "Delete", "Close", "Close All"], "no Upload without a cloud")
         XCTAssertFalse(controller.makeThumbnail(for: movie, size: OverlayLayout.cardSize).showsUpload)
+    }
+
+    /// The eye at the top right, the scissors at the bottom left, where the
+    /// length is until the pointer comes.
+    func testARecordingsCardHasPreviewAndTrimInTheirCorners() throws {
+        let calls = RecordingThumbnailDelegate(), view = card(.video, duration: 65, delegate: calls)
+        let inset = ThumbnailView.cornerInset, side = ThumbnailView.cornerButtonSize
+        func frame(_ tip: String) throws -> CGRect {
+            let button = try XCTUnwrap(view.allButtons.first { $0.toolTip == tip })
+            return button.convert(button.bounds, to: view)
+        }
+        XCTAssertEqual(try frame("Preview (Space)"), CGRect(x: view.bounds.maxX - inset - side, y: view.bounds.maxY - inset - side, width: side, height: side))
+        XCTAssertEqual(try frame("Trim (⌘E)"), CGRect(x: inset, y: inset, width: side, height: side))
+        XCTAssertEqual(view.badgeOpacity, 1)
+        view.showHoverForSnapshot(true)
+        XCTAssertEqual(view.badgeOpacity, 0, "the buttons are there now")
+        view.allButtons.first { $0.toolTip == "Preview (Space)" }?.performClick(nil)
+        XCTAssertEqual(calls.calls, ["preview"])
+    }
+
+    /// Space belongs to the card only while the pointer is on it, and the
+    /// preview goes with the pointer.
+    func testSpacePreviewsTheCardUnderThePointer() throws {
+        let controller = makeController(hooks: FakeHooks(isCloudAvailable: false)), keys = FakeChordRegistrar()
+        controller.previewKey = keys
+        defer { controller.closeAll() }
+        let movie = try recording(), other = try recording()
+        controller.present(movie)
+        controller.present(other)
+        XCTAssertTrue(keys.registered.isEmpty, "typing elsewhere is left alone")
+
+        controller.thumbnailHoverChanged(movie.id, isInside: true)
+        XCTAssertEqual(keys.registered.map(\.keyCode), [49])
+        keys.registered.first?.action()
+        XCTAssertEqual(controller.preview.captureID, movie.id)
+        keys.registered.first?.action()
+        XCTAssertNil(controller.preview.captureID, "Space again closes it")
+
+        controller.thumbnailPreview(movie.id)
+        controller.thumbnailHoverChanged(movie.id, isInside: false)
+        XCTAssertNil(controller.preview.captureID, "it goes with the pointer")
+        XCTAssertTrue(keys.registered.isEmpty)
+
+        // A card that goes from under the pointer never says so.
+        controller.thumbnailHoverChanged(other.id, isInside: true)
+        controller.thumbnailPreview(other.id)
+        controller.close(id: other.id)
+        XCTAssertNil(controller.preview.captureID)
+        XCTAssertTrue(keys.registered.isEmpty, "closed")
+        controller.thumbnailHoverChanged(movie.id, isInside: true)
+        controller.toggleVisibility()
+        XCTAssertTrue(keys.registered.isEmpty, "hidden")
+    }
+
+    func testThePreviewStaysOnTheScreenBesideTheCard() {
+        let screen = CGRect(x: 0, y: 0, width: 1470, height: 920), card = CGRect(x: 20, y: 20, width: 240, height: 150)
+        func frame(_ size: CGSize, scale: CGFloat = 2, side: OverlaySide = .left, card: CGRect = card) -> CGRect {
+            OverlayLayout.previewFrame(pointSize: size, pixelSize: CGSize(width: size.width * scale, height: size.height * scale),
+                                       beside: card, visibleFrame: screen, side: side)
+        }
+        XCTAssertEqual(frame(CGSize(width: 1000, height: 1000)), CGRect(x: 270, y: 10, width: 644, height: 644))
+        XCTAssertEqual(frame(CGSize(width: 100, height: 50)).size, CGSize(width: 200, height: 100), "not past its own pixels")
+        let right = CGRect(x: 1210, y: 20, width: 240, height: 150)
+        XCTAssertEqual(frame(CGSize(width: 600, height: 300), scale: 1, side: .right, card: right).maxX, right.minX - OverlayLayout.spacing)
+        XCTAssertTrue(screen.contains(frame(CGSize(width: 9000, height: 300))))
     }
 
     /// A video's card and a finished GIF's card upload as a screenshot's
@@ -180,6 +245,17 @@ final class RecordedCaptureTests: XCTestCase {
         XCTAssertEqual(hooks.uploads, 1)
     }
 
+    func testARecordingsCardSaysHowLargeItsFileIs() throws {
+        let controller = makeController(hooks: FakeHooks(isCloudAvailable: false))
+        defer { controller.closeAll() }
+        let movie = try recording(), bytes = Int64(try XCTUnwrap(movie.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize))
+        controller.present(movie)
+        let card = try XCTUnwrap(controller.panels[movie.id]?.thumbnail)
+        XCTAssertEqual(card.badgeSizeText, ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+        controller.setStatus(.making(0.3), for: movie.id)
+        XCTAssertNil(card.badgeSizeText, "the GIF is not there yet")
+    }
+
     func testDoubleClickOpensARecordingInItsApp() throws {
         let controller = makeController(hooks: FakeHooks(isCloudAvailable: false))
         defer { controller.closeAll() }
@@ -204,8 +280,10 @@ final class RecordedCaptureTests: XCTestCase {
         XCTAssertEqual(card(.video, duration: 65).badgeText, "1:05")
         XCTAssertEqual(card(.gif, duration: 65).badgeText, "GIF")
         XCTAssertNil(card(.image, duration: nil).badgeText)
-        XCTAssertEqual(MediaBadge(media: .video, duration: 0.2)?.text, "0:01", "never no time at all")
-        XCTAssertEqual(MediaBadge(media: .video, duration: nil)?.text, "", "a play symbol alone")
+        XCTAssertEqual(card(.video, duration: 38.6).badgeText, "39s")
+        XCTAssertEqual(card(.video, duration: 0.2).badgeText, "1s", "never no time at all")
+        XCTAssertNil(card(.video, duration: 3).badgeSizeText)
+        XCTAssertEqual(MediaFooter(media: .video, duration: nil, fileSize: nil)?.text, "", "a camera alone")
         XCTAssertEqual([0, 59.9, 60, 3599, 3600, 3725].map(RecordingTime.text), ["0:00", "0:59", "1:00", "59:59", "1:00:00", "1:02:05"])
     }
 

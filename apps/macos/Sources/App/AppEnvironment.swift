@@ -18,21 +18,25 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// dead controls. The Cloud tab in Settings is always there. The app's
     /// entry point turns it on.
     let isCloudAvailable: Bool
-    /// Where uploads go; none in tests that do not hand some in. Making them
+    /// Where uploads go; none in tests that do not hand one in. Making it
     /// reads nothing from the Keychain and calls nothing in the core.
-    let uploadDestinations: UploadDestinations?
-    /// Settings › Cloud, over the same services as `uploadDestinations`; none
+    let uploadDestination: UploadDestination?
+    /// Settings › Cloud, over the same service as `uploadDestination`; none
     /// in tests that do not hand one in.
     let cloudSettings: CloudSettingsModel?
-    /// Runs the uploads: nil without destinations.
-    private(set) lazy var uploads: UploadCoordinator? = uploadDestinations.map { destinations in
-        UploadCoordinator(
-            destination: { [settings] in destinations[settings.uploadDestination] },
+    /// Runs the uploads: nil without a destination.
+    private(set) lazy var uploads: UploadCoordinator? = uploadDestination.map { destination in
+        let uploads = UploadCoordinator(
+            destination: destination,
             settings: settings, pasteboard: pasteboard,
             setStatus: { [weak self] status, id in self?.showUploadStatus(status, for: id) },
             showCloudSettings: { [weak self] in self?.showCloudSettings() },
             actions: actions, store: store,
             isBeingMade: { [weak self] id in self?.quickAccess.isMaking(id) ?? false })
+        uploads.onEarlyLink = { [weak self] in
+            self?.notices.show(Notice(title: String(localized: .noticeLinkCopied), detail: String(localized: .noticeLinkEarly), role: .upload))
+        }
+        return uploads
     }
     let store: CaptureStore
     /// Past captures, for the Capture History window.
@@ -56,7 +60,9 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     /// Readably named copies for dragging, and the converted file on the
     /// clipboard when the export format is not PNG.
     private(set) lazy var dragCopies = DragCopyJanitor(store: store)
-    private(set) lazy var actions = CaptureActions(settings: settings, pasteboard: pasteboard, savePanel: SystemSavePanel(settings: settings),
+    /// Another one in tests, set before anything is saved.
+    lazy var savePanel: SavePanelPresenting = SystemSavePanel(settings: settings)
+    private(set) lazy var actions = CaptureActions(settings: settings, pasteboard: pasteboard, savePanel: savePanel,
                                                    exportCopies: dragCopies, names: names)
     /// What each capture is called.
     private let names: CaptureNames
@@ -66,7 +72,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         names.prompt = prompt
         return prompt
     }()
-    private lazy var selection = SelectionOverlayController(settings: settings)
+    private lazy var selection: SelectionOverlayController = {
+        let controller = SelectionOverlayController(settings: settings)
+        controller.onChoosing = { [weak self] in self?.quickAccess.standAside($0) }
+        return controller
+    }()
     /// Replaceable before the first capture, for tests.
     lazy var errors: ErrorPresenting = AlertErrorPresenter()
     /// The Control copy-only variants. Replaceable before the shortcuts are
@@ -76,7 +86,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private(set) lazy var quickAccess: QuickAccessController = {
         let controller = QuickAccessController(settings: settings, actions: actions, hooks: self)
         controller.errors = errors
-        controller.notices = notices
+        controller.tips = AppDelegate.isRunningTests ? nil : QuickTips(defaults: settings.userDefaults)
         controller.dragCopies = dragCopies
         controller.onForgotten = { [weak self] id in self?.discardSessionIfUnused(id) }
         controller.onDeleted = { [weak self] id in
@@ -97,6 +107,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         controller.errors = errors
         controller.notices = notices
         controller.dragCopies = dragCopies
+        controller.extractText = { [weak self] in self?.extractText(from: $0) }
         controller.onUnpinned = { [weak self] id in self?.discardSessionIfUnused(id) }
         return controller
     }()
@@ -131,7 +142,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             namePrompt: namePrompt)
         coordinator.onCaptured = { [weak self] in self?.recordCapture($0, disposition: $1) }
         coordinator.onSaved = { [weak self] in self?.captureDidSave($0) }
-        coordinator.onUnseen = { [weak self] in Notice.went(savedTo: $0, copied: $1).map { self?.notices.show($0) } }
+        coordinator.frontWindow = CaptureSource.front
         return coordinator
     }()
 
@@ -152,13 +163,11 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         model: onboarding,
         onOpen: { [weak self] in self?.regularWindowDidOpen() },
         onClose: { [weak self] in self?.regularWindowDidClose() },
-        setUpCloud: { [weak self] kind in
-            self?.settings.uploadDestination = kind
-            self?.showCloudSettings()
-        }
+        setUpCloud: { [weak self] in self?.showCloudSettings() }
     )
     private lazy var historyWindow = HistoryWindowController(
-        history: history, isOff: { [settings] in settings.historyRetention == .never },
+        history: history, retention: { [settings] in settings.historyRetention },
+        setRetention: { [settings] in settings.historyRetention = $0 },
         perform: { [weak self] in self?.perform($0, on: $1) },
         openSettings: { [weak self] in self?.settingsWindow.show(tab: .advanced) })
     /// The app in front, when it is not this one; tests answer.
@@ -176,7 +185,8 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
                                  inputs: inputs, access: recordingAccess, notices: notices,
                                  tracker: AppDelegate.isRunningTests ? nil : SystemClicks(),
                                  focus: AppDelegate.isRunningTests ? nil : ShortcutsFocus(),
-                                 pointer: AppDelegate.isRunningTests ? nil : { NSEvent.mouseLocation })
+                                 pointer: AppDelegate.isRunningTests ? nil : { NSEvent.mouseLocation },
+                                 shapes: AppDelegate.isRunningTests ? nil : PointerShapes())
         flow.chooser.onOpenSettings = { [weak self] in self?.settingsWindow.show(tab: .recording) }
         return flow
     }()
@@ -187,12 +197,17 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     lazy var scrollingKeys = SessionKeys()
     /// What scrolls the page for the user. Replaceable like them.
     lazy var scrolls: ScrollSending = SystemScrolls()
+    private(set) lazy var scrollingGuide: ScrollingGuide = {
+        let guide = ScrollingGuide(defaults: settings.userDefaults)
+        guide.onStart = { [weak self] in self?.scrollingCapture() }
+        return guide
+    }()
     private(set) lazy var scrollingFlow: ScrollingFlow = {
         scrollingSession.onNotice = { [weak self] in
             self?.notices.show(Notice(title: String(localized: .noticeScrollingCapture), detail: $0, role: .captureScrolling, seconds: Notice.long, lines: 4))
         }
         return ScrollingFlow(session: scrollingSession, overlay: selection, shortcuts: scrollingShortcuts,
-                             autoScroll: AutoScrollSwitch(settings, permission: scrolls, notices: notices), scrolls: scrolls, keys: scrollingKeys, mayStart: { [weak self] in
+                             autoScroll: AutoScrollSwitch(settings, permission: scrolls, notices: notices), scrolls: scrolls, keys: scrollingKeys, guide: AppDelegate.isRunningTests ? nil : scrollingGuide, mayStart: { [weak self] in
             // One or the other: both follow the screen and hold keys.
             guard let self, recorder.state != .idle else { return true }
             refuse(String(localized: .noticeStopRecordingFirst))
@@ -226,7 +241,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     private var openingTrims: Set<UUID> = []
 
     init(settings: AppSettings = AppSettings(), permission: ScreenCapturePermission = SystemScreenCapturePermission(),
-         isCloudAvailable: Bool = false, uploadDestinations: UploadDestinations? = nil,
+         isCloudAvailable: Bool = false, uploadDestination: UploadDestination? = nil,
          cloudSettings: CloudSettingsModel? = nil, sound: SoundPlaying? = nil,
          inputs: RecordingInputs = .system, historyRoot: URL? = nil, captureRoot: URL = CaptureStore.defaultRoot) {
         self.inputs = inputs
@@ -234,7 +249,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         self.settings = settings
         self.permission = permission
         self.isCloudAvailable = isCloudAvailable
-        self.uploadDestinations = uploadDestinations
+        self.uploadDestination = uploadDestination
         self.cloudSettings = cloudSettings
         self.sound = sound ?? SoundPlayer()
         editorShortcuts = LocalShortcutStore(defaults: settings.userDefaults, isCloudAvailable: isCloudAvailable)
@@ -296,11 +311,12 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             (.selfTimer, "self-timer", { [weak self] in self?.startSelfTimer(trigger: $0) }),
         ]
         for name in KeyboardShortcuts.Name.captureNames {
-            guard let disposition = name.areaDisposition else { continue }
+            guard let after = name.areaAction else { continue }
             // Capture Area & Upload to Cloud exists only while uploads work.
             if name == .captureAreaUpload && !isCloudAvailable { continue }
             captures.append((name, name.rawValue, { [weak self] trigger in
-                self?.startCapture(.area, trigger: trigger, disposition: disposition)
+                guard let self else { return }
+                self.startCapture(.area, trigger: trigger, disposition: .shortcut(after, settings: self.settings))
             }))
         }
         for (name, label, action) in captures {
@@ -374,6 +390,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         }
         set {
             madeRecorder = newValue
+            newValue.frontWindow = CaptureSource.front
             newValue.onFinished = { [weak self] in self?.recordingFinished($0, for: $1) }
             newValue.onNotice = { [weak self] in
                 self?.notices.show(Notice(title: String(localized: .noticeScreenRecording), detail: $0, role: .record, seconds: Notice.long, lines: 4))
@@ -536,7 +553,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         let card = quickAccess.isHidden ? nil : quickAccess.restingFrames[capture.id]
         let screen = card.flatMap { card in NSScreen.screens.first { $0.frame.intersects(card) } }
             ?? NSScreen.screen(for: capture.displayID) ?? NSScreen.main
-        return OverlayLayout.promptFrame(size: size, beside: card, visibleFrame: screen?.visibleFrame ?? .zero, side: settings.overlaySide)
+        return OverlayLayout.promptFrame(size: size, beside: card, visibleFrame: screen.map(OverlayLayout.area) ?? .zero, side: settings.overlaySide)
     }
 
     /// The newest capture of this session whose file still exists, in its
@@ -837,8 +854,25 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
     func captureText(lineBreaks: Bool?) { Task { await coordinator.startText(lineBreaks: lineBreaks) } }
     func captureArea(then action: AfterCaptureAction) {
         guard action != .upload || isCloudAvailable else { return }
-        startCapture(.area, disposition: .only(action))
+        startCapture(.area, disposition: .shortcut(action, settings: settings))
     }
+
+    var recentUploads: [RecentUpload] { isCloudAvailable && settings.showRecentUploads ? settings.recentUploads : [] }
+
+    func copyLink(of upload: RecentUpload) {
+        pasteboard.clearContents()
+        pasteboard.setString(upload.link, forType: .string)
+        notices.show(Notice(title: String(localized: .noticeLinkCopied), detail: upload.name, role: .upload))
+    }
+
+    func openLink(of upload: RecentUpload) {
+        guard let url = URL(string: upload.link), url.scheme == "https" || url.scheme == "http" else { return beep() }
+        NSWorkspace.shared.open(url)
+    }
+
+    func clearRecentUploads() { settings.recentUploads = [] }
+
+    var canOpenFromClipboard: Bool { ImageImporter.hasImage(on: pasteboard) }
 
     func annotateFromClipboard() {
         do {
@@ -890,6 +924,14 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
 
     func recognizeText(_ image: CGImage, lineBreaks: Bool?) {
         textCapture.begin(image, lineBreaks: lineBreaks)
+    }
+
+    private func extractText(from capture: Capture) {
+        do {
+            recognizeText(try PosterFrame.image(for: capture.fileURL, media: capture.media), lineBreaks: nil)
+        } catch {
+            errors.show(String(localized: .errorCaptureUnusable(error: error.localizedDescription)))
+        }
     }
 
     /// A copy of the picture at `path` in the session folder, handed to `use`.
@@ -960,7 +1002,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         settingsWindow.show(tab: .about)
     }
 
-    /// Settings on the Cloud tab, where a destination is connected.
+    /// Settings on the Cloud tab, where Google Drive is connected.
     func showCloudSettings() {
         settingsWindow.show(tab: .cloud)
     }

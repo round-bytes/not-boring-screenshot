@@ -19,12 +19,12 @@ enum AllInOneMode: CaseIterable {
     var role: Icon.Role {
         switch self {
         case .area: .captureArea
-        case .fullscreen: .captureFullscreen
+        case .fullscreen: .modeFullscreen
         case .window: .captureWindow
-        case .scrolling: .captureScrolling
+        case .scrolling: .modeScrolling
         case .timer: .timer
-        case .ocr: .recognizeText
-        case .recording: .record
+        case .ocr: .modeText
+        case .recording: .camera
         }
     }
 

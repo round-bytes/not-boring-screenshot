@@ -146,14 +146,15 @@ final class ScrollingFlowTests: XCTestCase {
 
     func testTheButtonsDoWhatTheKeysDo() async throws {
         var task = await choose()
-        flow.start.cancel.performClick()
+        XCTAssertNil(flow.start.cancel, "Esc leaves")
+        overlay.cancel()
         var result = try await task.value
         XCTAssertNil(result); XCTAssertEqual(sources.requests.count, 0); assertAllGone("left")
 
         task = await choose()
         flow.start.action.performClick()
         await eventually("it never started") { session.state == .capturing }
-        try XCTUnwrap(stage.controls).cancel.performClick()
+        try XCTUnwrap(stage.controls?.cancel).performClick()
         result = try await task.value
         XCTAssertNil(result); assertAllGone("cancelled")
 
@@ -334,8 +335,8 @@ final class ScrollingFlowTests: XCTestCase {
             XCTAssertFalse(panel.canBecomeKey, "the app beneath keeps the keyboard")
             XCTAssertFalse(panel is AppearsInCaptures, "never in the picture")
         }
-        XCTAssertTrue(controls.action.body.worksWhileInactive); XCTAssertTrue(controls.cancel.body.worksWhileInactive)
-        XCTAssertEqual(stage.dims.map(\.hole), [half, half]); XCTAssertTrue(stage.dims.allSatisfy(\.isOutlined))
+        XCTAssertTrue(controls.action.body.worksWhileInactive); XCTAssertEqual(controls.cancel?.body.worksWhileInactive, true)
+        XCTAssertEqual(stage.dims.map(\.hole), [half, half])
         XCTAssertFalse(controls.frame.intersects(half))
         session.cancel()
         _ = try await task.value
@@ -346,10 +347,11 @@ final class ScrollingFlowTests: XCTestCase {
         let task = await start()
         let controls = try XCTUnwrap(stage.controls), size = controls.frame.size
         XCTAssertEqual(controls.text, "Scroll slowly. Press Done when you reach the end."); XCTAssertEqual(controls.lengthText, "")
+        XCTAssertFalse(controls.saysSomething, "the buttons are enough")
         try await scroll(.appended(added: 1240))
         XCTAssertEqual(controls.lengthText, "\(1240.formatted()) px")
         try await scroll(.full)
-        XCTAssertEqual(controls.text, "This is the longest capture the app can keep.")
+        XCTAssertEqual(controls.text, "This is the longest capture the app can keep."); XCTAssertTrue(controls.saysSomething)
         XCTAssertEqual(controls.frame.size, size, "it stays as large as it is")
         session.cancel()
         _ = try await task.value
@@ -391,7 +393,7 @@ final class ScrollingFlowTests: XCTestCase {
         stitcher.direction = .vertical
         try await scroll(.appended(added: 40))
         await eventually("no preview") { stage.preview != nil }
-        XCTAssertEqual(try XCTUnwrap(stage.preview).frame.minX, half.maxX + 12)
+        XCTAssertEqual(try XCTUnwrap(stage.preview).frame.minX, half.maxX + 10)
         session.cancel()
         _ = try await task.value
         XCTAssertNil(stage.preview)
@@ -403,7 +405,6 @@ final class ScrollingFlowTests: XCTestCase {
         screens[0] = StageScreen(id: 1, frame: screen.offsetBy(dx: 0, dy: 300), visibleFrame: CGRect(x: 0, y: 370, width: 1440, height: 805))
         NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
         XCTAssertEqual(stage.dims.map(\.hole), Array(repeating: half.offsetBy(dx: 0, dy: 300), count: 2))
-        XCTAssertTrue(stage.dims.allSatisfy(\.isOutlined))
         XCTAssertEqual(stage.controls?.frame, frame.offsetBy(dx: 0, dy: 300))
         session.cancel()
         _ = try await task.value
@@ -519,20 +520,25 @@ final class ScrollingFlowTests: XCTestCase {
         _ = try await another.value
     }
 
-    /// The panel gets wider for a long key, so that nothing is over the switch.
-    func testTheSwitchHasItsPlaceBesideTheButtons() {
-        defer { Glass.usesSystemMaterials = true }
-        for isGlass in [true, false] {
-            Glass.usesSystemMaterials = isGlass
-            let panel = ScrollingPanel.start(), toggle = panel.autoScroll!
-            for key in [nil, "↩", "⌃⌥⇧⌘F12", "↩"] {
-                panel.key = key
-                XCTAssertGreaterThanOrEqual(panel.cancel.frame.minX, toggle.frame.maxX, key ?? "none")
-                XCTAssertEqual(panel.action.frame.maxX, panel.frame.width - ScrollingPanel.inset, key ?? "none")
-                XCTAssertLessThanOrEqual(panel.textWidth, panel.frame.width - 2 * ScrollingPanel.inset)
-            }
-        }
+    /// Start Capture is under the middle of the area, the switch beside it.
+    func testTheSwitchHasItsPlaceBesideTheButton() {
+        let panel = ScrollingPanel.start(), toggle = panel.autoScroll!
+        XCTAssertEqual(panel.action.frame.midX, panel.frame.width / 2, accuracy: 1)
+        XCTAssertEqual(toggle.frame.minX - panel.action.frame.maxX, ChromeDrawing.floatingPillSpacing); XCTAssertLessThanOrEqual(toggle.frame.maxX, panel.frame.width)
+        XCTAssertEqual(panel.frame.height, 32); XCTAssertFalse(panel.saysSomething)
         XCTAssertNil(ScrollingPanel.controls().autoScroll)
+    }
+
+    /// Cancel and Done, in the middle, stay where they are when a line shows.
+    func testTheButtonsStayWhenThereIsSomethingToSay() throws {
+        let panel = ScrollingPanel.controls(), cancel = try XCTUnwrap(panel.cancel), before = [cancel.frame, panel.action.frame, panel.frame]
+        XCTAssertEqual(before[1].minX - before[0].maxX, ChromeDrawing.floatingPillSpacing)
+        XCTAssertEqual((before[0].minX + before[1].maxX) / 2, panel.frame.width / 2, accuracy: 1)
+        XCTAssertEqual(before[1].maxY, panel.frame.height, "at the top, next to the area")
+        panel.text = ScrollingHint.lost.line
+        XCTAssertTrue(panel.saysSomething); XCTAssertEqual([cancel.frame, panel.action.frame, panel.frame], before)
+        panel.text = ScrollingHint.scroll.line
+        XCTAssertFalse(panel.saysSomething)
     }
 
     // MARK: Auto-Scroll
@@ -642,7 +648,7 @@ final class ScrollingFlowTests: XCTestCase {
         time.pass(2)
         XCTAssertEqual(flow.scroller.state, .scrolling)
         try await scroll(.ambiguous)
-        XCTAssertEqual(flow.scroller.state, .off); XCTAssertEqual(stage.controls?.text, "Can't line this part up. Pause any video, or press Done.")
+        XCTAssertEqual(flow.scroller.state, .off); XCTAssertEqual(stage.controls?.text, "Can't line this up. Scroll back, pause any video, or press Done.")
         session.cancel()
         _ = try await task.value
     }
@@ -698,17 +704,23 @@ final class ScrollingLayoutTests: XCTestCase {
     func testPreviewGoesRightThenLeftThenInside() {
         let tall = CGSize(width: 200, height: 640)
         let area = CGRect(x: 400, y: 300, width: 600, height: 400)
-        XCTAssertEqual(place(tall, .vertical, beside: area), CGRect(x: 1012, y: 300, width: 125, height: 400), "as tall as the area, its top beside the area's")
-        XCTAssertEqual(place(tall, .vertical, beside: area.offsetBy(dx: 300, dy: 0)), CGRect(x: 563, y: 300, width: 125, height: 400), "left")
-        XCTAssertEqual(place(tall, .vertical, beside: CGRect(x: 0, y: 0, width: 1440, height: 900)), CGRect(x: 1268, y: 351, width: 160, height: 512),
+        XCTAssertEqual(place(tall, .vertical, beside: area), CGRect(x: 1010, y: 300, width: 180, height: 575), "from the area's foot to the top of the screen")
+        XCTAssertEqual(place(tall, .vertical, beside: area.offsetBy(dx: 300, dy: 0)), CGRect(x: 510, y: 300, width: 180, height: 575), "left")
+        XCTAssertEqual(place(tall, .vertical, beside: CGRect(x: 0, y: 0, width: 1440, height: 900)), CGRect(x: 1270, y: 353, width: 160, height: 512),
                        "inside, on the part of the screen that is free")
     }
 
-    func testItIsAtMost160WideAndNoWiderThanTheArea() {
+    func testItIsAtMost300WideAndNoWiderThanTheArea() {
         let area = CGRect(x: 400, y: 300, width: 600, height: 400)
-        XCTAssertEqual(place(CGSize(width: 640, height: 600), .vertical, beside: area).size, CGSize(width: 160, height: 150))
-        XCTAssertEqual(place(CGSize(width: 640, height: 600), .vertical, beside: area).maxY, area.maxY)
+        XCTAssertEqual(place(CGSize(width: 640, height: 600), .vertical, beside: area), CGRect(x: 1010, y: 300, width: 300, height: 281))
+        XCTAssertEqual(place(CGSize(width: 640, height: 600), .vertical, beside: CGRect(x: 288, y: 300, width: 864, height: 400)).width, 278, "as wide as there is room")
         XCTAssertEqual(place(CGSize(width: 100, height: 200), .vertical, beside: CGRect(x: 400, y: 300, width: 80, height: 400)).width, 80)
+    }
+
+    /// Buttons above a low area are wider than it is.
+    func testPreviewIsBesideButtonsAboveTheArea() {
+        let area = CGRect(x: 600, y: 72, width: 100, height: 200), controls = CGRect(x: 500, y: 290, width: 300, height: 70)
+        XCTAssertFalse(place(CGSize(width: 200, height: 4000), .vertical, beside: area, avoiding: controls).intersects(controls))
     }
 
     /// It gets narrower as the capture gets longer: that alone moves it
@@ -717,7 +729,7 @@ final class ScrollingLayoutTests: XCTestCase {
         let area = CGRect(x: 500, y: 300, width: 800, height: 400)
         for height in stride(from: CGFloat(450), to: 9000, by: 350) {
             let frame = place(CGSize(width: 800, height: height), .vertical, beside: area)
-            XCTAssertEqual(frame.maxX, area.minX - 12, "\(height)"); XCTAssertGreaterThanOrEqual(frame.width, 1)
+            XCTAssertEqual(frame.maxX, area.minX - 10, "\(height)"); XCTAssertEqual(frame.minY, area.minY); XCTAssertGreaterThanOrEqual(frame.width, 1)
         }
     }
 
@@ -749,13 +761,12 @@ final class ScrollingLayoutTests: XCTestCase {
     }
 }
 
-/// The dimming with a line round the area.
+/// The dimming round the area.
 @MainActor
-final class AreaOutlineTests: XCTestCase {
-    /// The picture must not have it even if our windows were not left out.
-    func testOutlineLiesOutsideTheCapturedRect() throws {
+final class AreaDimTests: XCTestCase {
+    /// The area itself is as it was, up to its edges.
+    func testTheAreaIsLeftAsItIs() throws {
         let dim = DimPanel(screenFrame: CGRect(x: 0, y: 0, width: 200, height: 120)), hole = CGRect(x: 50, y: 40, width: 80, height: 30)
-        dim.isOutlined = true
         dim.hole = hole
         let view = try XCTUnwrap(dim.contentView)
         let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
@@ -767,9 +778,8 @@ final class AreaOutlineTests: XCTestCase {
         for point in [CGPoint(x: 50.2, y: 55), CGPoint(x: 129.6, y: 55), CGPoint(x: 90, y: 40.4), CGPoint(x: 90, y: 69.4), CGPoint(x: 90, y: 55)] {
             XCTAssertEqual(try alpha(point.x, point.y), 0, "\(point) is in the area")
         }
-        for point in [CGPoint(x: 48, y: 55), CGPoint(x: 132, y: 55), CGPoint(x: 90, y: 38), CGPoint(x: 90, y: 72)] {
-            XCTAssertEqual(try alpha(point.x, point.y), 1, accuracy: 0.01, "\(point) is on the line")
+        for point in [CGPoint(x: 49, y: 55), CGPoint(x: 131, y: 55), CGPoint(x: 90, y: 38), CGPoint(x: 90, y: 72), CGPoint(x: 20, y: 20)] {
+            XCTAssertEqual(try alpha(point.x, point.y), 0.5, accuracy: 0.02, "\(point) is dimmed")
         }
-        XCTAssertEqual(try alpha(20, 20), 0.25, accuracy: 0.02, "dimmed")
     }
 }

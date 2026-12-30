@@ -558,7 +558,10 @@ impl Renderer {
                     options.object_shadow,
                 );
             }
-            Shape::Highlighter { .. } | Shape::Blur { .. } | Shape::Pixelate { .. } => {
+            Shape::Highlighter { .. }
+            | Shape::Marker { .. }
+            | Shape::Blur { .. }
+            | Shape::Pixelate { .. } => {
                 self.draw_effect(pixmap, frame, base, doc, index, hidden);
             }
             Shape::BlackOut { rect } => {
@@ -588,7 +591,9 @@ impl Renderer {
         hidden: Option<AnnotationId>,
     ) {
         let a = &doc.annotations[index];
-        let Some(rect) = a.shape.rect() else { return };
+        let Some(rect) = effects::area(a, doc.scale) else {
+            return;
+        };
         let Some(region) = effects::snapped_region(rect, base.width, base.height) else {
             return;
         };
@@ -600,6 +605,7 @@ impl Renderer {
         let key = Key {
             shape: a.shape.clone(),
             color: a.style.color,
+            width_bits: a.style.stroke_width.to_bits(),
             scale_bits: scale.to_bits(),
             below: self.below_hash(doc, index, src_rect, hidden),
         };
@@ -690,6 +696,7 @@ impl Renderer {
             let key = Key {
                 shape: a.shape.clone(),
                 color: a.style.color,
+                width_bits: a.style.stroke_width.to_bits(),
                 scale_bits: scale.to_bits(),
                 below: self.below_hash(doc, index, src_rect, hidden),
             };

@@ -56,15 +56,14 @@ extension KeyboardShortcuts.Name {
     /// Every global shortcut, in the Shortcuts tab's order.
     static let allNames: [Self] = ShortcutCatalogue.groups(isCloudAvailable: true).flatMap(\.rows).compactMap(\.globalName)
 
-    /// The after-capture action a "Capture Area & …" shortcut runs instead
-    /// of the After capture settings.
-    var areaDisposition: CaptureDisposition? {
+    /// The after-capture action a "Capture Area & …" shortcut runs.
+    var areaAction: AfterCaptureAction? {
         switch self {
-        case .captureAreaCopy: return .only(.copy)
-        case .captureAreaSave: return .only(.save)
-        case .captureAreaUpload: return .only(.upload)
-        case .captureAreaAnnotate: return .only(.annotate)
-        case .captureAreaPin: return .only(.pin)
+        case .captureAreaCopy: return .copy
+        case .captureAreaSave: return .save
+        case .captureAreaUpload: return .upload
+        case .captureAreaAnnotate: return .annotate
+        case .captureAreaPin: return .pin
         default: return nil
         }
     }
@@ -93,6 +92,7 @@ enum ShortcutRow: Equatable {
 }
 
 struct ShortcutGroup: Equatable {
+    let emoji: String
     let title: String
     let rows: [ShortcutRow]
 }
@@ -121,41 +121,41 @@ enum ShortcutCatalogue {
             .global(.captureAreaPin, String(localized: .shortcutListAreaPin)),
         ]
         return [
-            ShortcutGroup(title: String(localized: .settingsRecordingGeneral), rows: [
+            ShortcutGroup(emoji: "⚙️", title: String(localized: .settingsRecordingGeneral), rows: [
                 .global(.allInOne, String(localized: .menuAllInOne)), .global(.toggleDesktopIcons, String(localized: .shortcutListToggleDesktopIcons)),
                 .global(.openCaptureHistory, String(localized: .shortcutListOpenHistory)), .global(.restoreLastCapture, String(localized: .shortcutListRestoreLast)),
             ]),
-            ShortcutGroup(title: String(localized: .settingsTabScreenshots), rows: screenshots),
-            ShortcutGroup(title: String(localized: .shortcutListScreenRecording), rows: [
+            ShortcutGroup(emoji: "📸", title: String(localized: .settingsTabScreenshots), rows: screenshots),
+            ShortcutGroup(emoji: "🎥", title: String(localized: .shortcutListScreenRecording), rows: [
                 .global(.recordScreen, String(localized: .shortcutListRecordOrStop)),
                 .recording(.selectWindow), .recording(.startVideo), .recording(.startGIF),
                 .global(.pauseResumeRecording, String(localized: .shortcutListPauseResume)),
                 .global(.restartRecording, String(localized: .shortcutListRestartRecording)),
                 .global(.toggleCameraFullscreen, String(localized: .shortcutListCameraFullscreen)),
             ]),
-            ShortcutGroup(title: String(localized: .shortcutListScrollingCapture), rows: [.global(.scrollingCapture, String(localized: .shortcutListScrollingCapture)), .scrolling(.startStop)]),
-            ShortcutGroup(title: "OCR", rows: [
+            ShortcutGroup(emoji: "🖱️", title: String(localized: .shortcutListScrollingCapture), rows: [.global(.scrollingCapture, String(localized: .shortcutListScrollingCapture)), .scrolling(.startStop)]),
+            ShortcutGroup(emoji: "🔤", title: "OCR", rows: [
                 .global(.captureText, String(localized: .shortcutListCaptureText)),
                 .global(.captureTextWithLineBreaks, String(localized: .shortcutListCaptureTextWithBreaks)),
                 .global(.captureTextWithoutLineBreaks, String(localized: .shortcutListCaptureTextWithoutBreaks)),
             ]),
-            ShortcutGroup(title: String(localized: .shortcutListQuickAccess), rows: [
+            ShortcutGroup(emoji: "🖼️", title: String(localized: .shortcutListQuickAccess), rows: [
                 .global(.toggleOverlays, String(localized: .shortcutListToggleOverlays)),
                 .global(.saveAllOverlays, String(localized: .shortcutListSaveAllOverlays)),
                 .global(.closeAllOverlays, String(localized: .shortcutListCloseAllOverlays)),
             ]),
-            ShortcutGroup(title: String(localized: .commonPin), rows: [
+            ShortcutGroup(emoji: "📌", title: String(localized: .commonPin), rows: [
                 .global(.pinImageFromFile, String(localized: .shortcutListPinFile)),
                 .global(.togglePins, String(localized: .shortcutListTogglePins)),
                 .global(.closeAllPins, String(localized: .shortcutListCloseAllPins)),
                 .global(.pinLastScreenshot, String(localized: .shortcutListPinLast)),
             ]),
-            ShortcutGroup(title: String(localized: .editorAnnotate), rows: [
+            ShortcutGroup(emoji: "📝", title: String(localized: .editorAnnotate), rows: [
                 .global(.annotateOpenFile, String(localized: .shortcutListOpenFile)),
                 .global(.annotateFromClipboard, String(localized: .shortcutListOpenClipboard)),
                 .global(.annotateLastScreenshot, String(localized: .shortcutListAnnotateLast)),
-            ] + editor([.copyObject, .duplicateObject, .save, .saveAs, .copyScreenshot, .upload, .print, .pin, .addScreenshot])),
-            ShortcutGroup(title: String(localized: .shortcutListAnnotateTools), rows: editor([
+            ] + editor([.copyObject, .duplicateObject, .save, .saveAs, .copyScreenshot, .upload, .print, .pin, .addScreenshot, .addScreenshotFile])),
+            ShortcutGroup(emoji: "✏️", title: String(localized: .shortcutListAnnotateTools), rows: editor([
                 .increaseToolSize, .decreaseToolSize, .backgroundTool, .toolMove, .toolCrop, .toolDraw, .toolHighlighter, .toolLine,
                 .toolText, .toolArrow, .toolCounter, .toolEllipse, .toolRedaction, .toolSpotlight, .toolRectangle, .toolFilledRectangle,
             ])),

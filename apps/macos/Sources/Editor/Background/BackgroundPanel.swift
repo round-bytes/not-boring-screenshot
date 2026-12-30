@@ -27,30 +27,34 @@ protocol BackgroundPanelDelegate: AnyObject {
 final class BackgroundPanel: NSView {
     weak var delegate: BackgroundPanelDelegate?
 
-    let presetsPill = MenuPill(name: String(localized: .backgroundPresets))
+    let presetsPill = MenuPill(name: String(localized: .backgroundPresets), cornerRadius: ChromeDrawing.panelControlRadius)
     let addPresetButton = PillButton(name: String(localized: .backgroundSavePreset), parts: Icon.image(.plus, String(localized: .backgroundSavePreset)).map { [.image($0)] } ?? [.text("+")],
-                                     square: true)
-    let noneButton = PillButton(name: String(localized: .backgroundNone), parts: [.text(String(localized: .commonNone))])
+                                     square: true, glass: false)
+    let noneButton = PillButton(name: String(localized: .backgroundNone), parts: [.text(String(localized: .commonNone))],
+                                cornerRadius: ChromeDrawing.panelControlRadius, fill: Glass.groupFill)
+    /// Round None while there is no background.
+    let noneRing = RingView()
     let showLessButton = NSButton(title: String(localized: .backgroundShowLess), target: nil, action: nil)
     let gradientGrid = SwatchGrid(name: String(localized: .backgroundGradients))
     let wallpaperGrid = SwatchGrid(name: String(localized: .backgroundWallpapers))
     let blurredGrid = SwatchGrid(name: String(localized: .backgroundBlurred))
     let colorDots = ColorDots(dots: BackgroundPanel.plainColors)
-    let paddingSlider = BackgroundSlider(name: String(localized: .backgroundPadding), range: 0...240)
-    let insetSlider = BackgroundSlider(name: String(localized: .backgroundInset), range: 0...96)
+    let paddingSlider = BackgroundSlider(name: String(localized: .backgroundPadding), range: 0...300)
+    let insetSlider = BackgroundSlider(name: String(localized: .backgroundInset), range: 0...100)
     let autoBalanceBox = NSButton(checkboxWithTitle: String(localized: .backgroundAutoBalance), target: nil, action: nil)
     let shadowSlider = BackgroundSlider(name: String(localized: .commonShadow), range: 0...1)
-    let cornersSlider = BackgroundSlider(name: String(localized: .backgroundCorners), range: 0...48)
+    let cornersSlider = BackgroundSlider(name: String(localized: .backgroundCorners), range: 0...120)
     let alignmentGrid = AlignmentGrid()
-    let ratioPill = MenuPill(name: String(localized: .backgroundRatio))
+    let ratioPill = MenuPill(name: String(localized: .backgroundRatio), cornerRadius: ChromeDrawing.panelControlRadius)
+    private let divider = PanelEdge()
 
     /// The background shown; nil while there is none.
     private(set) var background: FfiBackground?
     /// The last background shown, which a click builds on while there is none.
-    private var lastBackground = defaultBackground()
+    var lastBackground = defaultBackground()
     private(set) var wallpapers: [BackgroundWallpaper] = []
     private(set) var presets: [BackgroundPreset] = []
-    /// False after "Show less": one row of gradients.
+    /// False after "Show less": two rows of gradients.
     private(set) var showsAllGradients = true
 
     private let backdrop = Glass.barBackground()
@@ -91,11 +95,11 @@ final class BackgroundPanel: NSView {
             .color(FfiColor(r: UInt8((hex >> 16) & 0xFF), g: UInt8((hex >> 8) & 0xFF), b: UInt8(hex & 0xFF), a: 255), name: name)
         }
         return [
-            dot(String(localized: .colorBlack), 0x000000), dot(String(localized: .colorWhite), 0xFFFFFF), dot(String(localized: .colorRed), 0xF23D3D), dot(String(localized: .colorOrange), 0xFF8A1F),
-            dot(String(localized: .colorYellow), 0xFFD21F), dot(String(localized: .colorGreen), 0x2FBF71), dot(String(localized: .colorBlue), 0x1E88FF), dot(String(localized: .colorPurple), 0x8E5CF7), .transparent,
-            dot(String(localized: .colorDarkGrey), 0x4D4D4D), dot(String(localized: .colorLightGrey), 0xD1D1D1), dot(String(localized: .colorLightRed), 0xF9A8A8), dot(String(localized: .colorLightOrange), 0xFFCB96),
-            dot(String(localized: .colorLightYellow), 0xFFEA99), dot(String(localized: .colorLightGreen), 0xA6E4C2), dot(String(localized: .colorLightBlue), 0xA5CDFF),
-            dot(String(localized: .colorLightPurple), 0xCDB7FB), .picker,
+            dot(String(localized: .colorBlack), 0x121212), dot(String(localized: .colorWhite), 0xFFFFFF), dot(String(localized: .colorRed), 0xE23644), dot(String(localized: .colorOrange), 0xF9861B),
+            dot(String(localized: .colorYellow), 0xF1A91F), dot(String(localized: .colorGreen), 0x0A9151), dot(String(localized: .colorBlue), 0x2388F6), dot(String(localized: .colorPurple), 0x8A3AF1), .transparent,
+            dot(String(localized: .colorDarkGrey), 0x383838), dot(String(localized: .colorLightGrey), 0xEBEBEB), dot(String(localized: .colorLightRed), 0xF9BEB6), dot(String(localized: .colorLightOrange), 0xFFC669),
+            dot(String(localized: .colorLightYellow), 0xFBDF8F), dot(String(localized: .colorLightGreen), 0x9CEABA), dot(String(localized: .colorLightBlue), 0xA7D8F5),
+            dot(String(localized: .colorLightPurple), 0xD4B7F8), .picker,
         ]
     }()
 
@@ -124,12 +128,12 @@ final class BackgroundPanel: NSView {
         addSubview(edge)
         for section in Section.allCases {
             let label = NSTextField(labelWithString: section.title)
-            label.font = Typography.toolbarSecondary
-            label.textColor = .secondaryLabelColor
+            label.font = Typography.panelTitle
+            label.textColor = ChromeDrawing.dimInk
             titles[section] = label
             content.addSubview(label)
         }
-        let views: [NSView] = [presetsPill, addPresetButton, noneButton, showLessButton, gradientGrid, wallpaperGrid, blurredGrid,
+        let views: [NSView] = [presetsPill, addPresetButton, noneRing, noneButton, showLessButton, divider, gradientGrid, wallpaperGrid, blurredGrid,
                                colorDots, paddingSlider, insetSlider, autoBalanceBox, shadowSlider, cornersSlider,
                                alignmentGrid, ratioPill]
         for view in views { content.addSubview(view) }
@@ -144,6 +148,17 @@ final class BackgroundPanel: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     // MARK: State
+
+    /// What the controls build on while there is no background: nothing round
+    /// the picture, clear. A slider moved then gives it clear space.
+    static let bare: FfiBackground = {
+        var b = defaultBackground()
+        b.fill = .transparent
+        b.padding = 0
+        b.shadow = 0
+        b.corners = 0
+        return b
+    }()
 
     /// Shows `background` (nil: none) and the lists the sections offer.
     func update(_ background: FfiBackground?, blurredSwatches: [NSImage], wallpapers: [BackgroundWallpaper],
@@ -172,22 +187,17 @@ final class BackgroundPanel: NSView {
         case .transparent: colorDots.chosen = colorDots.dots.firstIndex(of: .transparent)
         case nil: break
         }
-        let shown = background ?? lastBackground
+        let shown = background ?? Self.bare
         paddingSlider.doubleValue = Double(shown.padding)
         insetSlider.doubleValue = Double(shown.inset)
         shadowSlider.doubleValue = Double(shown.shadow)
         cornersSlider.doubleValue = Double(shown.corners)
         autoBalanceBox.state = shown.autoBalance ? .on : .off
-        alignmentGrid.chosen = background == nil ? nil : shown.alignment
+        alignmentGrid.chosen = shown.alignment
         ratioPill.shown = [.text(Self.ratios.first { $0.ratio == shown.ratio }?.title ?? String(localized: .commonAuto))]
         presetsPill.shown = [.text(String(localized: .backgroundPresetsEllipsis))]
-        let on = background != nil
-        for slider in [paddingSlider, insetSlider, shadowSlider, cornersSlider] { slider.isEnabled = on }
-        autoBalanceBox.isEnabled = on
-        alignmentGrid.isEnabled = on
-        ratioPill.body.isEnabled = on
-        addPresetButton.isEnabled = on
-        noneButton.isLit = !on
+        addPresetButton.isEnabled = background != nil
+        noneRing.isHidden = background != nil
         needsLayout = true
     }
 
@@ -231,7 +241,13 @@ final class BackgroundPanel: NSView {
         wireSlider(insetSlider) { $0.inset = $1 }
         wireSlider(shadowSlider) { $0.shadow = $1 }
         wireSlider(cornersSlider) { $0.corners = $1 }
-        autoBalanceBox.font = Typography.toolbarSecondary
+        autoBalanceBox.font = Typography.panelCheckbox
+        for pill in [presetsPill, ratioPill] {
+            pill.body.wordFont = Typography.panelMenu
+            pill.body.chevronInset = 8
+        }
+        noneButton.body.wordFont = Typography.panelNone
+        addPresetButton.fixedWidth = 20
         autoBalanceBox.target = self
         autoBalanceBox.action = #selector(autoBalanceChanged)
         alignmentGrid.onChoose = { [weak self] alignment in self?.change { $0.alignment = alignment } }
@@ -240,7 +256,8 @@ final class BackgroundPanel: NSView {
     private func wireSlider(_ slider: BackgroundSlider, _ set: @escaping (inout FfiBackground, Float) -> Void) {
         slider.onBegin = { [weak self] in self?.delegate?.backgroundPanelBeganAdjusting() }
         slider.onChange = { [weak self] value in
-            guard let self, var b = self.background else { return }
+            guard let self else { return }
+            var b = self.background ?? Self.bare
             set(&b, value)
             self.background = b
             self.lastBackground = b
@@ -258,7 +275,7 @@ final class BackgroundPanel: NSView {
     }
 
     private func change(_ edit: (inout FfiBackground) -> Void) {
-        guard var b = background else { return }
+        var b = background ?? Self.bare
         edit(&b)
         delegate?.backgroundPanelSet(b)
     }
@@ -270,7 +287,7 @@ final class BackgroundPanel: NSView {
 
     @objc private func toggleGradients() {
         showsAllGradients.toggle()
-        gradientGrid.visibleRows = showsAllGradients ? nil : 1
+        gradientGrid.visibleRows = showsAllGradients ? nil : 2
         styleShowLess()
         needsLayout = true
     }
@@ -278,8 +295,12 @@ final class BackgroundPanel: NSView {
     private func styleShowLess() {
         let title = showsAllGradients ? String(localized: .backgroundShowLess) : String(localized: .backgroundShowMore)
         showLessButton.attributedTitle = NSAttributedString(string: title, attributes: [
-            .font: Typography.toolbarSecondary, .foregroundColor: NSColor.controlAccentColor,
+            .font: Typography.panelMore, .foregroundColor: ChromeDrawing.dimInk,
         ])
+        showLessButton.image = Icon.image(showsAllGradients ? .chevronUp : .chevronDown, "", for: .barChevron)
+        showLessButton.imagePosition = .imageTrailing
+        showLessButton.imageHugsTitle = true
+        showLessButton.contentTintColor = ChromeDrawing.dimInk
         showLessButton.setAccessibilityLabel(showsAllGradients ? String(localized: .backgroundShowFewerGradients) : String(localized: .backgroundShowAllGradients))
     }
 
@@ -340,70 +361,65 @@ final class BackgroundPanel: NSView {
         content.frame = NSRect(x: 0, y: 0, width: scrollView.contentSize.width, height: max(height, scrollView.contentSize.height))
     }
 
-    /// Places the sections down the content; returns the height used.
+    /// Places the sections down the content; returns the height used. The
+    /// rows are set by their middles, as the eye lines them up.
     private func layoutContent(width: CGFloat) -> CGFloat {
         let m = ChromeDrawing.panelInset
-        let full = width - 2 * m
-        let columnGap: CGFloat = 12
-        let column = ((full - columnGap) / 2).rounded(.down)
-        let pill = ChromeDrawing.pillHeight
-        let sliderHeight = paddingSlider.fittingSize.height
-        var y: CGFloat = 12
+        let full = width - 2 * m, column: CGFloat = 99
+        let right = m + full - column
 
-        func title(_ section: Section, x: CGFloat = m, at top: CGFloat) -> CGFloat {
-            guard let label = titles[section] else { return 0 }
-            let size = label.fittingSize
-            label.frame = NSRect(x: x, y: top, width: min(size.width, full), height: size.height)
-            return size.height
+        /// `view` with its left edge at `x`, centred on `middle`.
+        func place(_ view: NSView, x: CGFloat, middle: CGFloat, size: NSSize) {
+            view.frame = NSRect(x: x, y: ((middle - size.height / 2) * 2).rounded() / 2, width: size.width, height: size.height)
+        }
+        func title(_ section: Section, x: CGFloat = m, middle: CGFloat) {
+            guard let label = titles[section] else { return }
+            // A label's own frame starts 2 points before its text.
+            place(label, x: x - 2, middle: middle, size: NSSize(width: ceil(label.fittingSize.width), height: label.fittingSize.height))
+        }
+        func slider(_ view: BackgroundSlider, x: CGFloat = m, middle: CGFloat, width: CGFloat) {
+            place(view, x: x, middle: middle, size: NSSize(width: width, height: view.fittingSize.height))
         }
 
-        let plusWidth = ChromeDrawing.glyphButtonWidth
-        presetsPill.frame = NSRect(x: m, y: y, width: full - plusWidth - 6, height: pill)
-        addPresetButton.frame = NSRect(x: m + full - plusWidth, y: y, width: plusWidth, height: pill)
-        y += pill + 10
-        noneButton.frame = NSRect(x: m, y: y, width: full, height: pill)
-        y += pill + 16
+        let menu = ChromeDrawing.panelMenuHeight
+        presetsPill.frame = NSRect(x: m, y: 11, width: 202, height: menu)
+        place(addPresetButton, x: m + full - 15, middle: 23, size: NSSize(width: 20, height: 20))
+        noneButton.frame = NSRect(x: m, y: 45, width: full, height: ChromeDrawing.panelNoneHeight)
+        noneRing.frame = noneButton.frame.insetBy(dx: -SwatchGrid.margin, dy: -SwatchGrid.margin)
 
-        let titleHeight = title(.gradients, at: y)
+        var y: CGFloat = 98
+        title(.gradients, middle: y)
         let less = showLessButton.fittingSize
-        showLessButton.frame = NSRect(x: m + full - less.width, y: y + (titleHeight - less.height) / 2, width: less.width,
-                                      height: less.height)
-        y += titleHeight + 2
+        place(showLessButton, x: m + full - less.width + 2, middle: y, size: less)
         for (section, grid) in [(Section.gradients, gradientGrid), (.wallpapers, wallpaperGrid), (.blurred, blurredGrid)] {
-            if section != .gradients { y += title(section, at: y) + 2 }
-            grid.frame = NSRect(x: 0, y: y, width: width, height: grid.fittingHeight)
-            y += grid.fittingHeight + 10
+            if section != .gradients { title(section, middle: y) }
+            grid.frame = NSRect(x: 0, y: y + 15 - SwatchGrid.margin, width: width, height: grid.fittingHeight)
+            y = grid.frame.maxY - SwatchGrid.margin + 23
         }
-        y += title(.plainColor, at: y) + 2
-        colorDots.frame = NSRect(x: 0, y: y, width: width, height: colorDots.fittingHeight)
-        y += colorDots.fittingHeight + 12
+        title(.plainColor, middle: y)
+        colorDots.frame = NSRect(x: 0, y: y + 15 - SwatchGrid.margin, width: width, height: colorDots.fittingHeight)
+        y = colorDots.frame.maxY - SwatchGrid.margin + 15.5
+        divider.frame = NSRect(x: m, y: y, width: full, height: 0.5)
 
-        y += title(.padding, at: y) + 4
-        paddingSlider.frame = NSRect(x: m, y: y, width: full, height: sliderHeight)
-        y += sliderHeight + 12
-
-        let right = m + column + columnGap
-        y += title(.inset, at: y) + 4
-        insetSlider.frame = NSRect(x: m, y: y, width: column, height: sliderHeight)
+        y += 22.5
+        title(.padding, middle: y)
+        slider(paddingSlider, middle: y + 21, width: full)
+        y += 47
+        title(.inset, middle: y)
+        slider(insetSlider, middle: y + 21, width: column)
         let box = autoBalanceBox.fittingSize
-        autoBalanceBox.frame = NSRect(x: right, y: (y + (sliderHeight - box.height) / 2).rounded(), width: min(box.width, column),
-                                      height: box.height)
-        y += sliderHeight + 12
-
-        _ = title(.shadow, at: y)
-        y += title(.corners, x: right, at: y) + 4
-        shadowSlider.frame = NSRect(x: m, y: y, width: column, height: sliderHeight)
-        cornersSlider.frame = NSRect(x: right, y: y, width: column, height: sliderHeight)
-        y += sliderHeight + 14
-
-        y += title(.alignment, at: y) + 6
-        alignmentGrid.frame = NSRect(x: m, y: y, width: AlignmentGrid.side, height: AlignmentGrid.side)
-        y += AlignmentGrid.side + 14
-
-        y += title(.ratio, at: y) + 6
-        ratioPill.frame = NSRect(x: m, y: y, width: max(ratioPill.naturalWidth, 96), height: pill)
-        y += pill + 16
-        return y
+        place(autoBalanceBox, x: right - 1, middle: y + 21, size: NSSize(width: min(box.width, column + m), height: box.height))
+        y += 47
+        title(.shadow, middle: y)
+        title(.corners, x: right, middle: y)
+        slider(shadowSlider, middle: y + 21, width: column)
+        slider(cornersSlider, x: right, middle: y + 21, width: column)
+        y += 47
+        title(.alignment, middle: y)
+        title(.ratio, x: right, middle: y)
+        alignmentGrid.frame = NSRect(origin: NSPoint(x: m, y: y + 15), size: AlignmentGrid.size)
+        ratioPill.frame = NSRect(x: right, y: y + 13, width: column, height: menu)
+        return alignmentGrid.frame.maxY + 10
     }
 
     /// Scrolls to the top or the bottom (renders).
@@ -415,12 +431,22 @@ final class BackgroundPanel: NSView {
     }
 }
 
+/// The accent ring round a control as large as the view less the ring.
+final class RingView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        let margin = SwatchGrid.margin
+        SwatchGrid.ring(around: bounds.insetBy(dx: margin, dy: margin), radius: ChromeDrawing.panelControlRadius)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 /// The panel's scrolling content, laid out from the top.
 private final class PanelContent: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// The hairline along the panel's right edge.
+/// A hairline: the panel's right edge, and the line over the sliders.
 private final class PanelEdge: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor.separatorColor.setFill()

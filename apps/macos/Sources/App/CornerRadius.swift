@@ -6,6 +6,9 @@ enum CornerRadius {
     /// A quick-access card and a pinned image.
     static let floating: CGFloat = 18
 
+    /// The panels over the screen: All-In-One, the record bar, a recording's controls.
+    static let panel: CGFloat = 14
+
     /// A field sunk into a floating panel (the selection's width and height).
     static let well: CGFloat = 5
 

@@ -1,24 +1,27 @@
-# Set up Google Drive uploads
+# Set up "Sign in with Google"
 
-The app uploads to your own Google Drive through a small Google Cloud project
-of your own: you make it once, it costs nothing, and it takes about ten
-minutes. You need only the Google account whose Drive should hold your
-uploads.
+The people who use the app press **Sign in with Google**, allow access in the
+browser, and are done. For that to work, whoever builds the app does this
+once: make a Google Cloud project and put its client ID and secret in the
+build. It costs nothing and takes about ten minutes.
 
 These steps follow Google's documentation as it read when this guide was
 written, but they were not tried from start to finish at that time. Google
 renames buttons and moves pages now and then: where a label differs, look for
 the one that means the same.
 
-## Why you use your own project
+## Before you start
 
-The app is open source, so a client ID and secret built into it could be read
-by anyone, and Google itself says that a desktop app cannot keep its client
-secret secret. One project shared by everybody would also put every user's
-sign-in under somebody else's project, its limits and its review by Google.
-With a project of your own, nobody else's credentials are involved: your
-Drive is between you and Google, and you can switch the project off whenever
-you like.
+- Use an account that belongs to the company, not to one person: the project
+  decides whether sign-in works for everybody.
+- The client ID tells Google which app is asking. Google requires one of
+  every app that signs people in.
+- A secret inside a desktop app can be read by someone who takes the app
+  apart, and Google says so itself. It gives nobody access to a Drive: each
+  person still signs in and allows it, and the app protects each sign-in
+  with PKCE. Keep both values out of the repository all the same.
+- A build without these values still works: a person can enter a client ID
+  and secret of their own under Settings › Cloud › **Advanced**.
 
 ## 1. Create a project
 
@@ -26,7 +29,7 @@ you like.
    sign in. On a first visit, accept the terms.
 2. Open the menu (☰) and choose **IAM & Admin › Create a Project**. The
    project picker at the top of the page offers a new project too.
-3. Give it a name, such as "Screenshots", leave the rest as it is, and press
+3. Give it a name, such as "Not Boring Screenshot", leave the rest as it is, and press
    **Create**.
 4. When it is made, check that the picker at the top shows it: every step
    below happens in this project.
@@ -43,10 +46,10 @@ account. Its settings are under **Google Auth platform**.
 
 1. Menu › **Google Auth platform › Branding**. If it says that it is not
    configured yet, press **Get Started**.
-2. **App information**: any app name, since you are the only one who will
-   sign in, and your own address as the user support email. Next.
+2. **App information**: "Not Boring Screenshot" as the app name, and a user
+   support email. People who sign in can see that address. Next.
 3. **Audience**: choose **External**. Next.
-4. **Contact information**: your address again. Next.
+4. **Contact information**: an address where Google can reach you. Next.
 5. Agree to the Google API Services User Data Policy, then **Continue** and
    **Create**.
 
@@ -71,9 +74,9 @@ by Google is expected.
    says "In production".
 
 Leave it at "Testing" and Google ends your sign-in seven days after you allow
-it: uploads then stop until you connect again. "In production" lets any
-Google account sign in to your project, but only you have its client ID. If
-the button cannot be pressed, Google wants something more on the Branding
+it: uploads then stop until you connect again. "Testing" also lets in only
+the accounts listed there. "In production" lets anybody sign in. If the
+button cannot be pressed, Google wants something more on the Branding
 page first: fill in what it marks there and come back.
 
 ## 6. Create an OAuth client of type Desktop app
@@ -85,38 +88,55 @@ page first: fill in what it marks there and come back.
    download the file it offers: once that window is closed, Google does not
    show the secret again. If it is lost, make a new client.
 
-## 7. Paste them into Settings
+## 7. Put them in the build
 
-Open the app's Settings › Cloud and choose Google Drive. **Advanced** is
-open already while no client ID is set; open it otherwise. Paste the client
-ID and the client secret, and press **Save**. The secret field then says
-"Saved": the secret is kept in your login keychain, never in a plain file.
+1. Open `apps/macos/Config/Local.xcconfig`. Git ignores this file. If there
+   is none, copy `Local.xcconfig.example` beside it.
+2. Paste each value after its `=`, without quotes:
 
-## 8. Connect
+   ```
+   NBS_GOOGLE_CLIENT_ID = 1234567890-abc.apps.googleusercontent.com
+   NBS_GOOGLE_CLIENT_SECRET = the secret
+   ```
 
-Press **Connect**. Your browser opens Google's sign-in: choose your account
-and allow access. The tab then says "Connected as" and your address, and
-uploads go to a "Not Boring Screenshot" folder in your Drive. "Anyone with
-the link can view" decides whether a new upload's link opens for anybody who
-has it or only for you.
+3. Build again with `scripts/build.sh`, quit the app and open the new build.
 
-If you leave the browser waiting too long, the tab says so: press **Try
-Again**. If the tab says "Google did not accept the client ID or secret",
-the secret does not belong to that client ID: paste both again under
-**Advanced**.
+## 8. Sign in
 
-If the client ID itself is wrong, belongs to a client that was deleted, or
-is not of type Desktop app, Google is likely to stop on an error page of its
-own in the browser and never come back to the app, which goes on waiting;
-**Try Again** would only repeat that. Press **Cancel** in the tab, correct
-the client ID under **Advanced**, press **Save**, and **Connect** again.
+Open Settings › Cloud, choose Google Drive and press **Sign in with
+Google**. Your browser opens Google's sign-in: choose an account and allow
+access. The tab then says "Connected as" and the address, and uploads go to a
+"Not Boring Screenshot" folder in that Drive. "Anyone with the link can view"
+decides whether a new upload's link opens for anybody who has it or only for
+its owner.
 
-### If Google shows a warning
+## If something goes wrong
 
-Google may show a page saying that it has not verified the app. The app on
-that page is your own project, and you are its only user. Open the details on
-that page (usually a link named Advanced) and choose to go on to your app.
-Because the project asks only for `drive.file`, you may never see this page.
+- **The tab still shows Advanced.** One of the two values is empty, the app
+  was not built again, or a client ID was typed under Advanced before: empty
+  that field and press **Save**.
+- **"Google did not accept this version of the app."** The secret does not
+  belong to the client ID. Paste both again and build.
+- **Google shows an error page and the app goes on waiting.** The client ID
+  is wrong, or its client was deleted or is not of type Desktop app. Press
+  **Cancel** in the tab, correct the ID and build.
+- **Uploads stop after seven days.** The publishing status is still
+  "Testing": see step 5.
+- **A client nobody uses for six months** is deleted by Google, which writes
+  to the project's owner first.
+
+## Showing the app's name and logo
+
+Google shows the name and logo on its sign-in page only after it has checked
+them (brand verification). It asks for a home page on a domain of your own
+and a privacy policy. Signing in does not wait for it: Google does not
+require verification of an app that asks only for non-sensitive scopes.
+
+## If Google shows a warning
+
+Google may show a page saying that it has not verified the app. It is meant
+for apps that ask for more than this one, so you may never see it. If you do,
+check first that Data Access lists only `drive.file`.
 
 ## The keychain
 
@@ -128,19 +148,3 @@ sign-in: when Settings › Cloud is opened or a capture is uploaded. **Always
 Allow** stops it asking for that build. A build signed with your
 Apple Development identity (see Signing in the README) stays the same app
 from one build to the next.
-
-## Building the credentials in
-
-If you build the app yourself, it can carry a client ID and secret to use
-while Settings has none. Set the two build settings in
-`apps/macos/Config/Local.xcconfig`, the file you copied from
-`Local.xcconfig.example`, which is never committed:
-
-```
-NBS_GOOGLE_CLIENT_ID = <your client ID>
-NBS_GOOGLE_CLIENT_SECRET = <your client secret>
-```
-
-What you type in Settings › Cloud › Advanced takes their place. Anybody who
-has a copy of that build can read them from it, so keep such a build to
-yourself.

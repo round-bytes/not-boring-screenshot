@@ -13,14 +13,14 @@ request (large phases: one per group of requirements).
 | 5 Recording | Do Not Disturb, click and keystroke options, camera shape, meter, window overlays | REC-04..10 | F8, F9 and clips M16, M17 |
 | 6 Automation and release | URL scheme API, update checks, notarized build | APP-04, APP-06 | A notarized build updates itself |
 | 7 Video editor (5.0) | Smart zoom, cursor, backgrounds, aspect export, motion blur | VID-02..05 | Separate design first |
-| 8 Cloud extras (optional) | Expiry and password for links | CLD-02 | Server tests |
+| 8 Cloud extras (dropped) | Expiry and password for links | CLD-02 | - |
 
 ## Why this order
 
 Text moves first: every later phase adds strings, and moving them afterwards
 would mean touching each screen twice. Motion (phase 4) waits for the clips.
-The video editor is the largest piece and cannot be compared with the installed
-4.8.11, so it is last.
+The video editor is the largest piece, and its 5.0 parts cannot be compared with
+the installed 4.8.11, so it is last.
 
 ## Needed from the team
 
@@ -42,8 +42,8 @@ change: 1247 tests, 37 skipped, 2 failing:
 - `PinControlsTests.testControlsFollowThePinsSize`
 - `PinControlsTests.testALockedPinCannotBeMovedResizedOrClosedByKeys`
 
-Both are half-point rounding differences on the Mac used. Still open: those two,
-the Cloudflare Worker tests in `cloud/`, and core flows F1-F11 by hand.
+Both were half-point rounding differences on the Mac used, fixed on 2026-12-29: a
+pin now always lies on whole points. Still open: core flows F1-F11 by hand.
 
 **Phase 1.** Done. Text is in the catalog and a test enforces it
 ([localization](../localization.md)). The 355 snapshot pictures are identical
@@ -57,8 +57,7 @@ translation.
 desktop widgets left out with the icons, and the notch strip cut off full-screen
 apps. Option for no shadow was already there; "Reset All Warning Dialogs" is
 out, as none of our dialogs can be silenced. `scripts/test.sh core`: 462
-passed, 9 ignored. The Worker: 46 passed (redeploy it before uploading WebP to
-Not Boring Cloud). `scripts/test.sh app` fails only the two Pin tests above.
+passed, 9 ignored. `scripts/test.sh app` fails only the two Pin tests above.
 Still open: the manual steps in [manual test](../manual-test.md) 11h and 11e
 (widgets and the notch need a real screen), and the decision on the defaults
 that differ.
@@ -94,14 +93,12 @@ no Developer ID here.
 corners, shadow, zoom on clicks, motion blur and click rings. No separate
 design was written first; [ui-spec](ui-spec.md#video-style) describes what was
 built. Not built: a smooth or resized pointer. It was designed from the 5.0
-notes, not compared with the reference, as 4.8.11 has no video editor.
+notes: 4.8.11 only trims and converts a recording.
 
-**Phase 8.** Built: expiry and password for Not Boring Cloud links. The server
-needs `wrangler d1 migrations apply DB --remote` and then a deploy
-([cloud](../../cloud/README.md)). An app newer than its server refuses to
-upload with a password or expiry, and leaves nothing behind.
+**Phase 8.** Dropped on 2026-12-30: expiry and password needed a server of our
+own, and uploads go only to Google Drive now.
 
-**Tests after phase 8.** Core 489 passed; Worker 52 passed; app 1325 (38 skipped),
+**Tests after phase 8.** Core 489 passed; app 1325 (38 skipped),
 failing only the two Pin tests above. No phase from 4 on has had its manual
 steps run on a real screen.
 
@@ -121,6 +118,73 @@ Its menu's order and icons, from a picture of it. Its program names only H.264,
 so there is no encoder choice to build. Undo and Redo from the keyboard and the
 Edit menu did nothing in the editor before our work too; fixed.
 
-**Still missing.** Copy the link when an upload starts, upload quality, recently
-uploaded media, "Ignore After Capture actions when using Capture Area & …
-shortcuts", and checking for updates.
+**Editor compared side by side (2026-12-29).** Options, widths, sizes, arrow
+shapes, menus, the lock and picking drawings up now follow the reference; the
+numbers are in the [UI spec](ui-spec.md). Scrolling capture no longer repeats a
+button that floats over the page. Known limits there: a piece of the page's
+scroll bar can show, and a page of near-identical blocks can stop partway. The
+picture now stays centred when the editor's window is resized. App tests: 1353
+run, 39 skipped, failing only the two Pin tests.
+
+**History and pins compared side by side (2026-12-29).** The strip's sizes, chips,
+pictures and menus, and a pin's controls, scrolling, keys, opacity and menu now
+follow the reference; see the [UI spec](ui-spec.md). The two Pin tests pass.
+
+**Settings compared side by side (2026-12-29).** Every tab but About, and the four
+sheets, now follow the reference's layout; see the [UI spec](ui-spec.md). New:
+file names from the app, the window's title, month and day names, AM/PM and
+random characters; Remove illegal characters; Add Screenshot From File (⌘I) in
+the editor; click colours by name, a place to try a click, and a keystroke
+preview on the real screen. App tests: 1344 run, 39 skipped, none failing.
+
+**Menus compared side by side (2026-12-29).** The menu bar menu has the
+reference's row height and glyph size, and our own glyphs for Capture Previous
+Area, Open and Pin; headings in menus are as large as the items. Photographs of
+our menus come from `MenuPhotoTests` (set `NBS_MENU_PHOTO_DIR`; each menu shows
+on the screen for half a second). App tests: 1349 run, 43 skipped, none failing.
+
+**Countdown and scrolling capture compared side by side (2026-12-29).** The
+countdown is a red pill at the top of the screen, with the screen dimmed but for
+the area. Scrolling capture has solid buttons by themselves and a much larger
+picture so far. Our screens are now photographed on the real display for the
+comparison. The
+magnifier is now a rounded square with two bars, after the picture on the
+reference's website.
+
+**Card preview, done.** A recording's card has a preview button at the top right
+and Trim at the bottom left, and Space previews the card under the pointer.
+
+**Last comparisons, done.** Open from Clipboard in the menu bar menu, the save
+question on closing the editor, larger keystrokes, and GIF up to 60.
+
+**Recording editor, done.** A typed size, up to 200% volume, and the estimated
+file size.
+
+**The small things, done (2026-12-29).** The scrolling capture's help guide, quick
+tips over the card, copying a link as an upload starts, upload quality, recently
+uploaded media in the menu, and leaving the after-capture actions out for the
+shortcuts that name their own.
+
+**Zooms and the pointer, done.** Zooms are placed by hand on a lane under the
+strip. The pointer is drawn in the shape it had. Editing it later stays a choice
+made before recording: drawing it into 20 s of a Retina display took 14 s.
+
+**Tried on the real screen.** `LiveTests` (set `NBS_LIVE_DIR`) records one window
+of another app with rings, keys and a stand-in camera, fits the highlighter to
+real text, sends a trackpad swipe to a card, drops a file on the canvas and cuts
+the strip beside the camera housing.
+
+**Windows and Linux (2026-12-30).** Built with Tauri on the same core, after the
+Mac app's windows, in [apps/desktop](../../apps/desktop/README.md). Most flows
+were run on a virtual Linux desktop, the
+[results are listed](../manual-test-desktop.md). The Windows app compiles and has an
+installer, and waits for a Windows PC.
+
+**Pending.** Checking for updates (needs a place to publish) and a notarized build
+(needs an Apple Developer ID).
+
+**Left out on purpose.** Team features, Reset All Warning Dialogs, the question about
+usage statistics, and comparing the light look.
+
+**Not tried yet.** Presenter Overlay (needs a person in front of the camera) and
+hiding desktop widgets on a desktop that has some.

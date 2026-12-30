@@ -73,6 +73,8 @@ final class RecordingSession: ObservableObject {
     var onFinished: ((Capture, MediaType) -> Void)?
     /// One sentence for the user.
     var onNotice: ((String) -> Void)?
+    /// The window in front as a recording begins, for its name.
+    var frontWindow: () -> CaptureSource? = { nil }
     var onPresenterOverlay: ((Bool) -> Void)?
     /// How loud the microphone is, 0 to 1, a few times a second.
     var onMicrophoneLevel: ((Float) -> Void)?
@@ -92,6 +94,8 @@ final class RecordingSession: ObservableObject {
         /// While it listens.
         var microphone: MicrophoneListening?
         var clicks = ClickTrack()
+        /// The window in front when it began.
+        var front: CaptureSource?
 
         init(_ recording: UUID, target: RecordingTarget, options: RecordingOptions, media: MediaType, source: FrameSource, size: MovieSize,
              store: CaptureStore, now: @escaping () -> CMTime) throws {
@@ -188,6 +192,7 @@ final class RecordingSession: ObservableObject {
         do {
             let (source, size) = try await sources.source(for: target, options: options)
             let run = try Run(recording, target: target, options: options, media: media, source: source, size: size, store: store, now: now)
+            run.front = frontWindow()
             opened = run
             connect(run)
             // First, so that nothing said at the start is missing.
@@ -278,6 +283,12 @@ final class RecordingSession: ObservableObject {
         guard state == .recording, let run else { return }
         run.clicks.pointsWide = pointsWide
         run.clicks.pointer.append(ClickTrack.Click(time: run.writer.recordedTime, x: point.x, y: point.y))
+    }
+
+    /// What the pointer looks like now.
+    func notePointer(shape: PointerShape) {
+        guard state == .recording, let run else { return }
+        run.clicks.note(shape, at: run.writer.recordedTime)
     }
 
     private func showTime() {
@@ -377,6 +388,6 @@ final class RecordingSession: ObservableObject {
         if case .area(let area, _) = run.target { rect = area }
         return Capture(id: run.id, fileURL: run.url, pixelSize: run.size.pixels, scale: run.size.scale, kind: .recording, screenRect: rect,
                        displayID: run.target.displayID ?? CGMainDisplayID(), createdAt: run.createdAt, savedURL: nil, media: .video,
-                       duration: duration)
+                       duration: duration, source: run.front)
     }
 }

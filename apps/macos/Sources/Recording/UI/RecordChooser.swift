@@ -206,12 +206,12 @@ final class RecordChooser {
         }
         guard !devices.isEmpty else { return menu }
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: String(localized: .commonSize)))
+        menu.addHeading(String(localized: .commonSize))
         for size in CameraSize.allCases {
             menu.addItem(ActionMenuItem(title: size.title, checked: size == settings.cameraSize) { [weak self] in self?.settings.cameraSize = size })
         }
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: String(localized: .recordingShape)))
+        menu.addHeading(String(localized: .recordingShape))
         for shape in CameraShape.allCases {
             menu.addItem(ActionMenuItem(title: shape.title, checked: shape == settings.cameraShape) { [weak self] in self?.settings.cameraShape = shape })
         }

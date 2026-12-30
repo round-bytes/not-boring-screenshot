@@ -15,7 +15,7 @@ final class RecordBar {
     static var panelSize: CGSize { CGSize(width: ChromeDrawing.recordBarWidth, height: 2 * ChromeDrawing.recordRowHeight) }
 
     /// Both panels, one above the other.
-    static var size: CGSize { CGSize(width: panelSize.width, height: 2 * panelSize.height + ChromeDrawing.capturePanelGap) }
+    static var size: CGSize { CGSize(width: panelSize.width, height: 2 * panelSize.height + ChromeDrawing.recordPanelsBetween) }
 
     /// Puts the panels in `frame`, a frame of `size`: the grid at its top,
     /// the list at its bottom.

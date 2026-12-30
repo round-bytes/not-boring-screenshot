@@ -83,12 +83,14 @@ enum MovieExporter {
         let shortestShown = composition?.frameDuration ?? shortest
         let fps = shortestShown.isNumeric && shortestShown > .zero ? Int((1 / shortestShown.seconds).rounded()) : 60
         var settings = MovieWriter.pictureSettings(size: options.size(for: size), fps: min(max(fps, 1), 60))
-        if options.quality != .high, var compression = settings[AVVideoCompressionPropertiesKey] as? [String: Any],
+        if options.quality != .maximum, var compression = settings[AVVideoCompressionPropertiesKey] as? [String: Any],
            let rate = compression[AVVideoAverageBitRateKey] as? Double {
             compression[AVVideoAverageBitRateKey] = rate * options.quality.rate
             settings[AVVideoCompressionPropertiesKey] = compression
         }
-        settings[AVVideoScalingModeKey] = AVVideoScalingModeResizeAspect
+        // The shape is the same but for the rounding to even sides, which
+        // would show as a black line.
+        settings[AVVideoScalingModeKey] = AVVideoScalingModeResize
         guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw MovieWriter.Failure.unsupported }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.transform = transform
@@ -102,7 +104,8 @@ enum MovieExporter {
         return try strand(drawn, input, from: reader, to: writer)
     }
 
-    /// All the sounds as one, at the chosen volume.
+    /// All the sounds as one, at the chosen volume; one above 1 makes them
+    /// louder, and what gets too loud is cut off at the loudest there is.
     private static func strand(mixing tracks: [AVAssetTrack], options: ExportOptions, from reader: AVAssetReader,
                                to writer: AVAssetWriter) throws -> Strand {
         let channels = options.isMono ? 1 : 2, rate = 48_000
@@ -110,18 +113,22 @@ enum MovieExporter {
             AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: channels, AVSampleRateKey: rate, AVLinearPCMBitDepthKey: 16,
             AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
         ])
+        output.audioMix = mix(of: tracks, volume: options.volume)
+        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: channels, AVSampleRateKey: rate,
+            AVEncoderBitRateKey: options.soundRate,
+        ])
+        return try strand(output, input, from: reader, to: writer)
+    }
+
+    static func mix(of tracks: [AVAssetTrack], volume: Double) -> AVAudioMix {
         let mix = AVMutableAudioMix()
         mix.inputParameters = tracks.map {
             let parameters = AVMutableAudioMixInputParameters(track: $0)
-            parameters.setVolume(Float(options.volume), at: .zero)
+            parameters.setVolume(Float(volume), at: .zero)
             return parameters
         }
-        output.audioMix = mix
-        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-            AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: channels, AVSampleRateKey: rate,
-            AVEncoderBitRateKey: channels == 1 ? 96_000 : 160_000,
-        ])
-        return try strand(output, input, from: reader, to: writer)
+        return mix
     }
 
     private static func strand(copying track: AVAssetTrack, from reader: AVAssetReader, to writer: AVAssetWriter) async throws -> Strand {

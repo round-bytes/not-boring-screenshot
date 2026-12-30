@@ -25,7 +25,7 @@ final class UploadNoticeTests: XCTestCase {
         pasteboard = makeTestPasteboard()
         drive = FakeDestination()
         env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: true,
-                             uploadDestinations: UploadDestinations(googleDrive: drive, notBoringCloud: FakeDestination(.notBoringCloud)),
+                             uploadDestination: drive,
                              historyRoot: tmp.appendingPathComponent("History"), captureRoot: tmp.appendingPathComponent("Captures"))
         env.pasteboard = pasteboard
     }
@@ -117,11 +117,11 @@ final class UploadNoticeTests: XCTestCase {
         XCTAssertEqual(notice, ["Link copied", ""])
         XCTAssertNil(env.quickAccess.status(for: c.id))
 
-        drive.result = .failure(CloudError.TooLarge)
+        drive.result = .failure(CloudError.QuotaExceeded)
         let second = try capture()
         env.editorUpload(second)
         await env.uploads?.settled()
-        XCTAssertEqual(notice, ["Upload failed", "Too large for this server."])
+        XCTAssertEqual(notice, ["Upload failed", "Google Drive is full."])
         XCTAssertNil(env.quickAccess.status(for: second.id))
     }
 
@@ -167,7 +167,7 @@ final class UploadNoticeTests: XCTestCase {
 
     func testACardOnScreenShowsTheOutcomeAndNoNoticeComes() async throws {
         for result: Result<UploadedFile, Error> in [.success(UploadedFile(link: "https://example.com/s/one", isPublic: true)),
-                                                     .failure(CloudError.UnsupportedType)] {
+                                                     .failure(CloudError.Network("offline"))] {
             drive.result = result
             let c = try capture()
             env.quickAccess.present(c)
@@ -175,7 +175,7 @@ final class UploadNoticeTests: XCTestCase {
             await env.uploads?.settled()
             switch result {
             case .success: XCTAssertEqual(try card(c).statusText, "Link copied")
-            case .failure: XCTAssertEqual(try card(c).statusText, "This server does not take this kind of file.")
+            case .failure: XCTAssertEqual(try card(c).statusText, "No connection. Try again.")
             }
             XCTAssertNil(env.notices.panel, "\(result)")
         }

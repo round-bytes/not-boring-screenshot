@@ -137,18 +137,17 @@ final class CloudSwitchTests: XCTestCase {
 
     func testStatusMenuHasNoUploadItem() {
         let menu = StatusMenuLayout.buildMenu(actions: FakeActions(isCloudAvailable: false))
-        XCTAssertFalse(menu.items.contains { $0.title.localizedCaseInsensitiveContains("upload") })
+        XCTAssertFalse(menu.items.contains { !$0.isHidden && $0.title.localizedCaseInsensitiveContains("upload") })
     }
 
     // MARK: Uploads
 
     /// The app with uploads to fakes: nothing here reaches the Keychain or
     /// the network.
-    private func environment(_ drive: FakeDestination, cloud: FakeDestination? = nil, available: Bool = true) -> AppEnvironment {
-        let cloud = cloud ?? FakeDestination(.notBoringCloud)
-        destinations += [drive, cloud]
+    private func environment(_ drive: FakeDestination, available: Bool = true) -> AppEnvironment {
+        destinations.append(drive)
         let env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: available,
-                                 uploadDestinations: UploadDestinations(googleDrive: drive, notBoringCloud: cloud),
+                                 uploadDestination: drive,
                                  historyRoot: tmp.appendingPathComponent("History"), captureRoot: tmp.appendingPathComponent("Captures"))
         env.pasteboard = pasteboard
         environments.append(env)
@@ -202,15 +201,6 @@ final class CloudSwitchTests: XCTestCase {
         XCTAssertEqual(card.statusText, "Link copied")
         XCTAssertEqual(pasteboard.string(forType: .string), "https://example.com/s/one")
         XCTAssertEqual(drive.lastFile?.url, c.fileURL)
-    }
-
-    func testTheChosenDestinationGetsTheUpload() async throws {
-        let drive = FakeDestination(), cloud = FakeDestination(.notBoringCloud)
-        let env = environment(drive, cloud: cloud)
-        settings.uploadDestination = .notBoringCloud
-        env.upload(try capture())
-        await env.uploads?.settled()
-        XCTAssertEqual([drive.uploadCount, cloud.uploadCount], [0, 1])
     }
 
     func testTheEditorUploadsThroughTheSameCoordinator() async throws {
@@ -503,6 +493,11 @@ final class FakeActions: AppActions {
     func restartRecording() {}
     func openImage() {}
     func showCaptureHistory() {}
+    var recentUploads: [RecentUpload] = []
+    private(set) var copiedLinks: [String] = [], openedLinks: [String] = []
+    func copyLink(of upload: RecentUpload) { copiedLinks.append(upload.link) }
+    func openLink(of upload: RecentUpload) { openedLinks.append(upload.link) }
+    func clearRecentUploads() { recentUploads = [] }
     private(set) var desktopIconsHidden = false
     func toggleDesktopIcons() { desktopIconsHidden.toggle() }
     func pinImageFromFile() {}
@@ -516,7 +511,9 @@ final class FakeActions: AppActions {
     func showPermissions() {}
     func showWelcomeGuide() {}
     func captureArea(then action: AfterCaptureAction) {}
-    func annotateFromClipboard() {}
+    var canOpenFromClipboard = false
+    private(set) var annotateFromClipboardCount = 0
+    func annotateFromClipboard() { annotateFromClipboardCount += 1 }
     func pinLastScreenshot() {}
     func annotateLastScreenshot() {}
     func toggleOverlays() {}

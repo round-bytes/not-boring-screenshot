@@ -20,11 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Keychain item and builds no client: that waits for a first use.
         let secrets = KeychainSecretStore.forApp()
         let drive = DriveService(settings: settings, secrets: secrets)
-        let cloud = CloudService(settings: settings, secrets: secrets)
-        let destinations = UploadDestinations(googleDrive: drive, notBoringCloud: cloud)
-        // Settings › Cloud connects these same two services.
-        let cloudSettings = CloudSettingsModel(drive: drive, cloud: cloud, settings: settings, secrets: secrets)
-        let environment = AppEnvironment(settings: settings, isCloudAvailable: true, uploadDestinations: destinations,
+        // Settings › Cloud connects this same service.
+        let cloudSettings = CloudSettingsModel(drive: drive, settings: settings, secrets: secrets)
+        let environment = AppEnvironment(settings: settings, isCloudAvailable: true, uploadDestination: drive,
                                          cloudSettings: cloudSettings)
         self.environment = environment
         statusMenu = StatusMenuController(actions: environment, settings: environment.settings, recorder: environment.recorder)

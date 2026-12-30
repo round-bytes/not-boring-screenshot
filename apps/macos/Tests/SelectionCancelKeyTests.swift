@@ -69,6 +69,28 @@ final class SelectionCancelKeyTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(key.disableCount, 1)
     }
 
+    /// The cards stand aside from the overlay's coming up to its going, and
+    /// not for an adjustable selection.
+    func testItTellsWhenAnAreaIsBeingChosen() async {
+        let c = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
+        var told: [Bool] = []
+        c.onChoosing = { told.append($0) }
+        let area = Task { await c.select(mode: .area) }
+        while !c.isSelecting { await Task.yield() }
+        XCTAssertEqual(told, [true])
+        c.cancel()
+        _ = await area.value
+        c.dismiss()
+        XCTAssertEqual(told, [true, false])
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let adjusting = Task { await c.adjust(CGRect(x: 10, y: 10, width: 100, height: 100), displayID: 1, screenFrame: screen) }
+        while !c.isSelecting { await Task.yield() }
+        XCTAssertEqual(told, [true, false])
+        c.cancel()
+        _ = await adjusting.value
+        c.dismiss()
+    }
+
     func testGuideLinesAreOffByDefault() {
         let c = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey())
         XCTAssertFalse(c.showsGuideLines)
@@ -76,17 +98,18 @@ final class SelectionCancelKeyTests: XCTestCase {
 
     func testCursorCoordinatesCountFromTheTopLeftOfTheScreen() {
         let screen = CGRect(x: 1440, y: -200, width: 1920, height: 1080)
-        let top = SelectionCursor.coordinates(pointer: CGPoint(x: 1440, y: 880), screenFrame: screen)
-        XCTAssertEqual(top.x, 0); XCTAssertEqual(top.y, 0)
-        let p = SelectionCursor.coordinates(pointer: CGPoint(x: 2163.6, y: 644.2), screenFrame: screen)
-        XCTAssertEqual(p.x, 723); XCTAssertEqual(p.y, 235)
+        let top = SelectionCursor.position(of: CGPoint(x: 1440, y: 880), in: screen)
+        XCTAssertEqual(top, .init(first: 0, second: 0))
+        let p = SelectionCursor.position(of: CGPoint(x: 2163.6, y: 644.2), in: screen)
+        XCTAssertEqual(p, .init(first: 723, second: 235))
+        XCTAssertEqual(SelectionCursor.size(of: CGRect(x: 10, y: 10, width: 555.6, height: 373.5)), .init(first: 556, second: 374))
     }
 
     func testCursorHotSpotIsTheCrossCentre() {
         let plain = SelectionCursor.cursor()
         XCTAssertEqual(plain.hotSpot, SelectionCursor.hotSpot)
         XCTAssertEqual(plain.image.size, SelectionCursor.size)
-        let withPosition = SelectionCursor.cursor(coordinates: (x: 723, y: 236))
+        let withPosition = SelectionCursor.cursor(numbers: .init(first: 723, second: 236))
         XCTAssertEqual(withPosition.hotSpot, SelectionCursor.hotSpot)
         XCTAssertFalse(withPosition === plain)
     }
@@ -104,7 +127,7 @@ final class SelectionCancelKeyTests: XCTestCase {
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
             background.setFill()
             CGRect(origin: .zero, size: size).fill()
-            SelectionCursor.cursor(coordinates: (x: 723, y: 236)).image.draw(in: CGRect(origin: .zero, size: size))
+            SelectionCursor.cursor(numbers: .init(first: 723, second: 236)).image.draw(in: CGRect(origin: .zero, size: size))
             NSGraphicsContext.restoreGraphicsState()
             let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
             try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cursor-\(name).png"))

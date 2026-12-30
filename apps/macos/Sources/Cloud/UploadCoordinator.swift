@@ -1,20 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Where uploads go: one destination for each kind. The app's entry point
-/// makes the real services; tests hand in their own.
-struct UploadDestinations {
-    let googleDrive: UploadDestination
-    let notBoringCloud: UploadDestination
-
-    subscript(kind: UploadDestinationKind) -> UploadDestination {
-        switch kind {
-        case .googleDrive: googleDrive
-        case .notBoringCloud: notBoringCloud
-        }
-    }
-}
-
 /// Uploads captures and says how each upload goes, through `setStatus`, for
 /// the card that shows it: from the destination's readiness, through the
 /// progress, to the link on the clipboard or a short message of our own.
@@ -32,12 +18,10 @@ final class UploadCoordinator {
     static let notReadyMessage = String(localized: .uploadNotReady)
     static let noConnectionMessage = String(localized: .uploadNoConnection)
     static let driveFullMessage = String(localized: .uploadDriveFull)
-    static let tooLargeMessage = String(localized: .uploadTooLarge)
-    static let unsupportedTypeMessage = String(localized: .uploadUnsupportedType)
     static let failedMessage = String(localized: .uploadFailed)
-    static func reconnectMessage(for kind: UploadDestinationKind) -> String { String(localized: .uploadReconnect(service: kind.title)) }
+    static let reconnectMessage = String(localized: .uploadReconnect(service: DriveService.name))
 
-    private let destination: () -> UploadDestination
+    private let destination: UploadDestination
     private let settings: AppSettings
     private let pasteboard: NSPasteboard
     private let setStatus: (CardStatus, UUID) -> Void
@@ -47,6 +31,8 @@ final class UploadCoordinator {
     /// Where a converted copy is made.
     private let store: CaptureStore
     private let isBeingMade: (UUID) -> Bool
+    /// Told when a link is on the clipboard while its file is still being sent.
+    var onEarlyLink: (() -> Void)?
 
     /// One upload of one capture, told apart from a later one of the same
     /// capture by its number.
@@ -57,6 +43,8 @@ final class UploadCoordinator {
         var token: CancelToken?
         /// The largest share reported so far.
         var fraction = 0.0
+        /// The link put on the clipboard before the file was sent.
+        var earlyLink: String?
 
         init(number: Int) { self.number = number }
     }
@@ -67,13 +55,12 @@ final class UploadCoordinator {
     private var tasks: [Int: Task<Void, Never>] = [:]
     private var lastNumber = 0
 
-    /// `destination` is asked at each press, so the upload goes where the
-    /// settings say at that moment. `actions` names an unsaved capture's file
+    /// `actions` names an unsaved capture's file
     /// (the app's own, so a name given to a capture is used); a converted copy
     /// is made under `store`; `isBeingMade` says whether a capture's GIF is
     /// still being made. Nothing is asked of a destination until someone
     /// uploads.
-    init(destination: @escaping () -> UploadDestination, settings: AppSettings, pasteboard: NSPasteboard = .general,
+    init(destination: UploadDestination, settings: AppSettings, pasteboard: NSPasteboard = .general,
          setStatus: @escaping (CardStatus, UUID) -> Void, showCloudSettings: @escaping () -> Void,
          actions: CaptureActions, store: CaptureStore, isBeingMade: @escaping (UUID) -> Bool = { _ in false }) {
         self.destination = destination
@@ -96,7 +83,7 @@ final class UploadCoordinator {
         let run = Run(number: lastNumber)
         running[id] = run
         setStatus(.uploading(0), id)
-        let destination = destination()
+        let destination = destination
         let makePublic = settings.sharePublicly
         let number = run.number
         let task = Task { [weak self] in
@@ -114,6 +101,7 @@ final class UploadCoordinator {
         // this, for a call that does not watch its task.
         run.task?.cancel()
         if let token = run.token { DispatchQueue.global(qos: .userInitiated).async { token.cancel() } }
+        takeBackLink(of: run)
         setStatus(.idle, id)
     }
 
@@ -168,18 +156,44 @@ final class UploadCoordinator {
         let progress: @Sendable (Double) -> Void = { [weak self] fraction in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.progressed(fraction, id: id, number: number) } }
         }
+        var file = prepared.file
+        if settings.copyLinkWhenUploadStarts {
+            file.onLink = { [weak self] link in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.linkKnown(link, id: id, number: number) } }
+            }
+        }
         do {
-            let uploaded = try await destination.upload(prepared.file, makePublic: makePublic, progress: progress, cancel: token)
+            let uploaded = try await destination.upload(file, makePublic: makePublic, progress: progress, cancel: token)
             guard isCurrent(run, id) else { return }
             running[id] = nil
-            pasteboard.clearContents()
-            pasteboard.setString(uploaded.link, forType: .string)
+            // Something else may have been copied since the link was.
+            if run.earlyLink != uploaded.link { copy(uploaded.link) }
+            settings.recentUploads = RecentUpload(name: file.name, link: uploaded.link).added(to: settings.recentUploads)
             setStatus(.done(link: uploaded.link, isPublic: uploaded.isPublic), id)
         } catch {
             guard isCurrent(run, id) else { return }
-            let failure = Self.failure(for: error, from: destination.kind)
+            let failure = Self.failure(for: error)
+            takeBackLink(of: run)
             fail(id, failure.message, opensSettings: failure.opensSettings)
         }
+    }
+
+    private func copy(_ link: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(link, forType: .string)
+    }
+
+    private func linkKnown(_ link: String, id: UUID, number: Int) {
+        guard let run = running[id], run.number == number, run.earlyLink == nil else { return }
+        run.earlyLink = link
+        copy(link)
+        onEarlyLink?()
+    }
+
+    /// A link that will never open anything does not stay on the clipboard.
+    private func takeBackLink(of run: Run) {
+        guard let link = run.earlyLink, pasteboard.string(forType: .string) == link else { return }
+        pasteboard.clearContents()
     }
 
     private func fail(_ id: UUID, _ message: String, opensSettings: Bool = false) {
@@ -200,17 +214,15 @@ final class UploadCoordinator {
 
     /// What the person is told, by the kind of error only: never anything an
     /// error carries. Every case is listed, so a new one has to be decided.
-    static func failure(for error: Error, from kind: UploadDestinationKind) -> (message: String, opensSettings: Bool) {
+    static func failure(for error: Error) -> (message: String, opensSettings: Bool) {
         guard let error = error as? CloudError else { return (failedMessage, false) }
         switch error {
         // A wrong client ID or secret is mended where a reconnect is.
-        case .ReconnectRequired, .ClientRejected: return (reconnectMessage(for: kind), true)
+        case .ReconnectRequired, .ClientRejected: return (reconnectMessage, true)
         // Signed out meanwhile, or stopped by the core when nobody cancelled.
         case .NotConnected, .NotConfigured, .Cancelled: return (notReadyMessage, true)
         case .Network: return (noConnectionMessage, false)
         case .QuotaExceeded: return (driveFullMessage, false)
-        case .TooLarge: return (tooLargeMessage, false)
-        case .UnsupportedType: return (unsupportedTypeMessage, false)
         case .TimedOut, .StateMismatch, .AccessDenied, .Server, .Io, .Store: return (failedMessage, false)
         }
     }
@@ -237,6 +249,35 @@ final class UploadCoordinator {
     /// session file itself when it is already in that format (a recording, a
     /// PNG), else a copy in the export format, made for this upload.
     private func prepare(_ capture: Capture) async throws -> PreparedFile {
+        let file = try await prepareOriginal(capture)
+        guard settings.uploadQuality == .optimized, capture.media == .image else { return file }
+        return await optimized(file, scale: capture.scale) ?? file
+    }
+
+    /// The same picture as a smaller WebP; nil when that would not be smaller,
+    /// or cannot be made (a very long picture).
+    private func optimized(_ original: PreparedFile, scale: CGFloat) async -> PreparedFile? {
+        let source = original.file.url, url = store.uploadCopyURL(fileExtension: ExportFormat.webp.fileExtension)
+        guard await Self.writeOptimized(source, scale: scale, to: url) else { return nil }
+        original.removeCopy()
+        let name = (original.file.name as NSString).deletingPathExtension + "." + ExportFormat.webp.fileExtension
+        return PreparedFile(file: Self.file(url, named: name), copy: url)
+    }
+
+    private nonisolated static func writeOptimized(_ source: URL, scale: CGFloat, to destination: URL) async -> Bool {
+        guard let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+              let data = try? ExportFormat.encodeFile(at: source, scale: scale, as: .webp, quality: UploadQuality.optimizedQuality),
+              data.count < size else { return false }
+        do {
+            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: destination, options: .withoutOverwriting)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func prepareOriginal(_ capture: Capture) async throws -> PreparedFile {
         if let saved = capture.savedURL, FileManager.default.fileExists(atPath: saved.path) {
             return PreparedFile(file: Self.file(saved, named: saved.lastPathComponent), copy: nil)
         }

@@ -7,7 +7,8 @@ final class ModePanel: CapturePanel {
     var onPick: ((AllInOneMode, NSEvent.ModifierFlags?) -> Void)?
     let buttons: [ModeButton]
 
-    var highlighted: AllInOneMode = .area {
+    /// The mode shown as the one Return performs; nil for none.
+    var highlighted: AllInOneMode? {
         didSet { buttons.forEach { $0.isLit = $0.mode == highlighted } }
     }
 
@@ -17,7 +18,6 @@ final class ModePanel: CapturePanel {
         super.init(content: SymbolRow(groups))
         for button in buttons {
             button.onPress = { [weak self, mode = button.mode] in self?.onPick?(mode, NSApp.currentEvent?.modifierFlags) }
-            button.isLit = button.mode == highlighted
         }
     }
 

@@ -37,6 +37,10 @@ final class SelectionOverlayController: SelectionProviding {
     /// is a plain arrow there.
     var panelFrames: () -> [CGRect] = { [] }
 
+    /// An area or a window is being chosen, or no longer. Not told of an
+    /// adjustable selection.
+    var onChoosing: ((Bool) -> Void)?
+
     private var windows: [WindowInfo]?
     /// Whether Space goes between an area and a window.
     private var canSwitchMode = true
@@ -101,6 +105,7 @@ final class SelectionOverlayController: SelectionProviding {
     private func select(mode: SelectionMode, canSwitch: Bool) async -> SelectionResult {
         prepare(mode: mode)
         canSwitchMode = canSwitch
+        onChoosing?(true)
         showPanels()
         return await withCheckedContinuation { continuation = $0 }
     }
@@ -194,6 +199,7 @@ final class SelectionOverlayController: SelectionProviding {
         adjusted = nil
         gesture = nil
         highlightedWindow = nil
+        onChoosing?(false)
     }
 
     // MARK: Display changes

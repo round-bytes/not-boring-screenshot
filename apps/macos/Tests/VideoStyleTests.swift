@@ -28,8 +28,10 @@ final class VideoStyleTests: XCTestCase {
         XCTAssertEqual(frame.midX, 160, accuracy: 1)
     }
 
+    private func plan(_ track: ClickTrack) -> ZoomPlan { ZoomPlan(parts: .fromClicks(track.clicks), track: track) }
+
     func testClicksMakeZoomsThatEaseAndJoin() {
-        let plan = ZoomPlan(clicks: [.init(time: 2, x: 0.1, y: 0.9), .init(time: 3, x: 0.8, y: 0.2), .init(time: 20, x: 0.5, y: 0.5)])
+        let plan = plan(ClickTrack(clicks: [.init(time: 2, x: 0.1, y: 0.9), .init(time: 3, x: 0.8, y: 0.2), .init(time: 20, x: 0.5, y: 0.5)]))
         XCTAssertEqual(plan.state(at: 0).amount, 0)
         XCTAssertEqual(plan.state(at: 2.2).amount, 1)
         XCTAssertEqual(plan.state(at: 2).focus, CGPoint(x: 0.1, y: 0.9))

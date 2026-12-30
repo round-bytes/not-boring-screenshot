@@ -51,7 +51,7 @@ final class CropModeTests: XCTestCase {
         // Left to right: aspect, width, swap, height ... Cancel, Crop.
         let xs = top.cropControls.map(\.frame.minX)
         XCTAssertEqual(xs, xs.sorted())
-        XCTAssertEqual(top.cropButton.frame.maxX, top.bounds.width - EditorTopBar.edgeInset)
+        XCTAssertEqual(top.cropButton.frame.maxX, top.bounds.width - EditorTopBar.trailingInset)
 
         XCTAssertFalse(bottom.zoomPill.isHidden)
         XCTAssertFalse(bottom.snapCheckbox.isHidden)
@@ -59,7 +59,7 @@ final class CropModeTests: XCTestCase {
         XCTAssertEqual(bottom.snapCheckbox.title, "Snap to edges")
         XCTAssertFalse(bottom.snapHint.isHidden)
         XCTAssertEqual(bottom.snapHint.stringValue, "Hold Command ⌘ to disable snapping.")
-        XCTAssertEqual(bottom.snapHint.font, Typography.toolbarSecondary)
+        XCTAssertEqual(bottom.snapHint.font, Typography.barHint)
         XCTAssertFalse(bottom.revertButton.isHidden)
         for view in [bottom.dragPill, bottom.shareButton, bottom.pinButton, bottom.copyButton, bottom.uploadButton] as [NSView] {
             XCTAssertTrue(view.isHidden, "\(view)")
@@ -280,7 +280,7 @@ final class CropModeTests: XCTestCase {
         for view in top.cropControls {
             let frame = view.convert(view.bounds, to: nil)
             XCTAssertFalse(view.isHidden, "\(view)")
-            XCTAssertEqual(frame.height, ChromeDrawing.pillHeight)
+            XCTAssertEqual(frame.height, view is FieldPill ? ChromeDrawing.barFieldSize.height : ChromeDrawing.barPillHeight)
             XCTAssertEqual(frame.midY, lights.midY, accuracy: 0.5, "\(view) on the traffic lights' line")
             XCTAssertTrue(top.bounds.contains(view.convert(view.bounds, to: top)), "\(view)")
         }

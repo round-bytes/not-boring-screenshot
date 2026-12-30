@@ -94,11 +94,17 @@ final class AddScreenshotTests: XCTestCase {
         XCTAssertTrue(alone.perform(.addScreenshot), "⇧⌘I shows it too")
         XCTAssertEqual(aloneMenu()?.items.map(\.title), ["From File…"])
         XCTAssertEqual(alone.shortcuts.shortcut(for: .addScreenshot)?.displayString, "⇧⌘I")
+        XCTAssertEqual(alone.shortcuts.shortcut(for: .addScreenshotFile)?.displayString, "⌘I")
+        var asked = 0
+        alone.chooseScreenshotFile = { _ in asked += 1 }
+        XCTAssertTrue(alone.perform(.addScreenshotFile))
+        XCTAssertEqual(asked, 1, "⌘I goes straight to the files")
         XCTAssertEqual(alone.topBar.panelButtons[.addScreenshot]?.body.toolTip, "Add Screenshot (⇧⌘I)")
         // While cropping there is no button and the key does nothing.
         alone.topBarTogglePanel(.crop)
         XCTAssertFalse(alone.topBar.visiblePanels.contains(.addScreenshot))
         XCTAssertFalse(alone.perform(.addScreenshot))
+        XCTAssertFalse(alone.perform(.addScreenshotFile))
     }
 
     func testAddedImageComesFromTheSessionFile() throws {

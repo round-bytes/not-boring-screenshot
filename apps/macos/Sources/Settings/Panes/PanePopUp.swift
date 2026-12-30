@@ -1,18 +1,22 @@
 import AppKit
 import SwiftUI
 
-/// A standard pop-up button at the pane's shared control width, so every
-/// popup in a pane has the same size whatever its longest title. (SwiftUI's
-/// `Picker` sizes a popup to its content.)
+/// A standard pop-up button, as wide as its longest title or as `width`.
 struct PanePopUp<Value: Hashable>: NSViewRepresentable {
     @Binding var selection: Value
     let options: [(title: String, value: Value)]
+    var width: CGFloat?
+    /// The small picture before a title.
+    var image: ((Value) -> NSImage?)?
     /// Called after the user picks an item (not when `selection` changes in code).
     var onPick: ((Value) -> Void)?
 
-    init(selection: Binding<Value>, options: [(title: String, value: Value)], onPick: ((Value) -> Void)? = nil) {
+    init(selection: Binding<Value>, options: [(title: String, value: Value)], width: CGFloat? = nil, image: ((Value) -> NSImage?)? = nil,
+         onPick: ((Value) -> Void)? = nil) {
         _selection = selection
         self.options = options
+        self.width = width
+        self.image = image
         self.onPick = onPick
     }
 
@@ -32,15 +36,27 @@ struct PanePopUp<Value: Hashable>: NSViewRepresentable {
         if button.itemTitles != titles {
             button.removeAllItems()
             button.addItems(withTitles: titles)
+            for (item, option) in zip(button.itemArray, options) { item.image = image?(option.value) }
         }
         if let index = options.firstIndex(where: { $0.value == selection }) {
             button.selectItem(at: index)
         }
         button.isEnabled = context.environment.isEnabled
+        let size: NSControl.ControlSize = switch context.environment.controlSize {
+        case .mini: .mini
+        case .small: .small
+        case .large, .extraLarge: .large
+        default: .regular
+        }
+        if #available(macOS 26, *) { button.borderShape = .roundedRectangle }
+        if button.controlSize != size {
+            button.controlSize = size
+            button.font = .systemFont(ofSize: size == .small ? NSFont.smallSystemFontSize : NSFont.systemFontSize)
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
-        CGSize(width: paneControlWidth, height: nsView.intrinsicContentSize.height)
+        CGSize(width: width ?? nsView.intrinsicContentSize.width, height: nsView.intrinsicContentSize.height)
     }
 
     final class Coordinator: NSObject {
@@ -65,7 +81,7 @@ struct PanePopUp<Value: Hashable>: NSViewRepresentable {
 
 extension PanePopUp where Value: CaseIterable & RawRepresentable, Value.AllCases: RandomAccessCollection {
     /// Every case of a settings enum, titled by `title`.
-    init(selection: Binding<Value>, title: @escaping (Value) -> String, onPick: ((Value) -> Void)? = nil) {
-        self.init(selection: selection, options: Value.allCases.map { (title($0), $0) }, onPick: onPick)
+    init(selection: Binding<Value>, title: @escaping (Value) -> String, width: CGFloat? = nil, onPick: ((Value) -> Void)? = nil) {
+        self.init(selection: selection, options: Value.allCases.map { (title($0), $0) }, width: width, onPick: onPick)
     }
 }

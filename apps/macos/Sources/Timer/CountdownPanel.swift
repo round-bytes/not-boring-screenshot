@@ -1,6 +1,6 @@
 import AppKit
 
-/// The seconds left, in large digits on glass. A click cancels.
+/// The seconds left, on a red pill at the top of the screen. A click cancels.
 @MainActor
 final class CountdownPanel: CapturePanel {
     private let digits: DigitsView
@@ -16,16 +16,18 @@ final class CountdownPanel: CapturePanel {
 
     init(name: String = String(localized: .menuSelfTimer)) {
         digits = DigitsView(name: name)
-        super.init(content: digits, cornerRadius: ChromeDrawing.countdownCornerRadius)
+        super.init(content: digits, glass: false)
+        hasShadow = true
     }
 
     func click() { digits.onClick?() }
 
-    /// The panel in the middle of `area`, wholly on `screen`.
-    static func frame(over area: CGRect, screen: CGRect) -> CGRect {
-        let size = ChromeDrawing.countdownSize
-        let x = min(max((area.midX - size.width / 2).rounded(), screen.minX), screen.maxX - size.width)
-        let y = min(max((area.midY - size.height / 2).rounded(), screen.minY), screen.maxY - size.height)
+    override var size: CGSize { digits.naturalSize }
+
+    /// The panel of `size` in the middle of the top of `screen`.
+    static func frame(size: CGSize, screen: CGRect) -> CGRect {
+        let x = min(max((screen.midX - size.width / 2).rounded(), screen.minX), screen.maxX - size.width)
+        let y = max(screen.maxY - ChromeDrawing.countdownTop - size.height, screen.minY)
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
 }
@@ -45,7 +47,7 @@ private final class DigitsView: NSView {
 
     init(name: String) {
         self.name = name
-        super.init(frame: CGRect(origin: .zero, size: ChromeDrawing.countdownSize))
+        super.init(frame: CGRect(x: 0, y: 0, width: ChromeDrawing.countdownWidth, height: ChromeDrawing.countdownHeight))
         toolTip = String(localized: .timerCancelHint)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
@@ -62,54 +64,46 @@ private final class DigitsView: NSView {
         return true
     }
 
+    private var string: NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: Typography.countdown, .foregroundColor: NSColor.white])
+    }
+
+    var naturalSize: CGSize {
+        let digit = NSAttributedString(string: "0", attributes: [.font: Typography.countdown]).size().width
+        let more = max(string.size().width - digit, 0)
+        return CGSize(width: (ChromeDrawing.countdownWidth + more).rounded(.up), height: ChromeDrawing.countdownHeight)
+    }
+
+    /// A ring that is open at the upper left, a short mark in from its top,
+    /// and a hand that points at the opening.
+    private func clock(around center: CGPoint) -> NSBezierPath {
+        let path = NSBezierPath(), radius = (ChromeDrawing.countdownGlyphSide - ChromeDrawing.countdownGlyphLine) / 2
+        path.lineWidth = ChromeDrawing.countdownGlyphLine
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        path.move(to: CGPoint(x: center.x, y: center.y + radius * 0.71))
+        path.line(to: CGPoint(x: center.x, y: center.y + radius))
+        path.appendArc(withCenter: center, radius: radius, startAngle: 90, endAngle: 142, clockwise: true)
+        path.move(to: CGPoint(x: center.x + 0.4, y: center.y - 0.4))
+        path.line(to: CGPoint(x: center.x - 5.4, y: center.y + 3.4))
+        return path
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        let font = Typography.countdown
-        let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
+        func pill(_ inset: CGFloat) -> NSBezierPath {
+            let rect = bounds.insetBy(dx: inset, dy: inset)
+            return NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
+        }
+        ChromeDrawing.countdownEdge.setFill()
+        pill(0).fill()
+        ChromeDrawing.countdownRim.setFill()
+        pill(0.5).fill()
+        ChromeDrawing.countdownFill.setFill()
+        pill(2).fill()
+        ChromeDrawing.countdownGlyphInk.setStroke()
+        clock(around: CGPoint(x: ChromeDrawing.countdownGlyphCenter, y: bounds.midY)).stroke()
         // The digits themselves centred, not their line.
-        string.draw(at: CGPoint(x: bounds.midX - string.size().width / 2, y: bounds.midY - font.capHeight / 2 + font.descender))
-    }
-}
-
-/// A thin line just outside the area the timer will capture. Clicks go
-/// through it, and through the area.
-@MainActor
-final class OutlinePanel: NSPanel {
-    init() {
-        super.init(contentRect: CGRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless, .nonactivatingPanel],
-                   backing: .buffered, defer: true)
-        isReleasedWhenClosed = false
-        hidesOnDeactivate = false
-        level = CapturePanel.usualLevel
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        backgroundColor = .clear
-        isOpaque = false
-        hasShadow = false
-        ignoresMouseEvents = true
-        animationBehavior = .none
-        contentView = OutlineView()
-    }
-
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-
-    /// `area` with room for the line round it, cut at the screen's edges
-    /// (where the line runs just inside instead).
-    static func frame(around area: CGRect, screen: CGRect) -> CGRect {
-        area.insetBy(dx: -ChromeDrawing.outlineWidth, dy: -ChromeDrawing.outlineWidth).intersection(screen)
-    }
-}
-
-/// A white line with a dark edge inside and out, to read on any content.
-final class OutlineView: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        let width = MainActor.assumeIsolated { ChromeDrawing.outlineWidth }
-        NSColor.black.withAlphaComponent(0.45).setStroke()
-        let dark = NSBezierPath(rect: bounds.insetBy(dx: width / 2, dy: width / 2))
-        dark.lineWidth = width
-        dark.stroke()
-        NSColor.white.setStroke()
-        let light = NSBezierPath(rect: bounds.insetBy(dx: width / 2, dy: width / 2))
-        light.lineWidth = width / 3
-        light.stroke()
+        let font = Typography.countdown
+        string.draw(at: CGPoint(x: ChromeDrawing.countdownDigitsX, y: bounds.midY - font.capHeight / 2 + font.descender))
     }
 }

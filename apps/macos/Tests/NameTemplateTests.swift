@@ -45,11 +45,58 @@ final class NameTemplateTests: XCTestCase {
 
     func testEveryTokenExpands() {
         let expected = ["{year}": "2026", "{month}": "01", "{day}": "05", "{hour}": "07", "{minute}": "03", "{second}": "09",
+                        "{monthName}": "January", "{weekday}": "Monday", "{window}": "Inbox", "{app}": "Mail", "{ampm}": "AM", "{random}": "x7k2",
                         "{kind}": "Screenshot", "{counter}": "12"]
-        XCTAssertEqual(Set(NameTemplate.tokens.map(\.token)), Set(expected.keys))
-        for (token, value) in expected { XCTAssertEqual(name("a \(token) b \(token)"), "a \(value) b \(value)", token) }
+        XCTAssertEqual(Set(NameTemplate.Token.allCases.map(\.text)), Set(expected.keys))
+        XCTAssertEqual(Set(NameTemplate.Token.allCases.map(\.symbol)).count, expected.count, "each chip has its own letter")
+        let source = CaptureSource(appName: "Mail", windowTitle: "Inbox")
+        for (token, value) in expected {
+            let made = NameTemplate(pattern: "a \(token) b \(token)").name(date: date, kind: .area, counter: 12, timeZone: utc, source: source,
+                                                                           random: { "x7k2" })
+            XCTAssertEqual(made, "a \(value) b \(value)", token)
+        }
         for kind in [CaptureKind.window, .fullscreen] { XCTAssertEqual(name("{kind}", kind: kind), "Screenshot") }
         XCTAssertEqual(name("{kind}", kind: .imported), "Image")
+    }
+
+    func testTheHourGoesToTwelveBesideAmPm() {
+        func hour(_ hour: Int) -> String {
+            NameTemplate(pattern: "{hour} {ampm}").name(date: Date(timeIntervalSince1970: TimeInterval(hour * 3600)), kind: .area, counter: 1, timeZone: utc)
+        }
+        XCTAssertEqual([0, 9, 12, 23].map(hour), ["12 AM", "09 AM", "12 PM", "11 PM"])
+    }
+
+    func testAWindowsTitleIsNeverReadAsAPattern() {
+        let source = CaptureSource(appName: "Notes", windowTitle: "{app} {day}")
+        XCTAssertEqual(NameTemplate(pattern: "{window}").name(date: date, kind: .area, counter: 1, timeZone: utc, source: source), "{app} {day}")
+        XCTAssertEqual(name("{app}{window}"), "Screenshot 2026-01-05 at 07.03.09", "nothing known, nothing left")
+    }
+
+    func testIllegalCharactersAreRemovedWhenAsked() {
+        let source = CaptureSource(windowTitle: #"a/b\c:d*e?f"g<h>i|j"#)
+        func made(_ removes: Bool) -> String {
+            NameTemplate(pattern: "{window}").name(date: date, kind: .area, counter: 1, timeZone: utc, source: source, removesIllegal: removes)
+        }
+        XCTAssertEqual(made(true), "abcdefghij")
+        XCTAssertEqual(made(false), #"a-b\c-d*e?f"g<h>i|j"#, "still what macOS takes")
+    }
+
+    func testRandomCharacters() {
+        let some = (0..<20).map { _ in NameTemplate.randomCharacters() }
+        XCTAssertTrue(some.allSatisfy { $0.count == 4 && $0.allSatisfy { $0.isLetter || $0.isNumber } })
+        XCTAssertGreaterThan(Set(some).count, 15)
+    }
+
+    func testTheWindowInFrontIsNeverOurs() {
+        func window(_ pid: Int32, _ layer: Int, _ app: String, _ title: String?) -> [String: Any] {
+            var entry: [String: Any] = [kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer, kCGWindowOwnerName as String: app]
+            entry[kCGWindowName as String] = title
+            return entry
+        }
+        let list = [window(5, 25, "Menu", nil), window(7, 0, "Ours", "Card"), window(9, 0, "Mail", "Inbox"), window(3, 0, "Notes", "Later")]
+        XCTAssertEqual(CaptureSource.front(in: list, ownProcess: 7), CaptureSource(appName: "Mail", windowTitle: "Inbox"))
+        XCTAssertNil(CaptureSource.front(in: Array(list.prefix(2)), ownProcess: 7))
+        XCTAssertEqual(CaptureSource.front(in: [window(9, 0, "Mail", nil)], ownProcess: 7)?.windowTitle, "", "a title macOS keeps back")
     }
 
     func testIllegalCharactersAreReplaced() {
@@ -276,10 +323,10 @@ final class NamePromptTests: XCTestCase {
     func testItSitsBesideTheCardAndOnTheScreen() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 860), size = CGSize(width: 360, height: 70)
         let card = CGRect(x: 20, y: 182, width: 240, height: 150)
-        XCTAssertEqual(OverlayLayout.promptFrame(size: size, beside: card, visibleFrame: screen, side: .left).origin, CGPoint(x: 272, y: 182))
+        XCTAssertEqual(OverlayLayout.promptFrame(size: size, beside: card, visibleFrame: screen, side: .left).origin, CGPoint(x: card.maxX + OverlayLayout.spacing, y: 182))
         let right = card.offsetBy(dx: 1160, dy: 0)
-        XCTAssertEqual(OverlayLayout.promptFrame(size: size, beside: right, visibleFrame: screen, side: .right).maxX, right.minX - 12)
-        XCTAssertEqual(OverlayLayout.promptFrame(size: size, beside: nil, visibleFrame: screen, side: .right).maxX, 1420)
+        XCTAssertEqual(OverlayLayout.promptFrame(size: size, beside: right, visibleFrame: screen, side: .right).maxX, right.minX - OverlayLayout.spacing)
+        XCTAssertEqual(OverlayLayout.promptFrame(size: size, beside: nil, visibleFrame: screen, side: .right).maxX, 1440 - OverlayLayout.margin)
         let far = OverlayLayout.promptFrame(size: size, beside: CGRect(x: 1300, y: 850, width: 240, height: 150), visibleFrame: screen, side: .left)
         XCTAssertTrue(screen.contains(far))
     }
@@ -343,22 +390,43 @@ final class NamePromptTests: XCTestCase {
     func testTokensGoInAtTheCaret() throws {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 60), styleMask: .titled, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let field = NSTextField(string: "ab")
+        let field = PatternTextView(frame: .zero)
+        field.pattern = "ab"
         field.frame = CGRect(x: 0, y: 0, width: 200, height: 24)
         window.contentView?.addSubview(field)
         let insertion = TokenInsertion()
         insertion.field = field
         insertion.insert("{day}")
-        XCTAssertEqual(field.stringValue, "ab{day}", "at the end while the field is not in use")
-        field.currentEditor()?.selectedRange = NSRange(location: 1, length: 1)
+        XCTAssertEqual(field.pattern, "ab{day}", "at the end while the field is not in use")
+        XCTAssertEqual(field.attributedString().length, 3, "a chip is one character")
+        field.selectedRange = NSRange(location: 1, length: 1)
         insertion.insert("{year}")
-        XCTAssertEqual(field.stringValue, "a{year}{day}", "over the selection")
+        XCTAssertEqual(field.pattern, "a{year}{day}", "over the selection")
+        XCTAssertEqual(field.selectedRange(), NSRange(location: 2, length: 0), "the caret is behind it")
+        insertion.insert("{year}")
+        insertion.insert("no\n{nope}")
+        XCTAssertEqual(field.pattern, "a{year}{year}no {nope}{day}", "one line, and only what is known becomes a chip")
+    }
+
+    func testChipsLeaveThePatternAsText() {
+        let field = PatternTextView(frame: CGRect(x: 0, y: 0, width: 200, height: 40))
+        for pattern in ["", "{day}", "{day}{day}", "a {app} – {window}!", NameTemplate.standard.pattern] {
+            field.pattern = pattern
+            XCTAssertEqual(field.pattern, pattern)
+        }
+        field.pattern = "a {app}"
+        field.selectAll(nil)
+        let board = NSPasteboard(name: .init("NameTemplateTests"))
+        defer { board.releaseGlobally() }
+        board.declareTypes([.string], owner: nil)
+        XCTAssertTrue(field.writeSelection(to: board, type: .string))
+        XCTAssertEqual(board.string(forType: .string), "a {app}")
     }
 
     func testTheSheetsExampleAndSave() {
         settings.nameCounter = 7
         settings.fileFormat = .jpeg
-        XCTAssertEqual(NameTemplateSheet.example("a/{counter}", settings: settings, date: Date(), scale: 2), "a-7@2x.jpg")
+        XCTAssertEqual(NameTemplateSheet.example("a/{counter}", settings: settings, date: Date(), scale: 2), "a7@2x.jpg")
         XCTAssertEqual(settings.nameCounter, 7, "an example does not count")
         NameTemplateSheet.save("  ", to: settings)
         XCTAssertEqual(settings.nameTemplate, NameTemplate.standard.pattern)
@@ -369,13 +437,12 @@ final class NamePromptTests: XCTestCase {
     /// Renders the panel and the sheet to PNGs. Skipped unless `NBS_SNAPSHOT_DIR` is set.
     func testRenderThePromptAndTheSheet() throws {
         guard let path = ProcessInfo.processInfo.environment["NBS_SNAPSHOT_DIR"] else { throw XCTSkip("NBS_SNAPSHOT_DIR is not set") }
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         settings.nameTemplate = "{kind} {year}-{month}-{day} no. {counter}"
         func write(_ view: NSView, _ name: String) throws {
             view.layoutSubtreeIfNeeded()
-            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            view.cacheDisplay(in: view.bounds, to: rep)
+            let rep = try ScreenPhoto.picture(of: view)
             try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path).appendingPathComponent(name))
         }
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

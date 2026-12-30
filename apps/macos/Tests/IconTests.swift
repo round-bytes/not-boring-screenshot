@@ -143,7 +143,6 @@ final class IconTests: XCTestCase {
         // The settings tabs ask for roles, which the line above covers.
         XCTAssertEqual(Set(SettingsTab.allCases.map(\.glyph)).subtracting(Icon.Role.allCases), [])
         named += EditorTools.otherSymbols.map { ("EditorTools.otherSymbols", $0) }
-        named += EditorTools.redactionStyles.map { ("EditorTools.redactionStyles", $0.symbol) }
         for (source, symbol) in named where reserved.contains(symbol) {
             XCTFail("\(source): \"\(symbol)\" is reserved by the system")
         }

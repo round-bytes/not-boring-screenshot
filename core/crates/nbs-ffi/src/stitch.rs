@@ -132,9 +132,10 @@ impl StitcherHandle {
 
     /// Adds a BGRA frame, rows without padding. A buffer of the wrong
     /// length is `BadBuffer` and changes nothing.
-    pub fn push(&self, bgra: Vec<u8>) -> Result<Push, StitchError> {
+    /// By reference, so the bridge does not copy the frame a byte at a time.
+    pub fn push(&self, bgra: &[u8]) -> Result<Push, StitchError> {
         self.with(|slot| match slot {
-            Some(s) => s.push(&bgra).map(Push::from).map_err(StitchError::from),
+            Some(s) => s.push(bgra).map(Push::from).map_err(StitchError::from),
             None => Err(StitchError::Finished),
         })?
     }

@@ -16,7 +16,7 @@ protocol TrimHost: AnyObject {
 }
 
 /// The Trim window: the recording, the strip under it to choose what to
-/// keep, and Save As and Done in its title bar. Done puts the kept part in
+/// keep, how it is written, and Save As and Done at the foot. Done puts the kept part in
 /// the recording's place; Save As writes it to a file and leaves the
 /// recording as it is. Closing the window changes nothing.
 @MainActor
@@ -35,9 +35,9 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// movie in the file the upload reads, waits until it ends; Save As
     /// writes another file and stays.
     var isUploading = false {
-        didSet { topBar.show(waitsForUpload: isUploading) }
+        didSet { bottomBar.show(waitsForUpload: isUploading) }
     }
-    private(set) var isMuted = false
+    var isMuted: Bool { styleModel.isMuted }
     /// What is shown and written from: the take without the pointer when the
     /// recording has one, or else the recording.
     private let source: URL
@@ -45,16 +45,20 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// The clicks seen while recording, for zoom and click rings.
     let clicks: ClickTrack
     let styleModel: VideoStyleModel
+    private let estimate: SizeEstimate
     private var stylePopover: NSPopover?
+    private var zoomPopover: NSPopover?
     private var previewing: Task<Void, Never>?
     var style: VideoStyle { styleModel.style }
     let playback: MoviePlayback
     let strip: TrimStrip
+    let lane: ZoomLane
     let topBar = TrimTopBar()
     let bottomBar: TrimBottomBar
     private let surface: MovieSurface
     private weak var host: TrimHost?
     private var topBarHeight: NSLayoutConstraint?
+    private var bottomBarHeight: NSLayoutConstraint?
     private var work: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var isOpen = false
@@ -67,26 +71,28 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     /// How far an arrow key goes: a picture, at 30 a second.
     static let step: TimeInterval = 1 / 30
-    private static let minimumSize = NSSize(width: 480, height: 320)
+    private static let minimumSize = NSSize(width: 640, height: 560)
 
     /// Throws when the file is no movie. `newestOpen` is the frame of the
     /// Trim window opened last, which this one is put beside.
     init(capture: Capture, host: TrimHost?, newestOpen: NSRect? = nil, screens: [NSRect]? = nil) async throws {
         let asset = AVURLAsset(url: capture.fileURL)
         let duration = try await asset.load(.duration).seconds
-        guard duration.isFinite, duration > 0, try await !asset.loadTracks(withMediaType: .video).isEmpty else { throw MovieWriter.Failure.nothingRecorded }
+        guard duration.isFinite, duration > 0, let pictures = try await asset.loadTracks(withMediaType: .video).first else { throw MovieWriter.Failure.nothingRecorded }
         let hasSound = try await !asset.loadTracks(withMediaType: .audio).isEmpty
         self.capture = capture
         self.host = host
         clicks = ClickTrack.read(beside: capture.fileURL)
         take = PointerTake.exists(beside: capture.fileURL) ? PointerTake.url(beside: capture.fileURL) : nil
         source = take ?? capture.fileURL
-        styleModel = VideoStyleModel(hasClicks: !clicks.clicks.isEmpty, hasTake: take != nil, hasSound: hasSound)
+        let recorded = try await pictures.load(.naturalSize)
+        estimate = try await SizeEstimate.read(asset, duration: duration)
+        styleModel = VideoStyleModel(hasClicks: !clicks.clicks.isEmpty, hasTake: take != nil, hasSound: hasSound, source: recorded, duration: duration, track: clicks)
         range = TrimRange(duration: duration)
         playback = MoviePlayback(url: source, range: range)
         strip = TrimStrip(range: range, aspect: capture.pixelSize.height > 0 ? capture.pixelSize.width / capture.pixelSize.height : 1)
-        bottomBar = TrimBottomBar(strip: strip)
-        bottomBar.muteButton.isHidden = !hasSound
+        lane = ZoomLane(duration: duration)
+        bottomBar = TrimBottomBar(strip: strip, lane: lane, model: styleModel)
         surface = MovieSurface(player: playback.player)
 
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.minimumSize),
@@ -110,6 +116,7 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         buildContent(in: window)
         fitTopBarToTitleBar()
         topBar.show(range)
+        showEstimate()
         window.contentView?.layoutSubtreeIfNeeded()
         if !style.isPlain { preview(style) }
     }
@@ -127,10 +134,12 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         }
         let height = topBar.heightAnchor.constraint(equalToConstant: EditorTopBar.defaultHeight)
         topBarHeight = height
+        let lower = bottomBar.heightAnchor.constraint(equalToConstant: bottomBar.height)
+        bottomBarHeight = lower
         NSLayoutConstraint.activate([
             height, topBar.topAnchor.constraint(equalTo: content.topAnchor),
             surface.topAnchor.constraint(equalTo: topBar.bottomAnchor), surface.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
-            bottomBar.bottomAnchor.constraint(equalTo: content.bottomAnchor), bottomBar.heightAnchor.constraint(equalToConstant: ChromeDrawing.trimBarHeight),
+            bottomBar.bottomAnchor.constraint(equalTo: content.bottomAnchor), lower,
         ])
     }
 
@@ -141,14 +150,22 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     }
 
     private func connect() {
-        topBar.saveAsButton.onPress = { [weak self] in self?.saveCaptureAs(nil) }
-        topBar.doneButton.onPress = { [weak self] in self?.done(nil) }
-        topBar.cancelButton.onPress = { [weak self] in self?.work?.cancel() }
+        bottomBar.saveAsButton.onPress = { [weak self] in self?.saveCaptureAs(nil) }
+        bottomBar.doneButton.onPress = { [weak self] in self?.done(nil) }
+        bottomBar.cancelButton.onPress = { [weak self] in self?.cancelOperation(nil) }
         bottomBar.playButton.onPress = { [weak self] in self?.togglePlay() }
-        bottomBar.muteButton.onPress = { [weak self] in self?.toggleMute() }
         bottomBar.styleButton.onPress = { [weak self] in self?.showStyle() }
-        styleModel.onChange = { [weak self] in self?.preview($0) }
-        styleModel.onVolume = { [weak self] in self?.playback.player.volume = Float($0) }
+        styleModel.onChange = { [weak self] in
+            self?.preview($0)
+            self?.showZooms()
+            self?.showEstimate()
+        }
+        styleModel.onOutput = { [weak self] in
+            guard let self else { return }
+            self.playback.setVolume($0.volume)
+            self.playback.player.isMuted = self.isMuted
+            self.showEstimate()
+        }
         surface.onClick = { [weak self] in self?.togglePlay() }
         strip.onTrim = { [weak self] in self?.trim($0, to: $1) }
         strip.onScrub = { [weak self] in self?.scrub(to: $0) }
@@ -158,6 +175,17 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             self.scrub(to: self.strip.playhead + Double(direction) * Self.step)
         }
         strip.onCancel = { [weak self] in self?.cancelOperation(nil) }
+        styleModel.onAddZoom = { [weak self] in
+            guard let self else { return }
+            self.stylePopover?.close()
+            self.addZoom(at: self.strip.playhead)
+        }
+        lane.onAdd = { [weak self] in self?.addZoom(at: $0) }
+        lane.onMove = { [weak self] in self?.styleModel.moveZoom($0, to: $1) }
+        lane.onTrim = { [weak self] in self?.styleModel.trimZoom($0, $1, to: $2) }
+        lane.onRemove = { [weak self] in self?.removeZoom($0) }
+        lane.onOpen = { [weak self] in self?.openZoom($0) }
+        lane.onOtherKey = { [weak self] in self?.strip.keyDown(with: $0) }
         strip.onPictureTimes = { [weak self] in self?.readPictures($0) }
         playback.onTime = { [weak self] in self?.strip.playhead = $0 }
         playback.onPlaying = { [weak self] in self?.bottomBar.show(isPlaying: $0) }
@@ -193,6 +221,7 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         strip.window?.invalidateCursorRects(for: strip)
         playback.range = range
         topBar.show(range)
+        showEstimate()
         show(range[edge])
     }
 
@@ -209,11 +238,11 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         strip.playhead = playback.time
     }
 
-    private func toggleMute() {
-        guard !isExporting else { return }
-        isMuted.toggle()
-        playback.player.isMuted = isMuted
-        bottomBar.show(isMuted: isMuted)
+    /// About how large the file will be, beside Cancel.
+    private func showEstimate() {
+        let scale = styleModel.source.width > 0 ? styleModel.size.width / styleModel.source.width : 1
+        let text = SizeEstimate.text(estimate.bytes(seconds: range.length, scale: scale, options: styleModel.output, isMuted: isMuted))
+        bottomBar.show(estimate: text)
     }
 
     // MARK: Style
@@ -227,6 +256,59 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         stylePopover = popover
         let button = bottomBar.styleButton
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
+    }
+
+    /// The lane is there while something is zoomed.
+    private func showZooms() {
+        let zooms = styleModel.zooms
+        lane.parts = zooms
+        if let selected = lane.selected, !zooms.contains(where: { $0.id == selected }) { lane.selected = nil }
+        guard lane.isHidden != zooms.isEmpty else { return }
+        lane.isHidden = zooms.isEmpty
+        bottomBarHeight?.constant = bottomBar.height
+        bottomBar.needsLayout = true
+        window?.layoutIfNeeded()
+    }
+
+    /// Adds a part at `time` and opens it; a beep where there is no room.
+    func addZoom(at time: TimeInterval) {
+        guard !isExporting else { return }
+        guard let id = styleModel.addZoom(at: time) else { return NSSound.beep() }
+        openZoom(id)
+    }
+
+    func removeZoom(_ id: Int) {
+        zoomPopover?.close()
+        styleModel.removeZoom(id)
+        window?.makeFirstResponder(lane.isHidden ? strip : lane)
+    }
+
+    /// The part's own amount and place, over it, with the recording standing
+    /// in its middle to show them.
+    private func openZoom(_ id: Int) {
+        guard !isExporting, let part = styleModel.zooms.first(where: { $0.id == id }) else { return }
+        lane.selected = id
+        let middle = range.clamp((part.start + part.end) / 2)
+        playback.pause()
+        show(middle)
+        readZoomPicture(at: middle)
+        zoomPopover?.close()
+        guard window?.isVisible == true else { return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: ZoomPartView(model: styleModel, id: id) { [weak self] in self?.removeZoom(id) })
+        zoomPopover = popover
+        popover.show(relativeTo: lane.frame(of: part).intersection(lane.bounds), of: lane, preferredEdge: .maxY)
+    }
+
+    private func readZoomPicture(at time: TimeInterval) {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: source))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 560, height: 400)
+        Task { [weak self] in
+            let picture = try? await generator.image(at: CMTime(seconds: time, preferredTimescale: MovieWriter.timescale)).image
+            if let picture { self?.styleModel.zoomPicture = picture }
+        }
     }
 
     /// The player shows the recording as it would be written.
@@ -335,13 +417,12 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     }
 
     private func show(progress: Double?) {
-        topBar.show(progress: progress)
-        if progress == nil { topBar.show(range) }
-        strip.isEnabled = progress == nil
-        bottomBar.playButton.isEnabled = progress == nil
-        bottomBar.muteButton.isEnabled = progress == nil
-        bottomBar.styleButton.isEnabled = progress == nil
-        if progress != nil { stylePopover?.close() }
+        bottomBar.show(progress: progress)
+        styleModel.isWriting = progress != nil
+        if progress != nil {
+            stylePopover?.close()
+            zoomPopover?.close()
+        }
     }
 
     /// The capture was saved from its thumbnail while this window was open.
@@ -381,6 +462,7 @@ final class TrimWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         reading?.cancel()
         previewing?.cancel()
         stylePopover?.close()
+        zoomPopover?.close()
         playback.end()
         host?.regularWindowDidClose()
         onClose?()

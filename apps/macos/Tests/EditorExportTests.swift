@@ -113,7 +113,7 @@ final class EditorExportTests: XCTestCase {
     func testPresetPaletteHasTenDistinctColours() {
         XCTAssertEqual(EditorPalette.presets.count, 10)
         XCTAssertEqual(Set(EditorPalette.presets.map(\.hex)).count, 10)
-        XCTAssertTrue(EditorPalette.presets.contains { $0.ffi == FfiColor(r: 0xF2, g: 0x3D, b: 0x3D, a: 255) },
+        XCTAssertTrue(EditorPalette.presets.contains { $0.ffi == FfiColor(r: 0xF8, g: 0x34, b: 0x42, a: 255) },
                       "the default annotation colour is a preset")
     }
 }
@@ -131,7 +131,7 @@ final class EditorToolsTests: XCTestCase {
             XCTAssertNotNil(info.command.defaultShortcut, "\(info.name) has a key")
         }
         for info in EditorTools.redactionStyles {
-            XCTAssertNotNil(Icon.image(info.symbol, info.name), info.symbol)
+            XCTAssertNotNil(Icon.image(info.role, info.name), info.name)
         }
         for symbol in EditorTools.otherSymbols {
             XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), symbol)

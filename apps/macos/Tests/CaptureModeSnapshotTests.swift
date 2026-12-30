@@ -22,6 +22,10 @@ final class CaptureModeSnapshotTests: XCTestCase {
                         inWindow: (() -> Void)? = nil) throws {
         let desktop = Desktop(frame: NSRect(origin: .zero, size: size))
         desktop.isDark = appearance == .darkAqua
+        if ScreenPhoto.isOn {
+            let rep = try ScreenPhoto.picture(of: [desktop] + views, size: size, appearance: appearance, inWindow: inWindow)
+            return try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: url)
+        }
         var layers: [(NSBitmapImageRep, NSRect)] = []
         for view in [desktop] + views {
             let place = view.frame
@@ -57,7 +61,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
     /// bitmap.
     func testRenderTheAllInOnePanels() async throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let screen = CGRect(x: 0, y: 0, width: 900, height: 560)
         for (suffix, appearance) in Self.appearances {
@@ -98,12 +102,12 @@ final class CaptureModeSnapshotTests: XCTestCase {
             desktop.isDark = appearance == .darkAqua
             let rep = try XCTUnwrap(desktop.bitmapImageRepForCachingDisplay(in: screen))
             desktop.cacheDisplay(in: screen, to: rep)
-            let picture = try XCTUnwrap(rep.cgImage)
-            for (name, from, to) in [("normal", nil, CGPoint(x: 181, y: 148)), ("corner", nil, CGPoint(x: 718, y: 2)),
+            let pixels = try XCTUnwrap(rep.cgImage)
+            for (name, from, to) in [("normal", nil, CGPoint(x: 181, y: 348)), ("corner", nil, CGPoint(x: 718, y: 2)),
                                      ("drag", CGPoint(x: 60, y: 300), CGPoint(x: 330, y: 205)),
                                      ("short-drag", CGPoint(x: 400, y: 300), CGPoint(x: 380, y: 280))] as [(String, CGPoint?, CGPoint)] {
                 let overlay = SelectionOverlayController(screens: { [] }, cancelKey: FakeCancelKey(), settings: settings)
-                overlay.freeze([1: picture])
+                overlay.freeze([1: pixels])
                 let task = Task { await overlay.select(mode: .area) }
                 for _ in 0..<100 where !overlay.isSelecting { await Task.yield() }
                 overlay.mouseMoved(to: from ?? to)
@@ -111,7 +115,11 @@ final class CaptureModeSnapshotTests: XCTestCase {
                     overlay.mouseDown(at: from, screenFrame: screen, displayID: 1)
                     overlay.mouseDragged(to: to)
                 }
-                try render([SelectionView(screenFrame: screen, displayID: 1, controller: overlay)], size: screen.size, appearance: appearance,
+                // The pointer is in no photograph: its picture lies where it is.
+                let numbers = overlay.drag?.rect.map(SelectionCursor.size) ?? SelectionCursor.position(of: to, in: screen)
+                let pointer = SelectionCursor.cursor(numbers: numbers), picture = NSImageView(image: pointer.image), size = pointer.image.size
+                picture.frame = CGRect(x: to.x - pointer.hotSpot.x, y: to.y + pointer.hotSpot.y - size.height, width: size.width, height: size.height)
+                try render([SelectionView(screenFrame: screen, displayID: 1, controller: overlay), picture], size: screen.size, appearance: appearance,
                            to: dir.appendingPathComponent("magnifier-\(name)-\(suffix).png"))
                 overlay.cancel()
                 _ = await task.value
@@ -121,19 +129,17 @@ final class CaptureModeSnapshotTests: XCTestCase {
 
     func testRenderTheCountdown() throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let screen = CGRect(x: 0, y: 0, width: 720, height: 450)
         for (suffix, appearance) in Self.appearances {
             for (name, area, text) in [("normal", CGRect(x: 180, y: 110, width: 360, height: 240), "5"),
                                        ("two-digits", screen, "10"), ("smallest", CGRect(x: 4, y: 4, width: 12, height: 12), "1")] {
-                let outline = OutlineView(frame: OutlinePanel.frame(around: area, screen: screen))
-                let panel = CountdownPanel()
+                let dim = DimPanel(screenFrame: screen), panel = CountdownPanel()
+                dim.hole = area
                 panel.text = text
-                let digits = try XCTUnwrap(panel.contentView)
-                panel.contentView = nil
-                digits.frame = CountdownPanel.frame(over: area, screen: screen)
-                try render([outline, digits], size: screen.size, appearance: appearance, to: dir.appendingPathComponent("countdown-\(name)-\(suffix).png"))
+                panel.place(CountdownPanel.frame(size: panel.size, screen: screen))
+                try render([content(of: dim), content(of: panel)], size: screen.size, appearance: appearance, to: dir.appendingPathComponent("countdown-\(name)-\(suffix).png"))
             }
         }
     }
@@ -151,7 +157,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
     /// bitmap, so the system's would come out as blank shapes.
     func testRenderTheRecordBar() async throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: suite) }
@@ -192,7 +198,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
     func testRenderTheMicrophoneRefused() async throws {
         let dir = try directory(), tmp = try makeTempFolder("CaptureModeSnapshotTests")
         let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer {
             Glass.usesSystemMaterials = true
             UserDefaults().removePersistentDomain(forName: suite)
@@ -222,7 +228,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
     /// Rings, keys and the camera, over what is being recorded.
     func testRenderWhatIsPutInThePicture() throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let screen = CGRect(x: 0, y: 0, width: 900, height: 560), area = CGRect(x: 100, y: 100, width: 700, height: 420)
         for (suffix, appearance) in Self.appearances {
@@ -234,7 +240,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
                 // As it is at the beginning; the last frame is an unseen one.
                 rings.rings.forEach { $0.opacity = 1; $0.removeAllAnimations() }
                 let keys = KeystrokesPanel(area: area, style: KeystrokeStyle(), after: { _, _ in })
-                keys.pressed(KeyPress(keyCode: 21, characters: "4", modifiers: [.command, .shift]))
+                keys.pressed(KeyPress(keyCode: 3, characters: "f", modifiers: [.command, .shift]))
                 let picture = CAGradientLayer()
                 picture.colors = [NSColor.systemTeal.cgColor, NSColor.systemIndigo.cgColor]
                 let camera = CameraBubblePanel(picture: picture, size: size, area: area)
@@ -246,7 +252,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
 
     func testRenderARecordingInProgress() throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let screen = CGRect(x: 0, y: 0, width: 900, height: 560)
         let area: ChosenArea = (CGRect(x: 200, y: 200, width: 500, height: 280), 1, screen)
@@ -263,9 +269,8 @@ final class CaptureModeSnapshotTests: XCTestCase {
             stage.dim(around: area)
             let countdown = CountdownPanel(name: "Recording")
             countdown.text = "3"
-            countdown.place(CountdownPanel.frame(over: area.rect, screen: screen))
-            let outline = OutlineView(frame: OutlinePanel.frame(around: area.rect, screen: screen))
-            try render(stage.panels.map(content(of:)) + [outline, content(of: countdown)], size: screen.size, appearance: appearance,
+            countdown.place(CountdownPanel.frame(size: countdown.size, screen: screen))
+            try render(stage.panels.map(content(of:)) + [content(of: countdown)], size: screen.size, appearance: appearance,
                        to: dir.appendingPathComponent("stage-countdown-\(suffix).png"))
         }
     }
@@ -274,7 +279,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
     /// picture so far beside it.
     func testRenderScrollingPanels() async throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let suite = "CaptureModeSnapshotTests.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: suite) }
@@ -301,7 +306,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
             let task = Task { try await flow.capture(from: nil, on: (id: 1, frame: screen)) }
             for _ in 0..<100 where !overlay.isAdjusting { await Task.yield() }
             let view = SelectionView(screenFrame: screen, displayID: 1, controller: overlay)
-            try render([view, content(of: flow.start), content(of: flow.sizePanel)], size: screen.size, appearance: appearance,
+            try render([view, content(of: flow.start), content(of: flow.help)], size: screen.size, appearance: appearance,
                        to: dir.appendingPathComponent("scrolling-choose-\(suffix).png"))
             overlay.cancel()
             _ = try await task.value
@@ -352,7 +357,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
 
     func testRenderARecordingsNotice() throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let screen = CGRect(x: 0, y: 0, width: 720, height: 200)
         for (suffix, appearance) in Self.appearances {
@@ -370,7 +375,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
     /// over the card's words.
     func testRenderTheUploadNotices() throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let screen = CGRect(x: 0, y: 0, width: 720, height: 200)
         let statuses: [(String, CardStatus)] = [("copied", .done(link: "https://example.com/s/one", isPublic: true)),
@@ -408,7 +413,7 @@ final class CaptureModeSnapshotTests: XCTestCase {
 
     func testRenderTheTextNotice() throws {
         let dir = try directory()
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let screen = CGRect(x: 0, y: 0, width: 720, height: 200)
         let long = "The meeting moved to Thursday at 10:30, and the notes from last week are in the shared folder with the rest."

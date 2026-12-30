@@ -34,18 +34,11 @@ enum Glass {
     /// into a bitmap.
     static var usesSystemMaterials = true
 
-    /// A plate of glass with rounded corners under `content`, for the
-    /// editor's pills and button groups: Liquid Glass on macOS 26, a drawn
-    /// translucent plate before it.
-    static func plate(cornerRadius: CGFloat, content: NSView) -> NSView {
-        if usesSystemMaterials, #available(macOS 26.0, *) {
-            let glass = PassThroughGlassView()
-            glass.style = .regular
-            glass.cornerRadius = cornerRadius
-            glass.contentView = content
-            return glass
-        }
-        let plate = DrawnPlate(cornerRadius: cornerRadius)
+    /// A flat translucent plate with rounded corners under `content`, for
+    /// the editor's pills and button groups: they lie on the bar's own
+    /// material, so they are not glass again.
+    static func plate(cornerRadius: CGFloat, content: NSView, fill: NSColor = plateFill, edge: NSColor = plateEdge) -> NSView {
+        let plate = DrawnPlate(cornerRadius: cornerRadius, fill: fill, edge: edge)
         plate.addSubview(content)
         return plate
     }
@@ -55,7 +48,7 @@ enum Glass {
     /// plate that hides what is behind it when materials are off.
     static func panel(cornerRadius: CGFloat, content: NSView) -> NSView {
         guard usesSystemMaterials else {
-            let plate = DrawnPlate(cornerRadius: cornerRadius, fill: panelFill)
+            let plate = DrawnPlate(cornerRadius: cornerRadius, fill: panelFill, edge: outlinedEdge)
             plate.frame = content.frame
             plate.addSubview(content)
             return plate
@@ -81,10 +74,18 @@ enum Glass {
 
     /// The drawn plate's fill and edge.
     static let plateFill = NSColor(name: "nbs.plateFill") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.11) : NSColor(white: 1, alpha: 0.88)
+        appearance.isDark ? NSColor(white: 1, alpha: 0.2) : NSColor(white: 1, alpha: 0.88)
+    }
+    /// The plate under the tools and Drag Me, which is fainter than a button.
+    static let groupFill = NSColor(name: "nbs.groupFill") { appearance in
+        appearance.isDark ? NSColor(white: 1, alpha: 0.1) : NSColor(white: 1, alpha: 0.6)
     }
     static let plateEdge = NSColor(name: "nbs.plateEdge") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.12) : NSColor(white: 0, alpha: 0.13)
+        appearance.isDark ? .clear : NSColor(white: 0, alpha: 0.13)
+    }
+    /// The line round a plate that stands out by it in dark too.
+    static let outlinedEdge = NSColor(name: "nbs.outlinedEdge") { appearance in
+        appearance.isDark ? NSColor(white: 1, alpha: 0.2) : NSColor(white: 0, alpha: 0.13)
     }
 
     static let panelFill = NSColor(name: "nbs.panelFill") { appearance in
@@ -114,15 +115,6 @@ extension NSAppearance {
     var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
 }
 
-/// Glass that takes no clicks itself: they go to its content or through.
-@available(macOS 26.0, *)
-private final class PassThroughGlassView: NSGlassEffectView {
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self ? nil : hit
-    }
-}
-
 /// A material that takes no clicks: the bar behind it gets them.
 private final class PassThroughEffectView: NSVisualEffectView {
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -131,15 +123,16 @@ private final class PassThroughEffectView: NSVisualEffectView {
     }
 }
 
-/// The plate drawn where Liquid Glass is not used: a translucent rounded
-/// rectangle with a hairline edge. Its content fills it.
+/// A drawn plate: a translucent rounded rectangle with a hairline edge. Its content fills it.
 private final class DrawnPlate: NSView {
     private let cornerRadius: CGFloat
     private let fill: NSColor
+    private let edge: NSColor
 
-    init(cornerRadius: CGFloat, fill: NSColor = Glass.plateFill) {
+    init(cornerRadius: CGFloat, fill: NSColor = Glass.plateFill, edge: NSColor = Glass.plateEdge) {
         self.cornerRadius = cornerRadius
         self.fill = fill
+        self.edge = edge
         super.init(frame: .zero)
     }
 
@@ -157,7 +150,7 @@ private final class DrawnPlate: NSView {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: radius, yRadius: radius)
         fill.setFill()
         path.fill()
-        Glass.plateEdge.setStroke()
+        edge.setStroke()
         path.lineWidth = inset * 2
         path.stroke()
     }
@@ -170,8 +163,11 @@ private final class DrawnPlate: NSView {
 
 /// The bar background drawn where the title bar material is not used.
 private final class DrawnBarBackground: NSView {
+    /// As the title bar's material looks in dark over a dark desktop.
+    private static let fill = NSColor(name: nil) { $0.isDark ? NSColor(srgbRed: 0.267, green: 0.275, blue: 0.27, alpha: 1) : .windowBackgroundColor }
+
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
+        Self.fill.setFill()
         bounds.fill()
     }
 

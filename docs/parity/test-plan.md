@@ -6,7 +6,8 @@
 | --- | --- | --- | --- |
 | Core unit and golden-image | `core/crates/*` | `scripts/test.sh core` | Document model, rendering, stitching, GIF, cloud clients |
 | App unit and snapshot | `apps/macos/Tests` | `scripts/test.sh app [Class]` | State, settings, layout, flows with fakes |
-| Server | `cloud/test` | `npm test` in `cloud/` | Upload API and public links |
+| Windows and Linux app | `apps/desktop/src-tauri` | `cargo test --lib` there | Settings, names, the capture store, movies, GIFs, text |
+| By hand, Windows and Linux | [../manual-test-desktop.md](../manual-test-desktop.md) | a person or a virtual desktop | The same flows on those systems |
 | By hand | [../manual-test.md](../manual-test.md) | a person or computer control | Permissions, real screens, shortcuts, motion |
 
 ## Rules for each requirement
@@ -19,6 +20,14 @@
 4. A requirement is **done** when: tests pass, the manual flow passes on a
    built app, new text is in the String Catalog, Reduce Motion and VoiceOver
    labels are checked, and requirements.md is updated.
+
+## Photographs of our screens
+
+The snapshot tests draw our screens without a display, where glass, switches and
+window buttons look wrong. For a comparison, photograph the real windows: set
+`TEST_RUNNER_NBS_SCREEN_PHOTOS=1` and `TEST_RUNNER_NBS_SNAPSHOT_DIR=<folder>` and
+run the snapshot classes. The windows show on the screen for a moment; only our
+own windows are in the pictures. See `Tests/ScreenPhoto.swift`.
 
 ## Parity check
 

@@ -12,10 +12,9 @@ struct ScreenshotsPane: View {
     }
 
     var body: some View {
-        Pane {
+        Pane(labelEdge: 248) {
             PaneRow(String(localized: .settingsScreenshotsFileFormat)) {
                 PanePopUp(selection: $settings.fileFormat, title: \.title)
-                PaneNote(String(localized: .settingsScreenshotsFileFormatNote))
             }
             PaneRow(String(localized: .settingsRetina)) {
                 Toggle(String(localized: .settingsScreenshotsScaleRetina), isOn: $settings.scaleRetinaTo1x)
@@ -28,11 +27,11 @@ struct ScreenshotsPane: View {
             }
             PaneRow(String(localized: .settingsScreenshotsPreset)) {
                 PanePopUp(selection: preset, options: [(String(localized: .commonNone), UUID?.none)]
-                          + presets.map { ($0.name, Optional($0.id)) })
-                PaneNote(presets.isEmpty ? String(localized: .settingsScreenshotsPresetEmpty)
-                                         : String(localized: .settingsScreenshotsPresetNote))
+                          + presets.map { ($0.name, Optional($0.id)) }, width: 182)
+                    .controlSize(.large)
+                PaneNote(String(localized: .settingsScreenshotsPresetNote))
             }
-            PaneGap()
+            PaneLine()
             PaneRow(String(localized: .settingsScreenshotsSelfTimer)) {
                 PanePopUp(selection: $settings.selfTimerInterval, title: \.title)
             }
@@ -40,15 +39,14 @@ struct ScreenshotsPane: View {
                 Toggle(String(localized: .settingsScreenshotsShowCursor), isOn: $settings.showCursorInFullscreen)
                 PaneNote(String(localized: .settingsScreenshotsShowCursorNote))
             }
+            PaneLine()
             PaneRow(String(localized: .settingsScreenshotsScreen)) {
                 Toggle(String(localized: .settingsScreenshotsFreeze), isOn: $settings.freezeScreen)
                 PaneNote(String(localized: .settingsScreenshotsFreezeNote))
             }
             PaneRow(String(localized: .settingsScreenshotsCrosshair)) {
-                PanePopUp(selection: $settings.crosshairMode, title: \.title)
-                PaneNote(String(localized: .settingsScreenshotsCrosshairNote))
+                PanePopUp(selection: $settings.crosshairMode, title: \.title, width: 224)
                 Toggle(String(localized: .settingsScreenshotsMagnifier), isOn: $settings.showMagnifier)
-                    .padding(.leading, 18)
                     .disabled(settings.crosshairMode == .disabled)
             }
         }

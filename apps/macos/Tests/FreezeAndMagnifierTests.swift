@@ -245,16 +245,19 @@ final class FreezeAndMagnifierTests: XCTestCase {
 
     // MARK: Magnifier
 
-    func testMagnifierSourceRectIsCentredOnThePointerPixel() {
-        XCTAssertEqual(Magnifier.sourceRect(around: CGPoint(x: 50, y: 20), scale: 2, pixels: 15), CGRect(x: 93, y: 33, width: 15, height: 15))
+    func testMagnifierSourceRectIsCentredOnThePointer() {
+        XCTAssertEqual(Magnifier.size, CGSize(width: 133, height: 133), "19 points, 7 times as large")
+        // As much of the screen at 1x and at 2x, the pointer's own point in the middle.
+        XCTAssertEqual(Magnifier.sourceRect(around: CGPoint(x: 50, y: 20), scale: 2), CGRect(x: 82, y: 22, width: 38, height: 38))
+        XCTAssertEqual(Magnifier.sourceRect(around: CGPoint(x: 50, y: 20), scale: 1), CGRect(x: 41, y: 11, width: 19, height: 19))
         // Half a point on is the next pixel at 2x and the same one at 1x.
-        XCTAssertEqual(Magnifier.sourceRect(around: CGPoint(x: 50.5, y: 20), scale: 2, pixels: 15).midX, 101.5)
-        XCTAssertEqual(Magnifier.sourceRect(around: CGPoint(x: 50.5, y: 20), scale: 1, pixels: 15).midX, 50.5)
+        XCTAssertEqual(Magnifier.sourceRect(around: CGPoint(x: 50.5, y: 20), scale: 2).minX, 83)
+        XCTAssertEqual(Magnifier.sourceRect(around: CGPoint(x: 50.5, y: 20), scale: 1).minX, 41)
     }
 
     func testMagnifierFlipsNearTheRightAndBottomEdges() {
         let bounds = CGRect(x: 0, y: 0, width: 1440, height: 900), size = Magnifier.size
-        func frame(_ p: CGPoint, avoiding: CGRect? = nil) -> CGRect { Magnifier.frame(beside: p, in: bounds, avoiding: avoiding) }
+        func frame(_ p: CGPoint) -> CGRect { Magnifier.frame(beside: p, in: bounds) }
         let usual = frame(CGPoint(x: 700, y: 450))
         XCTAssertGreaterThan(usual.minX, 700); XCTAssertLessThan(usual.maxY, 450)
         XCTAssertLessThan(frame(CGPoint(x: 1430, y: 450)).maxX, 1430)
@@ -265,8 +268,6 @@ final class FreezeAndMagnifierTests: XCTestCase {
                 XCTAssertTrue(bounds.contains(f)); XCTAssertFalse(f.contains(CGPoint(x: x, y: y))); XCTAssertEqual(f.size, size)
             }
         }
-        // It does not cover the size label.
-        XCTAssertFalse(frame(CGPoint(x: 700, y: 450), avoiding: usual).intersects(usual))
     }
 
     func testMagnifierNeedsCrosshair() async {
@@ -316,10 +317,10 @@ final class FreezeAndMagnifierTests: XCTestCase {
         XCTAssertNil(overlay.pixels(for: 1))
     }
 
-    /// What the loupe draws, each source pixel a flat square, not turned or flipped.
+    /// What the magnifier draws, each source pixel a flat square, not turned or flipped.
     func testTheMagnifierShowsThePixelsUnderThePointer() throws {
         let view = MagnifierView()
-        view.show(makeQuarters(width: 400, height: 200), at: CGPoint(x: 100, y: 50), scale: 2, label: "100, 50")
+        view.show(makeQuarters(width: 400, height: 200), at: CGPoint(x: 100, y: 50), scale: 2)
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(Magnifier.size.width), pixelsHigh: Int(Magnifier.size.height),
                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
@@ -328,12 +329,13 @@ final class FreezeAndMagnifierTests: XCTestCase {
             let c = rep.colorAt(x: x, y: y)!
             return [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
         }
-        // Pixel (200, 100), the first white one, is in the centre.
+        // Pixel (200, 100), the first white one, starts the point in the centre, from 63 to 70.
         func isMostly(_ c: [Int], _ want: [Int]) -> Bool { zip(c, want).allSatisfy { abs($0 - $1) < 60 } }
-        XCTAssertTrue(isMostly(at(35, 35), [255, 0, 0]), "\(at(35, 35))"); XCTAssertTrue(isMostly(at(85, 35), [0, 255, 0]), "\(at(85, 35))")
-        XCTAssertTrue(isMostly(at(35, 85), [0, 0, 255]), "\(at(35, 85))"); XCTAssertTrue(isMostly(at(85, 85), [255, 255, 255]), "\(at(85, 85))")
-        XCTAssertTrue(isMostly(at(60, 60), [255, 255, 255]), "the pointer's own pixel: \(at(60, 60))")
-        XCTAssertEqual(rep.colorAt(x: 2, y: 2)?.alphaComponent, 0, "round")
+        XCTAssertTrue(isMostly(at(35, 35), [255, 0, 0]), "\(at(35, 35))"); XCTAssertTrue(isMostly(at(95, 35), [0, 255, 0]), "\(at(95, 35))")
+        XCTAssertTrue(isMostly(at(35, 95), [0, 0, 255]), "\(at(35, 95))"); XCTAssertTrue(isMostly(at(95, 95), [255, 255, 255]), "\(at(95, 95))")
+        XCTAssertTrue(isMostly(at(66, 66), [255, 255, 255]), "the pointer's own point is clear: \(at(66, 66))")
+        XCTAssertTrue(isMostly(at(95, 66), [150, 150, 150]), "a bar across: \(at(95, 66))"); XCTAssertTrue(isMostly(at(66, 95), [150, 150, 150]), "and down: \(at(66, 95))")
+        XCTAssertEqual(rep.colorAt(x: 0, y: 0)?.alphaComponent ?? 1, 0, accuracy: 0.05, "round corners")
     }
 
     func testTheSettingsAreStored() {

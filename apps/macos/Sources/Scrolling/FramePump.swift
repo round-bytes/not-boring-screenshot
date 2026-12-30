@@ -3,8 +3,8 @@ import CoreVideo
 import ScreenCaptureKit
 
 /// Takes the screen's frames to the stitcher, one at a time on a queue of its
-/// own. While one is being placed only the newest of the others is kept: what
-/// lies between two frames that overlap is not needed.
+/// own. Those that come while one is being placed wait their turn: a fast
+/// scroll moves too far between the ones that would be left to line them up.
 final class FramePump: @unchecked Sendable {
     /// What a capture comes to.
     enum Outcome {
@@ -22,6 +22,8 @@ final class FramePump: @unchecked Sendable {
 
     private static let previewSide: UInt32 = 640
     private static let betweenPreviews = 0.1
+    /// The most the waiting frames hold.
+    private static let waitingBytes = 384 << 20
 
     private let stitcher: StitcherHandleProtocol
     private let width: Int, height: Int
@@ -31,7 +33,7 @@ final class FramePump: @unchecked Sendable {
 
     private let lock = NSLock()
     /// Under the lock.
-    private var waiting: CVPixelBuffer?, isBusy = false, isClosed = false, hasTaken = false
+    private var waiting: [Data] = [], isBusy = false, isClosed = false, hasTaken = false
 
     /// On the queue.
     private var first: Data?
@@ -45,13 +47,15 @@ final class FramePump: @unchecked Sendable {
     /// Whether any frame has come.
     var hasFrame: Bool { lock.withLock { hasTaken } }
 
-    /// From any thread; returns at once.
+    /// From any thread. The stream has few buffers to draw in and gets this
+    /// one back before the frame is placed.
     func take(_ sample: CMSampleBuffer) {
         guard sample.isWholeFrame, let picture = CMSampleBufferGetImageBuffer(sample),
-              CVPixelBufferGetWidth(picture) == width, CVPixelBufferGetHeight(picture) == height else { return }
+              CVPixelBufferGetWidth(picture) == width, CVPixelBufferGetHeight(picture) == height,
+              !lock.withLock({ isClosed }), let frame = Self.packed(picture) else { return }
         let isIdle = lock.withLock {
             guard !isClosed else { return false }
-            waiting = picture
+            waiting = Self.thinned(waiting + [frame], limit: Self.limit(width: width, height: height))
             hasTaken = true
             defer { isBusy = true }
             return !isBusy
@@ -59,8 +63,20 @@ final class FramePump: @unchecked Sendable {
         if isIdle { queue.async { self.work() } }
     }
 
-    /// Takes no more frames, places the one that is waiting and returns what
-    /// there is.
+    /// How many frames of this size may wait.
+    static func limit(width: Int, height: Int) -> Int {
+        max(2, waitingBytes / max(width * height * 4, 1))
+    }
+
+    /// `frames`, with every other one gone if there are more than `limit`; the
+    /// first and the last stay.
+    static func thinned<Frame>(_ frames: [Frame], limit: Int) -> [Frame] {
+        guard frames.count > limit else { return frames }
+        return frames.enumerated().filter { $0.offset % 2 == 0 || $0.offset == frames.count - 1 }.map(\.element)
+    }
+
+    /// Takes no more frames, places the ones that are waiting and returns
+    /// what there is.
     func finish() async -> Outcome {
         close(keepingWaiting: true)
         return await withCheckedContinuation { continuation in
@@ -72,7 +88,7 @@ final class FramePump: @unchecked Sendable {
     func close(keepingWaiting: Bool = false) {
         lock.withLock {
             isClosed = true
-            if !keepingWaiting { waiting = nil }
+            if !keepingWaiting { waiting = [] }
         }
     }
 
@@ -82,20 +98,10 @@ final class FramePump: @unchecked Sendable {
         while let frame = next() { autoreleasepool { push(frame) } }
     }
 
-    /// The stream has few buffers to draw in and gets this one back before
-    /// the frame is placed.
     private func next() -> Data? {
-        while let picture = newest() {
-            if let frame = Self.packed(picture) { return frame }
-        }
-        return nil
-    }
-
-    private func newest() -> CVPixelBuffer? {
         lock.withLock {
-            defer { waiting = nil }
-            isBusy = waiting != nil
-            return waiting
+            isBusy = !waiting.isEmpty
+            return waiting.isEmpty ? nil : waiting.removeFirst()
         }
     }
 

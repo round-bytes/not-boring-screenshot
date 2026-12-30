@@ -90,9 +90,9 @@ final class PinControlsTests: XCTestCase {
         XCTAssertEqual(panel.controls.closeButton.frame, CGRect(x: 10, y: 268, width: 22, height: 22))
 
         let small = try pin(width: 60, height: 40)
-        XCTAssertEqual(small.controls.layoutInUse, .none)
-        XCTAssertTrue(small.controls.closeButton.isHidden)
+        XCTAssertFalse(small.controls.closeButton.isHidden)
         XCTAssertTrue(small.controls.lockButton.isHidden)
+        XCTAssertTrue(try pin(width: 30, height: 30).controls.closeButton.isHidden)
     }
 
     // MARK: Buttons
@@ -124,6 +124,20 @@ final class PinControlsTests: XCTestCase {
         XCTAssertEqual(PinSizeReadout.text(zoom: 0.1), "10%")
         XCTAssertEqual(PinSizeReadout.text(zoom: 1.3), "130%")
         XCTAssertEqual(PinSizeReadout.text(zoom: 4), "400%")
+    }
+
+    func testTheSizeKnowsWhatIsBehindIt() throws {
+        func picture(top: CGFloat, below: CGFloat) throws -> CGImage {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 600, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(CGColor(gray: below, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+            context.setFillColor(CGColor(gray: top, alpha: 1)); context.fill(CGRect(x: 0, y: 300, width: 600, height: 100))
+            return try XCTUnwrap(context.makeImage())
+        }
+        let size = CGSize(width: 300, height: 200)
+        XCTAssertTrue(PinSizeReadout.isDark(try picture(top: 0.2, below: 1), size: size))
+        XCTAssertFalse(PinSizeReadout.isDark(try picture(top: 0.9, below: 0), size: size))
+        XCTAssertFalse(PinSizeReadout.isDark(try picture(top: 0.2, below: 1), size: .zero))
     }
 
     // MARK: Lock
@@ -313,9 +327,8 @@ final class PinControlsTests: XCTestCase {
     func testAPinAndACardShareOneCornerRadius() throws {
         XCTAssertEqual(CornerRadius.floating, 18)
         XCTAssertEqual(OverlayLayout.cardCornerRadius, CornerRadius.floating)
-        XCTAssertEqual(ChromeDrawing.capturePanelCornerRadius, CornerRadius.floating)
-        XCTAssertEqual(ChromeDrawing.countdownCornerRadius, CornerRadius.floating)
-        XCTAssertEqual(ChromeDrawing.modeButtonCornerRadius, CornerRadius.floating - ChromeDrawing.capturePanelInset, "a button's corner follows its panel's")
+        XCTAssertEqual(ChromeDrawing.capturePanelCornerRadius, CornerRadius.panel)
+        XCTAssertEqual(ChromeDrawing.modeButtonCornerRadius, CornerRadius.panel - ChromeDrawing.capturePanelInset, "a button's corner follows its panel's")
         XCTAssertEqual(try pin().imageCornerRadius, CornerRadius.floating)
         XCTAssertEqual(try pin(width: 1200, height: 800).imageCornerRadius, CornerRadius.floating)
     }
@@ -337,16 +350,13 @@ final class PinControlsTests: XCTestCase {
 
     func testALockedPinKeepsItsOpacityUnderThePointer() throws {
         let panel = try pin()
-        let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0))
-        panel.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
-        let chosen = CGFloat(panel.model.opacity)
-        XCTAssertLessThan(chosen, 1)
+        panel.keyDown(with: try key(23, "5"))
         panel.setLocked(true)
         env.pins.pointerLocation = { CGPoint(x: panel.frame.midX, y: panel.frame.midY) }
         env.pins.checkPointer()
         letFadesEnd()
-        XCTAssertTrue(panel.isUnlockShown, "only the unlock button appears")
-        XCTAssertEqual(panel.alphaValue, chosen, accuracy: 0.001)
+        XCTAssertTrue(panel.isUnlockShown, "only its buttons appear")
+        XCTAssertEqual(panel.pictureAlpha, 0.5, accuracy: 0.001)
     }
 
     func testOnlyTheLockedPinUnderThePointerShowsItsUnlockButton() throws {
@@ -410,6 +420,103 @@ final class PinControlsTests: XCTestCase {
         panel.setFrameOrigin(CGPoint(x: frame.minX + 300, y: frame.minY + 40))
         panel.windowDidMove(Notification(name: NSWindow.didMoveNotification, object: panel))
         XCTAssertEqual(panel.frame, frame, "put back where it was locked")
+    }
+
+    func testALockedPinCanBeClosedToo() throws {
+        let panel = try pin()
+        panel.setLocked(true)
+        env.pins.pointerLocation = { CGPoint(x: panel.frame.midX, y: panel.frame.midY) }
+        env.pins.checkPointer()
+        let close = try XCTUnwrap(panel.closePanel)
+        let place = try XCTUnwrap(PinLayout.controls(in: panel.frame.size).close)
+        XCTAssertEqual(close.frame, place.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY), "where the close button was")
+        XCTAssertFalse(close.ignoresMouseEvents)
+        XCTAssertFalse(CaptureVisibility.appearsInCaptures(close), "never in a capture")
+        env.pins.pointerLocation = { Self.farAway }
+        env.pins.checkPointer()
+        XCTAssertTrue(close.ignoresMouseEvents, "unseen, it must not swallow clicks")
+        close.button.performClick(nil)
+        XCTAssertTrue(env.pins.panels.isEmpty)
+        XCTAssertNil(panel.closePanel)
+        XCTAssertFalse(env.pins.isWatchingPointer)
+    }
+
+    // MARK: Size, opacity and the menu
+
+    func testTheWheelResizesAndTheDigitsFadeOnlyThePicture() throws {
+        let panel = try pin()
+        // A wheel turned fast reports several lines: one step all the same.
+        for lines in [Int32(1), 7] {
+            let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0))
+            panel.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
+        }
+        XCTAssertEqual(panel.controls.sizeReadout.attributedTitle.string, "69%")
+        XCTAssertEqual(panel.frame, panel.model.frame)
+        XCTAssertTrue(panel.performKeyEquivalent(with: try key(29, "0", flags: .command)))
+        XCTAssertEqual(panel.frame.size, CGSize(width: 400, height: 300))
+        for (digit, opacity) in [("2", 0.2), ("5", 0.5), ("0", 1.0)] {
+            panel.keyDown(with: try key(0, digit))
+            XCTAssertEqual(panel.pictureAlpha, opacity, accuracy: 0.001)
+            XCTAssertEqual(panel.alphaValue, 1, "its buttons stay solid")
+            XCTAssertEqual(panel.usesGlassFrame && opacity < 1, false, "no glass behind a faded picture")
+        }
+        XCTAssertEqual(panel.frame.size, CGSize(width: 400, height: 300), "0 alone is no size")
+    }
+
+    private func press(_ title: String, in panel: PinPanel, at index: Int = 0) throws {
+        let items = panel.contextMenu().items.filter { $0.title == title }
+        try XCTUnwrap(items[index] as? ActionMenuItem).fire()
+    }
+
+    func testTheMenuOffersEverythingAPinCanDo() throws {
+        let panel = try pin()
+        func titles() -> [String] { panel.contextMenu().items.map { $0.isSeparatorItem ? "-" : $0.title } }
+        let rest = ["Extract text", "Save As…", "-", "Lock", "-", "Zoom", "50%", "100%", "200%", "-", "Opacity", "20%", "50%", "100%", "-",
+                    "Shadow", "Rounded Corners", "Border"]
+        XCTAssertEqual(titles().filter { $0 != "Upload to Cloud" }, ["Close", "-", "Open Annotation Tool…", "Copy to Clipboard"] + rest)
+        XCTAssertEqual(titles().contains("Upload to Cloud"), env.isCloudAvailable)
+        XCTAssertEqual(panel.contextMenu().items.filter { !$0.isSeparatorItem && !$0.isEnabled }.map(\.title), ["Zoom", "Opacity"], "headings")
+        let keys = panel.contextMenu().items.filter { !$0.keyEquivalent.isEmpty && $0.title != "Upload to Cloud" }
+        XCTAssertEqual(keys.map(\.keyEquivalent), ["w", "e", "c", "s", "l", "0", "2", "5", "0"])
+        XCTAssertEqual(keys.map { $0.keyEquivalentModifierMask == .command }, [true, true, true, true, true, true, false, false, false])
+
+        try press("200%", in: panel)
+        XCTAssertEqual(panel.frame.size, CGSize(width: 800, height: 600))
+        try press("50%", in: panel)
+        XCTAssertEqual(panel.frame.size, CGSize(width: 200, height: 150))
+        try press("50%", in: panel, at: 1)
+        XCTAssertEqual(panel.pictureAlpha, 0.5, accuracy: 0.001)
+
+        let other = try pin()
+        try press("Close All", in: other)
+        XCTAssertTrue(env.pins.panels.isEmpty)
+    }
+
+    func testTheMenuChangesTheLookOfOnePin() throws {
+        let panel = try pin(), other = try pin()
+        for (title, part) in [("Shadow", \PinStyle.shadow), ("Rounded Corners", \.roundedCorners), ("Border", \.border)] {
+            try press(title, in: panel)
+            XCTAssertFalse(panel.style[keyPath: part])
+            XCTAssertEqual(panel.contextMenu().items.first { $0.title == title }?.state, .off)
+        }
+        XCTAssertFalse(panel.hasShadow)
+        XCTAssertEqual(panel.imageCornerRadius, 0)
+        XCTAssertEqual(other.style, .standard)
+        XCTAssertTrue(settings.pinRoundedCorners, "Settings are for every pin, and stay as they are")
+    }
+
+    func testExtractTextAsksForThisPinsPicture() throws {
+        var asked: [UUID] = []
+        env.pins.extractText = { asked.append($0.id) }
+        let panel = try pin()
+        try press("Extract text", in: panel)
+        XCTAssertEqual(asked, [panel.capture.id])
+    }
+
+    func testCommandLLocks() throws {
+        let panel = try pin()
+        XCTAssertTrue(panel.performKeyEquivalent(with: try key(37, "l", flags: .command)))
+        XCTAssertTrue(panel.isLocked)
     }
 
     func testLockFromTheMenuDoesTheSame() throws {
@@ -536,19 +643,33 @@ final class PinControlsTests: XCTestCase {
             throw XCTSkip("set NBS_SNAPSHOT_DIR to write the pin renders")
         }
         // Without the glass frame, which cannot be drawn off screen.
-        settings.pinBorder = false
-        for (name, width, height) in [("roomy", 400, 300), ("narrow", 110, 220), ("short", 320, 60), ("smallest", 72, 42)] {
+        settings.pinBorder = ScreenPhoto.isOn
+        for (name, width, height) in [("roomy", 400, 250), ("closeonly", 53, 33), ("narrow", 110, 220), ("short", 320, 60), ("smallest", 72, 42)] {
             let panel = try pin(width: width, height: height)
             let view = try XCTUnwrap(panel.contentView)
             for hovered in [false, true] {
                 panel.pointerChanged(inside: hovered, animated: false)
                 view.layoutSubtreeIfNeeded()
                 view.displayIfNeeded()
-                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-                view.cacheDisplay(in: view.bounds, to: rep)
+                let rep = try ScreenPhoto.picture(of: view)
                 let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
                 try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("pin-\(name)\(hovered ? "-hover" : "").png"))
             }
+        }
+        for (name, change) in [("locked", { $0.setLocked(true) }), ("faded", { $0.setOpacity(0.5) })] as [(String, (PinPanel) -> Void)] {
+            let panel = try pin(width: 400, height: 250)
+            let view = try XCTUnwrap(panel.contentView)
+            change(panel)
+            panel.pointerChanged(inside: true, animated: false)
+            if panel.isLocked { panel.pointerSeen(inside: true) }
+            view.layoutSubtreeIfNeeded()
+            view.displayIfNeeded()
+            // A locked pin's buttons are panels of their own.
+            let buttons = [panel.closePanel, panel.unlockPanel].compactMap { $0 }
+            guard ScreenPhoto.isOn || buttons.isEmpty else { continue }
+            let rep = buttons.isEmpty ? try ScreenPhoto.picture(of: view) : try ScreenPhoto.picture(of: panel, with: buttons)
+            let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("pin-\(name)-hover.png"))
         }
     }
 }

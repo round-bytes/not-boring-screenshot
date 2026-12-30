@@ -18,15 +18,16 @@ struct PixelPiece: Equatable {
 }
 
 extension StreamSource {
-    /// For stitching: no pointer, no sound, and only as many frames as can be
-    /// placed.
+    /// For stitching: no pointer, no sound, and as many frames as the screen
+    /// draws: a flick on a trackpad passes most of a small area in a thirtieth
+    /// of a second.
     static func configuration(of piece: PixelPiece, in colorSpace: CGColorSpace) -> SCStreamConfiguration {
         let configuration = SCStreamConfiguration()
         configuration.width = piece.width
         configuration.height = piece.height
         configuration.sourceRect = piece.rect
         configuration.captureResolution = .best
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 60)
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         if let name = colorSpace.name { configuration.colorSpaceName = name }
         configuration.queueDepth = 3

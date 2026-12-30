@@ -18,6 +18,7 @@ final class MoviePlayback {
     private var ended: NSObjectProtocol?
     /// One seek at a time: while it goes on only the latest is remembered.
     private var isSeeking = false
+    private var mixing: Task<Void, Never>?
     private var nextSeek: TimeInterval?
 
     init(url: URL, range: TrimRange) {
@@ -34,9 +35,23 @@ final class MoviePlayback {
         }
     }
 
+    /// Of the recorded volume. A player goes no higher than 1, the sound's own
+    /// mix does.
+    func setVolume(_ volume: Double) {
+        player.volume = Float(min(volume, 1))
+        mixing?.cancel()
+        guard let item = player.currentItem else { return }
+        guard volume > 1 else { return item.audioMix = nil }
+        mixing = Task {
+            guard let sounds = try? await item.asset.loadTracks(withMediaType: .audio), !Task.isCancelled else { return }
+            item.audioMix = MovieExporter.mix(of: sounds, volume: volume)
+        }
+    }
+
     /// Lets go of the file. Nothing is played after this.
     func end() {
         pause()
+        mixing?.cancel()
         if let ticks { player.removeTimeObserver(ticks) }
         if let ended { NotificationCenter.default.removeObserver(ended) }
         ticks = nil

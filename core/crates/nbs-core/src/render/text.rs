@@ -16,7 +16,7 @@ use super::FontFallback;
 use super::Frame;
 use super::composite::with_shadow;
 use super::shapes::{paint, round_stroke, rounded_rect};
-use crate::document::{Annotation, Color, TextFace, TextStyle, metrics};
+use crate::document::{Annotation, Color, Shape, TextFace, TextStyle, metrics};
 use crate::geometry::{Point, Rect, Size};
 
 /// The family name the bundled font registers under.
@@ -306,8 +306,9 @@ pub(crate) fn draw_text(
     }
 }
 
-/// A filled circle with a white ring and its label centred (a capsule when
-/// the label is longer than two characters); with a soft shadow when
+/// A filled circle with its label centred (a capsule when the label is
+/// longer than two characters), and a white ring when it has no size of its
+/// own (format 1); with a soft shadow when
 /// `shadow` is on.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_counter(
@@ -325,7 +326,11 @@ pub(crate) fn draw_counter(
     }
     let style = a.style;
     let scale = frame.scale;
-    let (width, diameter) = metrics::counter_size_px(&style, scale, label.chars().count());
+    let size = match a.shape {
+        Shape::Counter { size, .. } => size,
+        _ => None,
+    };
+    let (width, diameter) = metrics::counter_size_px(&style, size, scale, label.chars().count());
     let ring = metrics::COUNTER_RING_POINTS * scale;
     let (disc, ring_path) = if width > diameter {
         let body = Rect::new(
@@ -355,7 +360,7 @@ pub(crate) fn draw_counter(
     };
 
     // The label, shrunk if it would not fit, centred on its ink bounds.
-    let mut font_px = metrics::counter_font_px(&style, scale);
+    let mut font_px = metrics::counter_font_px(&style, size, scale);
     let mut layout = engine.layout(label, font_px, TextFace::Standard, None);
     let limit = width - diameter * 0.28;
     if layout.size.w > limit && layout.size.w > 0.0 {
@@ -374,7 +379,9 @@ pub(crate) fn draw_counter(
     let ink = paint(style.color.contrasting_text());
     let ring_stroke = round_stroke(ring);
     with_shadow(out, frame, frame.device_rect(bounds), shadow, |layer, t| {
-        layer.stroke_path(&ring_path, &white, &ring_stroke, t, None);
+        if size.is_none() {
+            layer.stroke_path(&ring_path, &white, &ring_stroke, t, None);
+        }
         layer.fill_path(&disc, &fill, FillRule::Winding, t, None);
         if let Some(path) = &label_path {
             layer.fill_path(path, &ink, FillRule::Winding, t, None);

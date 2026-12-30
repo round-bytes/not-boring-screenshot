@@ -53,6 +53,7 @@ enum AddScreenshot {
             item.target = target
             item.representedObject = capture.id
             item.image = thumbnail(capture)
+            if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
             item.setAccessibilityLabel(String(localized: .editorScreenshotFrom(name: title(for: capture))))
             menu.addItem(item)
         }

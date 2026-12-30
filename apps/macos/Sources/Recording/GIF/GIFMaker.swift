@@ -112,6 +112,7 @@ final class GIFMaker {
     /// As large on screen as the movie, with fewer pixels.
     private static func capture(_ url: URL, of movie: Capture, size: CGSize) -> Capture {
         Capture(id: movie.id, fileURL: url, pixelSize: size, scale: movie.scale * size.width / max(movie.pixelSize.width, 1), kind: movie.kind,
-                screenRect: movie.screenRect, displayID: movie.displayID, createdAt: movie.createdAt, savedURL: nil, media: .gif, duration: movie.duration)
+                screenRect: movie.screenRect, displayID: movie.displayID, createdAt: movie.createdAt, savedURL: nil, media: .gif, duration: movie.duration,
+                source: movie.source)
     }
 }

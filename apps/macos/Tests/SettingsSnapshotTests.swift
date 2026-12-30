@@ -16,14 +16,13 @@ final class SettingsSnapshotTests: XCTestCase {
         defer { UserDefaults().removePersistentDomain(forName: suiteName) }
         // The test bundle, so that no client ID a build supplies is drawn.
         let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!, bundle: Bundle(for: Self.self))
-        let cloudSettings = CloudSettingsModel(drive: FakeDriveAccount(), cloud: FakeCloudServer(), settings: settings,
+        let cloudSettings = CloudSettingsModel(drive: FakeDriveAccount(), settings: settings,
                                                secrets: CountingSecretStore(), bundle: Bundle(for: Self.self))
-        let env = AppEnvironment(settings: settings, permission: FakePermission(), cloudSettings: cloudSettings, inputs: .fake())
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), isCloudAvailable: true, cloudSettings: cloudSettings, inputs: .fake())
 
         for tab in SettingsTab.allCases {
             let view = SettingsWindowController.view(for: tab, environment: env)
             try render(view, to: URL(fileURLWithPath: dir).appendingPathComponent("settings-\(tab.rawValue)-light.png"))
-            guard [.general, .wallpaper, .screenshots, .advanced].contains(tab) else { continue }
             try render(SettingsWindowController.view(for: tab, environment: env), appearance: .darkAqua,
                        to: URL(fileURLWithPath: dir).appendingPathComponent("settings-\(tab.rawValue)-dark.png"))
         }
@@ -34,15 +33,16 @@ final class SettingsSnapshotTests: XCTestCase {
             for segment in RecordingPane.Segment.allCases where name.isEmpty || segment != .gif {
                 let switches = RecordingSwitches(settings: settings, access: access)
                 if !name.isEmpty { switches.set(segment == .video ? .microphone : .inputMonitoring, true) }
-                let pane = AnyView(RecordingPane(settings: settings, switches: switches, microphones: microphones, segment: segment))
+                let pane = AnyView(RecordingPane(settings: settings, switches: switches, segment: segment))
                 try renderBoth(pane, "settings-recording-\(segment)\(name)", in: dir)
             }
         }
         try renderBoth(AnyView(ClickOptionsSheet(settings: settings)), "sheet-clicks", in: dir)
         try renderBoth(AnyView(KeystrokeOptionsSheet(settings: settings)), "sheet-keystrokes", in: dir)
+        try renderBoth(AnyView(AudioOptionsSheet(settings: settings)), "sheet-audio", in: dir)
         // The whole shortcut list, which scrolls in the window.
         let fullList = ShortcutsPane(editorShortcuts: env.editorShortcuts, recordingShortcuts: env.recordingShortcuts,
-                                     scrollingShortcuts: env.scrollingShortcuts, isCloudAvailable: true, listHeight: 1_900)
+                                     scrollingShortcuts: env.scrollingShortcuts, isCloudAvailable: true, listHeight: 3_200)
         try render(AnyView(fullList), to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-light.png"))
         try render(AnyView(fullList), appearance: .darkAqua, to: URL(fileURLWithPath: dir).appendingPathComponent("settings-shortcuts-full-dark.png"))
     }
@@ -67,14 +67,11 @@ final class SettingsSnapshotTests: XCTestCase {
             secrets.plant(GoogleCredentials.secretKey, "s0")
             return secrets
         }
-        func model(_ destination: UploadDestinationKind, clientID: String = clientID, server: String = "https://cloud.example.com",
-                   drive: FakeDriveAccount = FakeDriveAccount(), cloud: FakeCloudServer = FakeCloudServer(),
+        func model(clientID: String = clientID, drive: FakeDriveAccount = FakeDriveAccount(),
                    secrets: CountingSecretStore? = nil, bundle: Bundle = Bundle(for: Self.self)) -> CloudSettingsModel {
             let secrets = secrets ?? withSecret()
-            settings.uploadDestination = destination
             settings.googleClientID = clientID
-            settings.cloudServerURL = server
-            let model = CloudSettingsModel(drive: drive, cloud: cloud, settings: settings, secrets: secrets, bundle: bundle)
+            let model = CloudSettingsModel(drive: drive, settings: settings, secrets: secrets, bundle: bundle)
             model.announce = { _ in }
             return model
         }
@@ -104,26 +101,33 @@ final class SettingsSnapshotTests: XCTestCase {
         }
 
         // Google Drive
-        try draw(model(.googleDrive), "drive-checking")
+        try draw(model(), "drive-checking")
         var drive = FakeDriveAccount()
         drive.configured = false
-        var pane = model(.googleDrive, clientID: "", drive: drive)
+        var pane = model(clientID: "", drive: drive)
         await pane.refresh()
         // A new install: Advanced open, and the guide beside the hint.
         try draw(pane, "drive-not-configured", advanced: nil)
         try draw(pane, "drive-not-configured-closed", advanced: false)
 
-        pane = model(.googleDrive, secrets: CountingSecretStore())
+        pane = model(secrets: CountingSecretStore())
         await pane.refresh()
         try draw(pane, "drive-no-secret", advanced: nil)
         try draw(pane, "drive-no-secret-closed", advanced: false)
 
         let built = try makeInfoBundle([GoogleCredentials.bundledSecretKey: "built-secret"], in: folder)
-        pane = model(.googleDrive, secrets: CountingSecretStore(), bundle: built)
+        pane = model(secrets: CountingSecretStore(), bundle: built)
         await pane.refresh()
         try draw(pane, "drive-build-secret-advanced", advanced: true)
 
-        pane = model(.googleDrive)
+        // A build with its own Google client: only the sign-in.
+        let whole = try makeInfoBundle([AppSettings.bundledGoogleClientIDKey: clientID,
+                                        GoogleCredentials.bundledSecretKey: "built-secret"], in: folder)
+        pane = model(secrets: CountingSecretStore(), bundle: whole)
+        await pane.refresh()
+        try draw(pane, "drive-built-in", advanced: nil)
+
+        pane = model()
         await pane.refresh()
         try draw(pane, "drive-disconnected")
         try draw(pane, "drive-disconnected-advanced", advanced: true)
@@ -131,7 +135,7 @@ final class SettingsSnapshotTests: XCTestCase {
         try draw(pane, "drive-disconnected-edited", advanced: true)
 
         drive = FakeDriveAccount()
-        pane = model(.googleDrive, drive: drive)
+        pane = model(drive: drive)
         await pane.refresh()
         let waiting = expectation(description: "the sign-in waits")
         drive.onWaiting = { waiting.fulfill() }
@@ -143,7 +147,7 @@ final class SettingsSnapshotTests: XCTestCase {
 
         drive = FakeDriveAccount()
         drive.ready = true
-        pane = model(.googleDrive, drive: drive)
+        pane = model(drive: drive)
         await pane.refresh()
         try draw(pane, "drive-connected")
         try draw(pane, "drive-connected-advanced", advanced: true)
@@ -159,7 +163,7 @@ final class SettingsSnapshotTests: XCTestCase {
         drive = FakeDriveAccount()
         drive.ready = true
         drive.failDisconnect(.Io("keychain"), forgets: false)
-        pane = model(.googleDrive, drive: drive)
+        pane = model(drive: drive)
         await pane.refresh()
         await pane.disconnectDrive()
         try draw(pane, "drive-disconnect-failed")
@@ -167,12 +171,12 @@ final class SettingsSnapshotTests: XCTestCase {
         drive = FakeDriveAccount()
         drive.ready = true
         drive.goOffline()
-        pane = model(.googleDrive, drive: drive)
+        pane = model(drive: drive)
         await pane.refresh()
         try draw(pane, "drive-connected-offline")
 
         drive = FakeDriveAccount()
-        pane = model(.googleDrive, drive: drive)
+        pane = model(drive: drive)
         await pane.refresh()
         drive.queue(.failure(.TimedOut))
         await pane.connectDrive()
@@ -180,55 +184,11 @@ final class SettingsSnapshotTests: XCTestCase {
 
         let refusing = withSecret()
         refusing.refusesWrites = true
-        pane = model(.googleDrive, secrets: refusing)
+        pane = model(secrets: refusing)
         await pane.refresh()
         pane.clientSecret = "s1"
         await pane.saveCredentials()
         try draw(pane, "drive-secret-not-saved", advanced: true)
-
-        // Not Boring Cloud
-        try draw(model(.notBoringCloud), "server-checking")
-        pane = model(.notBoringCloud, server: "")
-        await pane.refresh()
-        try draw(pane, "server-disconnected")
-        pane.serverURL = "https://cloud.example.com"
-        pane.token = "a-long-token"
-        try draw(pane, "server-filled")
-
-        var cloud = FakeCloudServer()
-        let connect = FakeCallHold()
-        cloud.connectHold = connect
-        let connectHeld = held(connect)
-        pane = model(.notBoringCloud, cloud: cloud)
-        await pane.refresh()
-        pane.token = "a-long-token"
-        let joining = started { [pane] in await pane.connectCloud() }
-        await fulfillment(of: [connectHeld], timeout: 5)
-        try draw(pane, "server-connecting")
-        connect.release()
-        await fulfillment(of: [joining], timeout: 5)
-
-        cloud = FakeCloudServer()
-        cloud.ready = true
-        pane = model(.notBoringCloud, cloud: cloud)
-        await pane.refresh()
-        try draw(pane, "server-connected")
-
-        cloud = FakeCloudServer()
-        pane = model(.notBoringCloud, cloud: cloud)
-        await pane.refresh()
-        pane.token = "a-wrong-token"
-        cloud.queue(.failure(.AccessDenied))
-        await pane.connectCloud()
-        try draw(pane, "server-error")
-
-        cloud = FakeCloudServer()
-        cloud.ready = true
-        cloud.failDisconnect(.Io("keychain"), forgets: false)
-        pane = model(.notBoringCloud, cloud: cloud)
-        await pane.refresh()
-        await pane.disconnectCloud()
-        try draw(pane, "server-disconnect-failed")
     }
 
     /// The editor's top bar with the Redaction tool chosen, so its style
@@ -247,7 +207,7 @@ final class SettingsSnapshotTests: XCTestCase {
         defer { UserDefaults().removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         settings.showColorNames = true
-        Glass.usesSystemMaterials = false
+        Glass.usesSystemMaterials = ScreenPhoto.isOn
         defer { Glass.usesSystemMaterials = true }
         let controller = try EditorWindowController(capture: capture, registry: EditorRegistry(), host: nil, settings: settings)
         defer { controller.close() }
@@ -264,8 +224,7 @@ final class SettingsSnapshotTests: XCTestCase {
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = bar
         bar.layoutSubtreeIfNeeded()
-        let rep = try XCTUnwrap(bar.bitmapImageRepForCachingDisplay(in: bar.bounds))
-        bar.cacheDisplay(in: bar.bounds, to: rep)
+        let rep = try ScreenPhoto.picture(of: bar)
         let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("editor-topbar-redaction-light.png"))
         window.contentView = nil
@@ -289,8 +248,7 @@ final class SettingsSnapshotTests: XCTestCase {
         window.backgroundColor = .windowBackgroundColor
         window.contentView = host
         host.layoutSubtreeIfNeeded()
-        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: rep)
+        let rep = try ScreenPhoto.picture(of: host)
         let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         try data.write(to: url)
         window.contentView = nil

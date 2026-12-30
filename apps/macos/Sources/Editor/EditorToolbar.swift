@@ -37,16 +37,16 @@ enum EditorTools {
     struct RedactionStyleInfo {
         let style: RedactionStyle
         let name: String
-        let symbol: String
+        let role: Icon.Role
         /// The kind of annotation the style draws.
         let kind: ShapeKind
     }
 
     static let redactionStyles: [RedactionStyleInfo] = [
-        RedactionStyleInfo(style: .pixelate, name: String(localized: .toolPixelate), symbol: "squareshape.split.3x3", kind: .pixelate),
-        RedactionStyleInfo(style: .secureBlur, name: String(localized: .toolSecureBlur), symbol: "drop.fill", kind: .secureBlur),
-        RedactionStyleInfo(style: .blur, name: String(localized: .toolBlur), symbol: "drop", kind: .blur),
-        RedactionStyleInfo(style: .blackOut, name: String(localized: .toolBlackOut), symbol: "rectangle.inset.filled", kind: .blackOut),
+        RedactionStyleInfo(style: .pixelate, name: String(localized: .toolPixelate), role: .redaction, kind: .pixelate),
+        RedactionStyleInfo(style: .secureBlur, name: String(localized: .toolSecureBlur), role: .secureBlur, kind: .secureBlur),
+        RedactionStyleInfo(style: .blur, name: String(localized: .toolBlur), role: .smoothBlur, kind: .blur),
+        RedactionStyleInfo(style: .blackOut, name: String(localized: .toolBlackOut), role: .blackOut, kind: .blackOut),
     ]
 
     static let otherSymbols = [
@@ -71,7 +71,7 @@ final class DragHandleView: NSView, NSDraggingSource {
     private let parts: [PillPart]
 
     override init(frame: NSRect) {
-        let grip = Icon.image(.grip, "")
+        let grip = Icon.image(.dragGrip, "")
         parts = [grip.map { PillPart.image($0) }, .text(String(localized: .editorDragMe)), grip.map { PillPart.image($0) }].compactMap { $0 }
         super.init(frame: frame)
         toolTip = String(localized: .editorDragMeHint)
@@ -83,16 +83,16 @@ final class DragHandleView: NSView, NSDraggingSource {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    var naturalWidth: CGFloat { 14 * 2 + ChromeDrawing.width(of: parts) }
+    var naturalWidth: CGFloat { 10.5 * 2 + ChromeDrawing.width(of: parts, font: Typography.dragMe) }
 
     private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
 
     override func draw(_ dirtyRect: NSRect) {
-        ChromeDrawing.draw(parts, in: bounds, ink: .labelColor, scale: scale)
+        ChromeDrawing.draw(parts, in: bounds, ink: .labelColor.withAlphaComponent(0.7), scale: scale, font: Typography.dragMe)
     }
 
     /// Where each part (grip, text, grip) is drawn.
-    func frames() -> [NSRect] { ChromeDrawing.frames(of: parts, in: bounds, scale: scale) }
+    func frames() -> [NSRect] { ChromeDrawing.frames(of: parts, in: bounds, scale: scale, font: Typography.dragMe) }
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .openHand)

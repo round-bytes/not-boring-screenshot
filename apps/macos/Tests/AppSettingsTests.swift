@@ -134,6 +134,16 @@ final class AppSettingsTests: XCTestCase {
         }
     }
 
+    func testThePaddingSlidersThirdStopIsTheDefault() {
+        let s = AppSettings(defaults: fresh)
+        XCTAssertEqual(s.windowPaddingStop, 2)
+        for (stop, points) in [(0.0, 24.0), (1, 44), (2, 64), (4, 96), (6, 128)] {
+            s.windowPaddingStop = stop
+            XCTAssertEqual(s.windowPaddingPoints, CGFloat(points), accuracy: 0.0001)
+            XCTAssertEqual(s.windowPaddingStop, stop, accuracy: 0.0001)
+        }
+    }
+
     func testOutOfRangeValuesAreClamped() {
         fresh.set(9, forKey: "overlaySize")
         fresh.set(-1.0, forKey: "windowPadding")

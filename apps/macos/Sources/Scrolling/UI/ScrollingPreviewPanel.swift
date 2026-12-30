@@ -23,7 +23,7 @@ private final class PreviewView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let image, let context = NSGraphicsContext.current?.cgContext else { return }
-        let radius = CornerRadius.floating(for: bounds.size)
+        let radius = min(ChromeDrawing.scrollPreviewCornerRadius, min(bounds.width, bounds.height) / 2)
         context.saveGState()
         NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).addClip()
         context.interpolationQuality = .high
@@ -38,26 +38,40 @@ private final class PreviewView: NSView {
 }
 
 enum ScrollingLayout {
-    /// Where the preview goes: beside `area`, to the right, else to the left;
-    /// for a capture that grows sideways below, else above, clear of
-    /// `controls`. Inside the area when there is no room round it. `screen` is
-    /// the part of the display that windows may use.
+    /// Where the preview goes: beside `area`, to the right, else to the left,
+    /// growing up from the area's foot to the top of the screen; for a
+    /// capture that grows sideways below, else above, clear of `controls`.
+    /// Inside the area when there is no room round it. `screen` is the part
+    /// of the display that windows may use.
     static func preview(of image: CGSize, along axis: Axis, beside area: CGRect, on screen: CGRect, avoiding controls: CGRect) -> CGRect {
-        let gap = ChromeDrawing.capturePanelGap
+        let gap = axis == .vertical ? ChromeDrawing.scrollPreviewGap : ChromeDrawing.capturePanelGap
+        /// The picture at the largest size that `most` allows.
+        func fitted(_ most: CGSize) -> CGSize {
+            let scale = min(most.width / max(image.width, 1), most.height / max(image.height, 1))
+            return CGSize(width: max((image.width * scale).rounded(), 1), height: max((image.height * scale).rounded(), 1))
+        }
         // The most it can take, which decides its place: that stays the same
         // while the capture grows.
+        let foot = min(max(area.minY, screen.minY), screen.maxY - 1)
         let most = axis == .vertical
-            ? CGSize(width: min(ChromeDrawing.scrollPreviewWidth, area.width, screen.width), height: min(area.height, screen.height))
+            ? CGSize(width: min(ChromeDrawing.scrollPreviewWidth, area.width, screen.width), height: screen.maxY - foot)
             : CGSize(width: min(area.width, screen.width), height: min(ChromeDrawing.scrollPreviewHeight, area.height, screen.height))
-        let scale = min(most.width / max(image.width, 1), most.height / max(image.height, 1))
-        let size = CGSize(width: max((image.width * scale).rounded(), 1), height: max((image.height * scale).rounded(), 1))
-        var place = CGPoint(x: area.minX, y: area.maxY - size.height)
+        var size = fitted(most)
+        var place = CGPoint(x: area.minX, y: axis == .vertical ? foot : area.maxY - size.height)
         if axis == .vertical {
-            if area.maxX + gap + most.width <= screen.maxX {
-                place.x = area.maxX + gap
-            } else if area.minX - gap - most.width >= screen.minX {
-                place.x = area.minX - gap - size.width
+            // The buttons are in its way when they are above the area.
+            let isInTheWay = controls.maxY > foot && !controls.isEmpty
+            let right = (isInTheWay ? max(area.maxX, controls.maxX) : area.maxX) + gap, left = (isInTheWay ? min(area.minX, controls.minX) : area.minX) - gap
+            // Narrower where there is less room, but not too narrow to read.
+            let least = min(ChromeDrawing.scrollPreviewWidthInside, most.width), room = (right: screen.maxX - right, left: left - screen.minX)
+            if room.right >= most.width || (room.right >= least && room.right >= room.left) {
+                size = fitted(CGSize(width: min(most.width, room.right), height: most.height))
+                place.x = right
+            } else if room.left >= least {
+                size = fitted(CGSize(width: min(most.width, room.left), height: most.height))
+                place.x = left - size.width
             } else {
+                size = fitted(CGSize(width: least, height: min(area.height, screen.height)))
                 place = CGPoint(x: min(area.maxX, screen.maxX) - gap - size.width, y: min(area.maxY, screen.maxY) - gap - size.height)
             }
         } else {

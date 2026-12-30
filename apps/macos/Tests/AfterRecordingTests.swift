@@ -8,7 +8,7 @@ final class AfterRecordingTests: InAppRecordingCase {
     private var copied: String? { pasteboard.string(forType: .fileURL).flatMap(URL.init(string:))?.pathExtension }
     /// Uploads are on here, to a destination that never leaves the test.
     private var drive: FakeDestination!
-    override var uploadDestinations: UploadDestinations? { UploadDestinations(googleDrive: drive, notBoringCloud: drive) }
+    override var uploadDestination: UploadDestination? { drive }
 
     override func setUp() async throws {
         drive = FakeDestination()

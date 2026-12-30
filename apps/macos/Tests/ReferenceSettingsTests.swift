@@ -65,7 +65,7 @@ final class ReferenceSettingsTests: XCTestCase {
 
     func testKeystrokesCanShowAtTheTop() {
         let area = CGRect(x: 100, y: 200, width: 800, height: 400), size = CGSize(width: 90, height: 50)
-        let inset = ChromeDrawing.inPictureInset, top = 600 - inset - 50
+        let inset = ChromeDrawing.keystrokesMargin(in: area), top = 600 - inset - 50
         XCTAssertEqual(KeystrokesPanel.frame(size: size, area: area, position: .topLeft).origin, CGPoint(x: 100 + inset, y: top))
         XCTAssertEqual(KeystrokesPanel.frame(size: size, area: area, position: .topCenter).origin, CGPoint(x: 455, y: top))
         XCTAssertEqual(KeystrokesPanel.frame(size: size, area: area, position: .topRight).origin, CGPoint(x: 900 - inset - 90, y: top))

@@ -246,7 +246,10 @@ pub(crate) fn resize_shape(
             let ratio = (o.w > 0.0 && o.h > 0.0).then(|| o.w / o.h);
             *rect = resize_rect_to(*rect, handle, delta, ratio);
         }
-        Shape::Pencil { .. } | Shape::Text { .. } | Shape::Counter { .. } => return None,
+        Shape::Pencil { .. }
+        | Shape::Marker { .. }
+        | Shape::Text { .. }
+        | Shape::Counter { .. } => return None,
     }
     Some(shape)
 }

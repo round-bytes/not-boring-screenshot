@@ -1387,3 +1387,67 @@ fn a_file_that_shrinks_during_the_upload_is_an_io_error_and_the_session_is_delet
         .count();
     assert_eq!(deletes, 1);
 }
+
+/// Wants the link early, and notes how much had been sent when it came.
+#[derive(Default)]
+struct EarlyLink {
+    sent: Mutex<u64>,
+    links: Mutex<Vec<(String, u64)>>,
+}
+
+impl UploadProgress for EarlyLink {
+    fn on_progress(&self, sent: u64, _total: u64) {
+        *self.sent.lock().unwrap() = sent;
+    }
+
+    fn wants_link(&self) -> bool {
+        true
+    }
+
+    fn on_link(&self, link: String) {
+        let sent = *self.sent.lock().unwrap();
+        self.links.lock().unwrap().push((link, sent));
+    }
+}
+
+#[test]
+fn a_link_wanted_early_comes_before_the_first_byte_and_stays_the_same() {
+    let s = Setup::new();
+    let ids = format!("{FILES}/generateIds");
+    s.server.reply(&ids, 200, r#"{"ids":["E-1_x"]}"#);
+    s.server.reply(SESSION, 200, r#"{"id":"E-1_x"}"#);
+    s.server
+        .reply(&PERMISSIONS.replace("F1", "E-1_x"), 200, "{}");
+    let early = Arc::new(EarlyLink::default());
+    let request = s.request(&pattern(100 * KIB), "image/png", true);
+    let result = s
+        .drive
+        .upload(request, early.clone(), CancelToken::new())
+        .unwrap();
+    let link = "https://drive.google.com/file/d/E-1_x/view".to_string();
+    assert_eq!(result.link, link);
+    assert_eq!(*early.links.lock().unwrap(), [(link, 0)]);
+    let start: serde_json::Value = serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
+    assert_eq!(start["id"], "E-1_x");
+}
+
+#[test]
+fn without_an_id_set_aside_the_link_comes_at_the_end() {
+    for (status, body) in [
+        (500, "{}"),
+        (200, r#"{"ids":[]}"#),
+        (200, r#"{"ids":["../x?y"]}"#),
+    ] {
+        let s = Setup::new();
+        s.server
+            .reply(&format!("{FILES}/generateIds"), status, body);
+        let early = Arc::new(EarlyLink::default());
+        let request = s.request(&pattern(1000), "image/png", true);
+        let result = s.drive.upload(request, early.clone(), CancelToken::new());
+        assert!(result.is_ok(), "{result:?}");
+        assert!(early.links.lock().unwrap().is_empty(), "{body}");
+        let start: serde_json::Value =
+            serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
+        assert!(start.get("id").is_none());
+    }
+}

@@ -15,16 +15,16 @@ use std::collections::HashMap;
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use tiny_skia::{
-    BlendMode, FillRule, FilterQuality, IntRect, Paint, Path, PathBuilder, Pattern, Pixmap,
-    PixmapMut, SpreadMode, Transform,
+    BlendMode, FillRule, FilterQuality, IntRect, LineCap, Mask, Paint, Path, PathBuilder, Pattern,
+    Pixmap, PixmapMut, SpreadMode, Stroke, Transform,
 };
 
 use super::composite::blur_channels_extended;
-use super::shapes::rounded_rect;
+use super::shapes::{catmull_rom, round_stroke, rounded_rect};
 use super::{Frame, Image};
-use crate::document::{Annotation, AnnotationId, Color, Document, Shape, Style};
+use crate::document::{Annotation, AnnotationId, Color, Document, Shape, Style, metrics};
 
-use crate::geometry::Rect;
+use crate::geometry::{Point, Rect};
 
 /// The scale a blur or pixelate is computed at: the document's, times 1 at
 /// effect strength 0 (the standard sizes) up to 4 at strength 1. A strength
@@ -172,9 +172,11 @@ impl BlurPreview {
     }
 }
 
-/// Highlighter: multiply at this strength, corners of this radius (points).
-const HIGHLIGHT_STRENGTH: f32 = 0.9;
+/// Highlighter: multiply at this strength; a rectangle's corners have this
+/// radius (points), a marker's ends a quarter of its width.
+const HIGHLIGHT_STRENGTH: f32 = 0.3;
 const HIGHLIGHT_RADIUS: f32 = 3.0;
+const MARKER_END_RADIUS: f32 = 0.25;
 /// Blur sigma and pixelate block size, in points.
 const BLUR_SIGMA: f32 = 12.0;
 const PIXELATE_BLOCK: f32 = 10.0;
@@ -189,6 +191,8 @@ const PIXELATE_JITTER: i32 = 12;
 pub(crate) struct Key {
     pub shape: Shape,
     pub color: Color,
+    /// The stroke width, which a marker's area depends on.
+    pub width_bits: u32,
     /// The effect's scale (`effect_scale`): the document's and the strength.
     pub scale_bits: u32,
     /// A hash of every lower annotation that reaches the area read.
@@ -218,7 +222,10 @@ impl EffectCache {
             doc.get(*id).is_some_and(|a| {
                 matches!(
                     a.shape,
-                    Shape::Highlighter { .. } | Shape::Blur { .. } | Shape::Pixelate { .. }
+                    Shape::Highlighter { .. }
+                        | Shape::Marker { .. }
+                        | Shape::Blur { .. }
+                        | Shape::Pixelate { .. }
                 )
             })
         });
@@ -246,7 +253,7 @@ impl EffectCache {
 
     /// Draws the cached patch of `a` (see `is_fresh` / `insert`).
     pub fn draw(&mut self, out: &mut PixmapMut, frame: &Frame, a: &Annotation) {
-        let Some(rect) = a.shape.rect().map(Rect::normalised) else {
+        let Some(rect) = area(a, frame.scale) else {
             return;
         };
         let Some(entry) = self.entries.get_mut(&a.id) else {
@@ -290,23 +297,39 @@ impl EffectCache {
             region.height() as f32,
         );
 
-        match a.shape {
-            Shape::Highlighter { .. } => {
+        match &a.shape {
+            Shape::Highlighter { .. } | Shape::Marker { .. } => {
                 // A multiply of the composite, which already holds whatever
                 // the overlay has drawn beneath; replace with coverage.
-                let Some(area) = rect.intersect(clip) else {
-                    return;
+                let shape = match &a.shape {
+                    Shape::Marker { points } => {
+                        marker_body(points, metrics::marker_px(&a.style, frame.scale))
+                            .map(|(body, grown)| (body, Some(grown)))
+                    }
+                    _ => rect
+                        .intersect(clip)
+                        .and_then(|area| {
+                            clipped_rounded(rect, area, HIGHLIGHT_RADIUS * frame.scale)
+                        })
+                        .map(|path| (path, None)),
                 };
-                let Some(path) = clipped_rounded(rect, area, HIGHLIGHT_RADIUS * frame.scale) else {
-                    return;
-                };
+                let Some((path, grown)) = shape else { return };
                 let paint = Paint {
                     shader: Pattern::new(patch.as_ref(), SpreadMode::Pad, quality, 1.0, to_image),
                     blend_mode: BlendMode::Source,
                     anti_alias: true,
                     ..Paint::default()
                 };
-                out.fill_path(&path, &paint, FillRule::Winding, frame.transform, None);
+                // The patch ends with the image: so does the stroke.
+                let mask = grown
+                    .is_some()
+                    .then(|| image_mask(out, frame, clip))
+                    .flatten();
+                let mask = mask.as_ref();
+                out.fill_path(&path, &paint, FillRule::Winding, frame.transform, mask);
+                if let Some(grown) = grown {
+                    out.stroke_path(&path, &paint, &grown, frame.transform, mask);
+                }
             }
             _ => {
                 // Blur and pixelate: the whole-pixel region, snapped outward
@@ -387,6 +410,37 @@ pub(crate) fn draw_black_out(out: &mut PixmapMut, frame: &Frame, region: IntRect
     );
 }
 
+/// The image area an effect covers, in pixels.
+pub(crate) fn area(a: &Annotation, scale: f32) -> Option<Rect> {
+    match &a.shape {
+        Shape::Marker { points } => {
+            Rect::bounding(points).map(|r| r.inset(-metrics::marker_px(&a.style, scale) / 2.0))
+        }
+        shape => shape.rect().map(Rect::normalised),
+    }
+}
+
+/// A mask of the image area `clip`.
+fn image_mask(out: &PixmapMut, frame: &Frame, clip: Rect) -> Option<Mask> {
+    let mut mask = Mask::new(out.width(), out.height())?;
+    let path = rect_path(clip)?;
+    mask.fill_path(&path, FillRule::Winding, true, frame.transform);
+    Some(mask)
+}
+
+/// The inner half of a marker's stroke and the round-cornered line that
+/// grows it to its full width: together flat ends with rounded corners, and
+/// round turns.
+fn marker_body(points: &[Point], width: f32) -> Option<(Path, Stroke)> {
+    let grown = 2.0 * MARKER_END_RADIUS * width;
+    let inner = Stroke {
+        line_cap: LineCap::Butt,
+        ..round_stroke(width - grown)
+    };
+    let body = catmull_rom(points)?.stroke(&inner, 1.0)?;
+    Some((body, round_stroke(grown)))
+}
+
 /// The rounded highlighter shape. When the image clips it, the clipped edges
 /// are straight (the rounding belongs to the full rectangle).
 fn clipped_rounded(full: Rect, area: Rect, radius: f32) -> Option<Path> {
@@ -415,7 +469,7 @@ pub(crate) fn compute(
         region.height(),
     )?;
     match shape {
-        Shape::Highlighter { .. } => highlight(src, local, color),
+        Shape::Highlighter { .. } | Shape::Marker { .. } => highlight(src, local, color),
         Shape::Blur { seed: None, .. } => blur(src, local, BLUR_SIGMA * scale),
         Shape::Blur {
             rect,

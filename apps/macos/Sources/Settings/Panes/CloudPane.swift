@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings › Cloud: where uploads go, and the account each destination is
-/// connected with. Shows `CloudSettingsModel` and hands it every press; it
+/// Settings › Cloud: the Google account uploads go to. Shows `CloudSettingsModel` and hands it every press; it
 /// decides nothing itself. The settings window, not this view, tells the
 /// model when the tab is shown and left.
 struct CloudPane: View {
@@ -10,24 +9,32 @@ struct CloudPane: View {
 
     var body: some View {
         Pane {
-            PaneRow(String(localized: .settingsCloudUploadToLabel)) {
-                Picker(String(localized: .settingsCloudUploadTo), selection: $model.destination) {
-                    ForEach(UploadDestinationKind.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-            }
-            PaneGap()
-            switch model.destination {
-            case .googleDrive: GoogleDriveRows(model: model)
-            case .notBoringCloud: NotBoringCloudRows(model: model)
-            }
+            GoogleDriveRows(model: model)
+            if model.isConnected { UploadRows(settings: model.settings) }
         }
     }
 }
 
-/// The top of a destination's part, centred: its glyph and what it says.
+/// How anything is uploaded.
+private struct UploadRows: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        PaneLine()
+        PaneRow(String(localized: .settingsUploadQuality)) {
+            PanePopUp(selection: $settings.uploadQuality, title: \.title)
+            PaneNote(String(localized: .settingsUploadQualityNote))
+        }
+        PaneRow(String(localized: .settingsUploadLink)) {
+            Toggle(String(localized: .settingsUploadLinkEarly), isOn: $settings.copyLinkWhenUploadStarts)
+        }
+        PaneRow(String(localized: .settingsUploadMenuBar)) {
+            Toggle(String(localized: .settingsUploadRecent), isOn: $settings.showRecentUploads)
+        }
+    }
+}
+
+/// The top of the pane, centred: its glyph and what it says.
 private struct Heading: View {
     let glyph: Icon.Role
     let sentence: String
@@ -68,7 +75,8 @@ private struct Working: View {
     }
 }
 
-/// The Google Drive part: the account, centred, then Advanced.
+/// The account, centred, then Advanced unless the build
+/// carries the Google client.
 private struct GoogleDriveRows: View {
     @ObservedObject var model: CloudSettingsModel
 
@@ -95,7 +103,7 @@ private struct GoogleDriveRows: View {
             })
         }
         // While checking there is nothing to press yet.
-        if model.driveStatus != .checking {
+        if model.driveStatus != .checking && !model.usesBuiltInClient {
             advanced
         }
     }
@@ -106,7 +114,7 @@ private struct GoogleDriveRows: View {
         case .checking:
             Working(label: String(localized: .settingsCloudChecking))
         case .notConfigured, .disconnected:
-            connect(String(localized: .settingsCloudConnect))
+            connect(String(localized: .settingsCloudSignInWithGoogle))
         case .error:
             connect(String(localized: .settingsCloudTryAgain))
         case .connecting:
@@ -166,88 +174,6 @@ private struct GoogleDriveRows: View {
                 if let message = model.credentialsMessage {
                     PaneFailure(message)
                 }
-            }
-        }
-    }
-}
-
-/// The Not Boring Cloud part: the server, centred, then its address and
-/// token while not connected.
-private struct NotBoringCloudRows: View {
-    @ObservedObject var model: CloudSettingsModel
-
-    var body: some View {
-        Heading(glyph: .notBoringCloud, sentence: model.cloudSentence)
-        switch model.cloudStatus {
-        case .checking:
-            Centred(Working(label: String(localized: .settingsCloudChecking)))
-        case .connected:
-            Centred(PaneNote(model.connectedAddress).textSelection(.enabled))
-            Centred(HStack {
-                Button(String(localized: .settingsCloudDisconnect)) { Task { await model.disconnectCloud() } }
-                    .disabled(model.isCloudBusy)
-                    .accessibilityLabel(String(localized: .settingsCloudDisconnectCloud))
-                if model.isCloudBusy { Working(label: String(localized: .settingsCloudDisconnecting)) }
-            })
-            if let error = model.cloudError {
-                Centred(PaneFailure(error))
-            }
-            links
-        case .disconnected, .connecting, .error:
-            form
-        }
-    }
-
-    @ViewBuilder
-    private var links: some View {
-        PaneGap()
-        PaneRow(String(localized: .settingsCloudExpiryLabel)) {
-            PanePopUp(selection: $model.linkExpiry, title: \.title)
-        }
-        PaneRow(String(localized: .settingsCloudPasswordLabel)) {
-            HStack {
-                SecureField(String(localized: .settingsCloudPassword), text: $model.linkPassword)
-                    .accessibilityLabel(String(localized: .settingsCloudPassword))
-                Button(String(localized: .settingsCloudPasswordSet)) { Task { await model.saveLinkPassword() } }
-                    .disabled(model.linkPassword.isEmpty)
-                if model.hasLinkPassword {
-                    Button(String(localized: .settingsCloudPasswordRemove)) { Task { await model.saveLinkPassword() } }
-                        .disabled(!model.linkPassword.isEmpty)
-                }
-            }
-            PaneNote(model.hasLinkPassword ? String(localized: .settingsCloudPasswordOn) : String(localized: .settingsCloudPasswordOff))
-            if model.linkPasswordFailed { PaneFailure(String(localized: .settingsCloudPasswordNotSaved)) }
-        }
-        .task { await model.readLinkPassword() }
-    }
-
-    @ViewBuilder
-    private var form: some View {
-        let connecting = model.cloudStatus == .connecting
-        PaneGap()
-        PaneRow(String(localized: .settingsCloudServerAddressLabel)) {
-            TextField("https://cloud.example.com", text: $model.serverURL)
-                .autocorrectionDisabled()
-                .disabled(connecting)
-                .accessibilityLabel(String(localized: .settingsCloudServerAddress))
-        }
-        PaneRow(String(localized: .settingsCloudAccessTokenLabel)) {
-            SecureField(String(localized: .settingsCloudAccessToken), text: $model.token)
-                .disabled(connecting)
-                .accessibilityLabel(String(localized: .settingsCloudAccessToken))
-        }
-        PaneRow("") {
-            HStack {
-                Button(String(localized: .settingsCloudConnect)) { Task { await model.connectCloud() } }
-                    .disabled(!model.canConnectCloud)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityLabel(String(localized: .settingsCloudConnectCloud))
-                if connecting { Working(label: String(localized: .settingsCloudConnecting)) }
-                Link(String(localized: .settingsCloudHostYourOwn), destination: CloudSettingsModel.cloudGuideURL)
-                    .accessibilityLabel(String(localized: .settingsCloudHowToHost))
-            }
-            if let error = model.cloudError {
-                PaneFailure(error)
             }
         }
     }

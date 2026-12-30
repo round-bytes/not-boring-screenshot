@@ -108,7 +108,7 @@ final class UploadStatusCardTests: XCTestCase {
                       CGPoint(x: cancelFrame.maxX - 1, y: cancelFrame.maxY - 1)] {
             XCTAssertTrue(view.hitTest(point) === cancel, "\(point) is outside the disc, yet takes the click")
         }
-        XCTAssertTrue(view.hitTest(CGPoint(x: 22, y: 118)) === view, "no hidden button takes a click")
+        XCTAssertTrue(view.hitTest(CGPoint(x: 17, y: 123)) === view, "no hidden button takes a click")
 
         // A thin bar along the bottom, inside the card's inset, that ends short of the cancel's disc.
         let bar = view.uploadBarFrame
@@ -205,7 +205,7 @@ final class UploadStatusCardTests: XCTestCase {
     func testARecordingsCardShowsTheUploadToo() throws {
         // From its own Upload, or from one after recording, a recording's
         // card shows how the upload goes, as a screenshot's does.
-        for (media, badge) in [(MediaType.gif, "GIF"), (.video, "0:03")] {
+        for (media, badge) in [(MediaType.gif, "GIF"), (.video, "3s")] {
             let view = ThumbnailView(captureID: UUID(), image: nil, size: CGSize(width: 220, height: 140), showsUpload: true,
                                      media: media, duration: 3)
             view.scheduleStatusEnd = { _, _ in {} }
@@ -414,7 +414,7 @@ final class UploadStatusCardTests: XCTestCase {
             XCTAssertNil(fade(of: view.statusCover), "Reduce Motion: at once")
         }
         // Covered meanwhile: none of its buttons takes a click.
-        for point in [CGPoint(x: 22, y: 118), CGPoint(x: 198, y: 118), CGPoint(x: 22, y: 22), CGPoint(x: 110, y: 70)] {
+        for point in [CGPoint(x: 17, y: 123), CGPoint(x: 203, y: 123), CGPoint(x: 17, y: 17), CGPoint(x: 110, y: 70)] {
             XCTAssertFalse(view.hitTest(point) is CardButton, "\(point)")
         }
     }

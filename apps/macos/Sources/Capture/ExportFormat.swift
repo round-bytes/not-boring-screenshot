@@ -73,8 +73,8 @@ enum ExportFormat: String, CaseIterable {
     /// it at its point size. JPEG has no transparency: transparent pixels are
     /// composited onto white. PNG, HEIC and WebP keep the alpha channel.
     /// macOS cannot write WebP, so the core does.
-    static func encode(_ image: CGImage, scale: CGFloat, as format: ExportFormat) throws -> Data {
-        if format == .webp { return try webP(image, scale: scale) }
+    static func encode(_ image: CGImage, scale: CGFloat, as format: ExportFormat, quality: Double = lossyQuality) throws -> Data {
+        if format == .webp { return try webP(image, scale: scale, quality: quality) }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, format.utType.identifier as CFString, 1, nil) else {
             throw CaptureError.failed(String(localized: .errorFormatUnwritable(format: format.title)))
@@ -86,10 +86,10 @@ enum ExportFormat: String, CaseIterable {
         case .png:
             break
         case .jpeg:
-            properties[kCGImageDestinationLossyCompressionQuality] = lossyQuality
+            properties[kCGImageDestinationLossyCompressionQuality] = quality
             pixels = try flattenedOntoWhite(image)
         case .heic:
-            properties[kCGImageDestinationLossyCompressionQuality] = lossyQuality
+            properties[kCGImageDestinationLossyCompressionQuality] = quality
         case .webp:
             break                                               // returned above
         }
@@ -100,7 +100,7 @@ enum ExportFormat: String, CaseIterable {
         return data as Data
     }
 
-    private static func webP(_ image: CGImage, scale: CGFloat) throws -> Data {
+    private static func webP(_ image: CGImage, scale: CGFloat, quality: Double) throws -> Data {
         let space = CapturePostProcessor.drawableSpace(image.colorSpace)
         guard let pixels = ImageCodec.premultiplied(image, in: space) else {
             throw CaptureError.failed(String(localized: .errorCaptureNotEncoded(format: ExportFormat.webp.title)))
@@ -108,7 +108,7 @@ enum ExportFormat: String, CaseIterable {
         do {
             return try encodeWebp(rgba: pixels, width: UInt32(image.width), height: UInt32(image.height),
                                   icc: space.copyICCData() as Data? ?? Data(), dpi: Double(72 * max(scale, 1)),
-                                  quality: UInt8(lossyQuality * 100))
+                                  quality: UInt8(quality * 100))
         } catch {
             // A WebP side ends at 16,383 pixels, which a long capture passes.
             throw CaptureError.failed(String(localized: .errorCaptureNotEncoded(format: ExportFormat.webp.title)))
@@ -117,12 +117,12 @@ enum ExportFormat: String, CaseIterable {
 
     /// Reads the image file at `url` (a session PNG) and encodes it as
     /// `format`, keeping its scale.
-    static func encodeFile(at url: URL, scale: CGFloat, as format: ExportFormat) throws -> Data {
+    static func encodeFile(at url: URL, scale: CGFloat, as format: ExportFormat, quality: Double = lossyQuality) throws -> Data {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw CaptureError.failed(String(localized: .errorCaptureFileUnreadable))
         }
-        return try encode(image, scale: scale, as: format)
+        return try encode(image, scale: scale, as: format, quality: quality)
     }
 
     /// Writes the capture file at `source` to `destination` as `format`: a

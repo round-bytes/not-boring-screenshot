@@ -10,7 +10,7 @@ import XCTest
 final class TrimWhileUploadingTests: InAppRecordingCase {
     /// Uploads are on here, to a destination that never leaves the test.
     private var drive: FakeDestination!
-    override var uploadDestinations: UploadDestinations? { UploadDestinations(googleDrive: drive, notBoringCloud: drive) }
+    override var uploadDestination: UploadDestination? { drive }
     private var beeps = 0
 
     override func setUp() async throws {
@@ -105,18 +105,18 @@ final class TrimWhileUploadingTests: InAppRecordingCase {
         env.quickAccess.thumbnailTrim(id)
         let trim = try await opened(id)
         trim.trim(.end, to: 2)
-        XCTAssertTrue(trim.topBar.doneButton.isEnabled)
+        XCTAssertTrue(trim.bottomBar.doneButton.isEnabled)
 
         drive.finish.close()
         env.quickAccess.thumbnailUpload(id)
-        let done = trim.topBar.doneButton
+        let done = trim.bottomBar.doneButton
         XCTAssertFalse(done.isEnabled, "Done waits for the upload")
         XCTAssertEqual(done.body.toolTip, TrimWindowController.waitsForUpload)
         XCTAssertEqual(done.body.accessibilityLabel(), "Done", "it keeps its name")
         done.performClick()
         trim.done(nil)
         XCTAssertFalse(trim.isExporting, "nothing is written")
-        XCTAssertTrue(trim.topBar.saveAsButton.isEnabled, "Save As leaves the recording alone")
+        XCTAssertTrue(trim.bottomBar.saveAsButton.isEnabled, "Save As leaves the recording alone")
 
         drive.finish.open()
         await env.uploads?.settled()
@@ -124,7 +124,7 @@ final class TrimWhileUploadingTests: InAppRecordingCase {
         XCTAssertEqual(done.body.toolTip, "Done (⌘↩)")
         trim.done(nil)
         await trim.finish()
-        XCTAssertEqual(try card(id).badgeText, "0:02")
+        XCTAssertEqual(try card(id).badgeText, "2s")
     }
 
     /// A Trim window that opens while the recording uploads waits as well.
@@ -135,12 +135,12 @@ final class TrimWhileUploadingTests: InAppRecordingCase {
         let id = try await record(.video, seconds: 4)
         XCTAssertTrue(isUploading(id), "the upload starts first")
         let trim = try await opened(id)
-        XCTAssertFalse(trim.topBar.doneButton.isEnabled)
-        XCTAssertEqual(trim.topBar.doneButton.body.toolTip, TrimWindowController.waitsForUpload)
+        XCTAssertFalse(trim.bottomBar.doneButton.isEnabled)
+        XCTAssertEqual(trim.bottomBar.doneButton.body.toolTip, TrimWindowController.waitsForUpload)
 
         drive.finish.open()
         await env.uploads?.settled()
-        XCTAssertTrue(trim.topBar.doneButton.isEnabled)
+        XCTAssertTrue(trim.bottomBar.doneButton.isEnabled)
     }
 
     // MARK: While a trim is saved, no upload

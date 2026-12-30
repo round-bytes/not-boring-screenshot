@@ -117,8 +117,9 @@ final class AnnotateSettingsTests: XCTestCase {
         draw(.arrow, [FfiPoint(x: 10, y: 10), FfiPoint(x: 60, y: 40)], in: editor)
         XCTAssertEqual(try arrowEnds(editor).from, ["x": 60, "y": 40])
         settings.inverseArrowDirection = false
-        draw(.arrow, [FfiPoint(x: 10, y: 10), FfiPoint(x: 60, y: 40)], in: editor)
-        XCTAssertEqual(try arrowEnds(editor).from, ["x": 10, "y": 10])
+        // On an empty place: a drag from the arrow would move it.
+        draw(.arrow, [FfiPoint(x: 150, y: 90), FfiPoint(x: 180, y: 60)], in: editor)
+        XCTAssertEqual(try arrowEnds(editor).from, ["x": 150, "y": 90])
     }
 
     func testAutoExpandSettingReachesTheEditor() throws {
@@ -173,7 +174,7 @@ final class AnnotateSettingsTests: XCTestCase {
         XCTAssertFalse(controller.colorNameLabel.isHidden)
 
         var style = controller.editor.style()
-        style.color = FfiColor(r: 0x1E, g: 0x88, b: 0xFF, a: 255)
+        style.color = FfiColor(r: 0x00, g: 0x7A, b: 0xFF, a: 255)
         _ = controller.editor.setStyle(style: style)
         controller.canvasDidChange(controller.canvas)
         XCTAssertEqual(controller.colorNameLabel.stringValue, "Blue")

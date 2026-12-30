@@ -191,7 +191,7 @@ final class GIFRecordingTests: InAppRecordingCase {
         await made(id)
         let now = try card(id)
         XCTAssertFalse(now.isMaking); XCTAssertNil(now.progress); XCTAssertEqual(now.badgeText, "GIF")
-        XCTAssertEqual(now.allButtons.filter { !$0.isHiddenOrHasHiddenAncestor }.compactMap(\.toolTip), ["Copy (⌘C)", "Save (⌘S)", "Close (⌘W)"])
+        XCTAssertEqual(now.allButtons.filter { !$0.isHiddenOrHasHiddenAncestor }.compactMap(\.toolTip), ["Copy (⌘C)", "Save (⌘S)", "Close (⌘W)", "Preview (Space)"])
         XCTAssertEqual(env.quickAccess.capture(id: id)?.media, .gif)
         XCTAssertEqual(sessionFiles, ["\(id.uuidString).gif"])
         XCTAssertEqual(env.history.entries.map(\.id), [id]); XCTAssertEqual(env.history.entries.map(\.media), [.gif])
@@ -279,7 +279,7 @@ final class GIFRecordingTests: InAppRecordingCase {
         let id = try await record()
         await made(id)
         let view = try card(id)
-        XCTAssertFalse(view.isMaking); XCTAssertEqual(view.badgeText, "0:01")
+        XCTAssertFalse(view.isMaking); XCTAssertEqual(view.badgeText, "1s")
         XCTAssertEqual(env.quickAccess.capture(id: id)?.media, .video); XCTAssertEqual(env.history.entries.map(\.media), [.video])
         XCTAssertEqual(sessionFiles, ["\(id.uuidString).mp4"])
         XCTAssertEqual(env.notices.panel?.title, "GIF Not Made")
@@ -364,11 +364,11 @@ final class GIFRecordingTests: InAppRecordingCase {
         UserDefaults(suiteName: suiteName)!.set(500, forKey: "gifFPS")
         UserDefaults(suiteName: suiteName)!.set(-3, forKey: "gifQuality")
         let odd = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
-        XCTAssertEqual(odd.gifFPS, 30); XCTAssertEqual(odd.gifQuality, 0)
+        XCTAssertEqual(odd.gifFPS, 60); XCTAssertEqual(odd.gifQuality, 0)
         // Typed into the field.
         odd.gifFPS = 0
         XCTAssertEqual(odd.gifFPS, 5); XCTAssertEqual(AppSettings(defaults: UserDefaults(suiteName: suiteName)!).gifFPS, 5)
-        odd.gifFPS = 31
-        XCTAssertEqual(odd.gifFPS, 30)
+        odd.gifFPS = 61
+        XCTAssertEqual(odd.gifFPS, 60)
     }
 }

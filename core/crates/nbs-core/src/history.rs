@@ -70,6 +70,8 @@ mod tests {
             Shape::Counter {
                 center: Point::new(x, 0.),
                 restart: false,
+                first: None,
+                size: None,
             },
             Style::default(),
         );

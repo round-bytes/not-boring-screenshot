@@ -1,52 +1,48 @@
 import CoreGraphics
 
-/// When to zoom in and on what, from where the clicks were.
+/// How far in the view is at any moment, and on what.
 struct ZoomPlan {
     /// In before a click, out after the last one of a stretch; clicks closer
     /// than `join` share one.
     static let lead = 0.5, hold = 1.8, ease = 0.6, join = 1.0
 
-    private struct Stretch {
-        var start: Double, end: Double
-        var clicks: [ClickTrack.Click]
-    }
-
-    private var stretches: [Stretch] = []
+    private let parts: [ZoomPart]
+    private let clicks: [ClickTrack.Click]
     private let path: PointerPath
+    /// Whether parts made from clicks follow the pointer too, and do not go
+    /// from click to click.
+    private let follows: Bool
     /// How long the view's way is evened out over, to follow without jerking.
     private static let follow = 0.8
 
-    /// With `pointer`, the view follows it while zoomed; without, it goes from
-    /// click to click.
-    init(clicks: [ClickTrack.Click], pointer: [ClickTrack.Click] = []) {
-        path = PointerPath(samples: pointer)
-        for click in clicks.sorted(by: { $0.time < $1.time }) {
-            let start = click.time - Self.lead, end = click.time + Self.hold
-            if let last = stretches.indices.last, start <= stretches[last].end + Self.join {
-                stretches[last].end = max(stretches[last].end, end)
-                stretches[last].clicks.append(click)
-            } else {
-                stretches.append(Stretch(start: start, end: end, clicks: [click]))
-            }
-        }
+    init(parts: [ZoomPart], track: ClickTrack, follows: Bool = true) {
+        self.parts = parts
+        clicks = track.clicks.sorted { $0.time < $1.time }
+        path = PointerPath(samples: track.pointer)
+        self.follows = follows
     }
 
-    /// How far in, from 0 to 1, and round which point of the picture (0 to 1).
-    func state(at time: Double) -> (amount: Double, focus: CGPoint) {
-        let middle = CGPoint(x: 0.5, y: 0.5)
-        guard let stretch = stretches.first(where: { time >= $0.start && time <= $0.end }), let first = stretch.clicks.first else {
-            return (0, middle)
-        }
-        let amount = Self.smooth((time - stretch.start) / Self.ease) * Self.smooth((stretch.end - time) / Self.ease)
-        if let followed = path.position(at: time, window: Self.follow) { return (amount, followed) }
+    /// How far in, from 0 to 1, round which point of the picture (0 to 1),
+    /// and how much larger that is when the part has a scale of its own.
+    func state(at time: Double) -> (amount: Double, focus: CGPoint, scale: Double?) {
+        guard let part = parts.first(where: { time >= $0.start && time <= $0.end }) else { return (0, CGPoint(x: 0.5, y: 0.5), nil) }
+        let amount = Self.smooth((time - part.start) / Self.ease) * Self.smooth((part.end - time) / Self.ease)
+        return (amount, focus(of: part, at: time), part.scale)
+    }
+
+    private func focus(of part: ZoomPart, at time: Double) -> CGPoint {
+        if let spot = part.spot { return spot }
+        if follows || !part.isFromClicks, let followed = path.position(at: time, window: Self.follow) { return followed }
+        let clicks = clicks.filter { $0.time >= part.start && $0.time <= part.end }
+        guard let first = clicks.first else { return CGPoint(x: 0.5, y: 0.5) }
         var focus = CGPoint(x: first.x, y: first.y)
         // Across to each later click, arriving as it happens.
-        for click in stretch.clicks.dropFirst() {
+        for click in clicks.dropFirst() {
             let way = Self.smooth((time - (click.time - Self.ease)) / Self.ease)
             focus.x += (click.x - focus.x) * way
             focus.y += (click.y - focus.y) * way
         }
-        return (amount, focus)
+        return focus
     }
 
     static func smooth(_ value: Double) -> Double {

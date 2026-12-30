@@ -55,7 +55,7 @@ final class RecordBarTests: XCTestCase {
     private func titles(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.title } }
 
     func testTheStackIsTwoPanelsOfOneWidth() async throws {
-        XCTAssertEqual(RecordBar.size, CGSize(width: 280, height: 176 + ChromeDrawing.capturePanelGap))
+        XCTAssertEqual(RecordBar.size, CGSize(width: 255, height: 164 + 10))
         for materials in [true, false] {
             Glass.usesSystemMaterials = materials
             let bar = RecordBar()
@@ -63,17 +63,17 @@ final class RecordBarTests: XCTestCase {
             XCTAssertEqual(bar.panels.count, 2)
             for panel in bar.panels {
                 panel.contentView?.layoutSubtreeIfNeeded()
-                XCTAssertEqual(panel.frame.size, CGSize(width: 280, height: 88), "materials \(materials)")
-                XCTAssertEqual(panel.contentView?.frame.size, CGSize(width: 280, height: 88), "materials \(materials)")
+                XCTAssertEqual(panel.frame.size, CGSize(width: 255, height: 82), "materials \(materials)")
+                XCTAssertEqual(panel.contentView?.frame.size, CGSize(width: 255, height: 82), "materials \(materials)")
             }
-            XCTAssertEqual(place(bar.listPanel.recordGIF), CGRect(x: 0, y: 44, width: 280, height: 44), "above, materials \(materials)")
-            XCTAssertEqual(place(bar.listPanel.record), CGRect(x: 0, y: 0, width: 280, height: 44), "materials \(materials)")
+            XCTAssertEqual(place(bar.listPanel.recordGIF), CGRect(x: 0, y: 41, width: 255, height: 41), "above, materials \(materials)")
+            XCTAssertEqual(place(bar.listPanel.record), CGRect(x: 0, y: 0, width: 255, height: 41), "materials \(materials)")
         }
         Glass.usesSystemMaterials = true
         // Placed together: the grid above, the list under it, one gap apart.
         try await open {
             let options = grid.frame, list = bar.listPanel.frame
-            XCTAssertEqual(options.minX, list.minX); XCTAssertEqual(options.minY - list.maxY, ChromeDrawing.capturePanelGap)
+            XCTAssertEqual(options.minX, list.minX); XCTAssertEqual(options.minY - list.maxY, ChromeDrawing.recordPanelsBetween)
             XCTAssertEqual(options.union(list).midX, selection.midX, accuracy: 0.5, "in the middle of a large selection")
             XCTAssertEqual(options.union(list).midY, selection.midY, accuracy: 0.5)
             XCTAssertEqual(overlay.panelFrames(), [options, list], "clicks on either are not the selection's")
@@ -86,23 +86,24 @@ final class RecordBarTests: XCTestCase {
             let grid = RecordOptionsPanel()
             grid.contentView?.layoutSubtreeIfNeeded()
             let toggles = [grid.microphone, grid.computerAudio, grid.camera, grid.clicks, grid.keystrokes]
-            XCTAssertEqual(toggles.map(place), [0, 56, 112, 168, 224].map { CGRect(x: $0, y: 0, width: 56, height: 44) }, "materials \(materials)")
+            XCTAssertEqual(toggles.map(place), [0, 51, 102, 153, 204].map { CGRect(x: $0, y: 0, width: 51, height: 41) }, "materials \(materials)")
             XCTAssertEqual(toggles.map(\.toolTip), ["Microphone: Off", "Computer Audio: Off", "Camera: Off", "Clicks: Off", "Keystrokes: Off"])
-            XCTAssertEqual(place(grid.options), CGRect(x: 0, y: 44, width: 56, height: 44), "the options at the left")
-            XCTAssertEqual(place(grid.sizeControls.aspect), CGRect(x: 224, y: 44, width: 56, height: 44), "the aspect at the right")
-            // The size between them, centred in the 168 points left.
-            let size = [grid.sizeControls.width, grid.sizeControls.height, grid.sizeControls.expand].map(place)
+            XCTAssertEqual(place(grid.options), CGRect(x: 0, y: 41, width: 51, height: 41), "the options at the left")
+            XCTAssertEqual(place(grid.sizeControls.aspect), CGRect(x: 204, y: 41, width: 51, height: 41), "the aspect at the right")
+            // The size between them, centred in the 153 points left.
+            var size = [grid.sizeControls.width, grid.sizeControls.height, grid.sizeControls.expand].map(place)
+            // What is seen of the last is its square.
+            size[2] = size[2].insetBy(dx: (size[2].width - ChromeDrawing.sizeBoxSide) / 2, dy: (size[2].height - ChromeDrawing.sizeBoxSide) / 2)
             let group = size.dropFirst().reduce(size[0]) { $0.union($1) }
-            XCTAssertEqual(group.midX, 140, accuracy: 0.5); XCTAssertEqual(group.midY, 66, accuracy: 0.5)
-            XCTAssertGreaterThan(group.minX, 56); XCTAssertLessThan(group.maxX, 224)
+            XCTAssertEqual(group.midX, 127.5, accuracy: 0.5); XCTAssertEqual(group.midY, 61.5, accuracy: 0.5)
+            XCTAssertGreaterThan(group.minX, 51); XCTAssertLessThan(group.maxX, 204)
             XCTAssertLessThan(size[0].maxX, size[1].minX, "width, then height"); XCTAssertLessThan(size[1].maxX, size[2].minX, "then expand")
         }
     }
 
-    /// In the grid the whole-screen glyph is a cell's, as the crop glyph
-    /// beside it is; All-In-One's own row keeps the bars' glyph.
-    func testTheWholeScreenGlyphIsACellsInTheGrid() throws {
-        for (style, place) in [(SizeControls.Style.cell, ChromeDrawing.recordCellGlyph), (.row, Icon.Place.toolbar)] {
+    /// The whole-screen glyph is small, in its square, in both panels.
+    func testTheWholeScreenGlyphFitsItsSquare() throws {
+        for (style, place) in [(SizeControls.Style.cell, Icon.Place.boxed), (.row, .boxed)] {
             guard case .image(let glyph)? = SizeControls(style: style).expand.body.parts.first else {
                 return XCTFail("\(style) has no glyph")
             }
@@ -182,13 +183,42 @@ final class RecordBarTests: XCTestCase {
         XCTAssertEqual(list.recordGIF.key, "⌘G"); XCTAssertEqual(list.recordGIF.shownKey, "⌘" + ChromeDrawing.shortcutKeyGap + "G")
     }
 
+    /// A panel gives its first field the keyboard: the size shown there must
+    /// still follow the selection, and not be put back as if it were typed.
+    func testAFieldThatOnlyHasTheKeyboardFollowsTheSelection() throws {
+        let controls = SizeControls(style: .row), window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 60), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        controls.width.frame = CGRect(x: 0, y: 0, width: 72, height: 28)
+        window.contentView?.addSubview(controls.width)
+        var sizes: [Int?] = []
+        controls.onSize = { width, _ in sizes.append(width) }
+        controls.show(CGSize(width: 882, height: 600), aspect: .freeform)
+        XCTAssertTrue(window.makeFirstResponder(controls.width.field))
+        XCTAssertTrue(controls.width.isEditing)
+
+        controls.show(CGSize(width: 964, height: 600), aspect: .freeform)
+        XCTAssertEqual(controls.width.field.stringValue, "964")
+        controls.endEditing()
+        XCTAssertEqual(sizes, [], "nothing was typed")
+
+        // What is typed is kept, and taken.
+        XCTAssertTrue(window.makeFirstResponder(controls.width.field))
+        let editor = try XCTUnwrap(controls.width.field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("500", replacementRange: editor.selectedRange())
+        controls.show(CGSize(width: 700, height: 600), aspect: .freeform)
+        XCTAssertEqual(controls.width.field.stringValue, "500")
+        controls.endEditing()
+        XCTAssertEqual(sizes, [500])
+    }
+
     func testAKeptShapeLightsTheCropGlyph() {
         let cell = SizeControls(style: .cell), row = SizeControls(style: .row)
         for lock in AspectLock.allCases {
             cell.show(CGSize(width: 640, height: 360), aspect: lock); row.show(CGSize(width: 640, height: 360), aspect: lock)
-            XCTAssertEqual(cell.aspect.body.tint, lock == .freeform ? nil : .controlAccentColor, "\(lock): lit as a toggle that is on")
+            XCTAssertEqual(cell.aspect.body.tint, lock == .freeform ? .secondaryLabelColor : .controlAccentColor, "\(lock): lit as a toggle that is on")
             XCTAssertEqual(cell.aspect.body.accessibilityValue() as? String, lock.title)
-            XCTAssertNil(row.aspect.body.tint, "\(lock): the size panel shows the shape's name instead")
+            XCTAssertEqual(row.aspect.body.tint, lock == .freeform ? .secondaryLabelColor : nil, "\(lock): the size panel shows the shape's name instead")
         }
     }
 

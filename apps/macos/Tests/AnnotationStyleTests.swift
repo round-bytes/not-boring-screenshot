@@ -5,9 +5,9 @@ import XCTest
 @MainActor
 final class AnnotationStyleTests: XCTestCase {
     func testTheFourArrowAndSevenTextStylesAreOffered() {
-        XCTAssertEqual(EditorTopBar.arrowStyles.map(\.style), [.tapered, .curved, .straight, .double])
+        XCTAssertEqual(EditorTopBar.arrowStyles.map(\.style), [.tapered, .fancy, .curved, .double])
         XCTAssertEqual(EditorTopBar.textStyles.map(\.style),
-                       [.plain, .rounded, .monospaced, .outlined, .boxed, .roundedBoxed, .monospacedBoxed])
+                       [.plain, .rounded, .outlined, .monospaced, .boxed, .monospacedBoxed, .roundedBoxed])
     }
 
     func testTypingUsesTheFontTheStyleIsDrawnIn() {
@@ -18,10 +18,12 @@ final class AnnotationStyleTests: XCTestCase {
         XCTAssertEqual(TextEditingController.font(for: .outlined, size: 20).familyName, "Inter")
     }
 
-    func testTheCurvedArrowIsRemembered() throws {
-        let kept = try XCTUnwrap(EditorStyleDefaults.decode(Data(#"{"arrowStyle":"curved"}"#.utf8)))
-        XCTAssertEqual(kept.arrowStyle, .curved)
-        XCTAssertEqual(EditorStyleDefaults.decode(kept.json)?.arrowStyle, .curved)
+    func testEveryArrowStyleIsRemembered() throws {
+        for (name, style) in [("curved", ArrowStyle.curved), ("fancy", .fancy), ("double", .double), ("straight", .straight)] {
+            let kept = try XCTUnwrap(EditorStyleDefaults.decode(Data(#"{"arrowStyle":"\#(name)"}"#.utf8)))
+            XCTAssertEqual(kept.arrowStyle, style)
+            XCTAssertEqual(EditorStyleDefaults.decode(kept.json)?.arrowStyle, style)
+        }
     }
 
     func testBothBlursAreOfferedAndEachSelectionShowsItsOwn() throws {

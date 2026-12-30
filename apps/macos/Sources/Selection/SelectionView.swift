@@ -7,18 +7,6 @@ final class SelectionView: NSView {
     private let displayID: CGDirectDisplayID
     private unowned let controller: SelectionOverlayController
 
-    private static let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-
-    /// The size label: a system label on a glass (or HUD material) capsule.
-    private let sizeText = NSTextField(labelWithString: "")
-    private lazy var sizeBadge: NSView = {
-        sizeText.font = Self.labelFont
-        sizeText.alignment = .center
-        let badge = Glass.container(cornerRadius: 11, content: sizeText)
-        badge.isHidden = true
-        return badge
-    }()
-
     private let magnifier = MagnifierView()
 
     @MainActor
@@ -32,7 +20,6 @@ final class SelectionView: NSView {
         self.displayID = displayID
         self.controller = controller
         super.init(frame: CGRect(origin: .zero, size: screenFrame.size))
-        addSubview(sizeBadge)
         addSubview(magnifier)
     }
 
@@ -60,7 +47,7 @@ final class SelectionView: NSView {
     override func resetCursorRects() { addCursorRect(bounds, cursor: SelectionCursor.cursor()) }
 
     /// The cross, with the pointer's position beside it while choosing where
-    /// an area starts. During a drag the size badge takes over.
+    /// an area starts, and the area's size during the drag.
     func updateCursor() {
         MainActor.assumeIsolated {
             let pointer = NSEvent.mouseLocation
@@ -70,13 +57,15 @@ final class SelectionView: NSView {
                 Self.cursor(for: controller.currentPlace).set()
                 return
             }
-            let showsPosition = controller.mode == .area && controller.drag == nil && screenFrame.contains(pointer)
-                && magnifier.isHidden                        // it shows the position itself
-            let cursor = showsPosition
-                ? SelectionCursor.cursor(coordinates: SelectionCursor.coordinates(pointer: pointer, screenFrame: screenFrame))
-                : SelectionCursor.cursor()
-            cursor.set()
+            let showsNumbers = controller.mode == .area && screenFrame.contains(pointer)
+            SelectionCursor.cursor(numbers: showsNumbers ? numbers(at: pointer) : nil).set()
         }
+    }
+
+    /// The size of the area being dragged; before that, where the pointer is.
+    @MainActor
+    private func numbers(at pointer: CGPoint) -> SelectionCursor.Numbers {
+        controller.drag?.rect.map(SelectionCursor.size) ?? SelectionCursor.position(of: pointer, in: screenFrame)
     }
 
     /// An arrow where the selection moves, the resize pointers on its
@@ -116,6 +105,7 @@ final class SelectionView: NSView {
             controller.modifiersChanged(controlDown: controlDown)
             controller.mouseDragged(to: NSEvent.mouseLocation)
         }
+        updateCursor()
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -174,11 +164,6 @@ final class SelectionView: NSView {
     override func viewWillDraw() {
         super.viewWillDraw()
         MainActor.assumeIsolated {
-            if controller.mode == .area, let drag = controller.drag, let label = drag.sizeLabel, let rect = drag.rect, rect.intersects(screenFrame) {
-                placeSizeLabel(label, beside: local(rect).integral)
-            } else {
-                sizeBadge.isHidden = true
-            }
             placeMagnifier()
         }
     }
@@ -187,11 +172,9 @@ final class SelectionView: NSView {
         guard let pointer = controller.magnifierPoint, screenFrame.contains(pointer), let image = controller.pixels(for: displayID) else {
             return magnifier.hide()
         }
-        let place = SelectionCursor.coordinates(pointer: pointer, screenFrame: screenFrame)
         magnifier.show(image, at: CGPoint(x: pointer.x - screenFrame.minX, y: screenFrame.maxY - pointer.y),
-                       scale: CGFloat(image.width) / screenFrame.width, label: "\(place.x), \(place.y)")
-        magnifier.setFrameOrigin(Magnifier.frame(beside: local(pointer), in: bounds,
-                                                 avoiding: sizeBadge.isHidden ? nil : sizeBadge.frame).origin)
+                       scale: CGFloat(image.width) / screenFrame.width)
+        magnifier.setFrameOrigin(Magnifier.frame(beside: local(pointer), in: bounds).origin)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -213,18 +196,18 @@ final class SelectionView: NSView {
 
     @MainActor
     private func drawArea() {
-        ChromeDrawing.screenDim.setFill()
-        bounds.fill()
-
         if let adjusted = controller.adjusted {
+            ChromeDrawing.screenDim.setFill()
+            bounds.fill()
             if let selection = adjusted.rect, selection.intersects(screenFrame) { drawAdjustable(local(selection)) }
         } else if let selection = controller.drag?.rect, selection.intersects(screenFrame) {
+            // The screen stays as it is; only the area is marked.
             let r = local(selection).integral
-            NSColor.clear.setFill()
-            r.fill(using: .copy)
+            ChromeDrawing.areaFill.setFill()
+            r.fill()
             let border = NSBezierPath(rect: r.insetBy(dx: 0.5, dy: 0.5))
             border.lineWidth = 1
-            NSColor.white.withAlphaComponent(0.9).setStroke()
+            ChromeDrawing.areaEdge.setStroke()
             border.stroke()
         } else if let pointer = controller.guideLinePoint, screenFrame.contains(pointer) {
             drawCrosshair(at: local(pointer))
@@ -242,10 +225,13 @@ final class SelectionView: NSView {
             let marks = SelectionMarks.rects(for: handle, on: r, in: bounds)
             // One path each time, so a bracket's two arms do not add up.
             let shadow = CGMutablePath(), mark = CGMutablePath()
-            shadow.addRects(marks.map { $0.insetBy(dx: -edge, dy: -edge) })
-            mark.addRects(marks)
+            for rect in marks {
+                let radius = min(rect.width, rect.height) / 2
+                mark.addRoundedRect(in: rect, cornerWidth: radius, cornerHeight: radius)
+                shadow.addRoundedRect(in: rect.insetBy(dx: -edge, dy: -edge), cornerWidth: radius + edge, cornerHeight: radius + edge)
+            }
             guard let context = NSGraphicsContext.current?.cgContext else { return }
-            context.setFillColor(NSColor.black.withAlphaComponent(0.55).cgColor)
+            context.setFillColor(ChromeDrawing.selectionMarkEdgeInk.cgColor)
             context.addPath(shadow)
             context.fillPath()
             context.setFillColor(.white)
@@ -254,33 +240,19 @@ final class SelectionView: NSView {
         }
     }
 
+    /// Dark lines with light sides, to be seen on anything.
     private func drawCrosshair(at p: CGPoint) {
-        Brand.accent.setStroke()
-        let x = floor(p.x) + 0.5, y = floor(p.y) + 0.5
-        let path = NSBezierPath()
-        path.lineWidth = 1
-        path.move(to: CGPoint(x: x, y: bounds.minY)); path.line(to: CGPoint(x: x, y: bounds.maxY))
-        path.move(to: CGPoint(x: bounds.minX, y: y)); path.line(to: CGPoint(x: bounds.maxX, y: y))
-        path.stroke()
-    }
-
-    /// The glass capsule just below the selection's bottom-right corner,
-    /// moved inside the screen when there is no room.
-    private func placeSizeLabel(_ text: String, beside r: CGRect) {
-        if sizeText.stringValue != text { sizeText.stringValue = text }
-        let size = sizeText.intrinsicContentSize
-        let padding = CGSize(width: 10, height: 3)
-        var box = CGRect(x: r.maxX - size.width - padding.width * 2,
-                         y: r.minY - size.height - padding.height * 2 - 6,
-                         width: size.width + padding.width * 2,
-                         height: size.height + padding.height * 2)
-        if box.minY < bounds.minY + 4 { box.origin.y = r.minY + 6 }
-        if box.minX < bounds.minX + 4 { box.origin.x = bounds.minX + 4 }
-        if box.maxX > bounds.maxX - 4 { box.origin.x = bounds.maxX - 4 - box.width }
-        box = box.integral
-        if sizeBadge.frame != box { sizeBadge.frame = box }
-        sizeText.frame = CGRect(x: padding.width, y: padding.height, width: size.width, height: size.height)
-        sizeBadge.isHidden = false
+        let x = floor(p.x), y = floor(p.y)
+        for (ink, extra) in [(ChromeDrawing.guideLineEdge, CGFloat(1)), (ChromeDrawing.guideLine, 0)] {
+            let lines = CGMutablePath()
+            lines.addRect(CGRect(x: x - extra, y: bounds.minY, width: 1 + 2 * extra, height: bounds.height))
+            lines.addRect(CGRect(x: bounds.minX, y: y - extra, width: bounds.width, height: 1 + 2 * extra))
+            // One path each time, so that the crossing is not darker.
+            guard let context = NSGraphicsContext.current?.cgContext else { return }
+            context.setFillColor(ink.cgColor)
+            context.addPath(lines)
+            context.fillPath()
+        }
     }
 
     @MainActor

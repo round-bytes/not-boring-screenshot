@@ -56,7 +56,7 @@ the first translation, when the real lengths are known:
 
 - Quick Access card: the Copy and Save pills have a fixed width.
 - Settings › Advanced: the labels under the history slider overlap.
-- Settings › Shortcuts: the "Record Shortcut" field is cut off.
+- Settings › Shortcuts: a long "Record shortcut" is cut off.
 - Settings pop-ups with long choices are cut off (Quick Access, Advanced).
 - Onboarding, shortcut step: the titles of the two choice cards are cut off.
 - Editor at its narrowest width: a long "Done" pushes Save As over the tools.
@@ -72,8 +72,3 @@ is only partly translated
 ([forum report](https://developer.apple.com/forums/thread/815229)). So a
 language ships only when complete. The test for that is written with the first
 translation.
-
-## Not covered yet
-
-The web page a shared link opens (`cloud/src/view.ts`) is English and is not
-part of the app's catalog.

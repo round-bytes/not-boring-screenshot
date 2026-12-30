@@ -128,6 +128,8 @@ final class CanvasView: NSView {
         guard newSize.width > 0, newSize.height > 0 else { return }
         if viewport == nil {
             showOpening()
+        } else if followsFit {
+            fitToWindow()
         } else {
             viewport?.resize(to: newSize)
             viewportChanged()
@@ -256,13 +258,13 @@ final class CanvasView: NSView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        // The plain backdrop behind the image: white, or black when dark;
+        // The plain backdrop behind the image: white, or dark grey when dark;
         // near-black while cropping.
         if editor.tool() == .crop {
             layer?.backgroundColor = Self.cropBackdrop
         } else {
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+                layer?.backgroundColor = Self.backdrop.cgColor
             }
         }
         // The capture as decoded, or the core's stage image.
@@ -330,6 +332,8 @@ final class CanvasView: NSView {
         return image
     }
 
+    /// The plain backdrop round the image.
+    static let backdrop = NSColor(name: nil) { $0.isDark ? NSColor(srgbRed: 0.133, green: 0.141, blue: 0.137, alpha: 1) : .textBackgroundColor }
     /// The backdrop in crop mode: #141414.
     static let cropBackdrop = CGColor(srgbRed: 20 / 255, green: 20 / 255, blue: 20 / 255, alpha: 1)
 

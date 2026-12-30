@@ -1,12 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Advanced › File name › Edit…: the pattern, a button per token, and the
-/// name it gives.
+/// Advanced › File name › Edit: the pattern, with its elements as chips, the
+/// name it gives, and every element to drag or click into it.
 struct NameTemplateSheet: View {
     @ObservedObject var settings: AppSettings
     @State private var pattern: String
     @State private var usesUTC: Bool
+    @State private var removesIllegal: Bool
     @StateObject private var insertion = TokenInsertion()
     @Environment(\.dismiss) private var dismiss
     /// The moment the example is of.
@@ -17,12 +18,16 @@ struct NameTemplateSheet: View {
         self.date = date
         _pattern = State(initialValue: settings.nameTemplate)
         _usesUTC = State(initialValue: settings.usesUTCInNames)
+        _removesIllegal = State(initialValue: settings.removesIllegalCharacters)
     }
 
     /// The file a full-screen capture taken at `date` would be saved as.
-    static func example(_ pattern: String, settings: AppSettings, date: Date, scale: CGFloat, usesUTC: Bool? = nil) -> String {
+    static func example(_ pattern: String, settings: AppSettings, date: Date, scale: CGFloat, usesUTC: Bool? = nil,
+                        removesIllegal: Bool? = nil) -> String {
         let name = NameTemplate(pattern: pattern).name(date: date, kind: .fullscreen, counter: settings.nameCounter,
-                                                       timeZone: usesUTC ?? settings.usesUTCInNames ? .gmt : .current)
+                                                       timeZone: usesUTC ?? settings.usesUTCInNames ? .gmt : .current,
+                                                       source: CaptureSource(appName: MainMenu.appName, windowTitle: String(localized: .settingsNameTitle)),
+                                                       removesIllegal: removesIllegal ?? settings.removesIllegalCharacters, random: { "k7m2" })
         return FileNaming.fileName(name, scale: scale, retinaSuffix: settings.retinaSuffix, format: settings.fileFormat)
     }
 
@@ -32,88 +37,78 @@ struct NameTemplateSheet: View {
         settings.nameTemplate = isBlank ? NameTemplate.standard.pattern : pattern
     }
 
+    /// The elements in their two columns.
+    private static let columns: [[NameTemplate.Token]] = [
+        [.year, .month, .monthName, .day, .weekday, .window, .app], [.hour, .minute, .second, .ampm, .random, .counter, .kind],
+    ]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: .settingsNameTitle)).font(.headline)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(String(localized: .settingsNamePrompt)).fontWeight(.medium)
             PatternField(text: $pattern, insertion: insertion)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                ForEach(NameTemplate.tokens, id: \.token) { token, meaning in
-                    Button { insertion.insert(token) } label: {
-                        Text(token.trimmingCharacters(in: CharacterSet(charactersIn: "{}")).capitalized).frame(maxWidth: .infinity)
-                    }
-                    .help(meaning)
-                    .accessibilityHint(meaning)
-                }
-            }
-            Toggle(String(localized: .settingsNameUseUtc), isOn: $usesUTC)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: .settingsNameExample)).font(.callout).foregroundStyle(.secondary)
-                Text(Self.example(pattern, settings: settings, date: date, scale: NSScreen.main?.backingScaleFactor ?? 2, usesUTC: usesUTC))
-                    .lineLimit(2, reservesSpace: true)
+                .frame(height: 44)
+                .padding(.top, 13)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(String(localized: .settingsNameExample)).fontWeight(.medium)
+                Text(Self.example(pattern, settings: settings, date: date, scale: 1, usesUTC: usesUTC, removesIllegal: removesIllegal))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                     .textSelection(.enabled)
             }
-            HStack {
-                Button(String(localized: .commonReset)) { pattern = NameTemplate.standard.pattern }
-                    .disabled(pattern == NameTemplate.standard.pattern)
+            .padding(.top, 13)
+            HStack(alignment: .top, spacing: 32) {
+                ForEach(Self.columns, id: \.self) { column in
+                    VStack(spacing: 13) {
+                        ForEach(column, id: \.self) { token in
+                            HStack {
+                                Text(String(localized: .settingsShortcutsRowLabel(name: token.title))).font(.callout)
+                                Spacer()
+                                Chip(token: token) { insertion.insert(token.text) }
+                            }
+                            .frame(height: 22)
+                        }
+                    }
+                    .frame(width: 183)
+                }
+            }
+            .padding(.vertical, 15)
+            .frame(maxWidth: .infinity)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.top, 23)
+            Toggle(String(localized: .settingsNameRemoveIllegal), isOn: $removesIllegal).padding(.top, 14)
+            Toggle(String(localized: .settingsNameUseUtc), isOn: $usesUTC).padding(.top, 8)
+            HStack(spacing: 10) {
+                Button(String(localized: .settingsShortcutsRestore)) { pattern = NameTemplate.standard.pattern }
                 Spacer()
-                Button(String(localized: .commonCancel)) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(String(localized: .commonSaveShort)) {
+                Button { dismiss() } label: { Text(String(localized: .commonCancel)).frame(width: 64) }.keyboardShortcut(.cancelAction)
+                Button {
                     Self.save(pattern, to: settings)
                     settings.usesUTCInNames = usesUTC
+                    settings.removesIllegalCharacters = removesIllegal
                     dismiss()
+                } label: {
+                    Text(String(localized: .commonOk)).frame(width: 46)
                 }
                 .keyboardShortcut(.defaultAction)
             }
+            .padding(.top, 25)
         }
         .padding(panePadding)
-        .frame(width: 460)
+        .frame(width: 534)
     }
 }
 
-/// Puts tokens into the pattern where the caret is.
-@MainActor
-final class TokenInsertion: ObservableObject {
-    weak var field: NSTextField?
+/// An element beside its name: a click puts it into the pattern where the
+/// caret is, and it can be dragged there.
+private struct Chip: View {
+    let token: NameTemplate.Token
+    let insert: () -> Void
 
-    func insert(_ token: String) {
-        guard let field else { return }
-        if field.currentEditor() == nil {
-            // Not being typed in: the token goes at the end.
-            field.window?.makeFirstResponder(field)
-            field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
-        }
-        guard let editor = field.currentEditor() as? NSTextView else { return }
-        editor.insertText(token, replacementRange: editor.selectedRange())
-    }
-}
-
-private struct PatternField: NSViewRepresentable {
-    @Binding var text: String
-    let insertion: TokenInsertion
-
-    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
-
-    func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField(string: text)
-        field.delegate = context.coordinator
-        field.usesSingleLineMode = true
-        field.cell?.isScrollable = true
-        field.setAccessibilityLabel(String(localized: .settingsNamePattern))
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        insertion.field = field
-        return field
-    }
-
-    func updateNSView(_ field: NSTextField, context: Context) {
-        context.coordinator.text = $text
-        if field.stringValue != text { field.stringValue = text }
-    }
-
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        var text: Binding<String>
-        init(text: Binding<String>) { self.text = text }
-        func controlTextDidChange(_ notification: Notification) {
-            if let field = notification.object as? NSTextField { text.wrappedValue = field.stringValue }
-        }
+    var body: some View {
+        Button(action: insert) { Image(nsImage: TokenAttachment.picture(of: token)) }
+            .buttonStyle(.plain)
+            .onDrag { NSItemProvider(object: token.text as NSString) }
+            .accessibilityLabel(token.title)
     }
 }

@@ -44,8 +44,8 @@ pub(crate) fn lock_axis(dx: f32, dy: f32) -> (f32, f32) {
 /// The shape a drag tool starts with at `at`, before the pointer moves; the
 /// Redaction tool makes the shape of `redaction`, a seeded one takes `seed`,
 /// and the Spotlight tool uses `spotlight`'s form and strength. None for
-/// tools that do not drag out a shape. Pencil strokes are built point by
-/// point and not handled here.
+/// tools that do not drag out a shape. Pencil and
+/// highlighter strokes are built point by point and not handled here.
 pub(crate) fn new_draft(
     tool: Tool,
     redaction: RedactionStyle,
@@ -63,7 +63,6 @@ pub(crate) fn new_draft(
         Tool::Line => Shape::Line { from: at, to: at },
         Tool::Rectangle | Tool::FilledRectangle => Shape::Rectangle { rect },
         Tool::Ellipse => Shape::Ellipse { rect },
-        Tool::Highlighter => Shape::Highlighter { rect },
         Tool::Redaction => redaction_shape(redaction, rect, seed),
         Tool::Spotlight => Shape::Spotlight {
             rect,
@@ -100,11 +99,11 @@ pub(crate) fn reversed(shape: Shape) -> Shape {
     }
 }
 
-/// Gives an arrow in the curved style its middle point, straight at first,
+/// Gives an arrow in a style that bends its middle point, straight at first,
 /// and takes it from an arrow in any other style.
 pub(crate) fn sync_bend(shape: &mut Shape, style: &Style) {
     if let Shape::Arrow { from, to, via } = shape {
-        if style.arrow_style != ArrowStyle::Curved {
+        if !matches!(style.arrow_style, ArrowStyle::Curved | ArrowStyle::Double) {
             *via = None;
         } else if via.is_none() {
             *via = Some(Point::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0));
@@ -179,7 +178,11 @@ pub(crate) fn drag_shape(
             form: *form,
             strength: *strength,
         },
-        Shape::Pencil { .. } | Shape::Text { .. } | Shape::Counter { .. } | Shape::Image { .. } => {
+        Shape::Pencil { .. }
+        | Shape::Marker { .. }
+        | Shape::Text { .. }
+        | Shape::Counter { .. }
+        | Shape::Image { .. } => {
             return None;
         }
     })

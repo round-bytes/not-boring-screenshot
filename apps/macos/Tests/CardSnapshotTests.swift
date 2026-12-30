@@ -31,20 +31,21 @@ final class CardSnapshotTests: XCTestCase {
         return view
     }
 
-    func testCardKeepsItsSizeAndFitsTheCapture() {
+    func testCardKeepsItsSizeAndTheCaptureCoversIt() {
         for size in [CGSize(width: 1440, height: 900), CGSize(width: 300, height: 1200), CGSize(width: 60, height: 40), CGSize(width: 2000, height: 200)] {
             let view = card(size)
             XCTAssertEqual(view.frame.size, OverlayLayout.cardSize)
             XCTAssertEqual(view.imageFrame, OverlayLayout.imageFrame(for: size), "capture \(size)")
-            XCTAssertTrue(view.bounds.contains(view.imageFrame))
-            // Never stretched: the fitted frame keeps the capture's shape.
+            XCTAssertTrue(view.imageFrame.contains(view.bounds))
+            XCTAssertTrue(view.hasScrimPicture)
+            // Never stretched: the frame keeps the capture's shape.
             XCTAssertEqual(view.imageFrame.width / view.imageFrame.height, size.width / size.height, accuracy: 0.01)
         }
     }
 
     func testBackdropCoversTheWholeCard() throws {
         let cg = try XCTUnwrap(sample(CGSize(width: 300, height: 1200)).cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let backdrop = try XCTUnwrap(CardBackdrop.image(from: cg, card: OverlayLayout.cardSize, scale: 2))
+        let backdrop = try XCTUnwrap(CardBackdrop.image(from: cg, card: OverlayLayout.cardSize, scale: 2, look: .hover))
         XCTAssertEqual(backdrop.width, Int(OverlayLayout.cardSize.width * 2))
         XCTAssertEqual(backdrop.height, Int(OverlayLayout.cardSize.height * 2))
     }
@@ -70,8 +71,7 @@ final class CardSnapshotTests: XCTestCase {
                 view.setStatus(name.hasPrefix("making") ? .making(0.4) : .idle)
                 view.showHoverForSnapshot(hovered)
                 view.displayIfNeeded()
-                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-                view.cacheDisplay(in: view.bounds, to: rep)
+                let rep = try ScreenPhoto.picture(of: view)
                 let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
                 try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("card-\(name)\(hovered ? "-hover" : "").png"))
             }
@@ -111,8 +111,7 @@ final class CardSnapshotTests: XCTestCase {
                 view.setStatus(status)
                 view.layoutSubtreeIfNeeded()
                 view.displayIfNeeded()
-                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-                view.cacheDisplay(in: view.bounds, to: rep)
+                let rep = try ScreenPhoto.picture(of: view)
                 let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
                 try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("upload-\(imageName)-\(name).png"))
                 if let fill {
@@ -134,8 +133,7 @@ final class CardSnapshotTests: XCTestCase {
             view.setStatus(status)
             view.layoutSubtreeIfNeeded()
             view.displayIfNeeded()
-            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            view.cacheDisplay(in: view.bounds, to: rep)
+            let rep = try ScreenPhoto.picture(of: view)
             let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
             try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("upload-\(name).png"))
         }

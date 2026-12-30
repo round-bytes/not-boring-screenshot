@@ -25,6 +25,14 @@ enum ImageImporter {
                        kind: .imported, screenRect: nil, displayID: displayID, createdAt: Date(), savedURL: nil)
     }
 
+    /// Whether `importImage(from:)` has something to open, told by the kinds
+    /// of what is there without reading it.
+    static func hasImage(on pasteboard: NSPasteboard) -> Bool {
+        let types = [UTType.image.identifier]
+        return pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: types])
+            || NSImage.canInit(with: pasteboard)
+    }
+
     /// The image on `pasteboard` (PNG, TIFF, or a copied image file), as a
     /// new session file; nil when there is no image. Its scale is its pixel
     /// size over its size in points.

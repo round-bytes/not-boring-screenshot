@@ -53,6 +53,8 @@ struct Capture: Identifiable, Equatable {
     var media: MediaType = .image
     /// How long a recording plays.
     var duration: TimeInterval? = nil
+    /// What was in front when it was taken.
+    var source: CaptureSource? = nil
 
     /// The same capture after its session file was rewritten with new pixels
     /// (`pixelSize` may change with a crop). The saved location becomes
@@ -61,6 +63,7 @@ struct Capture: Identifiable, Equatable {
         var c = Capture(id: id, fileURL: fileURL, pixelSize: pixelSize, scale: newScale ?? scale, kind: kind, screenRect: screenRect,
                         displayID: displayID, createdAt: createdAt, savedURL: nil, media: media, duration: duration)
         c.staleSavedURL = savedURL ?? staleSavedURL
+        c.source = source
         return c
     }
 

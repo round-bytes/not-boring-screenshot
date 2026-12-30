@@ -44,6 +44,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     private weak var host: EditorHost?
     private var textEditing: TextEditingController?
     private var isExporting = false
+    /// What is drawn, as it was when the window opened or its picture was
+    /// last written: closing asks only when something changed since.
+    private var written = ""
+    /// Asks what to do with the changes on closing; tests replace it.
+    var askToSave: (NSWindow, @escaping (SaveAnswer) -> Void) -> Void = SaveQuestion.ask
+    private var isAsking = false
     /// The editor's shortcuts (Settings → Shortcuts).
     let shortcuts: LocalShortcutStore
     private var shortcutObserver: AnyCancellable?
@@ -215,6 +221,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
             window.contentView?.layoutSubtreeIfNeeded()
         }
         canvas.showOpening()
+        written = editor.documentJson()
     }
 
     /// Makes the top bar as tall as the title bar, so the traffic lights sit
@@ -441,10 +448,14 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         case .textStyle(let style): updateStyle { $0.textStyle = style }
         case .arrowStyle(let style): updateStyle { $0.arrowStyle = style }
         case .counterStyle(let style): updateStyle { $0.counterStyle = style }
-        case .fill(let on): updateStyle { $0.filled = on }
         case .redactionStrength(let strength): updateStyle { $0.effectStrength = strength }
-        case .restartNumbering:
-            editor.setCounterRestartNext(on: true)
+        case .nextNumber(let number):
+            editor.setNextCounterNumber(number: number)
+            refreshControls()
+            // The number is typed or stepped in the open menu, which has the keyboard.
+            return
+        case .drawsOver(let on):
+            editor.setDrawsOver(on: on)
             refreshControls()
         case .redactionStyle(let style):
             // Sets what the Redaction tool draws and converts a selected redaction.
@@ -685,6 +696,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         case .addScreenshot:
             guard editor.tool() != .crop else { return false }
             showAddScreenshotMenu()
+        case .addScreenshotFile:
+            guard editor.tool() != .crop else { return false }
+            finishTextEditing()
+            endBackgroundAdjust()
+            addScreenshotFromFile(nil)
         default: return false
         }
         return true
@@ -751,15 +767,15 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     /// Makes every control show the session's tool and style.
     private func refreshControls() {
         let tool = editor.tool()
-        let selection = editor.selection() == nil ? nil : editor.selectionTool()
         let selectedKind = editor.selection() == nil ? nil : editor.selectedShapeKind()
         // A selected redaction shows its own style.
         let redaction = EditorTools.redactionStyles.first { $0.kind == selectedKind }?.style ?? editor.redactionStyle()
         let editingText = textEditing?.isActive == true
         let state = EditorChromeState(tool: tool, style: editor.style(),
-                                      options: ToolOptions.options(for: tool, selection: selection, redaction: redaction),
+                                      options: ToolOptions.options(for: editor.optionsTool(), redaction: redaction),
                                       redaction: redaction, spotlightForm: editor.spotlightForm(),
                                       spotlightStrength: editor.spotlightStrength(),
+                                      nextNumber: editor.nextCounterNumber(), drawsOver: editor.drawsOver(),
                                       litPanels: Self.litPanels(tool: tool, backgroundOpen: isBackgroundPanelOpen),
                                       availablePanels: Self.availablePanels(tool: tool),
                                       colorNames: showsColorNames, canFinish: !isExporting && !editingText,
@@ -874,15 +890,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         returnKeyboardToCanvas()
     }
 
-    /// Opens the panel. A capture with no background gets the one used
-    /// last, or the default the first time.
+    /// Opens the panel. A capture with no background keeps none until one is
+    /// chosen; that starts from the settings used last.
     func openBackgroundPanel() {
         guard !isBackgroundPanelOpen, editor.tool() != .crop else { return }
         isBackgroundPanelOpen = true
         settings?.backgroundPanelWasOpen = true
-        if editor.stage().background == nil {
-            applyBackground(backgroundStore.lastUsed ?? defaultBackground())
-        }
+        backgroundPanel.lastBackground = backgroundStore.lastUsed ?? defaultBackground()
         refreshControls()
     }
 
@@ -1269,6 +1283,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
                 case .success:
                     let flattened = self.flattenedCapture()
                     self.capture = flattened
+                    self.written = self.editor.documentJson()
                     self.host?.editorDidFlatten(flattened)
                     then(flattened)
                 case .failure(let error):
@@ -1290,6 +1305,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
             return nil
         }
         capture = flattenedCapture()
+        written = editor.documentJson()
         host?.editorDidFlatten(capture)
         return host?.editorDragCopy(capture)
     }
@@ -1324,23 +1340,26 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
         flatten { [weak self] capture in self?.save(capture, askingWhere: true) }
     }
 
-    private func save(_ capture: Capture, askingWhere: Bool) {
-        if let saved = host?.editorSave(capture, askingWhere: askingWhere) {
-            self.capture = saved
-            projectURL = nil
-        }
+    @discardableResult
+    private func save(_ capture: Capture, askingWhere: Bool) -> Bool {
+        guard let saved = host?.editorSave(capture, askingWhere: askingWhere) else { return false }
+        self.capture = saved
+        projectURL = nil
+        return true
     }
 
     /// Saves everything, still editable, as a project at `url`. The capture
     /// does not count as saved: no image file was written.
-    func writeProject(to url: URL) {
+    @discardableResult
+    func writeProject(to url: URL) -> Bool {
         resupplyAddedImages()
         do {
             try ProjectFile(editor: editor, decoded: decoded).write(to: url)
             projectURL = url
-            host?.editorDidSaveProject(at: url)
+            return true
         } catch {
             host?.showError(String(localized: .errorCaptureNotSaved(error: error.localizedDescription)))
+            return false
         }
     }
 
@@ -1457,7 +1476,39 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        !isExporting
+        guard !isExporting, !isAsking else { return false }
+        finishTextEditing()
+        endBackgroundAdjust()
+        guard hasChanges else { return true }
+        isAsking = true
+        askToSave(sender) { [weak self] answer in
+            guard let self else { return }
+            self.isAsking = false
+            switch answer {
+            case .save: self.saveAndClose()
+            case .discard:
+                try? self.editor.loadDocument(json: self.written)
+                self.close()
+            case .cancel: break
+            }
+        }
+        return false
+    }
+
+    /// Whether something was drawn or changed that no picture holds yet.
+    var hasChanges: Bool { !SaveQuestion.isSame(written, editor.documentJson()) }
+
+    /// Stays open when the file could not be written, or was not chosen.
+    private func saveAndClose() {
+        flatten { [weak self] capture in
+            guard let self else { return }
+            if let projectURL {
+                guard self.writeProject(to: projectURL) else { return }
+            } else {
+                guard self.save(capture, askingWhere: false) else { return }
+            }
+            self.close()
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

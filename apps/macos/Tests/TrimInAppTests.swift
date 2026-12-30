@@ -23,13 +23,13 @@ final class TrimInAppTests: InAppRecordingCase {
 
     func testSaveReplacesTheSessionFileAndUpdatesTheBadge() async throws {
         let id = try await record(.video, seconds: 4)
-        XCTAssertEqual(try card(id).badgeText, "0:04")
+        XCTAssertEqual(try card(id).badgeText, "4s")
         env.quickAccess.thumbnailTrim(id)
         let trim = try await opened(id)
         trim.trim(.end, to: 2)
         trim.done(nil)
         await trim.finish()
-        XCTAssertEqual(try card(id).badgeText, "0:02"); XCTAssertNil(env.openTrim(for: id))
+        XCTAssertEqual(try card(id).badgeText, "2s"); XCTAssertNil(env.openTrim(for: id))
         let capture = try XCTUnwrap(env.quickAccess.capture(id: id)), entry = try XCTUnwrap(env.history.entries.first)
         let length = try await AVURLAsset(url: capture.fileURL).load(.duration).seconds
         XCTAssertEqual(length, 2, accuracy: 0.05)
@@ -129,7 +129,7 @@ final class TrimInAppTests: InAppRecordingCase {
         await trim.finish()
         XCTAssertFalse(env.quickAccess.isShowing(id: id))
         env.quickAccess.restoreRecentlyClosed()
-        XCTAssertEqual(try card(id).badgeText, "0:02")
+        XCTAssertEqual(try card(id).badgeText, "2s")
     }
 
     func testDoneShowsOneThatNeverHadACard() async throws {
@@ -140,7 +140,7 @@ final class TrimInAppTests: InAppRecordingCase {
         trim.trim(.end, to: 2)
         trim.done(nil)
         await trim.finish()
-        XCTAssertEqual(try card(id).badgeText, "0:02")
+        XCTAssertEqual(try card(id).badgeText, "2s")
     }
 
     /// The history hands out the window's own capture: a second copy of the
@@ -203,7 +203,7 @@ final class TrimInAppTests: InAppRecordingCase {
 
     func testTheCardOfAVideoHasTrim() async throws {
         let id = try await record(.video), card = try card(id)
-        XCTAssertEqual(card.allButtons.compactMap(\.toolTip), ["Copy (⌘C)", "Save (⌘S)", "Close (⌘W)", "Trim (⌘E)"])
+        XCTAssertEqual(card.allButtons.compactMap(\.toolTip), ["Copy (⌘C)", "Save (⌘S)", "Close (⌘W)", "Trim (⌘E)", "Preview (Space)"])
         XCTAssertEqual(menu(id), ["Copy", "Save", "Save As…", "", "Trim…", "", "Delete", "Close", "Close All"])
         XCTAssertTrue(card.performKeyEquivalent(with: keyEvent("e", .command)))
         _ = try await opened(id)

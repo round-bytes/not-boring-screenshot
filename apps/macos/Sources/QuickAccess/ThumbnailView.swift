@@ -11,6 +11,8 @@ protocol ThumbnailViewDelegate: AnyObject {
     func thumbnailAnnotate(_ id: UUID)
     /// A video's card only.
     func thumbnailTrim(_ id: UUID)
+    /// The eye or Space: a large look at the capture, or the end of it.
+    func thumbnailPreview(_ id: UUID)
     /// Double-click on a recording: open it in its app.
     func thumbnailOpen(_ id: UUID)
     func thumbnailUpload(_ id: UUID)
@@ -42,21 +44,31 @@ class FirstMouseButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// A button on a card's hover scrim: a solid light shape with dark content.
-/// Its colours are fixed, so it reads the same over any capture and in
-/// light or dark appearance. The fill is opaque: a material or a see-through
-/// fill would take on what lies under it.
+/// A light shape with dark content: a button on a card's hover scrim or on a
+/// pinned image. Its colours are fixed, so it reads the same over any capture
+/// and in light or dark appearance.
 final class CardButton: FirstMouseButton {
     enum Shape { case capsule, circle }
-    static let fill = NSColor(white: 1, alpha: 1)
-    static let pressedFill = NSColor(white: 0.82, alpha: 1)
+    /// What is under the shape.
+    enum Surface {
+        /// A card's scrim, which is always a middle grey: a little of its
+        /// tint shows through.
+        case scrim
+        /// A picture, of any colour: opaque, and set off by a shadow.
+        case picture
+
+        var fill: NSColor { self == .scrim ? NSColor(white: 1, alpha: 0.72) : NSColor(white: 0.9, alpha: 1) }
+        var pressedFill: NSColor { self == .scrim ? NSColor(white: 1, alpha: 0.5) : NSColor(white: 0.75, alpha: 1) }
+    }
     static let ink = NSColor(white: 0.08, alpha: 1)
 
     private let shape: Shape
+    private let surface: Surface
 
     /// A text capsule. `toolTip` says what the title cannot (its shortcut).
     init(title: String, toolTip: String? = nil, target: AnyObject?, action: Selector) {
         shape = .capsule
+        surface = .scrim
         super.init(frame: .zero)
         setUp(target: target, action: action)
         attributedTitle = NSAttributedString(string: title, attributes: [
@@ -67,8 +79,9 @@ final class CardButton: FirstMouseButton {
 
     /// A round glyph button. A glyph alone always has a tooltip: `toolTip`,
     /// or its `label`.
-    init(image: NSImage?, label: String, toolTip: String? = nil, target: AnyObject?, action: Selector) {
+    init(image: NSImage?, label: String, toolTip: String? = nil, on surface: Surface = .scrim, target: AnyObject?, action: Selector) {
         shape = .circle
+        self.surface = surface
         super.init(frame: .zero)
         setUp(target: target, action: action)
         title = ""
@@ -88,14 +101,28 @@ final class CardButton: FirstMouseButton {
         self.action = action
         isBordered = false
         wantsLayer = true
-        layer?.backgroundColor = Self.fill.cgColor
+        layer?.backgroundColor = surface.fill.cgColor
+        if surface == .picture { Self.addShadow(to: layer) }
+        // Fixed colours: never restyled by the window's appearance.
+        appearance = NSAppearance(named: .aqua)
+    }
+
+    /// Sets a light shape off from the picture it lies on.
+    static func addShadow(to layer: CALayer?) {
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.18
         layer?.shadowRadius = 3
         layer?.shadowOffset = CGSize(width: 0, height: -1)
         layer?.masksToBounds = false
-        // Fixed colours: never restyled by the window's appearance.
-        appearance = NSAppearance(named: .aqua)
+    }
+
+    /// A check mark takes the place of the words: what the button does is done.
+    func showDone() {
+        if let layer { Motion.crossfade(layer, at: .hover) }
+        image = Icon.image(.done, title, for: .card)
+        contentTintColor = Self.ink
+        imageScaling = .scaleNone
+        imagePosition = .imageOnly
     }
 
     override func layout() {
@@ -107,7 +134,7 @@ final class CardButton: FirstMouseButton {
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
 
     override func highlight(_ flag: Bool) {
-        layer?.backgroundColor = (flag ? Self.pressedFill : Self.fill).cgColor
+        layer?.backgroundColor = (flag ? surface.pressedFill : surface.fill).cgColor
     }
 
     /// The second and later clicks of a multiple click do nothing.
@@ -143,13 +170,12 @@ final class NonHittableImageView: NSImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// One quick-access card: the capture fitted inside a card of fixed size,
-/// over a blurred copy of itself, with a hover scrim and actions.
+/// One quick-access card: the capture covers a card of fixed size, and gives
+/// way to a blurred copy of itself with the actions under the pointer.
 final class ThumbnailView: NSView, NSDraggingSource {
     let captureID: UUID
     weak var delegate: ThumbnailViewDelegate?
 
-    private let backdropView = NonHittableView()
     private let imageView = NonHittableImageView()
     /// Under the progress of a GIF being made.
     private let makingDim = NonHittableView()
@@ -157,6 +183,10 @@ final class ThumbnailView: NSView, NSDraggingSource {
     // which is display-only so it never covers the buttons, then an upload's
     // status, which covers them all.
     private let hoverLayer = PassThroughView()
+    /// The blurred copy under the buttons.
+    private let scrim = NonHittableView()
+    /// The inner half of the newest card's outline.
+    let outline = CALayer()
     private let statusContainer = NonHittableView()
     private let progressTrack = CAShapeLayer()
     private let progressRing = CAShapeLayer()
@@ -168,13 +198,16 @@ final class ThumbnailView: NSView, NSDraggingSource {
     private var uploadButton: NSButton?
     /// On a recording's card, shown while that is a video.
     private var trimButton: NSButton?
+    /// On a recording's card, shown once its file is there.
+    private var previewButton: NSButton?
     /// False while there is no upload backend: no upload button, no ⌘U.
     /// Neither is offered while a GIF is being made.
     let showsUpload: Bool
     /// A recording can be neither annotated nor pinned, and shows its badge.
     private let isRecording: Bool
     private var media: (type: MediaType, duration: TimeInterval?)
-    private var badgeView: MediaBadgeView?
+    private var footer: MediaFooter?
+    private var fileSize: Int64?
     /// Its GIF is being made: all there is to do is to call that off.
     private(set) var isMaking = false
     private var mouseDownEvent: NSEvent?
@@ -203,36 +236,25 @@ final class ThumbnailView: NSView, NSDraggingSource {
     }
 
     @MainActor
-    init(captureID: UUID, image: NSImage?, size: CGSize, showsUpload: Bool, media: MediaType = .image, duration: TimeInterval? = nil) {
+    init(captureID: UUID, image: NSImage?, size: CGSize, showsUpload: Bool, media: MediaType = .image, duration: TimeInterval? = nil,
+         fileSize: Int64? = nil) {
         self.captureID = captureID
         self.showsUpload = showsUpload
         isRecording = media.isRecording
         self.media = (media, duration)
+        self.fileSize = fileSize
         super.init(frame: CGRect(origin: .zero, size: size))
         wantsLayer = true
         layer?.cornerRadius = OverlayLayout.cardCornerRadius
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        layer?.borderWidth = OverlayLayout.cardEdgeWidth
+        layer?.borderColor = OverlayLayout.cardEdge.cgColor
         layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
 
-        backdropView.frame = bounds
-        backdropView.autoresizingMask = [.width, .height]
-        backdropView.wantsLayer = true
-        backdropView.layer?.contentsGravity = .resizeAspectFill
-        addSubview(backdropView)
-
         imageView.imageScaling = .scaleProportionallyUpOrDown
-        // Lifts the capture off its blurred fill where the two meet.
-        let lift = NSShadow()
-        lift.shadowColor = NSColor.black.withAlphaComponent(0.35)
-        lift.shadowBlurRadius = 6
-        lift.shadowOffset = NSSize(width: 0, height: -1)
         imageView.wantsLayer = true
-        imageView.shadow = lift
         addSubview(imageView)
-        setImage(image)
         makingDim.frame = bounds
         makingDim.autoresizingMask = [.width, .height]
         makingDim.wantsLayer = true
@@ -241,7 +263,10 @@ final class ThumbnailView: NSView, NSDraggingSource {
         addSubview(makingDim)
 
         buildHoverLayer()
+        buildOutline()
         buildStatus()
+        // Once there is a layer for the blurred copy.
+        setImage(image)
         showMedia()
         // VoiceOver reads what the card shows (`setStatus` sets its value).
         setAccessibilityElement(true)
@@ -264,19 +289,20 @@ final class ThumbnailView: NSView, NSDraggingSource {
     /// shown; its pixels may be a downsampled copy.
     func setImage(_ image: NSImage?) {
         imageView.image = image
-        var backdrop: CGImage?
-        if let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            backdrop = CardBackdrop.image(from: cgImage, card: bounds.size, scale: 2)
+        let picture = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        func backdrop(_ look: CardBackdrop.Look) -> CGImage? {
+            picture.flatMap { CardBackdrop.image(from: $0, card: bounds.size, scale: 2, look: look) }
         }
-        backdropView.layer?.contents = backdrop
-        // An upload's status sits on the same blurred copy.
-        uploadStatus.setBackdrop(backdrop)
+        scrim.layer?.contents = backdrop(.hover)
+        uploadStatus.setBackdrop(backdrop(.status))
         needsLayout = true
     }
 
-    /// What kind of file the capture is now, and how long it plays.
-    func setMedia(_ type: MediaType, duration: TimeInterval?) {
+    /// What kind of file the capture is now, how long it plays, and how large
+    /// it is.
+    func setMedia(_ type: MediaType, duration: TimeInterval?, fileSize: Int64? = nil) {
         media = (type, duration)
+        self.fileSize = fileSize
         showMedia()
     }
 
@@ -285,14 +311,20 @@ final class ThumbnailView: NSView, NSDraggingSource {
     @MainActor
     private func showMedia() {
         trimButton?.isHidden = !isVideo
+        previewButton?.isHidden = isMaking
         // A GIF being made is not there yet to be sent.
         uploadButton?.isHidden = isMaking
-        badgeView?.removeFromSuperview()
-        badgeView = MediaBadge(media: isMaking ? .gif : media.type, duration: media.duration).map(MediaBadgeView.init)
-        guard let badgeView else { return }
-        badgeView.setFrameOrigin(CGPoint(x: MediaBadge.inset, y: MediaBadge.inset))
-        addSubview(badgeView, positioned: .below, relativeTo: hoverLayer)
+        footer?.removeFromSuperview()
+        footer = MediaFooter(media: isMaking ? .gif : media.type, duration: media.duration, fileSize: isMaking ? nil : fileSize)
+        guard let footer else { return }
+        footer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: MediaFooter.height)
+        footer.autoresizingMask = [.width, .maxYMargin]
+        footer.alphaValue = footerAlpha
+        addSubview(footer, positioned: .below, relativeTo: hoverLayer)
     }
+
+    /// The buttons take its place while the pointer is on the card.
+    private var footerAlpha: CGFloat { isHovering ? 0 : 1 }
 
     /// The capture's frame inside the card.
     var imageFrame: CGRect { imageView.frame }
@@ -336,7 +368,10 @@ final class ThumbnailView: NSView, NSDraggingSource {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        // So that leaving is told although coming was not.
+        if isHovering { options.insert(.assumeInside) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: options, owner: self))
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -347,11 +382,28 @@ final class ThumbnailView: NSView, NSDraggingSource {
         setHovering(false)
     }
 
+    /// The card came to lie under a pointer that did not move, which nobody
+    /// is told.
+    func pointerIsInside() {
+        guard !isHovering else { return }
+        setHovering(true)
+        updateTrackingAreas()
+    }
+
+    /// The card is going: its buttons fade as when the pointer leaves.
+    func pointerLeft() {
+        trackingAreas.forEach(removeTrackingArea)
+        Motion.animate(at: .hover) { hoverLayer.animator().alphaValue = 0 }
+    }
+
     private func setHovering(_ hovering: Bool) {
         guard hovering != isHovering else { return }
         isHovering = hovering
-        // The dim and every button sit in `hoverLayer`, so they move as one.
-        Motion.animate { hoverLayer.animator().alphaValue = hovering ? 1 : 0 }
+        // The scrim and every button sit in `hoverLayer`, so they move as one.
+        Motion.animate(at: .hover) {
+            hoverLayer.animator().alphaValue = hovering ? 1 : 0
+            footer?.animator().alphaValue = footerAlpha
+        }
         MainActor.assumeIsolated { delegate?.thumbnailHoverChanged(captureID, isInside: hovering) }
     }
 
@@ -359,9 +411,14 @@ final class ThumbnailView: NSView, NSDraggingSource {
         hoverLayer.frame = bounds
         hoverLayer.autoresizingMask = [.width, .height]
         hoverLayer.wantsLayer = true
-        hoverLayer.layer?.backgroundColor = Self.dim
         hoverLayer.alphaValue = 0
         addSubview(hoverLayer)
+        scrim.frame = bounds
+        scrim.autoresizingMask = [.width, .height]
+        scrim.wantsLayer = true
+        scrim.layer?.contentsGravity = .resizeAspectFill
+        scrim.layer?.backgroundColor = Self.scrimFill
+        hoverLayer.addSubview(scrim)
 
         let copy = textButton(String(localized: .commonCopy), String(localized: .cardCopyTip), #selector(copyClicked))
         let save = textButton(String(localized: .commonSaveShort), String(localized: .cardSaveTip), #selector(saveClicked))
@@ -382,24 +439,24 @@ final class ThumbnailView: NSView, NSDraggingSource {
             // Under the ring.
             cancel.centerXAnchor.constraint(equalTo: hoverLayer.centerXAnchor),
             cancel.bottomAnchor.constraint(equalTo: hoverLayer.bottomAnchor, constant: -Self.cornerInset),
-            cancel.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
-            copy.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
-            save.widthAnchor.constraint(equalToConstant: Self.centerButtonSize.width),
         ])
 
         // Each button has its own corner, whatever else the card offers:
         // (right, top).
-        var corners: [(CardButton, (Bool, Bool))] = [(iconButton("xmark", String(localized: .commonClose), String(localized: .cardCloseTip), #selector(closeClicked)), (false, true))]
+        var corners: [(CardButton, (Bool, Bool))] = [(iconButton(.cardClose, String(localized: .commonClose), String(localized: .cardCloseTip), #selector(closeClicked)), (false, true))]
         if !isRecording {
-            corners.append((iconButton("pin", String(localized: .commonPin), String(localized: .commonPinToScreen), #selector(pinClicked)), (true, true)))
-            corners.append((iconButton("pencil", String(localized: .cardAnnotate), String(localized: .cardAnnotateTip), #selector(annotateClicked)), (false, false)))
+            corners.append((iconButton(.cardPin, String(localized: .commonPin), String(localized: .commonPinToScreen), #selector(pinClicked)), (true, true)))
+            corners.append((iconButton(.cardAnnotate, String(localized: .cardAnnotate), String(localized: .cardAnnotateTip), #selector(annotateClicked)), (false, false)))
         } else {
-            let trim = iconButton("scissors", String(localized: .cardTrim), String(localized: .cardTrimTip), #selector(trimClicked))
+            let trim = iconButton(.cardTrim, String(localized: .cardTrim), String(localized: .cardTrimTip), #selector(trimClicked))
             trimButton = trim
-            corners.append((trim, (true, true)))
+            corners.append((trim, (false, false)))
+            let preview = iconButton(.cardPreview, String(localized: .cardPreview), String(localized: .cardPreviewTip), #selector(previewClicked))
+            previewButton = preview
+            corners.append((preview, (true, true)))
         }
         if showsUpload {
-            let upload = CardButton(image: Icon.image(.upload, String(localized: .commonUpload), for: .card), label: String(localized: .commonUpload), toolTip: String(localized: .cardUploadTip),
+            let upload = CardButton(image: Icon.image(.cardUpload, String(localized: .commonUpload), for: .card), label: String(localized: .commonUpload), toolTip: String(localized: .cardUploadTip),
                                     target: self, action: #selector(uploadClicked))
             // A double click would start it and, on the cancel that takes its
             // place, call it off.
@@ -424,27 +481,44 @@ final class ThumbnailView: NSView, NSDraggingSource {
         }
     }
 
-    /// Strong enough that light buttons read over any capture.
+    /// Over the capture while its GIF is being made: strong enough that the
+    /// ring reads over anything.
     private static let dim = NSColor.black.withAlphaComponent(0.38).cgColor
-    /// Copy and Save: 13-point labels in capsules taller than they are padded.
-    static let centerButtonSize = CGSize(width: 60, height: 26)
-    static let centerSpacing: CGFloat = 8
+    /// Under the buttons where there is no picture to blur: as light as the
+    /// blurred copy of a white one.
+    private static let scrimFill = NSColor(white: CardBackdrop.hoverGrey, alpha: 1).cgColor
+    /// Copy and Save: capsules as wide as their words and this on each side.
+    static let centerButtonHeight: CGFloat = 27
+    static let centerButtonPadding: CGFloat = 11
+    static let centerSpacing: CGFloat = 10
     static let cornerButtonSize: CGFloat = 22
     /// From the card's edge to a corner button.
-    static let cornerInset: CGFloat = 10
+    static let cornerInset: CGFloat = 6
 
     private func textButton(_ title: String, _ toolTip: String, _ action: Selector) -> NSButton {
         let button = CardButton(title: title, toolTip: toolTip, target: self, action: action)
-        button.heightAnchor.constraint(equalToConstant: Self.centerButtonSize.height).isActive = true
+        let words = button.attributedTitle.size().width
+        NSLayoutConstraint.activate([
+            button.heightAnchor.constraint(equalToConstant: Self.centerButtonHeight),
+            button.widthAnchor.constraint(equalToConstant: ceil(words) + 2 * Self.centerButtonPadding),
+        ])
         return button
     }
 
-    private func iconButton(_ symbol: String, _ label: String, _ toolTip: String, _ action: Selector) -> CardButton {
-        CardButton(image: Icon.image(symbol, label, for: .card), label: label, toolTip: toolTip, target: self, action: action)
+    private func iconButton(_ glyph: Icon.Role, _ label: String, _ toolTip: String, _ action: Selector) -> CardButton {
+        CardButton(image: Icon.image(glyph, label, for: .card), label: label, toolTip: toolTip, target: self, action: action)
     }
 
     /// What the recording's badge says; nil on a screenshot's card.
-    var badgeText: String? { badgeView?.badge.text }
+    var badgeText: String? { footer?.text }
+    /// How large the recording's file is, as its badge says it.
+    var badgeSizeText: String? { footer?.sizeText }
+
+    /// Copy is done: its button says so, and the card takes no more clicks.
+    func showCopied() {
+        (centerButtons.first as? CardButton)?.showDone()
+        hoverLayer.takesClicks = false
+    }
 
     /// Every button the card offers now, for tests.
     var allButtons: [NSButton] {
@@ -455,6 +529,8 @@ final class ThumbnailView: NSView, NSDraggingSource {
     var statusFont: NSFont? { uploadStatus.font }
     /// The scrim's buttons, whatever shows, for tests.
     var hoverButtons: [NSButton] { centerButtons + cornerButtons }
+    /// The blurred copy the buttons are on, for tests.
+    var hasScrimPicture: Bool { scrim.layer?.contents != nil }
     /// How far the ring has gone; nil without one.
     var progress: Double? { progressRing.isHidden ? nil : progressRing.strokeEnd }
     /// How far the upload bar has gone; nil without one.
@@ -479,6 +555,19 @@ final class ThumbnailView: NSView, NSDraggingSource {
     /// Shows or hides the hover scrim at once, for renders in tests.
     func showHoverForSnapshot(_ shown: Bool) {
         hoverLayer.alphaValue = shown ? 1 : 0
+        isHovering = shown
+        footer?.alphaValue = footerAlpha
+    }
+
+    /// How much of the recording's badge shows.
+    var badgeOpacity: CGFloat? { footer?.alphaValue }
+
+    private func buildOutline() {
+        OverlayLayout.setOutline(outline, around: bounds)
+        let view = NonHittableView(frame: bounds)
+        view.wantsLayer = true
+        view.layer?.addSublayer(outline)
+        addSubview(view)
     }
 
     // MARK: Status
@@ -616,7 +705,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         self.isMaking = isMaking
         makingDim.isHidden = !isMaking
         // One dim is enough.
-        hoverLayer.layer?.backgroundColor = isMaking ? nil : Self.dim
+        scrim.isHidden = isMaking
         centerStack.isHidden = isMaking
         cancelButton?.isHidden = !isMaking
         showMedia()
@@ -632,6 +721,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
     @objc private func pinClicked() { MainActor.assumeIsolated { delegate?.thumbnailPin(captureID) } }
     @objc private func annotateClicked() { MainActor.assumeIsolated { delegate?.thumbnailAnnotate(captureID) } }
     @objc private func trimClicked() { MainActor.assumeIsolated { delegate?.thumbnailTrim(captureID) } }
+    @objc private func previewClicked() { MainActor.assumeIsolated { delegate?.thumbnailPreview(captureID) } }
     private func openClicked() { MainActor.assumeIsolated { delegate?.thumbnailOpen(captureID) } }
     @objc private func uploadClicked() { MainActor.assumeIsolated { delegate?.thumbnailUpload(captureID) } }
 
@@ -657,6 +747,8 @@ final class ThumbnailView: NSView, NSDraggingSource {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 {   // Esc
             escape()
+        } else if event.keyCode == 49, !event.isARepeat {   // Space
+            previewClicked()
         } else {
             super.keyDown(with: event)
         }
@@ -707,11 +799,19 @@ final class ThumbnailView: NSView, NSDraggingSource {
         }
     }
 
+    /// The picture under the pointer while it is dragged.
+    private var dragFrame: CGRect {
+        guard let size = imageView.image?.size, size.width > 0, size.height > 0 else { return bounds }
+        let zoom = min(bounds.width / size.width, bounds.height / size.height, 1)
+        let fitted = CGSize(width: size.width * zoom, height: size.height * zoom)
+        return CGRect(x: bounds.midX - fitted.width / 2, y: bounds.midY - fitted.height / 2, width: fitted.width, height: fitted.height)
+    }
+
     private func beginDrag(with event: NSEvent) {
         guard let url = MainActor.assumeIsolated({ delegate?.thumbnailDragFileURL(captureID) }) else { return }
         let item = NSDraggingItem(pasteboardWriter: url as NSURL)
-        // The drag shows the capture at its own shape, not the card's.
-        item.setDraggingFrame(imageView.frame.isEmpty ? bounds : imageView.frame, contents: imageView.image)
+        // The drag shows the capture at its own shape, whole, on the card.
+        item.setDraggingFrame(dragFrame, contents: imageView.image)
         beginDraggingSession(with: [item], event: event, source: self)
     }
 

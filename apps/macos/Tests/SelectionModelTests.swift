@@ -7,7 +7,7 @@ final class SelectionModelTests: XCTestCase {
     func testDragUpAndLeftNormalises() {
         var m = SelectionModel(screenFrame: CGRect(x: 0, y: 0, width: 1440, height: 900))
         m.begin(at: CGPoint(x: 300, y: 300)); m.drag(to: CGPoint(x: 100, y: 200))
-        XCTAssertEqual(m.rect, CGRect(x: 100, y: 200, width: 200, height: 100)); XCTAssertEqual(m.sizeLabel, "200 × 100")
+        XCTAssertEqual(m.rect, CGRect(x: 100, y: 200, width: 200, height: 100))
     }
 
     func testDragIsClampedToTheScreenItStartedOn() {
@@ -25,10 +25,6 @@ final class SelectionModelTests: XCTestCase {
         m.begin(at: CGPoint(x: 10, y: 10)); XCTAssertNil(m.end())
         m.begin(at: CGPoint(x: 10, y: 10)); m.drag(to: CGPoint(x: 12, y: 12)); XCTAssertNil(m.end())
         m.begin(at: CGPoint(x: 10, y: 10)); m.drag(to: CGPoint(x: 13, y: 13)); XCTAssertEqual(m.end(), CGRect(x: 10, y: 10, width: 3, height: 3))
-    }
-
-    func testNoLabelBeforeDrag() {
-        XCTAssertNil(m.sizeLabel)
     }
 }
 
@@ -226,7 +222,8 @@ final class AdjustableSelectionTests: XCTestCase {
                 }
             }
             for mark in SelectionMarks.rects(for: handle, on: base, in: bounds) {
-                XCTAssertFalse(mark.intersects(base), "outside, so nothing selected is hidden")
+                let edges = [abs(mark.midX - base.minX), abs(mark.midX - base.maxX), abs(mark.midY - base.minY), abs(mark.midY - base.maxY)]
+                XCTAssertEqual(edges.min() ?? 1, 0, "centred on the edge: \(handle) \(mark)")
             }
         }
     }

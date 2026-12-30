@@ -140,8 +140,10 @@ struct ViewportMath: Equatable {
         clampOffset()
     }
 
-    /// Keeps the content under the same view point after the view resizes.
+    /// Keeps what is in the middle of the view there after the view resizes.
     mutating func resize(to size: CGSize) {
+        offset.x += (viewSize.width - size.width) / zoom / 2
+        offset.y += (viewSize.height - size.height) / zoom / 2
         viewSize = size
         clampOffset()
     }

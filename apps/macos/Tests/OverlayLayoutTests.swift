@@ -9,41 +9,42 @@ final class OverlayLayoutTests: XCTestCase {
     func testEveryCardIsTheSameSizeWhateverTheCapture() {
         let f = OverlayLayout.frames(count: 3, visibleFrame: vf, side: .left)
         XCTAssertEqual(Set(f.map(\.size)), [OverlayLayout.cardSize])
-        XCTAssertEqual(OverlayLayout.cardSize, CGSize(width: 240, height: 150))
+        XCTAssertEqual(OverlayLayout.cardSize, CGSize(width: 210, height: 150))
         XCTAssertEqual(OverlayLayout.cardCornerRadius, 18)
     }
 
-    func testImageIsFittedWholeAndCentred() {
-        // Wider than the card: full width, centred vertically.
-        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 1440, height: 900), in: card), CGRect(x: 0, y: 1.25, width: 220, height: 137.5))
-        // Taller than the card: full height, centred horizontally.
-        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 400, height: 1000), in: card), CGRect(x: 82, y: 0, width: 56, height: 140))
-        // The card's own shape: covers it.
+    func testACaptureCoversTheCardFromItsMiddle() {
+        // Wider than the card: full height, the sides cut off.
+        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 1000, height: 500), in: card), CGRect(x: -30, y: 0, width: 280, height: 140))
+        // Taller than the card: full width, the top and the foot cut off.
+        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 440, height: 1000), in: card), CGRect(x: 0, y: -180, width: 220, height: 500))
+        // The card's own shape: all of it.
         XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 2200, height: 1400), in: card), CGRect(x: 0, y: 0, width: 220, height: 140))
+        // A small one is enlarged.
+        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 55, height: 35), in: card), CGRect(origin: .zero, size: card))
     }
 
-    /// Fitted whole it would be a hair: the card shows where it starts.
-    func testOfAVeryLongCaptureTheStartIsShown() {
-        let card = OverlayLayout.cardSize
-        XCTAssertEqual(OverlayLayout.visiblePart(of: CGSize(width: 300, height: 6000)), CGSize(width: 300, height: 468.75))
-        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 300, height: 468.75)), CGRect(x: 72, y: 0, width: 96, height: 150))
-        XCTAssertEqual(OverlayLayout.visiblePart(of: CGSize(width: 6000, height: 300)), CGSize(width: 750, height: 300))
-        // Never above its real size.
-        XCTAssertEqual(OverlayLayout.visiblePart(of: CGSize(width: 1440, height: 24)), CGSize(width: card.width, height: 24))
-        // Nor over the card's edges, whatever its size.
-        let small = CGSize(width: 120, height: 75), wide = OverlayLayout.visiblePart(of: CGSize(width: 9000, height: 300), in: small)
-        XCTAssertEqual(OverlayLayout.imageFrame(for: wide, in: small), CGRect(origin: .zero, size: small))
-    }
-
-    func testOrdinaryCapturesAreShownWhole() {
-        for size in [CGSize(width: 1440, height: 900), CGSize(width: 2000, height: 200), CGSize(width: 300, height: 1200), CGSize(width: 60, height: 40),
-                     CGSize(width: 8, height: 100), .zero] {
-            XCTAssertEqual(OverlayLayout.visiblePart(of: size), size)
+    /// A card does not keep all of a long capture for the little that shows.
+    func testOfAVeryLongCaptureOnlyTheMiddleIsKept() {
+        let tall = OverlayLayout.keptPart(of: CGSize(width: 420, height: 6000))
+        XCTAssertEqual(tall, CGRect(x: 0, y: 2850, width: 420, height: 300))
+        XCTAssertEqual(OverlayLayout.keptPart(of: CGSize(width: 6000, height: 300)), CGRect(x: 2790, y: 0, width: 420, height: 300))
+        XCTAssertEqual(OverlayLayout.imageFrame(for: tall.size), CGRect(origin: .zero, size: OverlayLayout.cardSize))
+        for size in [CGSize(width: 1440, height: 900), CGSize(width: 800, height: 200), CGSize(width: 60, height: 40), .zero] {
+            XCTAssertEqual(OverlayLayout.keptPart(of: size), CGRect(origin: .zero, size: size), "kept whole")
         }
     }
 
-    func testASmallCaptureIsNotEnlarged() {
-        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 60, height: 40), in: card), CGRect(x: 80, y: 50, width: 60, height: 40))
+    func testCardsStandClearOfTheDockAndOfAHiddenOnesPlace() {
+        let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
+        let hidden = OverlayLayout.area(screenFrame: screen, visibleFrame: CGRect(x: 0, y: 0, width: 1470, height: 923))
+        XCTAssertEqual(hidden, CGRect(x: 0, y: 60, width: 1470, height: 863))
+        XCTAssertEqual(OverlayLayout.frames(count: 1, visibleFrame: hidden, side: .left), [CGRect(x: 40, y: 100, width: 210, height: 150)])
+        let shown = CGRect(x: 0, y: 80, width: 1470, height: 843)
+        XCTAssertEqual(OverlayLayout.area(screenFrame: screen, visibleFrame: shown), shown, "above a Dock that is there")
+        // A display below the main one: its own foot counts.
+        let below = CGRect(x: 0, y: -1080, width: 1920, height: 1080)
+        XCTAssertEqual(OverlayLayout.area(screenFrame: below, visibleFrame: below).minY, -1020)
     }
 
     func testImageFrameOfNothingIsEmpty() {
@@ -51,17 +52,12 @@ final class OverlayLayoutTests: XCTestCase {
         XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 100, height: 100), in: .zero), .zero)
     }
 
-    func testImageFrameFollowsAnotherCardSize() {
-        XCTAssertEqual(OverlayLayout.imageFrame(for: CGSize(width: 1000, height: 500), in: CGSize(width: 300, height: 200)),
-                       CGRect(x: 0, y: 25, width: 300, height: 150))
-    }
-
     /// Callers pass the oldest first: the first frame is the bottom one, at
     /// the screen corner; newer cards stack above it.
     func testFramesStackUpFromBottomLeft() {             // visibleFrame (0,0,1440,875)
         let f = OverlayLayout.frames(count: 2, cardSize: card, visibleFrame: vf, side: .left)
-        XCTAssertEqual(f[0], CGRect(x: 20, y: 20, width: 220, height: 140))
-        XCTAssertEqual(f[1], CGRect(x: 20, y: 172, width: 220, height: 140))
+        XCTAssertEqual(f[0], CGRect(x: 40, y: 40, width: 220, height: 140))
+        XCTAssertEqual(f[1], CGRect(x: 40, y: 190, width: 220, height: 140))
     }
 
     func testRetiredFrameSlidesOffTowardItsSide() {
@@ -72,13 +68,13 @@ final class OverlayLayoutTests: XCTestCase {
 
     func testRightSideAlignsToRightEdge() {
         let f = OverlayLayout.frames(count: 2, cardSize: card, visibleFrame: vf, side: .right)
-        XCTAssertEqual(f[0].maxX, 1420)
-        XCTAssertEqual(f[1].maxX, 1420)
+        XCTAssertEqual(f[0].maxX, 1400)
+        XCTAssertEqual(f[1].maxX, 1400)
     }
 
     func testVisibleFrameWithNonZeroOrigin() {           // secondary display at (-1920, 300): frames are offset by that origin
         let f = OverlayLayout.frames(count: 1, cardSize: card, visibleFrame: CGRect(x: -1920, y: 300, width: 1920, height: 1055), side: .left)
-        XCTAssertEqual(f[0].origin, CGPoint(x: -1900, y: 320))
+        XCTAssertEqual(f[0].origin, CGPoint(x: -1880, y: 340))
     }
 
     func testNoCardsNoFrames() {

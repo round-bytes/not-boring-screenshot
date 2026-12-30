@@ -1,6 +1,6 @@
 import AppKit
 
-/// The twelve tools in one capsule of glass, hairlines between them; the
+/// The twelve tools in one capsule, hairlines between them; the
 /// chosen tool is an accent capsule with a white glyph.
 @MainActor
 final class ToolStripView: NSView {
@@ -16,7 +16,7 @@ final class ToolStripView: NSView {
     init(tools: [EditorTools.Info] = EditorTools.strip) {
         segments = tools.map { ToolSegment(info: $0) }
         body = StripBody(segments: segments)
-        plate = Glass.plate(cornerRadius: ChromeDrawing.pillHeight / 2, content: body)
+        plate = Glass.plate(cornerRadius: ChromeDrawing.toolStripHeight / 2, content: body, fill: Glass.groupFill)
         super.init(frame: .zero)
         addSubview(plate)
         for segment in segments {
@@ -30,7 +30,7 @@ final class ToolStripView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// Each segment's width: 38, narrower only when the window is.
+    /// Each segment's width: 36, narrower only when the window is.
     var segmentWidth: CGFloat = ToolStripView.segmentWidth {
         didSet {
             body.segmentWidth = segmentWidth
@@ -91,7 +91,7 @@ private final class StripBody: NSView {
         let scale = window?.backingScaleFactor ?? 2
         let hairline = 1 / scale
         NSColor.separatorColor.setFill()
-        let length: CGFloat = 16
+        let length: CGFloat = 14
         for i in 1..<max(segments.count, 1) where !segments[i - 1].isLit && !segments[i].isLit {
             let x = ((CGFloat(i) * segmentWidth) * scale).rounded() / scale - hairline / 2
             NSRect(x: x, y: ((bounds.height - length) / 2).rounded(), width: hairline, height: length).fill()
@@ -118,7 +118,8 @@ final class ToolSegment: ChromeButton {
     init(info: EditorTools.Info) {
         tool = info.tool
         name = info.name
-        glyph = Icon.image(info.role, info.name)
+        let isShape = [Icon.Role.rectangle, .filledRectangle, .ellipse].contains(info.role)
+        glyph = Icon.image(info.role, info.name, for: isShape ? .shapeTool : .toolbar)
         super.init(frame: .zero)
         title = ""
         isBordered = false
@@ -137,7 +138,7 @@ final class ToolSegment: ChromeButton {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        let capsule = bounds.insetBy(dx: 2, dy: 2)
+        let capsule = bounds.insetBy(dx: 0.5, dy: 0)
         let shape = NSBezierPath(roundedRect: capsule, xRadius: capsule.height / 2, yRadius: capsule.height / 2)
         if isLit {
             NSColor.controlAccentColor.setFill()

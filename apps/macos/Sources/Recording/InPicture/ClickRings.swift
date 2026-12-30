@@ -25,26 +25,38 @@ final class ClickRingsPanel: CapturePanel, MadeForRecordings {
     /// and fades away.
     func click(at point: CGPoint) {
         guard frame.contains(point) else { return }
-        let ring = Self.ring(style, scale: backingScaleFactor)
-        ring.position = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        view.layer?.addSublayer(ring)
+        guard let layer = view.layer else { return }
+        let ring = Self.show(style, at: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY), in: layer, scale: backingScaleFactor, after: after) {
+            [weak self] ring in self?.rings.removeAll { $0 === ring }
+        }
         rings.append(ring)
+    }
+
+    /// Puts a ring at `point` of `layer` and takes it away again: it widens
+    /// and fades. `gone` hears of the end.
+    @discardableResult
+    static func show(_ style: ClickStyle, at point: CGPoint, in layer: CALayer, scale: CGFloat, after: Later.Runner = Later.onMain,
+                     gone: @escaping @MainActor (CALayer) -> Void = { _ in }) -> CALayer {
+        let ring = ring(style, scale: scale)
+        ring.position = point
+        layer.addSublayer(ring)
         // With less motion asked for it stands still for as long.
         if style.isAnimated && Motion.currentDuration > 0 {
             ring.opacity = 0
             Motion.animate(ring, from: ["opacity": 1, "transform.scale": 0.4])
         }
-        after(Motion.duration) { [weak self, weak ring] in
-            guard let self, let ring else { return }
+        after(Motion.duration) { [weak ring] in
+            guard let ring else { return }
             ring.removeFromSuperlayer()
-            self.rings.removeAll { $0 === ring }
+            gone(ring)
         }
+        return ring
     }
 
     /// A ring as wide as it gets, faintly filled so that it shows on a
     /// background of its own colour too.
     static func ring(_ style: ClickStyle, scale: CGFloat) -> CALayer {
-        let ring = CAShapeLayer(), color = HexColor.color(style.colorHex) ?? NSColor.systemYellow.cgColor
+        let ring = CAShapeLayer(), color = style.color.color.cgColor
         ring.bounds.size = CGSize(width: style.size, height: style.size)
         ring.lineWidth = max((style.size / 12).rounded(), 2)
         ring.path = CGPath(ellipseIn: ring.bounds.insetBy(dx: ring.lineWidth / 2, dy: ring.lineWidth / 2), transform: nil)

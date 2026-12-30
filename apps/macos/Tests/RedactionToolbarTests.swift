@@ -42,7 +42,7 @@ final class RedactionToolbarTests: XCTestCase {
         XCTAssertTrue(names.contains("Draw")); XCTAssertFalse(names.contains("Pencil"))
         let rectangle = try XCTUnwrap(tools.firstIndex(of: .rectangle))
         XCTAssertEqual(tools[rectangle + 1], .filledRectangle, "Filled Rectangle follows Rectangle")
-        XCTAssertEqual(EditorTools.redactionStyles.map(\.name), ["Pixelate", "Secure Blur", "Smooth Blur", "Black Out"])
+        XCTAssertEqual(EditorTools.redactionStyles.map(\.name), ["Pixelate", "Blur (secure)", "Blur (smooth)", "Black Out"])
 
         let controller = try makeController()
         XCTAssertEqual(controller.topBar.strip.tools.filter { $0 == .redaction }.count, 1)
@@ -59,13 +59,6 @@ final class RedactionToolbarTests: XCTestCase {
         for tool in EditorTools.all.map(\.tool) where tool != .redaction {
             XCTAssertTrue(controller.perform(EditorCommand.allCases.first { $0.tool == tool }!))
             XCTAssertFalse(options().contains(.redactionStyle), "\(tool)")
-        }
-        // Fill: only Ellipse among the tools; Rectangle and Filled Rectangle fix it.
-        XCTAssertTrue(controller.perform(.toolEllipse))
-        XCTAssertTrue(options().contains(.fill))
-        for command in [EditorCommand.toolRectangle, .toolFilledRectangle] {
-            XCTAssertTrue(controller.perform(command))
-            XCTAssertFalse(options().contains(.fill), "\(command)")
         }
 
         XCTAssertTrue(controller.perform(.toolRedaction))
@@ -101,15 +94,26 @@ final class RedactionToolbarTests: XCTestCase {
         XCTAssertEqual(options(), [.color])
     }
 
+    func testThePillsAreThoseOfADrawingThatWasPickedUp() throws {
+        let controller = try makeController()
+        XCTAssertTrue(controller.perform(.toolArrow))
+        drag(controller, from: FfiPoint(x: 20, y: 50), to: FfiPoint(x: 180, y: 50))
+        XCTAssertTrue(controller.perform(.toolRectangle))
+        XCTAssertEqual(controller.chromeState?.options, [.color, .strokeWidth])
+        drag(controller, from: FfiPoint(x: 100, y: 50), to: FfiPoint(x: 100, y: 50))
+        XCTAssertEqual(controller.editor.tool(), .rectangle, "the tool stays")
+        XCTAssertEqual(controller.chromeState?.options, [.color, .strokeWidth, .arrowStyle])
+    }
+
     func testEqualsAndMinusStepTheSize() throws {
         let controller = try makeController()
-        XCTAssertEqual(controller.editor.style().strokeWidth, 4)
+        XCTAssertEqual(controller.editor.style().strokeWidth, 7)
         XCTAssertTrue(controller.handleShortcut(keyEvent("=")))
-        XCTAssertEqual(controller.editor.style().strokeWidth, 6)
+        XCTAssertEqual(controller.editor.style().strokeWidth, 10)
         for _ in 0..<3 { XCTAssertTrue(controller.handleShortcut(keyEvent("="))) }
-        XCTAssertEqual(controller.editor.style().strokeWidth, 12, "clamps at the widest")
+        XCTAssertEqual(controller.editor.style().strokeWidth, 25, "clamps at the widest")
         for _ in 0..<6 { XCTAssertTrue(controller.handleShortcut(keyEvent("-"))) }
-        XCTAssertEqual(controller.editor.style().strokeWidth, 2, "clamps at the thinnest")
+        XCTAssertEqual(controller.editor.style().strokeWidth, 1, "clamps at the thinnest")
 
         // With an annotation selected, the keys resize it too, undoably.
         XCTAssertTrue(controller.perform(.toolArrow))
@@ -120,11 +124,11 @@ final class RedactionToolbarTests: XCTestCase {
             let annotation = (doc?["annotations"] as? [[String: Any]])?.first
             return (annotation?["style"] as? [String: Any])?["stroke_width"] as? Double
         }
-        XCTAssertEqual(try arrowStroke(), 2)
+        XCTAssertEqual(try arrowStroke(), 1)
         XCTAssertTrue(controller.handleShortcut(keyEvent("=")))
         XCTAssertEqual(try arrowStroke(), 3, "the selected arrow grew")
         XCTAssertEqual(controller.editor.undo(), .changed)
-        XCTAssertEqual(try arrowStroke(), 2, "one undo step")
+        XCTAssertEqual(try arrowStroke(), 1, "one undo step")
     }
 
     func testEveryToolSymbolResolves() {
@@ -132,7 +136,7 @@ final class RedactionToolbarTests: XCTestCase {
             XCTAssertNotNil(Icon.image(info.role, info.name), "\(info.name): \(info.role)")
         }
         for info in EditorTools.redactionStyles {
-            XCTAssertNotNil(Icon.image(info.symbol, info.name), "\(info.name): \(info.symbol)")
+            XCTAssertNotNil(Icon.image(info.role, info.name), info.name)
         }
         XCTAssertNotNil(Icon.image("eye.slash", "Redaction"))
         XCTAssertNotNil(Icon.image("rectangle.fill", "Filled Rectangle"))

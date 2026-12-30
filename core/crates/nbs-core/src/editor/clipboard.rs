@@ -115,7 +115,9 @@ mod tests {
         }));
         assert!(!ok(Shape::Counter {
             center: p(f32::INFINITY, 0.),
-            restart: false
+            restart: false,
+            first: None,
+            size: None,
         }));
         assert!(!ok(Shape::Text {
             origin: p(f32::NAN, 0.),
@@ -153,6 +155,8 @@ mod tests {
         let counter = Shape::Counter {
             center: p(10., 10.),
             restart: false,
+            first: None,
+            size: None,
         };
         for (font_size, fine) in [
             (1.0, true),
@@ -208,7 +212,9 @@ mod tests {
             encode(
                 &Shape::Counter {
                     center: Point::new(1., 1.),
-                    restart: false
+                    restart: false,
+                    first: None,
+                    size: None,
                 },
                 Style::default()
             )

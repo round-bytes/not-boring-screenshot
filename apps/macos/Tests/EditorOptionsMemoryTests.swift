@@ -11,10 +11,10 @@ final class EditorOptionsMemoryTests: XCTestCase {
     private var defaults: UserDefaults!
     private let none = Modifiers(shift: false, option: false, command: false)
     private let screens = [NSRect(x: 0, y: 0, width: 2560, height: 1415)]
-    private let red = EditorPalette.presets[0].ffi
-    private let green = EditorPalette.presets[3].ffi
-    private let blue = EditorPalette.presets[5].ffi
-    private let pink = EditorPalette.presets[7].ffi
+    private let red = EditorPalette.presets[1].ffi
+    private let green = EditorPalette.presets[4].ffi
+    private let blue = EditorPalette.presets[6].ffi
+    private let pink = EditorPalette.presets[8].ffi
 
     override func setUp() async throws {
         folder = try makeTempFolder("EditorOptionsMemoryTests")
@@ -56,36 +56,36 @@ final class EditorOptionsMemoryTests: XCTestCase {
         let c = try makeEditor()
         XCTAssertTrue(c.perform(.toolArrow))
         c.topBarChanged(.color(blue))
-        c.topBarChanged(.strokeWidth(8))
+        c.topBarChanged(.strokeWidth(10))
         c.topBarChanged(.arrowStyle(.double))
         XCTAssertTrue(c.perform(.toolRectangle))
         c.topBarChanged(.color(green))
-        c.topBarChanged(.strokeWidth(2))
+        c.topBarChanged(.strokeWidth(3))
 
         c.topBarChoseTool(.arrow)
         var style = c.editor.style()
         XCTAssertEqual(style.color, blue, "Arrow comes back with its own colour")
-        XCTAssertEqual(style.strokeWidth, 8)
+        XCTAssertEqual(style.strokeWidth, 10)
         XCTAssertEqual(style.arrowStyle, .double)
         XCTAssertEqual(c.chromeState?.style.color, blue, "and the bar shows it")
         XCTAssertTrue(c.perform(.toolRectangle))
         style = c.editor.style()
         XCTAssertEqual(style.color, green)
-        XCTAssertEqual(style.strokeWidth, 2)
+        XCTAssertEqual(style.strokeWidth, 3)
 
         // A tool not used yet in this window starts from the last options used.
         XCTAssertTrue(c.perform(.toolLine))
         XCTAssertEqual(c.editor.style().color, green)
-        XCTAssertEqual(c.editor.style().strokeWidth, 2)
+        XCTAssertEqual(c.editor.style().strokeWidth, 3)
 
         // Text keeps its size; the counter its numbering.
         XCTAssertTrue(c.perform(.toolText))
-        c.topBarChanged(.fontSize(32))
+        c.topBarChanged(.fontSize(36))
         c.topBarChanged(.color(red))
         XCTAssertTrue(c.perform(.toolCounter))
         c.topBarChanged(.counterStyle(.roman))
         XCTAssertTrue(c.perform(.toolText))
-        XCTAssertEqual(c.editor.style().fontSize, 32)
+        XCTAssertEqual(c.editor.style().fontSize, 36)
         XCTAssertEqual(c.editor.style().color, red)
         XCTAssertTrue(c.perform(.toolCounter))
         XCTAssertEqual(c.editor.style().counterStyle, .roman)
@@ -94,10 +94,10 @@ final class EditorOptionsMemoryTests: XCTestCase {
         XCTAssertTrue(c.perform(.toolArrow))
         XCTAssertEqual(c.editor.style().color, blue)
         XCTAssertTrue(c.perform(.increaseToolSize))
-        XCTAssertEqual(c.editor.style().strokeWidth, 12)
+        XCTAssertEqual(c.editor.style().strokeWidth, 15)
         XCTAssertTrue(c.perform(.toolRectangle))
         XCTAssertTrue(c.perform(.toolArrow))
-        XCTAssertEqual(c.editor.style().strokeWidth, 12)
+        XCTAssertEqual(c.editor.style().strokeWidth, 15)
 
         // Choosing another tool lets go of the selection rather than
         // restyling it with the new tool's options.
@@ -105,7 +105,7 @@ final class EditorOptionsMemoryTests: XCTestCase {
         XCTAssertNotNil(c.editor.selection(), "the new arrow is selected")
         XCTAssertTrue(c.perform(.toolRectangle))
         XCTAssertNil(c.editor.selection())
-        XCTAssertEqual(try annotationColor(c.editor, at: 0), ["r": 0x1E, "g": 0x88, "b": 0xFF, "a": 255], "the arrow stays blue")
+        XCTAssertEqual(try annotationColor(c.editor, at: 0), ["r": 0x00, "g": 0x7A, "b": 0xFF, "a": 255], "the arrow stays blue")
 
         // Restyling an arrow with Move gives the Arrow tool those options.
         XCTAssertTrue(c.perform(.toolMove))
@@ -117,7 +117,7 @@ final class EditorOptionsMemoryTests: XCTestCase {
         XCTAssertNotNil(c.editor.selection())
         XCTAssertTrue(c.perform(.toolArrow))
         XCTAssertEqual(c.editor.style().color, pink)
-        XCTAssertEqual(c.editor.style().strokeWidth, 12)
+        XCTAssertEqual(c.editor.style().strokeWidth, 15)
     }
 
     /// Pasting an annotation, or opening a text to edit, shows that
@@ -167,10 +167,10 @@ final class EditorOptionsMemoryTests: XCTestCase {
         let a = try makeEditor(settings: first)
         XCTAssertTrue(a.perform(.toolArrow))
         a.topBarChanged(.color(blue))
-        a.topBarChanged(.strokeWidth(8))
+        a.topBarChanged(.strokeWidth(10))
         a.topBarChanged(.arrowStyle(.straight))
         XCTAssertTrue(a.perform(.toolText))
-        a.topBarChanged(.fontSize(32))
+        a.topBarChanged(.fontSize(36))
         a.topBarChanged(.textStyle(.boxed))
         XCTAssertTrue(a.perform(.toolCounter))
         a.topBarChanged(.counterStyle(.upperLetters))
@@ -179,12 +179,12 @@ final class EditorOptionsMemoryTests: XCTestCase {
         // The next launch reads them back.
         let second = AppSettings(defaults: defaults)
         XCTAssertEqual(second.editorStyleDefaults,
-                       EditorStyleDefaults(color: blue, strokeWidth: 8, fontSize: 32, arrowStyle: .straight, counterStyle: .upperLetters))
+                       EditorStyleDefaults(color: blue, strokeWidth: 10, fontSize: 36, arrowStyle: .straight, counterStyle: .upperLetters))
         let b = try makeEditor(settings: second)
         var style = b.editor.style()
         XCTAssertEqual(style.color, blue)
-        XCTAssertEqual(style.strokeWidth, 8)
-        XCTAssertEqual(style.fontSize, 32)
+        XCTAssertEqual(style.strokeWidth, 10)
+        XCTAssertEqual(style.fontSize, 36)
         XCTAssertEqual(style.arrowStyle, .straight)
         XCTAssertEqual(style.counterStyle, .upperLetters)
         XCTAssertEqual(style.textStyle, .plain, "only the five options are kept")
@@ -193,7 +193,7 @@ final class EditorOptionsMemoryTests: XCTestCase {
         XCTAssertTrue(b.perform(.toolRectangle))
         style = b.editor.style()
         XCTAssertEqual(style.color, blue)
-        XCTAssertEqual(style.strokeWidth, 8)
+        XCTAssertEqual(style.strokeWidth, 10)
 
         // Without settings nothing is read or written.
         let plain = try makeEditor()
@@ -205,19 +205,19 @@ final class EditorOptionsMemoryTests: XCTestCase {
     /// default stands.
     func testStoredStyleDefaultsAreValidated() throws {
         func decode(_ json: String) -> EditorStyleDefaults? { EditorStyleDefaults.decode(Data(json.utf8)) }
-        let fields = ["color": ##""#1E88FFFF""##, "strokeWidth": "8", "fontSize": "32",
+        let fields = ["color": ##""#007AFFFF""##, "strokeWidth": "10", "fontSize": "36",
                       "arrowStyle": #""straight""#, "counterStyle": #""roman""#]
         func json(_ replacing: [String: String]) -> String {
             "{" + fields.merging(replacing) { $1 }.map { "\"\($0)\":\($1)" }.joined(separator: ",") + "}"
         }
-        let good = EditorStyleDefaults(color: blue, strokeWidth: 8, fontSize: 32, arrowStyle: .straight, counterStyle: .roman)
+        let good = EditorStyleDefaults(color: blue, strokeWidth: 10, fontSize: 36, arrowStyle: .straight, counterStyle: .roman)
         XCTAssertEqual(decode(json([:])), good)
         XCTAssertEqual(EditorStyleDefaults.decode(good.json), good, "round trip")
 
         let hostile: [(String, String)] = [
-            ("color", ##""#1E88FF""##), ("color", ##""#GGGGGGGG""##), ("color", #""red""#), ("color", "123"),
-            ("color", ##""#1E88FFFF00""##), ("color", #""+1E88FFFF""#), ("color", "null"), ("color", "[30,136,255,255]"),
-            ("strokeWidth", "-4"), ("strokeWidth", "0"), ("strokeWidth", "1"), ("strokeWidth", "13"), ("strokeWidth", "1e308"),
+            ("color", ##""#007AFF""##), ("color", ##""#GGGGGGGG""##), ("color", #""red""#), ("color", "123"),
+            ("color", ##""#007AFFFF00""##), ("color", #""+007AFFFF""#), ("color", "null"), ("color", "[0,122,255,255]"),
+            ("strokeWidth", "-4"), ("strokeWidth", "0"), ("strokeWidth", "0.5"), ("strokeWidth", "26"), ("strokeWidth", "1e308"),
             ("strokeWidth", #""8""#), ("strokeWidth", "true"), ("strokeWidth", "null"),
             ("fontSize", "5000"), ("fontSize", "-1"), ("fontSize", "9"), ("fontSize", "false"), ("fontSize", "{}"),
             ("arrowStyle", #""wavy""#), ("arrowStyle", "3"), ("arrowStyle", #""Straight""#), ("arrowStyle", #""""#),
@@ -240,7 +240,7 @@ final class EditorOptionsMemoryTests: XCTestCase {
         XCTAssertNil(decode(json(["strokeWidth": "1e400"]))?.strokeWidth)
         XCTAssertNil(decode("not json"))
         XCTAssertNil(decode("[1, 2, 3]"))
-        XCTAssertNil(decode(##""#1E88FFFF""##))
+        XCTAssertNil(decode(##""#007AFFFF""##))
         XCTAssertNil(decode(json(["padding": "\"" + String(repeating: "x", count: 5000) + "\""])))
         XCTAssertEqual(decode("{}"), EditorStyleDefaults(color: nil, strokeWidth: nil, fontSize: nil, arrowStyle: nil, counterStyle: nil))
 
@@ -256,8 +256,8 @@ final class EditorOptionsMemoryTests: XCTestCase {
         let c = try makeEditor(settings: settings)
         let style = c.editor.style()
         XCTAssertEqual(style.color, blue, "the valid fields still apply")
-        XCTAssertEqual(style.strokeWidth, 4, "the default width")
-        XCTAssertEqual(style.fontSize, 18, "the default size")
+        XCTAssertEqual(style.strokeWidth, 7, "the default width")
+        XCTAssertEqual(style.fontSize, 30, "the default size")
         XCTAssertEqual(style.arrowStyle, .tapered, "the default arrow")
         XCTAssertEqual(style.counterStyle, .roman)
     }

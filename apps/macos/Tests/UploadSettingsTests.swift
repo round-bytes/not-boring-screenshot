@@ -35,23 +35,18 @@ final class UploadSettingsTests: XCTestCase {
 
     func testDefaults() {
         let settings = AppSettings(defaults: fresh, bundle: bare)
-        XCTAssertEqual(settings.uploadDestination, .googleDrive); XCTAssertTrue(settings.sharePublicly)
-        XCTAssertEqual(settings.cloudServerURL, ""); XCTAssertFalse(settings.uploadAfterRecording)
+        XCTAssertTrue(settings.sharePublicly)
+        XCTAssertFalse(settings.uploadAfterRecording)
         XCTAssertEqual(settings.googleClientID, "")
     }
 
     func testValuesPersistAcrossInstances() {
         let a = AppSettings(defaults: fresh, bundle: bare)
-        a.uploadDestination = .notBoringCloud; a.sharePublicly = false
-        a.cloudServerURL = "https://cloud.example.com"; a.uploadAfterRecording = true
+        a.sharePublicly = false
+        a.uploadAfterRecording = true
         let b = AppSettings(defaults: fresh, bundle: bare)
-        XCTAssertEqual(b.uploadDestination, .notBoringCloud); XCTAssertFalse(b.sharePublicly)
-        XCTAssertEqual(b.cloudServerURL, "https://cloud.example.com"); XCTAssertTrue(b.uploadAfterRecording)
-    }
-
-    func testAnUnknownStoredDestinationFallsBackToGoogleDrive() {
-        fresh.set("dropbox", forKey: "uploadDestination")
-        XCTAssertEqual(AppSettings(defaults: fresh, bundle: bare).uploadDestination, .googleDrive)
+        XCTAssertFalse(b.sharePublicly)
+        XCTAssertTrue(b.uploadAfterRecording)
     }
 
     func testClientIDFallsBackToTheBundleValueOnlyWhenEmpty() throws {
@@ -107,10 +102,5 @@ final class UploadSettingsTests: XCTestCase {
         XCTAssertEqual(GoogleCredentials.clientSecret(secrets: secrets, bundle: bundled), "typed-secret")
         try secrets.set(key: GoogleCredentials.secretKey, value: "")
         XCTAssertEqual(GoogleCredentials.clientSecret(secrets: secrets, bundle: bundled), "bundled-secret")
-    }
-
-    func testDestinationTitles() {
-        XCTAssertEqual(UploadDestinationKind.googleDrive.title, "Google Drive")
-        XCTAssertEqual(UploadDestinationKind.notBoringCloud.title, "Not Boring Cloud")
     }
 }
