@@ -4,7 +4,7 @@ use super::Page;
 use super::dim::around;
 use crate::ui::icon::icon;
 use crate::ui::painter::{Painter, rect};
-use crate::ui::{AZURE, button, clear, column, icon_button, labelled, line, menu, number_field, on_keys, pixels, row, texture, words};
+use crate::ui::{AZURE, button, clear, column, held, icon_button, labelled, line, menu, number_field, on_keys, pixels, row, texture, words};
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use openshot_shared::app::{state, tell};
@@ -153,7 +153,7 @@ impl Overlay {
     }
 
     fn choose(self: &Rc<Self>, choice: Choice) {
-        let does = self.chooser.borrow().choose(choice);
+        let does = self.chooser.borrow().choose(choice, held(&self.root).contains(gdk::ModifierType::SHIFT_MASK));
         self.act(does);
     }
 
@@ -455,7 +455,7 @@ pub fn make(app: &AppHandle, window: &gtk::Window, _label: &str, display: usize)
         let overlay = overlay.clone();
         move |click, _, _, _| {
             if click.current_button() == gdk::BUTTON_PRIMARY {
-                let does = overlay.chooser.borrow_mut().up();
+                let does = overlay.chooser.borrow_mut().up(click.current_event_state().contains(gdk::ModifierType::SHIFT_MASK));
                 overlay.act(does);
             }
         }

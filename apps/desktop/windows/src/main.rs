@@ -113,6 +113,7 @@ fn run(arguments: Vec<String>) -> windows::core::Result<()> {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        shared::actions::stop_all(&app);
         tray::hide();
         shell::destroy_all();
         OleUninitialize();

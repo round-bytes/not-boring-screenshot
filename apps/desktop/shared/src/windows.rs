@@ -40,10 +40,22 @@ pub fn panel(app: &AppHandle, panel: Panel) -> Window {
 pub fn ordinary(app: &AppHandle, label: &str, page: Page, title: &str, size: (f64, f64), resizable: bool) -> Window {
     if let Some(window) = app.window(label) {
         window.show();
+        rise_over_editors(app);
         window.focus();
         return window;
     }
-    app.open(NewWindow { label: label.into(), page, kind: Kind::Ordinary { title: title.into(), size, resizable } })
+    let window = app.open(NewWindow { label: label.into(), page, kind: Kind::Ordinary { title: title.into(), size, resizable } });
+    rise_over_editors(app);
+    window
+}
+
+/// Editors may be kept over every other window. What the user opens while
+/// there is one has to be over it as well, or would not be seen.
+pub fn rise_over_editors(app: &AppHandle) {
+    let is_over = app.app().settings().editor_always_on_top && !labels(app, "editor-").is_empty();
+    for window in ["settings", "welcome", "trim-"].iter().flat_map(|name| labels(app, name)).filter_map(|label| app.window(&label)) {
+        window.set_always_on_top(is_over);
+    }
 }
 
 /// The screen under the pointer, or the first: its frame without the taskbar,
@@ -52,6 +64,13 @@ pub fn active_screen(app: &AppHandle) -> (Frame, f64) {
     let screens = app.shell().screens();
     let (x, y) = app.pointer();
     let screen = screens.iter().find(|s| s.frame.holds(x, y)).or(screens.first());
+    screen.map_or((Frame { x: 0.0, y: 0.0, w: 1280.0, h: 720.0 }, 1.0), |s| (s.work, s.scale))
+}
+
+/// The same for the main screen, which is where the desktop's places begin.
+pub fn main_screen(app: &AppHandle) -> (Frame, f64) {
+    let screens = app.shell().screens();
+    let screen = screens.iter().find(|s| s.frame.holds(0.0, 0.0)).or(screens.first());
     screen.map_or((Frame { x: 0.0, y: 0.0, w: 1280.0, h: 720.0 }, 1.0), |s| (s.work, s.scale))
 }
 

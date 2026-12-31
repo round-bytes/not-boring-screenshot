@@ -148,7 +148,7 @@ impl Overlay {
     }
 
     fn choose(&self, ui: &Ui, choice: Choice) {
-        let does = self.chooser.borrow().choose(choice);
+        let does = self.chooser.borrow().choose(choice, Held::now().shift);
         self.act(ui, does);
     }
 
@@ -163,7 +163,7 @@ impl Overlay {
         self.command.set(pointer.held.ctrl);
         let does = match pointer.what {
             Moved::Down => self.chooser.borrow_mut().down(x, y, k, pointer.held.shift),
-            Moved::Up => self.chooser.borrow_mut().up(),
+            Moved::Up => self.chooser.borrow_mut().up(pointer.held.shift),
             Moved::Drag | Moved::Hover => return self.change(ui, |c| c.moved(x, y, pointer.held.shift)),
         };
         self.act(ui, does);

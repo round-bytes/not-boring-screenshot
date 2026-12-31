@@ -88,6 +88,9 @@ fn windows(displays: &[(Display, Shot)]) -> Vec<WindowInfo> {
     let mut found: Vec<(i32, WindowInfo)> = Window::all()
         .unwrap_or_default()
         .iter()
+        // Clicks go through some, such as another app's outline of the
+        // screen: the user means the window below.
+        .filter(|w| !lets_clicks_through(w.id().unwrap_or(0)))
         // Of ours only the ordinary ones, not the cards and panels.
         .filter(|w| (w.pid().unwrap_or(0) != own || w.title().is_ok_and(|title| title != crate::windows::PANEL_TITLE)) && !w.is_minimized().unwrap_or(false))
         .filter_map(|w| {
@@ -96,7 +99,7 @@ fn windows(displays: &[(Display, Shot)]) -> Vec<WindowInfo> {
             let info = WindowInfo {
                 id: w.id().ok()?,
                 title: w.title().unwrap_or_default(),
-                app: w.app_name().unwrap_or_default(),
+                app: app_name(&w.app_name().unwrap_or_default()),
                 x: pixels(w.x().ok()? as f64) as i32,
                 y: pixels(w.y().ok()? as f64) as i32,
                 width: pixels(w.width().ok()? as f64) as u32,
@@ -110,6 +113,49 @@ fn windows(displays: &[(Display, Shot)]) -> Vec<WindowInfo> {
         .collect();
     found.sort_by_key(|(z, _)| -z);
     found.into_iter().map(|(_, info)| info).collect()
+}
+
+/// Windows has no name for some apps but the path of their program.
+fn app_name(name: &str) -> String {
+    if !name.to_lowercase().ends_with(".exe") {
+        return name.to_string();
+    }
+    let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
+    file[..file.len() - 4].to_string()
+}
+
+#[cfg(target_os = "windows")]
+fn lets_clicks_through(id: u32) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, WS_EX_TRANSPARENT};
+    // SAFETY: it only reads; for a window that is gone it gives 0.
+    let style = unsafe { GetWindowLongPtrW(HWND(id as usize as *mut _), GWL_EXSTYLE) };
+    style as u32 & WS_EX_TRANSPARENT.0 != 0
+}
+
+#[cfg(not(target_os = "windows"))]
+fn lets_clicks_through(_: u32) -> bool {
+    false
+}
+
+/// How round the system makes a window's corners, in points: Windows does it
+/// from version 11 on, and not for a window that fills the screen.
+#[cfg(target_os = "windows")]
+pub fn corners(id: u32) -> f32 {
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    use windows::core::w;
+    let mut build = [0u16; 16];
+    let mut size = size_of_val(&build) as u32;
+    // SAFETY: Windows writes no more than `size` bytes.
+    let found = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"), w!("CurrentBuildNumber"), RRF_RT_REG_SZ, None, Some(build.as_mut_ptr().cast()), Some(&mut size)) };
+    let build: u32 = String::from_utf16_lossy(&build).trim_end_matches('\0').parse().unwrap_or(0);
+    let fills = || Window::all().unwrap_or_default().iter().any(|w| w.id().ok() == Some(id) && w.is_maximized().unwrap_or(false));
+    if found.is_ok() && build >= 22000 && !fills() { 8.0 } else { 0.0 }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn corners(_: u32) -> f32 {
+    0.0
 }
 
 /// The window itself, also where others cover it; None when the system does
@@ -201,6 +247,13 @@ mod tests {
         let display = |name: &str, x| Display { name: name.into(), x, y: 0, width: 100, height: 50, scale: 1.0 };
         let shot = Shot { rgba: vec![255; 100 * 50 * 4], width: 100, height: 50, scale: 1.0 };
         Frozen { displays: vec![(display("a", 0), shot.clone()), (display("b", 100), shot)], windows: vec![] }
+    }
+
+    #[test]
+    fn an_app_is_not_called_by_its_path() {
+        assert_eq!(app_name("C:\\Program Files\\WindowsApps\\Notes_1.0\\Notepad.exe"), "Notepad");
+        assert_eq!(app_name("Code.EXE"), "Code");
+        assert_eq!(app_name("Paint / 3D"), "Paint / 3D");
     }
 
     #[test]

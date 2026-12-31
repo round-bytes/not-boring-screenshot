@@ -140,6 +140,12 @@ pub fn slide_op(state: &Value, field: &str, value: f64) -> Value {
     if field == "spotlightStrength" { json!({ "op": field, "strength": value }) } else { style(state, field, json!(value)) }
 }
 
+/// What a colour of the palette is called.
+pub fn color_name(value: &Value) -> Option<String> {
+    let (_, name) = COLORS.iter().find(|(known, _)| hex(value).eq_ignore_ascii_case(known))?;
+    Some(text(&format!("color.{name}")))
+}
+
 pub fn color_op(state: &Value, is_fill: bool, color: Value) -> Value {
     if is_fill { json!({ "op": "canvasFill", "color": color }) } else { style(state, "color", color) }
 }

@@ -61,10 +61,12 @@ pub fn begin(app: &AppHandle, purpose: Purpose) {
         }
         // Our own cards are not part of the picture.
         let hidden = hide_own(app);
-        if hidden {
+        let icons = crate::desktop::without_icons(app);
+        if hidden || icons.is_some() {
             std::thread::sleep(Duration::from_millis(180));
         }
         let frozen = screen::freeze();
+        drop(icons);
         let frozen = match frozen {
             Ok(frozen) => frozen,
             Err(error) => {
@@ -77,15 +79,16 @@ pub fn begin(app: &AppHandle, purpose: Purpose) {
         match purpose {
             Purpose::Fullscreen => {
                 show_own(app);
-                let shot = frozen.displays[active].1.clone();
-                return deliver(app, shot, Source::default(), purpose);
+                let (display, shot) = &frozen.displays[active];
+                let shot = with_pointer(app, shot.clone(), display, Area::default(), pointer);
+                return deliver(app, shot, Source::default(), purpose, false);
             }
             Purpose::PreviousArea => {
                 show_own(app);
                 let (display, shot) = &frozen.displays[active];
                 let Some([x, y, w, h]) = state(app).settings().last_selections.get(&display.name).copied() else { return begin_area(app, frozen, active, Purpose::Area) };
                 let Some(shot) = shot.crop(Area { x, y, w, h }) else { return begin_area(app, frozen, active, Purpose::Area) };
-                return deliver(app, shot, Source::default(), Purpose::Area);
+                return deliver(app, shot, Source::default(), Purpose::Area, false);
             }
             _ => {}
         }
@@ -104,6 +107,15 @@ fn begin_area(app: &AppHandle, frozen: Frozen, active: usize, purpose: Purpose) 
         windows::panel(app, panel);
     }
     Ok(())
+}
+
+/// `shot`, which shows `area` of `display`, with the pointer where the
+/// settings want it.
+fn with_pointer(app: &AppHandle, mut shot: Shot, display: &Display, area: Area, (x, y): (f64, f64)) -> Shot {
+    if state(app).settings().show_cursor_in_fullscreen {
+        crate::pointer::mark(&mut shot, x as i32 - display.x - area.x as i32, y as i32 - display.y - area.y as i32);
+    }
+    shot
 }
 
 /// Hides the cards and notices; true when there were any.
@@ -200,7 +212,9 @@ fn finish(app: &AppHandle, display: usize, choice: Choice, area: Option<Area>, w
     match choice {
         Choice::Area | Choice::Fullscreen => {
             let area = if choice == Choice::Fullscreen { everything } else { area };
-            deliver(app, whole.crop(area).ok_or("empty area")?, Source::default(), purpose)
+            let shot = whole.crop(area).ok_or("empty area")?;
+            let shot = if choice == Choice::Fullscreen { with_pointer(app, shot, shown, area, app.pointer()) } else { shot };
+            deliver(app, shot, Source::default(), purpose, plain)
         }
         Choice::Text => crate::text::read(app, &whole.crop(area).ok_or("empty area")?, purpose),
         Choice::Window => {
@@ -209,15 +223,19 @@ fn finish(app: &AppHandle, display: usize, choice: Choice, area: Option<Area>, w
             if purpose == Purpose::Text {
                 return crate::text::read(app, &shot, purpose);
             }
-            let settings = state(app).settings();
-            let shot = if settings.window_background == "wallpaper" && !plain { on_wallpaper(app, &shot)? } else { shot };
-            deliver(app, shot, info.source(), purpose)
+            let shot = window_look(app, shot, screen::corners(info.id), plain)?;
+            deliver(app, shot, info.source(), purpose, plain)
         }
         Choice::Timer => {
             let seconds = state(app).settings().self_timer_seconds;
             countdown(app, shown, seconds)?;
+            let icons = crate::desktop::without_icons(app);
+            if icons.is_some() {
+                std::thread::sleep(Duration::from_millis(180));
+            }
             let shot = screen::Grabber::new(shown, area)?.grab()?;
-            deliver(app, shot, Source::default(), purpose)
+            drop(icons);
+            deliver(app, with_pointer(app, shot, shown, area, app.pointer()), Source::default(), purpose, plain)
         }
         Choice::Scrolling | Choice::ScrollingAuto => crate::scrolling::start(app, shown.clone(), area, choice == Choice::ScrollingAuto),
         Choice::RecordVideo | Choice::RecordGif => crate::recording::start(app, shown.clone(), area, choice == Choice::RecordGif),
@@ -248,6 +266,29 @@ pub fn on_background(shot: &Shot, background: Background, image: Option<&Shot>) 
     crate::editor::flattened(&mut session, shot.scale)
 }
 
+/// Room for the shadow of a window without a background, in points.
+const SHADOW_ROOM: f32 = 40.0;
+
+/// A window as the settings want it. `plain` leaves out all that is around
+/// it, and so does a preset, which is put around it later.
+fn window_look(app: &AppHandle, shot: Shot, corners: f32, plain: bool) -> Result<Shot, String> {
+    let settings = state(app).settings();
+    let plain = plain || preset(&settings).is_some();
+    if settings.window_background == "wallpaper" && !plain {
+        return on_wallpaper(app, &shot);
+    }
+    see_through(shot, corners, settings.window_shadow && !plain)
+}
+
+/// `shot` with round corners and nothing behind them but its shadow.
+fn see_through(shot: Shot, corners: f32, has_shadow: bool) -> Result<Shot, String> {
+    if corners == 0.0 && !has_shadow {
+        return Ok(shot);
+    }
+    let (padding, shadow) = if has_shadow { (SHADOW_ROOM, 0.35) } else { (0.0, 0.0) };
+    on_background(&shot, Background { fill: Fill::Transparent, padding, shadow, corners, ..Background::default() }, None)
+}
+
 fn on_wallpaper(app: &AppHandle, shot: &Shot) -> Result<Shot, String> {
     let settings = state(app).settings();
     let wallpaper = crate::desktop::wallpaper(app);
@@ -257,22 +298,29 @@ fn on_wallpaper(app: &AppHandle, shot: &Shot) -> Result<Shot, String> {
     on_background(shot, background, wallpaper.as_ref())
 }
 
-/// The changes the settings make to every screenshot.
-fn processed(app: &AppHandle, shot: Shot) -> Result<Shot, String> {
+/// The background every screenshot is placed on, if there is one.
+fn preset(settings: &crate::settings::Settings) -> Option<Background> {
+    let id = settings.screenshot_background_preset.as_ref()?;
+    Background::from_json(&settings.background_presets.iter().find(|preset| preset.id == *id)?.background.to_string())
+}
+
+/// The changes the settings make to every screenshot; `plain` skips the
+/// preset.
+fn processed(app: &AppHandle, shot: Shot, plain: bool) -> Result<Shot, String> {
     let settings = state(app).settings();
     let shot = if settings.scale_retina_to1x { shot.at_1x() } else { shot };
     let shot = if settings.add_border { shot.bordered() } else { shot };
-    let preset = settings.screenshot_background_preset.and_then(|id| settings.background_presets.into_iter().find(|p| p.id == id));
-    match preset.and_then(|p| Background::from_json(&p.background.to_string())) {
+    match preset(&settings).filter(|_| !plain) {
         Some(background) => on_background(&shot, background, None),
         None => Ok(shot),
     }
 }
 
 /// Keeps `shot` and does what the settings, or the shortcut, say with it.
-pub fn deliver(app: &AppHandle, shot: Shot, source: Source, purpose: Purpose) -> Result<(), String> {
+/// `plain` leaves the background preset out.
+pub fn deliver(app: &AppHandle, shot: Shot, source: Source, purpose: Purpose, plain: bool) -> Result<(), String> {
     crate::desktop::shutter(app);
-    let shot = processed(app, shot)?;
+    let shot = processed(app, shot, plain)?;
     let name = crate::files::next_name(app, Kind::Screenshot, &source);
     let app_state = state(app);
     let item = app_state.store.add_picture(&shot, Kind::Screenshot, name, source)?;
@@ -310,6 +358,18 @@ pub fn deliver_recording(app: &AppHandle, item: &Item) -> Result<(), String> {
     })
 }
 
+/// What a notice says was done with a capture that opened nothing.
+fn done(kind: Kind, copied: bool, saved: bool) -> &'static str {
+    match (kind.is_recording(), copied, saved) {
+        (false, true, _) => "desktop.screenshotCopied",
+        (false, _, true) => "desktop.screenshotSaved",
+        (false, ..) => "desktop.screenshotKept",
+        (true, true, _) => "desktop.recordingCopied",
+        (true, _, true) => "desktop.recordingSaved",
+        (true, ..) => "desktop.recordingKept",
+    }
+}
+
 fn after(app: &AppHandle, item: &Item, wants: impl Fn(&str) -> bool) -> Result<(), String> {
     if wants("card") {
         crate::card::open(app, &item.id)?;
@@ -330,9 +390,39 @@ fn after(app: &AppHandle, item: &Item, wants: impl Fn(&str) -> bool) -> Result<(
         crate::pin::open(app, &item.id)?;
     }
     if !wants("card") && !wants("annotate") && !wants("pin") && !wants("upload") {
-        let copied = wants("copy");
-        let title = if copied { text("desktop.screenshotCopied") } else { text("desktop.screenshotKept") };
-        crate::notice::show(app, Notice { icon: "done", title, detail: item.name.clone(), ..Default::default() });
+        let title = done(item.kind, wants("copy"), wants("save"));
+        crate::notice::show(app, Notice { icon: "done", title: text(title), detail: item.name.clone(), ..Default::default() });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_has_round_corners_and_a_shadow_around_it() {
+        let shot = Shot { rgba: [200, 100, 50, 255].repeat(120 * 80), width: 120, height: 80, scale: 1.0 };
+        let alpha = |shot: &Shot, x: u32, y: u32| shot.rgba[((y * shot.width + x) * 4 + 3) as usize];
+        let bare = see_through(shot.clone(), 8.0, false).unwrap();
+        assert_eq!((bare.width, bare.height), (120, 80));
+        assert_eq!((alpha(&bare, 0, 0), alpha(&bare, 119, 79), alpha(&bare, 60, 0), alpha(&bare, 60, 40)), (0, 0, 255, 255));
+        let shaded = see_through(shot.clone(), 8.0, true).unwrap();
+        assert_eq!((shaded.width, shaded.height), (200, 160));
+        assert_eq!((alpha(&shaded, 0, 0), alpha(&shaded, 100, 80)), (0, 255));
+        // Just under the window.
+        assert!((1..255).contains(&alpha(&shaded, 100, 124)));
+        assert_eq!(see_through(shot.clone(), 0.0, false).unwrap(), shot);
+    }
+
+    #[test]
+    fn a_notice_says_what_was_done() {
+        for (is_copied, is_saved) in [(false, false), (true, false), (false, true), (true, true)] {
+            for kind in [Kind::Screenshot, Kind::Recording] {
+                let key = done(kind, is_copied, is_saved);
+                assert_ne!(text(key), key);
+            }
+        }
+        assert_eq!(done(Kind::Screenshot, false, true), "desktop.screenshotSaved");
+    }
 }

@@ -274,7 +274,9 @@ pub fn open(app: &AppHandle, item: &Item) -> Result<(), String> {
     let (screen, scale) = windows::active_screen(app);
     let size = (1100f64.min(screen.w / scale * 0.85), 720f64.min(screen.h / scale * 0.85));
     let window = windows::ordinary(app, &label, Page::Editor, &title, size, true);
-    window.set_always_on_top(state(app).settings().editor_always_on_top);
+    if state(app).settings().editor_always_on_top {
+        window.set_always_on_top(true);
+    }
     Ok(())
 }
 
@@ -500,6 +502,7 @@ pub fn editor_drag(app: &AppHandle, window: &Window) -> Result<(), String> {
 pub fn close(app: &AppHandle, label: &str) {
     lock(&state(app).editors).remove(label);
     windows::close(app, label);
+    windows::rise_over_editors(app);
 }
 
 #[cfg(test)]

@@ -93,9 +93,20 @@ impl Editor {
         option
     }
 
+    /// A colour, with its name for who asked for names.
+    fn face(&self, color: &Value) -> gtk::Widget {
+        let shown = dot(color, 15);
+        let Some(name) = view::color_name(color).filter(|_| state(&self.app).settings().show_color_names) else { return shown.upcast() };
+        let both = row(&[], 6);
+        shown.set_valign(gtk::Align::Center);
+        both.append(&shown);
+        both.append(&words(&name, &[]));
+        both.upcast()
+    }
+
     fn control(self: &Rc<Self>, control: Control) -> gtk::Button {
         match control {
-            Control::Colors { hint, now, is_fill } => self.option(&hint, dot(&now, 15).upcast_ref(), move |own, button| own.palette(button, &now, is_fill)),
+            Control::Colors { hint, now, is_fill } => self.option(&hint, &self.face(&now), move |own, button| own.palette(button, &now, is_fill)),
             Control::Widths { hint, now, widths } => self.option(&hint, icon("line", 15).upcast_ref(), move |own, button| {
                 let entries = widths.iter().map(|width| {
                     let shown = row(&["width"], 0);
@@ -164,14 +175,23 @@ impl Editor {
         if !is_fill {
             colors.extend(state(&self.app).settings().favorite_colors.iter().map(|value| (format!("#{value}"), view::color(value))));
         }
+        let has_names = state(&self.app).settings().show_color_names;
         for (name, color) in colors {
             let is_now = !is_fill && view::hex(&color) == view::hex(now);
             let (own, popover) = (self.clone(), popover.clone());
             let shown = dot(&color, 26);
-            content.append(&button(if is_now { &["spot", "on"] } else { &["spot"] }, &shown, &name, move |_| {
+            let spot = button(if is_now { &["spot", "on"] } else { &["spot"] }, &shown, &name, move |_| {
                 popover.popdown();
                 own.color(color.clone(), is_fill);
-            }));
+            });
+            if has_names {
+                let both = row(&[], 10);
+                both.append(&spot);
+                both.append(&words(&name, &[]));
+                content.append(&both);
+            } else {
+                content.append(&spot);
+            }
         }
         let own = self.clone();
         content.append(&self.any_color(26, now, move |color| own.color(color, is_fill)));

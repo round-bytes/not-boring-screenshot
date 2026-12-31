@@ -82,9 +82,18 @@ impl Editor {
         row(vec![face, icon("chevron", 9.0)]).gap(4.0).main(Align::Center).h(26.0).min(44.0, 0.0).pad(0.0, 9.0).round(13.0).fill(PILL).hover(PILL_OVER).hint(hint).press(on(self, open))
     }
 
+    /// A colour, with its name for who asked for names.
+    fn face(&self, color: &Value) -> Node {
+        let name = view::color_name(color).filter(|_| state(&self.app).settings().show_color_names);
+        match name {
+            Some(name) => row(vec![dot(color, 15.0), words(name).weight(500)]).gap(6.0),
+            None => dot(color, 15.0),
+        }
+    }
+
     fn control(self: &Rc<Self>, control: Control) -> Node {
         match control {
-            Control::Colors { hint, now, is_fill } => self.option(&hint, dot(&now, 15.0), move |own, ui| own.palette(ui, &now, is_fill)),
+            Control::Colors { hint, now, is_fill } => self.option(&hint, self.face(&now), move |own, ui| own.palette(ui, &now, is_fill)),
             Control::Widths { hint, now, widths } => self.option(&hint, icon("line", 15.0), move |own, ui| {
                 let lines = widths.iter().map(|width| Some((Choice::new(width.to_string(), now == *width as f64, *width), Some(width_picture(*width)))));
                 if let Some(width) = menu::drawn_list(ui, lines.collect()) {
@@ -133,7 +142,9 @@ impl Editor {
         if !is_fill {
             colors.extend(state(&self.app).settings().favorite_colors.iter().map(|value| (format!("#{value}"), view::color(value))));
         }
+        let has_names = state(&self.app).settings().show_color_names;
         let mut lines: Vec<_> = colors.into_iter().map(|(name, color)| {
+            let name = if has_names { name } else { String::new() };
             let picture = dot_picture(&color);
             let is_now = if is_fill { color == *now } else { view::hex(&color) == view::hex(now) };
             Some((Choice::new(name, is_now, Some(color)), Some(picture)))

@@ -219,7 +219,9 @@ impl Settings {
         let mut all = serde_json::to_value(self).expect("settings are JSON");
         for (key, value) in values {
             let Some(slot) = all.get(key).cloned() else { continue };
-            all[key] = value.clone();
+            // A slider says 4.0 where a whole number is kept.
+            let whole = value.as_f64().filter(|v| (slot.is_i64() || slot.is_u64()) && value.is_f64() && v.fract() == 0.0);
+            all[key] = whole.map_or_else(|| value.clone(), |v| Value::from(v as i64));
             if serde_json::from_value::<Settings>(all.clone()).is_err() {
                 all[key] = slot;
             }
@@ -306,6 +308,12 @@ mod tests {
         assert!(merged.play_sounds);
         assert_eq!(merged.overlay_size, 2);
         assert_eq!(merged.gif_fps, 50);
+    }
+
+    #[test]
+    fn a_whole_number_may_come_with_a_point() {
+        let merged = Settings::default().merged(&map(json!({"overlaySize": 4.0, "windowPadding": 1.0, "gifWidth": 400.5})));
+        assert_eq!((merged.overlay_size, merged.window_padding, merged.gif_width), (4, 1.0, 800));
     }
 
     #[test]

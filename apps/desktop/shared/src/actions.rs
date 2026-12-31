@@ -233,7 +233,7 @@ pub fn stop_all(app: &AppHandle) {
     for token in lock(&state(app).uploads).values() {
         token.cancel();
     }
-    crate::desktop::show_icons(true);
+    crate::desktop::give_icons_back();
 }
 
 #[cfg(test)]
@@ -249,7 +249,9 @@ mod tests {
         assert_eq!(action("openshot://burn"), None);
         assert_eq!(action("https://capture-area"), None);
         assert_eq!(action("openshot://add-quick-access-overlay"), None);
-        assert_eq!(parsed("openshot://pin?filepath=/a%20b.png").unwrap().path.as_deref(), Some("/a b.png"));
+        // Windows wants the drive in front, or the path is not whole.
+        let whole = if cfg!(windows) { "C:/a b.png" } else { "/a b.png" };
+        assert_eq!(parsed(&format!("openshot://pin?filepath={}", whole.replace(' ', "%20"))).unwrap().path.as_deref(), Some(whole));
         assert_eq!(action("openshot://pin?filepath=b.png"), None);
         assert_eq!(parsed("openshot://open-settings?tab=cloud").unwrap().tab, "cloud");
     }

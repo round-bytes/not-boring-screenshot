@@ -20,7 +20,9 @@ fn main() {
     let (source, object) = (out.join("openshot.rc"), out.join("openshot.o"));
     std::fs::write(&source, script).expect("the build folder can be written to");
     // Run in OUT_DIR's terms: the tool splits paths with spaces.
-    let made = Command::new("x86_64-w64-mingw32-windres").arg(&source).arg(&object).status();
+    // mingw-w64 on Windows itself has the tool without the prefix.
+    let windres = if cfg!(windows) { "windres" } else { "x86_64-w64-mingw32-windres" };
+    let made = Command::new(windres).arg(&source).arg(&object).status();
     assert!(made.is_ok_and(|status| status.success()), "x86_64-w64-mingw32-windres is needed (mingw-w64)");
     println!("cargo:rustc-link-arg-bins={}", object.display());
     println!("cargo:rustc-link-arg=-Wl,-Bstatic,--start-group,-lstdc++,-lwinpthread,-lgcc_eh,-lgcc,-lmingwex,-lmingw32,-lmsvcrt,-lkernel32,--end-group,-Bdynamic");

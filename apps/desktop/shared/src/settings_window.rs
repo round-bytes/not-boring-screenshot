@@ -45,6 +45,13 @@ pub fn change_settings(app: &AppHandle, values: Map<String, Value>) -> Settings 
     if cards {
         crate::card::arrange(app);
     }
+    if values.contains_key("editorAlwaysOnTop") {
+        let is_on = state(app).settings().editor_always_on_top;
+        for editor in windows::labels(app, "editor-").iter().filter_map(|label| app.window(label)) {
+            editor.set_always_on_top(is_on);
+        }
+        windows::rise_over_editors(app);
+    }
     if tray {
         app.shell().refresh_tray();
     }

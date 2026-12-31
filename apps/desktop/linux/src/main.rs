@@ -41,12 +41,17 @@ fn main() -> glib::ExitCode {
         }
     });
     let is_started = std::cell::Cell::new(false);
+    let started = running.clone();
     application.connect_command_line(move |_, line| {
         let arguments: Vec<String> = line.arguments().iter().map(|a| a.to_string_lossy().into_owned()).collect();
-        if let Some(app) = running.get() {
+        if let Some(app) = started.get() {
             if is_started.replace(true) { shared::started_again(app, &arguments) } else { shared::start(app, arguments) }
         }
         glib::ExitCode::SUCCESS
     });
-    application.run()
+    let code = application.run();
+    if let Some(app) = running.get() {
+        shared::actions::stop_all(app);
+    }
+    code
 }

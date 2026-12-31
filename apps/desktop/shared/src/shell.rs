@@ -146,6 +146,7 @@ impl AppHandle {
         }
         if label.starts_with("editor-") {
             lock(&self.app().editors).remove(label);
+            crate::windows::rise_over_editors(self);
         }
         if label == "settings" {
             crate::settings_window::register(self);

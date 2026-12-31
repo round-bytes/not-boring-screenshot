@@ -2,13 +2,14 @@
 
 use super::Page;
 use crate::ui::painter::Painter;
-use crate::ui::{button, column, icon_button, on_click, on_keys, on_pull, say, text_button, texture, words, work};
+use crate::ui::{button, column, held, icon_button, on_click, on_keys, on_pull, say, text_button, texture, words, work};
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use openshot_shared::app::state;
 use openshot_shared::card::{self, ROOM};
 use openshot_shared::menus;
 use openshot_shared::shell::AppHandle;
+use openshot_shared::store::Item;
 use openshot_shared::strings::text;
 use openshot_shared::views::clock;
 use std::cell::Cell;
@@ -16,6 +17,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 const SIZE: (i32, i32) = (210, 150);
+
+/// A recording's kind and length, which trimming changes.
+fn length(item: &Item) -> String {
+    let kind = if item.ending == "gif" { "GIF  " } else { "" };
+    format!("{kind}{}", clock(item.duration.round().max(1.0)))
+}
 
 /// Shows the capture as it is now.
 fn show(app: &AppHandle, id: &str, picture: &gtk::Picture) {
@@ -95,9 +102,8 @@ pub fn make(app: &AppHandle, label: &str, id: &str) -> Page {
     rim.add_css_class("rim");
     rim.set_can_target(false);
     card.add_overlay(&rim);
+    let badge = words(&length(&item), &["badge", "digits"]);
     if is_recording {
-        let kind = if is_gif { "GIF  " } else { "" };
-        let badge = words(&format!("{kind}{}", clock(item.duration.round().max(1.0))), &["badge", "digits"]);
         badge.set_halign(gtk::Align::Start);
         badge.set_valign(gtk::Align::End);
         card.add_overlay(&badge);
@@ -118,7 +124,11 @@ pub fn make(app: &AppHandle, label: &str, id: &str) -> Page {
     middle.set_halign(gtk::Align::Center);
     middle.set_valign(gtk::Align::Center);
     middle.append(&text_button(&["word"], &text("common.copy"), press("copy")));
-    middle.append(&text_button(&["word"], &text("common.saveShort"), press("save")));
+    middle.append(&text_button(&["word"], &text("common.saveShort"), {
+        let act = act.clone();
+        // With Alt it asks where to, or does not, unlike the setting.
+        move |button| act(if held(button).contains(gdk::ModifierType::ALT_MASK) { "saveOther" } else { "save" }, false)
+    }));
     buttons.set_child(Some(&gtk::Box::new(gtk::Orientation::Vertical, 0)));
     buttons.add_overlay(&middle);
     let corner = |name: &str, hint: &str, x: gtk::Align, y: gtk::Align, press: Box<dyn Fn(&gtk::Button)>| {
@@ -189,6 +199,7 @@ pub fn make(app: &AppHandle, label: &str, id: &str) -> Page {
                     return true;
                 }
                 (true, "c") => "copy",
+                (true, "s") if held.contains(gdk::ModifierType::ALT_MASK) => "saveOther",
                 (true, "s") => "save",
                 (true, "e") => "annotate",
                 (true, "u") => "upload",
@@ -227,7 +238,12 @@ pub fn make(app: &AppHandle, label: &str, id: &str) -> Page {
     let (app, id) = (app.clone(), id.to_string());
     Page::hearing(&root, move |event, payload| match event {
         "upload" if payload["id"] == *id => sends(payload["percent"].as_f64()),
-        "item" if *payload == *id => show(&app, &id, &picture),
+        "item" if *payload == *id => {
+            show(&app, &id, &picture);
+            if let Some(item) = state(&app).store.item(&id) {
+                badge.set_text(&length(&item));
+            }
+        }
         _ => {}
     })
 }

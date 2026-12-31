@@ -8,6 +8,8 @@ use serde_json::Value;
 /// The magnifier's side, and how many times it enlarges.
 pub const LENS: usize = 133;
 const ZOOM: usize = 7;
+/// No side of an area is shorter.
+const SMALLEST: f64 = 4.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -20,6 +22,11 @@ pub struct Rect {
 impl Rect {
     pub fn holds(&self, x: f64, y: f64) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
+    }
+
+    /// Whether it is large enough to have been meant.
+    pub fn is_meant(&self) -> bool {
+        self.w >= SMALLEST && self.h >= SMALLEST
     }
 
     pub fn rounded(self) -> Rect {
@@ -60,6 +67,17 @@ impl Edge {
     }
 }
 
+/// Where a side from `start` to `end` begins and how long it is, wherever its
+/// ends were dragged; of a short one the end that was held gives way.
+fn side(start: f64, end: f64, holds_start: bool, most: f64) -> (f64, f64) {
+    let length = (end - start).abs();
+    if length >= SMALLEST {
+        return (start.min(end), length);
+    }
+    let at = if holds_start { end - SMALLEST } else { start };
+    (at.clamp(0.0, (most - SMALLEST).max(0.0)), SMALLEST.min(most))
+}
+
 /// `area` with one edge moved to `x`, `y`; `ratio` is w / h, or 0.
 pub fn resized(area: Rect, edge: Edge, x: f64, y: f64, ratio: f64, width: f64, height: f64) -> Rect {
     let (mut left, mut top, mut right, mut bottom) = (area.x, area.y, area.x + area.w, area.y + area.h);
@@ -74,7 +92,9 @@ pub fn resized(area: Rect, edge: Edge, x: f64, y: f64, ratio: f64, width: f64, h
         1 => bottom = y,
         _ => {}
     }
-    let next = Rect { x: left.min(right), y: top.min(bottom), w: (right - left).abs().max(1.0), h: (bottom - top).abs().max(1.0) };
+    let (x, w) = side(left, right, edge.x < 0, width);
+    let (y, h) = side(top, bottom, edge.y < 0, height);
+    let next = Rect { x, y, w, h };
     if ratio == 0.0 {
         return next;
     }
@@ -178,7 +198,7 @@ impl Chooser {
             pointer: None, drawn: None, frame: None, ratio: 0.0, from: None, last: (0.0, 0.0), moves: false, before: None, hold: None,
         };
         if c.adjusts() && is_active {
-            c.frame = last.filter(|r| r.x + r.w <= width && r.y + r.h <= height);
+            c.frame = last.filter(|r| r.is_meant() && r.x + r.w <= width && r.y + r.h <= height);
             if c.frame.is_none() && purpose == Purpose::AllInOne {
                 c.frame = Some(Rect { x: width * 0.3, y: height * 0.3, w: width * 0.4, h: height * 0.35 }.rounded());
             }
@@ -245,13 +265,14 @@ impl Chooser {
         }
     }
 
-    fn finish(choice: Choice, area: Option<Rect>) -> Does {
-        Does::Finish { choice, area: area.map(Rect::area), window: None, plain: false }
+    fn finish(choice: Choice, area: Option<Rect>, plain: bool) -> Does {
+        Does::Finish { choice, area: area.map(Rect::area), window: None, plain }
     }
 
-    /// What one of the panels' buttons does with the frame.
-    pub fn choose(&self, choice: Choice) -> Does {
-        Chooser::finish(choice, self.frame)
+    /// What one of the panels' buttons does with the frame; with Shift
+    /// nothing is put around the picture.
+    pub fn choose(&self, choice: Choice, shift: bool) -> Does {
+        Chooser::finish(choice, self.frame, shift)
     }
 
     pub fn down(&mut self, x: f64, y: f64, k: f64, shift: bool) -> Does {
@@ -306,11 +327,11 @@ impl Chooser {
         self.drawn = Some(Rect { x: if x < from.0 { from.0 - w } else { from.0 }, y: if y < from.1 { from.1 - h } else { from.1 }, w, h }.rounded());
     }
 
-    pub fn up(&mut self) -> Does {
+    pub fn up(&mut self, shift: bool) -> Does {
         if self.hold.take().is_some() || self.from.take().is_none() {
             return Does::Nothing;
         }
-        let drawn = self.drawn.take().filter(|r| r.w >= 4.0 && r.h >= 4.0);
+        let drawn = self.drawn.take().filter(Rect::is_meant);
         let Some(drawn) = drawn else {
             self.frame = self.before.take();
             return Does::Nothing;
@@ -324,7 +345,7 @@ impl Chooser {
             Purpose::SelfTimer => Choice::Timer,
             _ => Choice::Area,
         };
-        Chooser::finish(choice, Some(drawn))
+        Chooser::finish(choice, Some(drawn), shift)
     }
 
     fn inside(&self, r: Rect) -> Rect {
@@ -353,7 +374,7 @@ impl Chooser {
     /// A size typed by the user, from the frame's middle.
     pub fn resize(&mut self, w: f64, h: f64) {
         let Some(old) = self.frame else { return };
-        let (w, h) = (w.clamp(1.0, self.width), h.clamp(1.0, self.height));
+        let (w, h) = (w.clamp(SMALLEST, self.width), h.clamp(SMALLEST, self.height));
         self.frame = Some(self.inside(Rect { x: old.x + (old.w - w) / 2.0, y: old.y + (old.h - h) / 2.0, w, h }).rounded());
     }
 
@@ -404,7 +425,7 @@ impl Chooser {
                     Panels::Scrolling => Choice::Scrolling,
                     Panels::AllInOne => Choice::Area,
                 };
-                return if self.frame.is_some() { self.choose(choice) } else { Does::Nothing };
+                return if self.frame.is_some() { self.choose(choice, shift) } else { Does::Nothing };
             }
             Key::Left => (-by, 0.0),
             Key::Right => (by, 0.0),
@@ -511,7 +532,33 @@ mod tests {
         assert_eq!(c.down(100.0, 100.0, 1.0, false), Does::Claim);
         c.moved(50.0, 160.0, false);
         assert_eq!(c.shade(), Shade::Tint(Rect { x: 50.0, y: 100.0, w: 50.0, h: 60.0 }));
-        assert_eq!(c.up(), Does::Finish { choice: Choice::Area, area: Some(Area { x: 50, y: 100, w: 50, h: 60 }), window: None, plain: false });
+        assert_eq!(c.up(false), Does::Finish { choice: Choice::Area, area: Some(Area { x: 50, y: 100, w: 50, h: 60 }), window: None, plain: false });
+    }
+
+    #[test]
+    fn shift_leaves_the_background_out() {
+        let mut c = chooser(Purpose::Area);
+        c.down(100.0, 100.0, 1.0, false);
+        c.moved(160.0, 160.0, true);
+        assert!(matches!(c.up(true), Does::Finish { choice: Choice::Area, plain: true, .. }));
+        let mut c = chooser(Purpose::AllInOne);
+        assert!(matches!(c.key(Key::Enter, true, false), Does::Finish { plain: true, .. }));
+        assert!(matches!(c.choose(Choice::Timer, false), Does::Finish { plain: false, .. }));
+    }
+
+    #[test]
+    fn a_frame_does_not_shrink_to_nothing() {
+        let area = Rect { x: 990.0, y: 100.0, w: 10.0, h: 100.0 };
+        for (edge, x, y) in [(Edge { x: 1, y: 0 }, 990.0, 150.0), (Edge { x: -1, y: 1 }, 1000.0, 100.0), (Edge { x: 1, y: -1 }, 988.0, 201.0)] {
+            for ratio in [0.0, 1.0] {
+                let small = resized(area, edge, x, y, ratio, 1000.0, 800.0).rounded();
+                assert!(small.w >= 1.0 && small.h >= 1.0 && (ratio > 0.0 || small.is_meant()), "{edge:?} {small:?}");
+                assert!(small.x >= 0.0 && small.x + small.w <= 1000.0 && small.y + small.h <= 800.0, "{edge:?} {small:?}");
+            }
+        }
+        // One from an older version is not used.
+        let c = Chooser::new(1000.0, 800.0, Purpose::Record, vec![], Some(Rect { x: 5.0, y: 5.0, w: 1.0, h: 1.0 }), true);
+        assert!(c.frame.is_none());
     }
 
     #[test]
@@ -542,18 +589,18 @@ mod tests {
         assert_eq!(c.shade(), Shade::All);
         c.down(100.0, 100.0, 1.0, false);
         c.moved(300.0, 200.0, false);
-        assert_eq!(c.up(), Does::Nothing);
+        assert_eq!(c.up(false), Does::Nothing);
         c.down(200.0, 150.0, 1.0, false);
         c.moved(0.0, 150.0, false);
-        c.up();
+        c.up(false);
         assert_eq!(c.frame, Some(Rect { x: 0.0, y: 100.0, w: 200.0, h: 100.0 }));
         c.down(200.0, 200.0, 1.0, false);
         c.moved(260.0, 240.0, false);
-        c.up();
+        c.up(false);
         assert_eq!(c.frame, Some(Rect { x: 0.0, y: 100.0, w: 260.0, h: 140.0 }));
         // A click beside it keeps it.
         c.down(700.0, 700.0, 1.0, false);
-        c.up();
+        c.up(false);
         assert!(c.frame.is_some());
         assert!(matches!(c.key(Key::Enter, false, true), Does::Finish { choice: Choice::RecordGif, .. }));
     }

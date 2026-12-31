@@ -9,6 +9,7 @@ use openshot_shared::app::{lock, state};
 use openshot_shared::card::{self, ROOM};
 use openshot_shared::menus;
 use openshot_shared::shot::Shot;
+use openshot_shared::store::Item;
 use openshot_shared::strings::text;
 use openshot_shared::views::clock;
 use serde_json::Value;
@@ -22,13 +23,19 @@ struct Card {
     is_right: bool,
     is_recording: bool,
     is_gif: bool,
-    badge: String,
+    badge: RefCell<String>,
     /// The capture, and the same blurred for when the buttons are over it.
     pictures: RefCell<Option<(Picture, Picture)>>,
     /// While it is sent.
     percent: Cell<Option<f64>>,
     leaves: Cell<bool>,
     swiped: Cell<f32>,
+}
+
+/// A recording's kind and length, which trimming changes.
+fn badge(item: &Item) -> String {
+    let kind = if item.ending == "gif" { "GIF  " } else { "" };
+    if item.kind.is_recording() { format!("{kind}{}", clock(item.duration.round().max(1.0))) } else { String::new() }
 }
 
 /// Softened and darkened, so that the buttons stand out.
@@ -78,8 +85,9 @@ impl Card {
             let shot = if item.kind.is_recording() { Shot::decode(&std::fs::read(store.thumbnail(&id)).ok()?).ok()? } else { store.picture(&item).ok()? };
             let shot = shot.fitted(630);
             let dull = dulled(&shot);
-            Some((shot, dull))
-        }, move |_, shots| if let Some((shot, dull)) = shots {
+            Some((shot, dull, badge(&item)))
+        }, move |_, found| if let Some((shot, dull, badge)) = found {
+            own.badge.replace(badge);
             own.pictures.replace(Some((picture(&shot), picture(&dull))));
         });
     }
@@ -103,7 +111,9 @@ impl Card {
     }
 
     fn buttons(self: &Rc<Self>, opacity: f32) -> Node {
-        let word = |key: &str, action| row(vec![words(text(key)).text_size(12.0).weight(500)]).main(Align::Center).h(27.0).pad(0.0, 11.0).round(13.5).fill(WHITE.alpha(0.76)).hover(WHITE).ink(rgb(0x111111)).across(Align::Center).press(self.does(action));
+        let word = |key: &str| row(vec![words(text(key)).text_size(12.0).weight(500)]).main(Align::Center).h(27.0).pad(0.0, 11.0).round(13.5).fill(WHITE.alpha(0.76)).hover(WHITE).ink(rgb(0x111111)).across(Align::Center);
+        // With Alt it asks where to, or does not, unlike the setting.
+        let save = on(self, |own: &Rc<Card>, ui: &Rc<Ui>| own.act(ui, if Held::now().alt { "saveOther" } else { "save" }, false));
         let corner = |name: &str, hint: &str, x, y, press: Box<dyn Fn(&Rc<Ui>)>| {
             let button = row(vec![icon(name, 12.0)]).main(Align::Center).size(22.0, 22.0).round(11.0).fill(WHITE.alpha(0.76)).hover(WHITE).ink(rgb(0x111111)).hint(text(hint)).press(press);
             row(vec![button]).pad(6.0, 6.0).at(x, y)
@@ -115,7 +125,7 @@ impl Card {
             _ => ("preview", "card.previewTip", "preview"),
         };
         stack(vec![
-            column(vec![word("common.copy", "copy"), word("common.saveShort", "save")]).gap(10.0).at(Align::Center, Align::Center),
+            column(vec![word("common.copy").press(self.does("copy")), word("common.saveShort").press(save)]).gap(10.0).at(Align::Center, Align::Center),
             corner("close", "card.closeTip", start, start, Box::new(on(self, |own, ui| own.leave(ui)))),
             corner("pin", "card.pinTip", end, start, Box::new(self.does("pin"))),
             corner(name, hint, start, end, Box::new(self.does(action))),
@@ -155,8 +165,9 @@ impl Page for Card {
             }
         });
         let mut parts = vec![shown];
-        if !self.badge.is_empty() {
-            let badge = row(vec![words(&*self.badge).text_size(11.0).weight(600)]).pad(1.0, 6.0).round(6.0).fill(BLACK.alpha(0.6)).ink(WHITE);
+        let badge = self.badge.borrow().clone();
+        if !badge.is_empty() {
+            let badge = row(vec![words(badge).text_size(11.0).weight(600)]).pad(1.0, 6.0).round(6.0).fill(BLACK.alpha(0.6)).ink(WHITE);
             parts.push(row(vec![badge]).pads([0.0, 0.0, 7.0, 8.0]).at(Align::Start, Align::End).opacity(1.0 - over).air());
         }
         parts.push(self.buttons(buttons));
@@ -198,6 +209,7 @@ impl Page for Card {
                 return true;
             }
             (true, "c") => "copy",
+            (true, "s") if held.alt => "saveOther",
             (true, "s") => "save",
             (true, "e") => "annotate",
             (true, "u") => "upload",
@@ -223,9 +235,8 @@ impl Page for Card {
 pub fn make(ui: &Rc<Ui>, id: &str) -> Option<Rc<dyn Page>> {
     let item = state(&ui.app).store.item(id)?;
     let (is_recording, is_gif) = (item.kind.is_recording(), item.ending == "gif");
-    let badge = if is_recording { format!("{}{}", if is_gif { "GIF  " } else { "" }, clock(item.duration.round().max(1.0))) } else { String::new() };
     let card = Rc::new(Card {
-        id: id.into(), is_right: state(&ui.app).settings().overlay_side == "right", is_recording, is_gif, badge, pictures: RefCell::default(),
+        id: id.into(), is_right: state(&ui.app).settings().overlay_side == "right", is_recording, is_gif, badge: RefCell::new(badge(&item)), pictures: RefCell::default(),
         percent: Cell::new(lock(&state(&ui.app).uploads).contains_key(id).then_some(0.0)), leaves: Cell::new(false), swiped: Cell::new(0.0),
     });
     card.load(ui);

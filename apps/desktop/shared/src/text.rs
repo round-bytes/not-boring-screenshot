@@ -69,6 +69,37 @@ fn link_in(found: &str) -> Option<String> {
     Some(word.trim_end_matches(['.', ',', ')', ']', ';', '"']).to_string())
 }
 
+/// Some words that stand together in a picture, and where.
+#[cfg(any(target_os = "windows", test))]
+struct Piece {
+    text: String,
+    left: f32,
+    top: f32,
+    bottom: f32,
+}
+
+/// One line for each row of the picture. Windows ends a line where there is a
+/// wide gap, and would read a table column by column.
+#[cfg(any(target_os = "windows", test))]
+fn rows(mut pieces: Vec<Piece>) -> Vec<String> {
+    pieces.sort_by(|a, b| (a.top + a.bottom).total_cmp(&(b.top + b.bottom)));
+    let mut rows: Vec<Vec<Piece>> = vec![];
+    for piece in pieces {
+        let is_beside = |other: &Piece| {
+            let shared = piece.bottom.min(other.bottom) - piece.top.max(other.top);
+            shared * 2.0 > (piece.bottom - piece.top).min(other.bottom - other.top)
+        };
+        match rows.last_mut().filter(|row| row.iter().all(is_beside)) {
+            Some(row) => row.push(piece),
+            None => rows.push(vec![piece]),
+        }
+    }
+    rows.into_iter().map(|mut row| {
+        row.sort_by(|a, b| a.left.total_cmp(&b.left));
+        row.iter().map(|piece| piece.text.as_str()).collect::<Vec<_>>().join(" ")
+    }).collect()
+}
+
 #[cfg(target_os = "windows")]
 fn lines(shot: &Shot) -> Result<Vec<String>, String> {
     use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
@@ -86,7 +117,18 @@ fn lines(shot: &Shot) -> Result<Vec<String>, String> {
         // Windows answers with nothing where no language for it is installed.
         let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages() else { return Ok(None) };
         let result = engine.RecognizeAsync(&bitmap)?.join()?;
-        result.Lines()?.into_iter().map(|line| line.Text().map(|text| text.to_string())).collect::<windows::core::Result<_>>().map(Some)
+        let mut found = vec![];
+        for line in result.Lines()? {
+            let mut piece = Piece { text: line.Text()?.to_string(), left: f32::MAX, top: f32::MAX, bottom: f32::MIN };
+            for word in line.Words()? {
+                let place = word.BoundingRect()?;
+                piece.left = piece.left.min(place.X);
+                piece.top = piece.top.min(place.Y);
+                piece.bottom = piece.bottom.max(place.Y + place.Height);
+            }
+            found.push(piece);
+        }
+        Ok(Some(rows(found)))
     };
     read().map_err(|e| e.message())?.ok_or_else(|| text("desktop.noTextLanguage"))
 }
@@ -120,6 +162,16 @@ mod tests {
     fn lines_become_one_paragraph() {
         let lines = ["A long para-", "graph goes", "", "on - and on"].map(String::from);
         assert_eq!(joined(&lines), "A long paragraph goes on - and on");
+    }
+
+    #[test]
+    fn a_table_is_read_row_by_row() {
+        let piece = |text: &str, left, top, bottom| Piece { text: text.into(), left, top, bottom };
+        let read = rows(vec![
+            piece("Name", 10.0, 10.0, 30.0), piece("Pen", 10.0, 41.0, 60.0), piece("Total", 10.0, 70.0, 90.0),
+            piece("12", 300.0, 73.0, 88.0), piece("Price", 300.0, 12.0, 33.0), piece("a big word", 100.0, 120.0, 170.0), piece("below", 100.0, 160.0, 180.0),
+        ]);
+        assert_eq!(read, ["Name Price", "Pen", "Total 12", "a big word", "below"]);
     }
 
     #[test]

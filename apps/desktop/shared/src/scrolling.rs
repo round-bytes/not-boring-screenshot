@@ -63,11 +63,14 @@ pub fn start(app: &AppHandle, display: Display, area: Area, scrolls: bool) -> Re
     windows::dim(app, &display, area, "brackets");
     let panel = Panel { label: "scrolling", page: Page::Scrolling, frame: Frame { x, y, w, h }, takes_keys: false, is_private: true };
     windows::panel(app, panel);
+    let icons = crate::desktop::without_icons(app);
     // The overlay has to be gone from the first picture.
     std::thread::sleep(Duration::from_millis(350));
     let grabber = Grabber::new(&display, area)?;
     let mut wheel = scrolls.then(|| Wheel::new(&display, area)).flatten();
     let mut still = 0;
+    // The page would not scroll on: said until it moves again.
+    let mut has_ended = false;
     let mut failure = None;
     while !running.done.load(Ordering::SeqCst) && !running.cancelled.load(Ordering::SeqCst) {
         let result = grabber.grab().and_then(|shot| stitcher.push(&bgra(&shot)).map_err(|e| e.to_string()));
@@ -91,16 +94,18 @@ pub fn start(app: &AppHandle, display: Display, area: Area, scrolls: bool) -> Re
             let small = Shot { rgba: small.rgba, width: small.width, height: small.height, scale: 1.0 };
             *lock(&running.preview) = Some(small);
         }
-        let ended = wheel.is_some() && still > 40;
-        tell(app, "scrolling", json!({ "hint": if ended { "scrolling.ended" } else { hint }, "length": stitcher.length() }));
-        if ended {
+        if wheel.is_some() && still > 40 {
             wheel = None;
+            has_ended = true;
         }
+        has_ended &= push == Push::NoMotion;
+        tell(app, "scrolling", json!({ "hint": if has_ended { "scrolling.ended" } else { hint }, "length": stitcher.length() }));
         if let Some(wheel) = &mut wheel {
             wheel.turn();
         }
         std::thread::sleep(PAUSE);
     }
+    drop(icons);
     windows::close(app, "scrolling");
     windows::close(app, "dim");
     *lock(&state(app).scrolling) = None;
@@ -115,7 +120,7 @@ pub fn start(app: &AppHandle, display: Display, area: Area, scrolls: bool) -> Re
         return Err(text("scrolling.nothingCaptured"));
     }
     let shot = Shot { rgba: whole.rgba, width: whole.width, height: whole.height, scale: display.scale };
-    crate::flow::deliver(app, shot, Source::default(), crate::flow::Purpose::Scrolling)
+    crate::flow::deliver(app, shot, Source::default(), crate::flow::Purpose::Scrolling, false)
 }
 
 /// Turns the mouse wheel over the area.

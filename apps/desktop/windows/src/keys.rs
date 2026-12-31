@@ -5,7 +5,11 @@ use crate::later::main_window;
 use crate::ui::window::Held;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::sync::Once;
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_UP, MSG, PostMessageW, SetWindowsHookExW, WH_KEYBOARD_LL, WM_HOTKEY};
 
 /// A key's name in the shortcuts, and its number.
 const WORDS: [(&str, VIRTUAL_KEY); 28] = [
@@ -67,6 +71,56 @@ thread_local! {
     static TAKEN: RefCell<Vec<String>> = RefCell::default();
 }
 
+/// The number of the action that Print Screen alone starts, or -1.
+static PRINT: AtomicIsize = AtomicIsize::new(-1);
+
+/// Windows 11 opens its Snipping Tool with Print Screen. It still says the
+/// key is taken, but no press arrives. So the app looks at the key before
+/// Windows does. Nothing else that is typed is kept or held back.
+unsafe extern "system" fn before_windows(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    static IS_DOWN: AtomicBool = AtomicBool::new(false);
+    // SAFETY: with this code, Windows hands over the key that was pressed.
+    unsafe {
+        if code == HC_ACTION as i32 {
+            let key = &*(l.0 as *const KBDLLHOOKSTRUCT);
+            if key.vkCode == VK_SNAPSHOT.0 as u32 {
+                if key.flags.contains(LLKHF_UP) {
+                    if IS_DOWN.swap(false, Ordering::Relaxed) {
+                        return LRESULT(1);
+                    }
+                } else if IS_DOWN.load(Ordering::Relaxed) {
+                    return LRESULT(1);
+                } else {
+                    let action = PRINT.load(Ordering::Relaxed);
+                    let alone = [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().all(|held| GetAsyncKeyState(held.0 as i32) >= 0);
+                    if action >= 0 && alone && PostMessageW(Some(main_window()), WM_HOTKEY, WPARAM(action as usize), LPARAM(0)).is_ok() {
+                        IS_DOWN.store(true, Ordering::Relaxed);
+                        return LRESULT(1);
+                    }
+                }
+            }
+        }
+        CallNextHookEx(None, code, w, l)
+    }
+}
+
+/// A thread of its own, so a busy app never makes typing slow.
+fn look_before_windows() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        std::thread::spawn(|| {
+            // SAFETY: the thread that asked hears of the keys as long as it
+            // waits for messages.
+            unsafe {
+                if SetWindowsHookExW(WH_KEYBOARD_LL, Some(before_windows), None, 0).is_ok() {
+                    let mut message = MSG::default();
+                    while GetMessageW(&mut message, None, 0, 0).0 > 0 {}
+                }
+            }
+        });
+    });
+}
+
 /// On the main thread. Gives back the actions another app holds the keys of.
 pub fn take(shortcuts: &BTreeMap<String, String>) -> Vec<String> {
     let mut refused = vec![];
@@ -77,9 +131,16 @@ pub fn take(shortcuts: &BTreeMap<String, String>) -> Vec<String> {
                 UnregisterHotKey(Some(main_window()), id as i32).ok();
             }
             taken.clear();
+            PRINT.store(-1, Ordering::Relaxed);
             for (action, keys) in shortcuts.iter().filter(|(_, keys)| !keys.is_empty()) {
                 match parse(keys) {
-                    Some((held, key)) if RegisterHotKey(Some(main_window()), taken.len() as i32, held, key as u32).is_ok() => taken.push(action.clone()),
+                    Some((held, key)) if RegisterHotKey(Some(main_window()), taken.len() as i32, held, key as u32).is_ok() => {
+                        if (held, key) == (MOD_NOREPEAT, VK_SNAPSHOT.0) {
+                            PRINT.store(taken.len() as isize, Ordering::Relaxed);
+                            look_before_windows();
+                        }
+                        taken.push(action.clone());
+                    }
                     _ => refused.push(action.clone()),
                 }
             }

@@ -149,6 +149,12 @@ pub fn key_name(key: gdk::Key) -> String {
     name.to_lowercase()
 }
 
+/// The keys held right now, for what a button does.
+pub fn held(widget: &impl IsA<gtk::Widget>) -> gdk::ModifierType {
+    let keyboard = widget.display().default_seat().and_then(|seat| seat.keyboard());
+    keyboard.map_or(gdk::ModifierType::empty(), |keyboard| keyboard.modifier_state())
+}
+
 pub fn on_click(widget: &impl IsA<gtk::Widget>, button: u32, press: impl Fn(i32, f64, f64) + 'static) {
     let click = gtk::GestureClick::builder().button(button).build();
     click.connect_pressed(move |_, times, x, y| press(times, x, y));

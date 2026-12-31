@@ -102,8 +102,10 @@ pub fn start(app: &AppHandle, display: Display, area: Area, is_gif: bool) -> Res
             windows::panel(app, Panel { label: "controls", page: Page::Controls, frame: Frame { x, y, w, h }, takes_keys: false, is_private: true });
         }
     }
+    let icons = crate::desktop::without_icons(app);
     std::thread::sleep(Duration::from_millis(350));
     let result = record(&display, area, &settings, &running, &state(app).outbox);
+    drop(icons);
     for label in ["controls", "dim"] {
         windows::close(app, label);
     }

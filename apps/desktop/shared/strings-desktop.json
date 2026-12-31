@@ -14,5 +14,9 @@
  "desktop.silent": "Recordings have no sound yet in this version.",
  "desktop.screenshotCopied": "Screenshot copied",
  "desktop.screenshotKept": "Screenshot kept in the history",
+ "desktop.screenshotSaved": "Screenshot saved",
+ "desktop.recordingCopied": "Recording copied",
+ "desktop.recordingKept": "Recording kept in the history",
+ "desktop.recordingSaved": "Recording saved",
  "error.movieSizeUnsupported": "This computer cannot write a movie of this size."
 }

@@ -16,17 +16,23 @@ pub const ROOM: f64 = 30.0;
 const MARGIN: f64 = 40.0;
 const GAP: f64 = 10.0;
 
-/// Where card `index` of the stack is, its window's room included.
+/// Where card `index` of the stack is, its window's room included. A stack as
+/// high as the screen goes on in a new column beside it; when the screen is
+/// full, over the first cards.
 fn frame(screen: Frame, scale: f64, size: f64, side: &str, index: usize) -> Frame {
     let (w, h) = (SIZE.0 * size, SIZE.1 * size);
-    let x = if side == "right" { screen.x + screen.w - (MARGIN + w) * scale } else { screen.x + MARGIN * scale };
-    let y = screen.y + screen.h - (MARGIN + h + index as f64 * (h + GAP)) * scale;
+    let fit = |room: f64, card: f64| (((room / scale - MARGIN) / (card + GAP)) as usize).max(1);
+    let (rows, columns) = (fit(screen.h, h), fit(screen.w, w));
+    let (column, row) = (index / rows % columns, index % rows);
+    let across = MARGIN + column as f64 * (w + GAP);
+    let x = if side == "right" { screen.x + screen.w - (across + w) * scale } else { screen.x + across * scale };
+    let y = screen.y + screen.h - (MARGIN + h + row as f64 * (h + GAP)) * scale;
     Frame { x: x - ROOM * scale, y: y - ROOM * scale, w: (w + 2.0 * ROOM) * scale, h: (h + 2.0 * ROOM) * scale }
 }
 
 fn frame_of(app: &AppHandle, index: usize) -> Frame {
     let settings = state(app).settings();
-    let (screen, scale) = windows::active_screen(app);
+    let (screen, scale) = if settings.move_overlay_to_active_screen { windows::active_screen(app) } else { windows::main_screen(app) };
     frame(screen, scale, SCALES[settings.overlay_size as usize], &settings.overlay_side, index)
 }
 
@@ -97,13 +103,16 @@ pub fn close(app: &AppHandle, id: &str) {
 }
 
 pub fn close_all(app: &AppHandle) {
-    for id in lock(&state(app).cards).clone() {
+    // Not in the loop's head: the lock would be held while the cards close.
+    let open_cards = lock(&state(app).cards).clone();
+    for id in open_cards {
         close(app, &id);
     }
 }
 
 pub fn save_all(app: &AppHandle) -> Result<(), String> {
-    for id in lock(&state(app).cards).clone() {
+    let open_cards = lock(&state(app).cards).clone();
+    for id in open_cards {
         if let Some(item) = state(app).store.item(&id) {
             crate::files::save(app, &item)?;
         }
@@ -250,5 +259,20 @@ mod tests {
         assert_eq!(first.y - second.y, 160.0);
         let right = frame(screen, 2.0, 1.0, "right", 0);
         assert_eq!(right.x + ROOM * 2.0, 1000.0 - (40.0 + 210.0) * 2.0);
+    }
+
+    #[test]
+    fn a_stack_that_is_too_high_goes_on_beside_itself() {
+        let screen = Frame { x: 0.0, y: 0.0, w: 1920.0, h: 1032.0 };
+        for (size, side) in [(0.7, "left"), (1.0, "right"), (1.4, "left")] {
+            let frames: Vec<Frame> = (0..18).map(|index| frame(screen, 1.0, size, side, index)).collect();
+            for (at, card) in frames.iter().enumerate() {
+                let (x, y) = (card.x + ROOM, card.y + ROOM);
+                assert!(x >= 0.0 && y >= 0.0 && x + 210.0 * size <= 1920.0 && y + 150.0 * size <= 1032.0, "card {at} at {x}, {y}");
+                assert!(!frames[..at].contains(card), "card {at} covers another");
+            }
+        }
+        // No screen is too small for one.
+        assert!(frame(Frame { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }, 1.0, 1.0, "left", 3).x >= 0.0);
     }
 }

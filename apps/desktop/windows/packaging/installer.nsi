@@ -12,6 +12,8 @@ RequestExecutionLevel user
 !define NAME "Openshot"
 !define GONE "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 !define LINKS "Software\Classes\openshot"
+; The names the app keeps its settings, history and Google sign-in under.
+!define ID "com.roundbytes.openshot"
 
 Name "${NAME}"
 OutFile "${OUT}"
@@ -30,6 +32,7 @@ VIAddVersionKey "LegalCopyright" "MIT licence"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "This removes ${NAME}, its settings, its history and its Google sign-in. Files you saved to your own folders stay."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
@@ -79,7 +82,7 @@ Section
   WriteRegDWORD HKCU "${GONE}" "EstimatedSize" $0
 SectionEnd
 
-; The settings and the history stay: they are the user's.
+; Everything the app made for itself goes. Files the user saved stay.
 Section Uninstall
   !insertmacro CLOSE_APP
   Delete "$INSTDIR\openshot.exe"
@@ -91,4 +94,11 @@ Section Uninstall
   DeleteRegKey HKCU "${LINKS}"
   DeleteRegKey HKCU "${GONE}"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${NAME}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${NAME}"
+  RMDir /r "$LOCALAPPDATA\${ID}"
+  RMDir /r "$APPDATA\${ID}"
+  ; In Windows' Credential Manager, each is named "key.service".
+  System::Call 'advapi32::CredDeleteW(w "google.refresh_token.${ID}", i 1, i 0)'
+  System::Call 'advapi32::CredDeleteW(w "google.folder_id.${ID}", i 1, i 0)'
+  System::Call 'advapi32::CredDeleteW(w "google.client_secret.${ID}", i 1, i 0)'
 SectionEnd

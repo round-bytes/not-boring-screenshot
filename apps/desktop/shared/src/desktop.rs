@@ -3,6 +3,7 @@
 use crate::app::{lock, state};
 use crate::shot::Shot;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use crate::shell::AppHandle;
 
 /// The desktop's picture, read once; None where it has none.
@@ -107,11 +108,40 @@ pub fn icons_shown() -> bool {
     icons().is_none_or(|window| unsafe { IsWindowVisible(window) }.as_bool())
 }
 
+/// Whether the app has the icons hidden, and not the user in Windows itself.
+static HAS_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Shows the icons if this app hid them.
+pub fn give_icons_back() {
+    if HAS_HIDDEN.load(Ordering::SeqCst) {
+        show_icons(true);
+    }
+}
+
+/// While it is held the desktop has no icons.
+pub struct WithoutIcons(());
+
+impl Drop for WithoutIcons {
+    fn drop(&mut self) {
+        show_icons(true);
+    }
+}
+
+/// For a capture, if the user wants that. None when no icons are shown.
+pub fn without_icons(app: &AppHandle) -> Option<WithoutIcons> {
+    if !HAS_ICONS || !state(app).settings().hide_desktop_icons_while_capturing || !icons_shown() {
+        return None;
+    }
+    show_icons(false);
+    Some(WithoutIcons(()))
+}
+
 #[cfg(target_os = "windows")]
 pub fn show_icons(shown: bool) {
     use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOW, ShowWindow};
     if let Some(window) = icons() {
         let _ = unsafe { ShowWindow(window, if shown { SW_SHOW } else { SW_HIDE }) };
+        HAS_HIDDEN.store(!shown, Ordering::SeqCst);
     }
 }
 

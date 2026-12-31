@@ -108,7 +108,12 @@ pub fn copy_picture(app: &AppHandle, shot: Shot) -> Result<(), String> {
 pub fn copy(app: &AppHandle, item: &Item) -> Result<(), String> {
     if item.kind.is_recording() || state(app).settings().clipboard_mode == "fileOnly" {
         let file = outgoing(app, item)?;
-        return with_clipboard(app, |clipboard| clipboard.set().file_list(&[file]));
+        return with_clipboard(app, |clipboard| {
+            // On Windows a file is only added to what is there: an older
+            // picture would be pasted in its place.
+            clipboard.clear()?;
+            clipboard.set().file_list(&[file])
+        });
     }
     copy_picture(app, state(app).store.picture(item)?)
 }
