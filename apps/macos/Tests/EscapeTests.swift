@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Esc dismisses every transient surface the app shows. (The selection
 /// overlay's Esc is covered by SelectionCancelKeyTests; the editor's Esc

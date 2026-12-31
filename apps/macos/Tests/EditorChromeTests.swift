@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The editor's top bar: the tool strip, the option pills, the panel
 /// buttons and the right-hand buttons. Built off screen; no window is shown.

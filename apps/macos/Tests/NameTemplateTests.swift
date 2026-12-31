@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Answers when told to, as a person would.
 @MainActor

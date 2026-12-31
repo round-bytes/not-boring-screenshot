@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A capture saved from its thumbnail or a pin while its editor is open:
 /// the editor must learn the saved location, so a later edit and Save

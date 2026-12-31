@@ -5,6 +5,8 @@ struct UploadFile {
     let url: URL
     let name: String
     let mimeType: String
+    /// The Google Drive folder it goes into.
+    var folder = DriveFolder.usual
     /// Asks for the link before the file is sent; called at most once, on a
     /// background thread. The link opens nothing until the upload is over.
     var onLink: (@Sendable (String) -> Void)?
@@ -50,7 +52,7 @@ final class UploadFraction: UploadProgress {
 
 extension UploadRequest {
     init(_ file: UploadFile, makePublic: Bool) {
-        self.init(path: file.url.path, name: file.name, mimeType: file.mimeType, makePublic: makePublic)
+        self.init(path: file.url.path, name: file.name, mimeType: file.mimeType, makePublic: makePublic, folder: file.folder)
     }
 }
 

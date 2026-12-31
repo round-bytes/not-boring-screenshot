@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class ViewportMathTests: XCTestCase {
     private func sample() -> ViewportMath {

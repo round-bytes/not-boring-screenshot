@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Uses the login Keychain of whoever runs the suite, under service names of
 /// its own. Every item a test creates is deleted afterwards, also when the

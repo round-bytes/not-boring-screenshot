@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Editable project files: what was drawn can still be changed after a save
 /// and a reopen.

@@ -33,6 +33,8 @@ extension StreamSource {
         configuration.queueDepth = 3
         configuration.showsCursor = false
         configuration.capturesAudio = false
+        // A page's own list or menu opens over it in one.
+        if #available(macOS 14.2, *) { configuration.includeChildWindows = false }
         return configuration
     }
 }
@@ -40,12 +42,29 @@ extension StreamSource {
 extension ScreenSources: ScrollingSourceMaking {
     func source(rect: CGRect, displayID: CGDirectDisplayID) async throws -> ScrollingSource {
         try await SCKScreenCapturer.withPermission {
-            let filter = try await displayFilter(displayID, content: try await SCKScreenCapturer.shareableContent())
+            let content = try await SCKScreenCapturer.shareableContent()
+            var filter = try await displayFilter(displayID, content: content)
             guard let frame = await MainActor.run(body: { displays.frame(for: displayID) }) else { throw CaptureError.displayNotFound }
             let scale = CGFloat(filter.pointPixelScale), piece = PixelPiece(of: rect, screenFrame: frame, scale: scale)
+            if let scrolled = await scrolledFilter(displayID, piece: piece, content: content) { filter = scrolled }
             let colorSpace = ScrollingSource.colorSpace(for: CGDisplayCopyColorSpace(displayID))
             return ScrollingSource(frames: StreamSource(filter: filter, configuration: StreamSource.configuration(of: piece, in: colorSpace)),
                                    width: piece.width, height: piece.height, scale: scale, colorSpace: colorSpace)
         }
+    }
+
+    /// The scrolled window and what is behind it; nil when there is none, as
+    /// on the desktop.
+    private func scrolledFilter(_ displayID: CGDirectDisplayID, piece: PixelPiece, content: SCShareableContent) async -> SCContentFilter? {
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else { return nil }
+        let kept = await SCKScreenCapturer.keptOwnWindowIDs()
+        let area = piece.rect.offsetBy(dx: display.frame.minX, dy: display.frame.minY)
+        guard let shown = ScrolledWindow.andBehind(in: area, of: ScrolledWindow.listed(keptOwn: kept)) else { return nil }
+        let left = CaptureExclusions(windows: SCKScreenCapturer.listed(content), ownApp: SCKScreenCapturer.ownBundleID, keptOwn: kept,
+                                     hidesDesktopIcons: await hidesDesktopIcons())
+        let allowed = Set(left.remaining(of: SCKScreenCapturer.listed(content)).map(\.id)).intersection(shown)
+        // Without the scrolled window itself there is nothing to show.
+        guard let scrolled = shown.first, allowed.contains(scrolled) else { return nil }
+        return SCContentFilter(display: display, including: content.windows.filter { allowed.contains($0.windowID) })
     }
 }

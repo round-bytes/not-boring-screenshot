@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Tool options remembered per tool in a window and across launches, and the
 /// strip's tooltips following the shortcut store.

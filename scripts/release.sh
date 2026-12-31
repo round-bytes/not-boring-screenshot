@@ -25,8 +25,8 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 xcodebuild build \
-  -project apps/macos/NotBoringScreenshot.xcodeproj \
-  -scheme NotBoringScreenshot \
+  -project apps/macos/Openshot.xcodeproj \
+  -scheme Openshot \
   -configuration Release \
   -destination 'generic/platform=macOS' \
   -derivedDataPath apps/macos/.derived \
@@ -36,9 +36,9 @@ xcodebuild build \
   OTHER_CODE_SIGN_FLAGS=--timestamp \
   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
 
-APP="$OUT/NotBoringScreenshot.app"
+APP="$OUT/Openshot.app"
 codesign --verify --deep --strict "$APP"
-ZIP="$OUT/NotBoringScreenshot.zip"
+ZIP="$OUT/Openshot.zip"
 ditto -c -k --keepParent "$APP" "$ZIP"
 xcrun notarytool submit "$ZIP" --keychain-profile "$NBS_NOTARY_PROFILE" --wait
 xcrun stapler staple "$APP"

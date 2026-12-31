@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Opens the app's menus over a plain picture and photographs them: a menu
 /// cannot be drawn without a screen. Skipped unless `NBS_MENU_PHOTO_DIR` is

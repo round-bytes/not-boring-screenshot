@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class PinLayoutTests: XCTestCase {
     func testARoomyPinShowsAllFourControls() {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// What is kept of a recording, and where that is on the strip.
 final class TrimRangeTests: XCTestCase {

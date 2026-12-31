@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The settings window: ten tabs in a fixed order, all of them shown.
 @MainActor
@@ -41,6 +41,22 @@ final class SettingsTabTests: XCTestCase {
             XCTAssertEqual(controller.tabIdentifiers, SettingsTab.allCases.map(\.rawValue))
             controller.close()
         }
+    }
+
+    /// The whole window with its tabs, photographed on the screen.
+    func testRenderTheTabs() throws {
+        guard let folder = ProcessInfo.processInfo.environment["NBS_SNAPSHOT_DIR"] else { throw XCTSkip("no folder for pictures") }
+        let env = AppEnvironment(settings: settings, permission: FakePermission(), inputs: .fake())
+        let controller = SettingsWindowController(environment: env)
+        defer { controller.close() }
+        controller.show(tab: .general)
+        let window = try XCTUnwrap(controller.window)
+        window.appearance = NSAppearance(named: .darkAqua)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+        let png = try XCTUnwrap(ScreenPhoto.photograph([window], in: window.frame).representation(using: .png, properties: [:]))
+        try png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("settings-tabs-dark.png"))
     }
 
     func testShowSelectsByIdentifier() {

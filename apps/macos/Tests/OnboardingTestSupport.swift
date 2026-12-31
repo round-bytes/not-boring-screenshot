@@ -1,6 +1,6 @@
 import Foundation
 import KeyboardShortcuts
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Shortcuts held in memory, so tests never change the real global ones.
 @MainActor

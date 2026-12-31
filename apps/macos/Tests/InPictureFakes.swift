@@ -1,6 +1,6 @@
 import AppKit
 import AVFoundation
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Cameras that are not there: nothing in the tests asks for or films with a
 /// real one.

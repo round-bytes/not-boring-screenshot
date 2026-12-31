@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The arrow and text styles the editor offers.
 @MainActor

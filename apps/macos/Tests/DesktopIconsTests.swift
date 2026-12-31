@@ -1,7 +1,7 @@
 import AppKit
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// What a capture of a display leaves out.
 final class CaptureExclusionTests: XCTestCase {

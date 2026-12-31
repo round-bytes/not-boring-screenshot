@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// What the video editor's exact size, volume and estimate do.
 @MainActor

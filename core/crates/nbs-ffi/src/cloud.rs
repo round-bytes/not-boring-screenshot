@@ -246,6 +246,8 @@ pub struct UploadRequest {
     pub name: String,
     pub mime_type: String,
     pub make_public: bool,
+    /// The Drive folder it goes into, made when it is not there; blank is the usual one.
+    pub folder: String,
 }
 
 impl From<UploadRequest> for core::UploadRequest {
@@ -255,6 +257,7 @@ impl From<UploadRequest> for core::UploadRequest {
             name: r.name,
             mime_type: r.mime_type,
             make_public: r.make_public,
+            folder: r.folder,
         }
     }
 }

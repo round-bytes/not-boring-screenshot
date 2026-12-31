@@ -1,7 +1,7 @@
 import AppKit
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Where the two panels go beside a selection.
 @MainActor

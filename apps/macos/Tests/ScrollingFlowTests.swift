@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import CoreMedia
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// What the user sees and presses, from the choice of the area to the
 /// picture: the real overlay and panels (never shown under tests), made-up
@@ -386,12 +386,11 @@ final class ScrollingFlowTests: XCTestCase {
         }
     }
 
-    func testThePreviewShowsOnceThereIsMoreThanTheArea() async throws {
+    /// So that it is seen to work before anything is scrolled.
+    func testThePreviewShowsFromTheFirstPicture() async throws {
         let task = await start()
+        XCTAssertNil(stage.preview)
         try await scroll(.first)
-        XCTAssertNil(stage.preview, "the area itself is on the screen")
-        stitcher.direction = .vertical
-        try await scroll(.appended(added: 40))
         await eventually("no preview") { stage.preview != nil }
         XCTAssertEqual(try XCTUnwrap(stage.preview).frame.minX, half.maxX + 10)
         session.cancel()
@@ -555,7 +554,6 @@ final class ScrollingFlowTests: XCTestCase {
 
     func testItScrollsAndSaysSo() async throws {
         settings.scrollingAutoScroll = true
-        stitcher.direction = .horizontal
         let task = await start()
         let controls = try XCTUnwrap(stage.controls)
         XCTAssertEqual(controls.text, "Scrolling for you. Press Done to stop here.", "from the beginning")
@@ -564,8 +562,9 @@ final class ScrollingFlowTests: XCTestCase {
         try await scroll(.first)
         time.pass(0.32)
         XCTAssertEqual(scrolls.steps, [.init(points: 120, axis: .vertical)])
+        stitcher.direction = .horizontal
         try await scroll(.appended(added: 240))
-        await eventually("no preview") { stage.preview != nil }
+        await eventually("the way it grows is not known") { session.preview?.axis == .horizontal }
         time.pass(0.06)
         XCTAssertEqual(scrolls.steps.last, .init(points: 120, axis: .horizontal), "the way the capture grows")
         time.pass(1.2)

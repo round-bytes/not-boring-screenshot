@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Which of the app's own windows a capture keeps. No window is shown.
 @MainActor

@@ -104,7 +104,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not Boring Screenshot keeps running and your shortcuts still work. To change settings, open the app again (from Finder, Spotlight or Launchpad): Settings appears."
+            "value" : "Openshot keeps running and your shortcuts still work. To change settings, open the app again (from Finder, Spotlight or Launchpad): Settings appears."
           }
         }
       }
@@ -1112,7 +1112,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uploads go to a “Not Boring Screenshot” folder in your own Google Drive. The app can only see files it put there."
+            "value" : "Uploads go to a folder in your own Google Drive: “Openshot”, or one you name. The app can only see files it put there."
           }
         }
       }
@@ -4436,7 +4436,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "About Not Boring Screenshot…"
+            "value" : "About Openshot…"
           }
         }
       }
@@ -5300,7 +5300,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not Boring Screenshot now uses %(keys)@."
+            "value" : "Openshot now uses %(keys)@."
           }
         }
       }
@@ -5420,7 +5420,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Do you want to give the shortcuts to Not Boring Screenshot and open it at login?"
+            "value" : "Do you want to give the shortcuts to Openshot and open it at login?"
           }
         }
       }
@@ -5480,7 +5480,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Should Not Boring Screenshot be ready as soon as you log in to your Mac?"
+            "value" : "Should Openshot be ready as soon as you log in to your Mac?"
           }
         }
       }
@@ -5768,7 +5768,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Welcome to Not Boring Screenshot"
+            "value" : "Welcome to Openshot"
           }
         }
       }
@@ -6188,7 +6188,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not Boring Focus Off"
+            "value" : "Openshot Focus Off"
           }
         }
       }
@@ -6200,7 +6200,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not Boring Focus On"
+            "value" : "Openshot Focus On"
           }
         }
       }
@@ -7544,7 +7544,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow applications to control Not Boring Screenshot"
+            "value" : "Allow applications to control Openshot"
           }
         }
       }
@@ -7568,7 +7568,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scripts and launchers can then start captures with notboringscreenshot:// addresses."
+            "value" : "Scripts and launchers can then start captures with openshot:// addresses."
           }
         }
       }
@@ -9848,7 +9848,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notifications stay out of the recording. To silence them too, make two shortcuts named “Not Boring Focus On” and “Not Boring Focus Off”, each with a Set Focus action."
+            "value" : "Notifications stay out of the recording. To silence them too, make two shortcuts named “Openshot Focus On” and “Openshot Focus Off”, each with a Set Focus action."
           }
         }
       }
@@ -10353,6 +10353,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wallpaper"
+          }
+        }
+      }
+    },
+    "settings.uploadFolder" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drive folder:"
+          }
+        }
+      }
+    },
+    "settings.uploadFolderName" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder name"
+          }
+        }
+      }
+    },
+    "settings.uploadFolderNew" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder…"
+          }
+        }
+      }
+    },
+    "settings.uploadFolderNote" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots and videos you upload go here. A new folder appears in your Google Drive with the first upload."
+          }
+        }
+      }
+    },
+    "settings.uploadFolderPrompt" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What should the new Google Drive folder be called?"
           }
         }
       }

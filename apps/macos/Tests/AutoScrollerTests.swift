@@ -1,6 +1,6 @@
 import CoreMedia
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// When it scrolls, how far and which way, in made-up time.
 @MainActor

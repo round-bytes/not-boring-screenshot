@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// What the app says after something was asked of it: done, went wrong, or
 /// not tried. Said only when nothing else on screen shows it.
@@ -127,6 +127,9 @@ final class NoticeOutcomesTests: XCTestCase {
     }
 
     func testSavingFromTheEditorAndAPinIsTold() throws {
+        let asked = FakeSavePanel()
+        asked.url = tmp.appendingPathComponent("Pinned.png")
+        env.savePanel = asked
         let c = try capture()
         XCTAssertNotNil(env.editorSave(c, askingWhere: false))
         XCTAssertEqual(title, "Saved")
@@ -161,7 +164,7 @@ final class NoticeOutcomesTests: XCTestCase {
         system.state = SystemShortcutState(fullscreenFree: true, areaFree: true, allInOneFree: true)
         model.refresh()
         XCTAssertEqual(told, [[.allInOne], [.fullscreen, .area]], "each once")
-        XCTAssertEqual(AppEnvironment.notice(forTaken: [.allInOne]).detail, "Not Boring Screenshot now uses ⇧⌘5.")
+        XCTAssertEqual(AppEnvironment.notice(forTaken: [.allInOne]).detail, "Openshot now uses ⇧⌘5.")
     }
 }
 

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Renders of the editor's bars and window to PNG, for a look by eye.
 /// Skipped unless NBS_SNAPSHOT_DIR is set. Live materials cannot be drawn

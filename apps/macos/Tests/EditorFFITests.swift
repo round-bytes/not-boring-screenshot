@@ -1,6 +1,6 @@
 import CoreText
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class EditorFFITests: XCTestCase {
     private let none = Modifiers(shift: false, option: false, command: false)

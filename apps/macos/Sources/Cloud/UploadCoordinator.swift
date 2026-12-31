@@ -84,10 +84,10 @@ final class UploadCoordinator {
         running[id] = run
         setStatus(.uploading(0), id)
         let destination = destination
-        let makePublic = settings.sharePublicly
+        let makePublic = settings.sharePublicly, folder = settings.driveFolder
         let number = run.number
         let task = Task { [weak self] in
-            await self?.perform(run, of: capture, to: destination, makePublic: makePublic)
+            await self?.perform(run, of: capture, to: destination, folder: folder, makePublic: makePublic)
             self?.tasks[number] = nil
         }
         run.task = task
@@ -130,7 +130,7 @@ final class UploadCoordinator {
 
     private func isCurrent(_ run: Run, _ id: UUID) -> Bool { running[id] === run }
 
-    private func perform(_ run: Run, of capture: Capture, to destination: UploadDestination, makePublic: Bool) async {
+    private func perform(_ run: Run, of capture: Capture, to destination: UploadDestination, folder: String, makePublic: Bool) async {
         let id = capture.id
         let ready = await destination.isReady()
         guard isCurrent(run, id) else { return }
@@ -157,6 +157,7 @@ final class UploadCoordinator {
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.progressed(fraction, id: id, number: number) } }
         }
         var file = prepared.file
+        file.folder = folder
         if settings.copyLinkWhenUploadStarts {
             file.onLink = { [weak self] link in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.linkKnown(link, id: id, number: number) } }

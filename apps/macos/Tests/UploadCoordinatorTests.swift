@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Lets a fake's step wait until the test opens it.
 @MainActor
@@ -519,6 +519,17 @@ final class UploadCoordinatorTests: XCTestCase {
         settings.sharePublicly = false
         await uploadToTheEnd(try screenshot())
         XCTAssertEqual(fake.lastMakePublic, false)
+    }
+
+    /// Screenshots and recordings alike; a choice made meanwhile is for the next.
+    func testUploadsGoIntoTheChosenFolder() async throws {
+        await uploadToTheEnd(try screenshot())
+        XCTAssertEqual(fake.lastFile?.folder, "Openshot")
+        settings.useDriveFolder("Client work")
+        await uploadToTheEnd(try screenshot())
+        XCTAssertEqual(fake.lastFile?.folder, "Client work")
+        await uploadToTheEnd(try recording(.video))
+        XCTAssertEqual(fake.lastFile?.folder, "Client work")
     }
 
     func testARecordingIsUploadedAsAMovieAndAScreenshotAsAPicture() async throws {

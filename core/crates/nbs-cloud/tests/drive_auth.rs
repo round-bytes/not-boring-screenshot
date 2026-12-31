@@ -508,6 +508,7 @@ fn a_sign_in_for_another_client_id_is_not_connected_and_sends_nothing() {
         name: "capture.png".into(),
         mime_type: "image/png".into(),
         make_public: true,
+        folder: String::new(),
     };
     let progress: Arc<dyn nbs_cloud::UploadProgress> = Arc::new(NoProgress);
     let upload = drive.upload(request, progress, nbs_cloud::CancelToken::new());

@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class GeometryTests: XCTestCase {
     func testFlipsYWithinPrimaryScreen() {       // screen 1440x900 at origin, AppKit bottom-left

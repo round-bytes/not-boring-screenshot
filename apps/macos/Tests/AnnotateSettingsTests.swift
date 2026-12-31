@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// An editor host that counts what the editor tells it about the Dock icon.
 @MainActor

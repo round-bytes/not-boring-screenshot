@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 @MainActor
 final class StatusMenuLayoutTests: XCTestCase {
@@ -20,7 +20,7 @@ final class StatusMenuLayoutTests: XCTestCase {
 
     /// As in the reference: each feature has a glyph, the app's own lines none.
     func testTheFeaturesHaveASymbolAndTheAppItemsNone() {
-        let plain = ["About Not Boring Screenshot…", "Welcome Guide…", "Settings…", "Quit"]
+        let plain = ["About Openshot…", "Welcome Guide…", "Settings…", "Quit"]
         for entry in flatten(StatusMenuLayout.entries) {
             guard let title = entry.title else { continue }
             var role: Icon.Role?
@@ -38,7 +38,7 @@ final class StatusMenuLayoutTests: XCTestCase {
             "Open…", "Open from Clipboard", "Pin to the Screen…", "---",
             "Capture History…", "Recently Uploaded", "---",
             "Overlays", "---",
-            "About Not Boring Screenshot…", "Welcome Guide…", "---",
+            "About Openshot…", "Welcome Guide…", "---",
             "Settings…", "---",
             "Quit",
         ])
@@ -122,7 +122,7 @@ final class StatusMenuLayoutTests: XCTestCase {
         let items = menu.items.filter { !$0.isSeparatorItem }
         XCTAssertEqual(items.filter { $0.image == nil }.count, 4, "About, Welcome Guide, Settings and Quit")
         XCTAssertTrue(items.compactMap(\.image).allSatisfy(\.isTemplate))
-        XCTAssertFalse(menu.items.contains { $0.title.hasPrefix("Not Boring Screenshot ") })
+        XCTAssertFalse(menu.items.contains { $0.title.hasPrefix("Openshot ") })
         XCTAssertEqual(menu.items.first { $0.title == "Settings…" }?.keyEquivalent, ",")
         XCTAssertEqual(menu.items.first { $0.title == "Quit" }?.keyEquivalent, "q")
     }

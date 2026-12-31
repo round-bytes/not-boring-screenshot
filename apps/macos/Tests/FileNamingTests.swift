@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class FileNamingTests: XCTestCase {
     private let utc = TimeZone(identifier: "UTC")!

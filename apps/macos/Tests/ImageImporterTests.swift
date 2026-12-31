@@ -1,7 +1,7 @@
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class ImageImporterTests: XCTestCase {
     private var dir: URL!

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Closing the editor with something drawn that no picture holds yet.
 @MainActor

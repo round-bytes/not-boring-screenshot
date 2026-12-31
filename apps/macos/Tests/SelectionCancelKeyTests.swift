@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Stands in for the system-wide Esc hot key.
 final class FakeCancelKey: CancelKeyRegistering {

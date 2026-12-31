@@ -1,7 +1,7 @@
 import AppKit
 import CoreImage
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class FakeRecognizer: TextRecognizing, @unchecked Sendable {
     var text = ""

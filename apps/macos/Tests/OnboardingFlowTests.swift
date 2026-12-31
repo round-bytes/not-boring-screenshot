@@ -1,7 +1,7 @@
 import AppKit
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Reopening the welcome guide, and its window.
 @MainActor

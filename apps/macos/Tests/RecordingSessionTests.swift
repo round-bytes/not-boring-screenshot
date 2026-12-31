@@ -2,7 +2,7 @@ import AVFoundation
 import CoreMedia
 import ScreenCaptureKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Holds whoever waits at it until it is opened.
 actor Gate {

@@ -1,7 +1,7 @@
 import AppKit
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A key press as AppKit would deliver it.
 func keyEvent(_ characters: String, _ modifiers: NSEvent.ModifierFlags = [], keyCode: UInt16 = 0) -> NSEvent {

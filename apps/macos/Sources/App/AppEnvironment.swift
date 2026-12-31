@@ -142,6 +142,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
             namePrompt: namePrompt)
         coordinator.onCaptured = { [weak self] in self?.recordCapture($0, disposition: $1) }
         coordinator.onSaved = { [weak self] in self?.captureDidSave($0) }
+        coordinator.onUnseen = { [weak self] in Notice.went(savedTo: $0, copied: $1).map { self?.notices.show($0) } }
         coordinator.frontWindow = CaptureSource.front
         return coordinator
     }()

@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Trimming from a recording's card, and what the rest of the app has then.
 @MainActor

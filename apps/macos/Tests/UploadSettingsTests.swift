@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class UploadSettingsTests: XCTestCase {
     private var suiteName: String!
@@ -38,6 +38,26 @@ final class UploadSettingsTests: XCTestCase {
         XCTAssertTrue(settings.sharePublicly)
         XCTAssertFalse(settings.uploadAfterRecording)
         XCTAssertEqual(settings.googleClientID, "")
+    }
+
+    func testTheDriveFolderIsOpenshotUntilAnotherIsNamed() {
+        let settings = AppSettings(defaults: fresh, bundle: bare)
+        XCTAssertEqual(settings.driveFolder, "Openshot")
+        XCTAssertEqual(settings.driveFolders, ["Openshot"])
+        settings.useDriveFolder("  Client\nwork ")
+        settings.useDriveFolder(" \n ")
+        XCTAssertEqual(settings.driveFolder, "Client work", "a blank name changes nothing")
+        settings.useDriveFolder("Videos")
+        let again = AppSettings(defaults: fresh, bundle: bare)
+        XCTAssertEqual(again.driveFolder, "Videos")
+        XCTAssertEqual(again.driveFolders, ["Openshot", "Videos", "Client work"])
+        again.useDriveFolder("openshot")
+        again.useDriveFolder("client WORK")
+        XCTAssertEqual(again.driveFolder, "Client work", "one of that name is there already")
+        XCTAssertEqual(again.driveFolders, ["Openshot", "Videos", "Client work"])
+        (1...12).forEach { again.useDriveFolder("Folder \($0)") }
+        XCTAssertEqual(again.driveFolders.count, 11)
+        XCTAssertEqual(again.driveFolders[1], "Folder 12")
     }
 
     func testValuesPersistAcrossInstances() {

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Upload controls exist only while an upload backend does: one switch,
 /// `AppEnvironment.isCloudAvailable`, decides for every entry point.

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Renders the capture overlays and panels to PNGs, to be looked at without
 /// launching the app. Skipped unless `NBS_SNAPSHOT_DIR` is set (pass it to

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Edited pixels must never be paired with a file saved before the edit.
 final class StaleSavedFileTests: XCTestCase {

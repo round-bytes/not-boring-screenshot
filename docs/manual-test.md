@@ -5,7 +5,7 @@ with your Apple Development identity (see the README). Steps marked
 **[2 displays]** need a second display; steps marked **[mixed scale]** need
 one Retina and one non-Retina display. Skip those you cannot run and note it.
 
-Launch the app with `open apps/macos/.derived/Build/Products/Debug/NotBoringScreenshot.app`.
+Launch the app with `open apps/macos/.derived/Build/Products/Debug/Openshot.app`.
 Shortcut presses are logged; to watch them, run
 `log stream --predicate 'subsystem == "com.roundbytes.notboringscreenshot"'`.
 
@@ -23,7 +23,7 @@ Shortcut presses are logged; to watch them, run
    with its shortcut if set); Hide Desktop Icons (a checkmark while it is on);
    Open…, Pin to the Screen…; Capture History…, Overlays ▸ (Restore Recently
    Closed, Close All Overlays, Hide/Show Pinned, Unlock All Pinned, Close All
-   Pinned); About Not Boring Screenshot… (opens Settings on the About tab),
+   Pinned); About Openshot… (opens Settings on the About tab),
    Welcome Guide… (section 2); Settings… (⌘,); Quit (⌘Q).
    There is no separate version line; the
    version is on the About tab. Check the icons in light and dark mode.
@@ -1537,7 +1537,7 @@ movie, unlike the controls and the dimming.
    heard.
 4. “Do Not Disturb” while recording, without the two shortcuts: a notice says
    how to make them, and a notification is on the screen and not in the movie.
-   With them (“Not Boring Focus On” and “Not Boring Focus Off”, each one Set
+   With them (“Openshot Focus On” and “Openshot Focus Off”, each one Set
    Focus action): Do Not Disturb is on in Control Center while it records and
    off after Stop or Discard.
 5. With a camera that offers Presenter Overlay, turn it on from the menu bar
@@ -1610,6 +1610,9 @@ Look at these first, they are the ones only a real screen can show:
    Over a playing
    video, or an empty stretch, it says that it cannot line things up, and what
    it has is kept.
+   With a small window that floats over the page (a video call, a notice): it is
+   not in the picture, on the way down and on the way back up. The picture so far
+   shows from the start and keeps up with the page.
 8. A wide table or a timeline, scrolled sideways: the picture so far is under
    or over the area, and the result is one wide picture. In a page that is
    wide as well as long, the first movement decides which way it grows.
@@ -1758,8 +1761,8 @@ asks nothing.
 2. Sign in with Google: the browser opens Google's sign-in and the tab says "Waiting for
    the browser…" with Cancel. Cancel: it goes back to Sign in with
    Google with no message. Press it again and allow access: Settings comes back in front of
-   the browser, with "Connected as" and your e-mail and "Anyone with the
-   link can view". Close Settings while the browser waits, then allow
+   the browser, with "Anyone with the link can view" and Disconnect under the
+   Google Drive logo, and no e-mail address. Close Settings while the browser waits, then allow
    access: Settings does not open again.
    Choose another tab while the browser waits, then allow access: Settings
    comes back on the Cloud tab, showing how the sign-in ended. Connect and
@@ -1776,8 +1779,12 @@ asks nothing.
 3. Upload a screenshot from a thumbnail and one from the editor, a video
    and a finished GIF from their thumbnails (the upload button, ⌘U or the
    menu): each ends in "Link copied", and the link opens the capture in a
-   private browser window. A "Not Boring Screenshot" folder in your Drive
+   private browser window. An "Openshot" folder in your Drive
    holds them.
+   In Settings › Cloud, choose Drive folder › New Folder…, name it and upload a
+   screenshot and a video: Drive shows that folder with both in it. Choose
+   Openshot again: the next upload goes there. New Folder… and Cancel changes
+   nothing.
 4. Turn "Anyone with the link can view" off and upload: "Link copied
    (private)", and the link asks a private window to sign in.
 5. Start an upload of a large screenshot (a full-screen capture of a big
@@ -1801,7 +1808,7 @@ asks nothing.
    time applies.
 8. Turn Wi-Fi off and upload: "No connection. Try again." Turn it on and
    try again: it goes up.
-9. Delete the "Not Boring Screenshot" folder in Drive (and empty the trash),
+9. Delete the "Openshot" folder in Drive (and empty the trash),
    then upload: a new folder is made and the upload goes into it.
 10. Change the client ID under Advanced while connected and Save: the tab is
     disconnected first, then shows Connect for the new client.
@@ -1829,7 +1836,7 @@ asks nothing.
 ## 15. Commands by link
 
 1. With Settings › Advanced › Allow control through URL links off,
-   `open "notboringscreenshot://capture-area"` shows a notice and captures
+   `open "openshot://capture-area"` shows a notice and captures
    nothing.
 2. On: `capture-area`, `capture-fullscreen`, `all-in-one`, `record-screen`,
    `open-history` and `open-settings?tab=advanced` do as named.

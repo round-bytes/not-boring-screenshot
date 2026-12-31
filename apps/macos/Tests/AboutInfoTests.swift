@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class AboutInfoTests: XCTestCase {
     func testAcknowledgmentsAreBundledAndNameWhatTheAppShips() throws {

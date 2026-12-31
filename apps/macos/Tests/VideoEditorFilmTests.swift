@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The video editor used from beginning to end on the real screen, on a
 /// made-up recording, and what it writes checked. With NBS_LIVE_DIR the

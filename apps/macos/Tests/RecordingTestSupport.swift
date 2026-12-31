@@ -4,7 +4,7 @@ import ImageIO
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Made-up pictures for the recording tests: nothing here records anything.
 enum TestMedia {

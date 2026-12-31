@@ -1,6 +1,6 @@
 import ImageIO
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class ImageFileWriterTests: XCTestCase {
     private var dir: URL!

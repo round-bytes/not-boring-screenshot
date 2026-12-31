@@ -1,7 +1,7 @@
 import AVFoundation
 import CoreImage
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The video editor's styles: the canvas, the zoom, the clicks and the movie
 /// that is written.

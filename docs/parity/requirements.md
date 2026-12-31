@@ -12,7 +12,7 @@ reference behaviour is known (see [README.md](README.md)). "P" is the phase in
 | CAP-01 | Capture area, window, fullscreen, previous area | Seen, Docs | Have | 0 |
 | CAP-02 | All-In-One: resize, type a size, lock a ratio, remember selection | Seen, Docs | Have | 0 |
 | CAP-03 | Self-timer with a chosen interval | Seen | Have | 0 |
-| CAP-04 | Scrolling capture, vertical and horizontal, with auto-scroll; a button floating over the page shows once | Docs | Have | 0 |
+| CAP-04 | Scrolling capture, vertical and horizontal, with auto-scroll; a button floating over the page shows once, and a window over it (a video call) not at all | Docs | Have | 0 |
 | CAP-05 | Freeze screen, crosshair, magnifier | Seen | Have | 0 |
 | CAP-06 | Arrow keys move the pointer while selecting an area | Docs (5.0.3) | Have | 0 |
 | CAP-07 | Capture Area & Copy / Save / Upload / Annotate / Pin shortcuts | Seen, Docs | Have | 0 |
@@ -135,6 +135,7 @@ reference behaviour is known (see [README.md](README.md)). "P" is the phase in
 | ID | Requirement | Ref | Status | P |
 | --- | --- | --- | --- | --- |
 | CLD-01 | Upload screenshot, recording or GIF and copy the link | Seen, Docs | Have (Google Drive; sign-in, upload and link checked by hand on 2026-12-30) | 0 |
+| CLD-04 | Choose the Google Drive folder uploads go into: Openshot, or one the user names | Asked for on 2026-12-31 | Have | 0 |
 | CLD-02 | Link expiry and password | Docs | Out: Google Drive links have neither; our own server was removed on 2026-12-30 | - |
 | CLD-03 | Comments, transcripts, tags, search, teams, SSO | Docs | Out: a hosted business service | - |
 

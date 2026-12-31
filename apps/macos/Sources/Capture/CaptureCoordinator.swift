@@ -128,6 +128,10 @@ final class CaptureCoordinator {
     /// The height of a display's camera housing, in points.
     private let notchInset: @MainActor (CGDirectDisplayID) -> CGFloat
     var onSaved: ((Capture) -> Void)?
+    /// Called when a capture was saved, copied or both and nothing on screen
+    /// shows it: where the file went, and whether the copy worked (nil: none
+    /// was wanted).
+    var onUnseen: ((_ file: URL?, _ copied: Bool?) -> Void)?
     /// The window in front as a capture begins, for the capture's name.
     var frontWindow: () -> CaptureSource? = { nil }
     /// Of the capture being taken.

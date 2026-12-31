@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A capture as long as a scrolling capture gets, through everything that
 /// takes captures.

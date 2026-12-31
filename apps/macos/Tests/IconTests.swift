@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 @MainActor
 final class IconTests: XCTestCase {
@@ -30,7 +30,8 @@ final class IconTests: XCTestCase {
         for role in Icon.Role.allCases {
             for place in [Icon.Place.toolbar, .card, .menu, .tab] {
                 let image = try XCTUnwrap(Icon.image(role, role.rawValue, for: place), "\(role) for \(place)")
-                XCTAssertTrue(image.isTemplate, "\(role): glyphs take the control's colour")
+                // Google's logo keeps its own.
+                XCTAssertEqual(image.isTemplate, role != .googleDrive, "\(role): glyphs take the control's colour")
                 // The narrowest glyph (a chevron) is 8 points wide at the card's 11-point size.
                 XCTAssertGreaterThanOrEqual(image.size.width, 8, "\(role) for \(place)")
                 XCTAssertGreaterThanOrEqual(image.size.height, 8, "\(role) for \(place)")

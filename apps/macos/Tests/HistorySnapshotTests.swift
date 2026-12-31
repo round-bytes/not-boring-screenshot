@@ -1,7 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Renders the Capture History window to PNGs. Skipped unless
 /// `NBS_SNAPSHOT_DIR` is set.

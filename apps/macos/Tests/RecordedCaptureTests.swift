@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A recording as a capture: its card, its file, its place in the history.
 @MainActor

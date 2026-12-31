@@ -1,6 +1,6 @@
 import CoreMedia
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A stitcher that says what it is told to.
 final class FakeStitcher: StitcherHandleProtocol, @unchecked Sendable {

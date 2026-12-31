@@ -1,6 +1,6 @@
 # Third-party notices
 
-Not Boring Screenshot is MIT licensed (see `LICENSE`). The app also contains
+Openshot is MIT licensed (see `LICENSE`). The app also contains
 the software and font listed below, each under its own licence. The full
 licence texts are in each project's source distribution; the font's licence
 is in `core/assets/fonts/OFL.txt`.

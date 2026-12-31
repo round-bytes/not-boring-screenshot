@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class CaptureActionsTests: XCTestCase {
     private var tmp: URL!

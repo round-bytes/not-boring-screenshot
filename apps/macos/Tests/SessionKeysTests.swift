@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Which keys of the keyboard type a shortcut, for the system-wide ones.
 final class KeyLayoutTests: XCTestCase {

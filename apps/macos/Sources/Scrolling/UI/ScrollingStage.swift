@@ -40,7 +40,7 @@ final class ScrollingStage: AreaStage {
         super.placePanels()
         guard let preview, let shown, let controls else { return }
         let size = CGSize(width: shown.image.width, height: shown.image.height)
-        preview.show(shown.image, at: ScrollingLayout.preview(of: size, along: shown.axis, beside: area.rect, on: visibleFrame, avoiding: controls.frame))
+        preview.show(shown.image, at: ScrollingLayout.preview(of: size, along: shown.axis ?? .vertical, beside: area.rect, on: visibleFrame, avoiding: controls.frame))
     }
 
     override func clear() {

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Renders every settings pane to a PNG so its layout can be looked at
 /// without launching the app. Skipped unless `NBS_SNAPSHOT_DIR` is set
@@ -40,6 +40,7 @@ final class SettingsSnapshotTests: XCTestCase {
         try renderBoth(AnyView(ClickOptionsSheet(settings: settings)), "sheet-clicks", in: dir)
         try renderBoth(AnyView(KeystrokeOptionsSheet(settings: settings)), "sheet-keystrokes", in: dir)
         try renderBoth(AnyView(AudioOptionsSheet(settings: settings)), "sheet-audio", in: dir)
+        try renderBoth(AnyView(DriveFolderSheet(settings: settings)), "sheet-drive-folder", in: dir)
         // The whole shortcut list, which scrolls in the window.
         let fullList = ShortcutsPane(editorShortcuts: env.editorShortcuts, recordingShortcuts: env.recordingShortcuts,
                                      scrollingShortcuts: env.scrollingShortcuts, isCloudAvailable: true, listHeight: 3_200)

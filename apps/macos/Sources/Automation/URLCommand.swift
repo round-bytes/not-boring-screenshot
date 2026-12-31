@@ -1,13 +1,13 @@
 import Foundation
 
 /// One command of the URL scheme, as
-/// `notboringscreenshot://capture-area?x=0&y=0&width=200&height=100&action=copy`.
+/// `openshot://capture-area?x=0&y=0&width=200&height=100&action=copy`.
 ///
 /// The names and parameters follow the reference's scheme. There is no
 /// `upload` action: a link on a web page must not be able to publish what is
 /// on the screen.
 enum URLCommand: Equatable {
-    static let scheme = "notboringscreenshot"
+    static let scheme = "openshot"
 
     /// Where on a display, in points from its lower left corner. `display` 1
     /// is the main one; nil is the one under the pointer.

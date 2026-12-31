@@ -1,6 +1,6 @@
 import AVFoundation
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A part of a movie, in a file of its own.
 final class MovieExporterTests: XCTestCase {

@@ -1,7 +1,7 @@
 import Carbon.HIToolbox
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class FakeChordRegistrar: ChordRegistering {
     private(set) var registered: [(keyCode: Int, modifiers: Int, action: () -> Void)] = []

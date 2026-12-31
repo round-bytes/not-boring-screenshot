@@ -1,7 +1,7 @@
 import AppKit
 import ImageIO
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Records calls; can hold `windows()` or a capture on a continuation.
 final class FakeCapturer: ScreenCapturer, @unchecked Sendable {

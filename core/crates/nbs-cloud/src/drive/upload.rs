@@ -17,8 +17,8 @@ use crate::{
     CancelToken, CloudError, MAX_ATTEMPTS, UploadProgress, UploadRequest, UploadResult, http,
 };
 
-/// The Drive folder every upload goes into.
-pub const FOLDER_NAME: &str = "Not Boring Screenshot";
+/// The Drive folder uploads go into unless they name another.
+pub const FOLDER_NAME: &str = "Openshot";
 /// Bytes sent per request; Drive wants a multiple of 256 KiB for all but the last one.
 pub const CHUNK_SIZE: u64 = 8 * 1024 * 1024;
 pub use crate::transfer::CHUNK_TIMEOUT;
@@ -117,7 +117,7 @@ impl DriveClient {
         self
     }
 
-    /// Uploads a file into the app's Drive folder and, when asked, makes it readable by
+    /// Uploads a file into its Drive folder and, when asked, makes it readable by
     /// anyone with the link. Blocks until done, failed or cancelled.
     pub fn upload(
         &self,
@@ -132,7 +132,7 @@ impl DriveClient {
         if cancel.is_cancelled() {
             return Err(CloudError::Cancelled);
         }
-        let folder = self.ensure_folder(&cancel)?;
+        let folder = self.ensure_folder(folder_name(&request.folder), &cancel)?;
         // Drive names a file when it is complete, unless it was given a name of its own before.
         let early = if progress.wants_link() {
             self.reserve_id()
@@ -175,18 +175,25 @@ impl DriveClient {
         })
     }
 
-    /// The id of the app's folder: the stored one if it still exists, else one of ours that
-    /// Drive still has, else a new one. Whichever it is, it is stored. One upload at a time runs
+    /// The id of our folder called `name`: the stored one if it still exists, else one of ours
+    /// that Drive still has, else a new one. Whichever it is, it is stored. One upload at a time runs
     /// this, so two started together make one folder: the second finds the one the first stored.
-    fn ensure_folder(&self, cancel: &CancelToken) -> Result<String, CloudError> {
+    fn ensure_folder(&self, name: &str, cancel: &CancelToken) -> Result<String, CloudError> {
         let _gate = lock(&self.folder_gate);
         // An upload cancelled while it waited for the gate stops before any request.
         if cancel.is_cancelled() {
             return Err(CloudError::Cancelled);
         }
         let api = &self.config.endpoints.api;
-        if let Some(id) = self.store.get(KEY_FOLDER_ID.to_string()) {
-            let url = format!("{api}/files/{}?fields=id,trashed", percent_encode(&id));
+        // Kept with the name it was asked for by, so another choice is looked up again, and a
+        // folder renamed in Drive stays the one.
+        let stored = self.store.get(KEY_FOLDER_ID.to_string());
+        if let Some((id, _)) = stored
+            .as_deref()
+            .and_then(|stored| stored.split_once('\n'))
+            .filter(|(_, asked)| *asked == name)
+        {
+            let url = format!("{api}/files/{}?fields=id,trashed", percent_encode(id));
             let response = self.send(|token| {
                 Ok(self
                     .http
@@ -199,7 +206,7 @@ impl DriveClient {
                 status if status.is_success() => {
                     let state: FolderState = response.json().map_err(|_| unexpected_response())?;
                     if !state.trashed.unwrap_or(false) {
-                        return Ok(id);
+                        return Ok(id.to_string());
                     }
                 }
                 _ => return Err(failure(response)),
@@ -208,27 +215,27 @@ impl DriveClient {
         if cancel.is_cancelled() {
             return Err(CloudError::Cancelled);
         }
-        let id = match self.find_folder()? {
+        let id = match self.find_folder(name)? {
             Some(id) => id,
             None => {
                 if cancel.is_cancelled() {
                     return Err(CloudError::Cancelled);
                 }
-                self.create_folder()?
+                self.create_folder(name)?
             }
         };
         self.store
-            .set(KEY_FOLDER_ID.to_string(), id.clone())
+            .set(KEY_FOLDER_ID.to_string(), format!("{id}\n{name}"))
             .map_err(CloudError::Store)?;
         Ok(id)
     }
 
-    /// The oldest folder of ours with the folder's name that is not in the trash, wherever
+    /// The oldest folder of ours called `name` that is not in the trash, wherever
     /// it was moved. Under the `drive.file` scope Drive lists only files this app made for
     /// this account, so whatever it finds is ours. A failed lookup is an error, never "none".
-    fn find_folder(&self) -> Result<Option<String>, CloudError> {
+    fn find_folder(&self, name: &str) -> Result<Option<String>, CloudError> {
         let query = encode_form(&[
-            ("q", &folder_query()),
+            ("q", &folder_query(name)),
             ("spaces", "drive"),
             ("orderBy", "createdTime"),
             ("pageSize", "1"),
@@ -253,10 +260,10 @@ impl DriveClient {
             .find_map(|file| file.id))
     }
 
-    /// Makes the app's folder in the root of the account's Drive.
-    fn create_folder(&self) -> Result<String, CloudError> {
+    /// Makes a folder in the root of the account's Drive.
+    fn create_folder(&self, name: &str) -> Result<String, CloudError> {
         let url = format!("{}/files", self.config.endpoints.api);
-        let metadata = serde_json::json!({ "name": FOLDER_NAME, "mimeType": FOLDER_MIME });
+        let metadata = serde_json::json!({ "name": name, "mimeType": FOLDER_MIME });
         let response = self.send(|token| {
             Ok(self
                 .http
@@ -560,11 +567,19 @@ fn stored_bytes(response: &Response) -> Result<u64, CloudError> {
         .ok_or_else(unexpected_response)
 }
 
-/// The Drive search for the app's folder: its name, the folder type, not in the trash.
-fn folder_query() -> String {
+/// What the folder of an upload is called.
+fn folder_name(asked: &str) -> &str {
+    match asked.trim() {
+        "" => FOLDER_NAME,
+        name => name,
+    }
+}
+
+/// The Drive search for a folder: its name, the folder type, not in the trash.
+fn folder_query(name: &str) -> String {
     format!(
         "name = '{}' and mimeType = '{}' and trashed = false",
-        quote_in_query(FOLDER_NAME),
+        quote_in_query(name),
         quote_in_query(FOLDER_MIME)
     )
 }
@@ -629,8 +644,8 @@ mod tests {
     #[test]
     fn the_folder_query_names_the_folder_its_type_and_not_the_trash() {
         assert_eq!(
-            folder_query(),
-            "name = 'Not Boring Screenshot' and mimeType = 'application/vnd.google-apps.folder' \
+            folder_query(FOLDER_NAME),
+            "name = 'Openshot' and mimeType = 'application/vnd.google-apps.folder' \
              and trashed = false"
         );
     }

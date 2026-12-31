@@ -5,7 +5,7 @@ export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PA
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-if [[ ! -d apps/macos/NotBoringScreenshot.xcodeproj || ! -f apps/macos/Generated/nbs_ffi.swift ]]; then
+if [[ ! -d apps/macos/Openshot.xcodeproj || ! -f apps/macos/Generated/nbs_ffi.swift ]]; then
   scripts/bootstrap.sh
 else
   # XcodeGen lists source files when it runs; regenerate so new files are
@@ -16,8 +16,8 @@ fi
 LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 if ! xcodebuild build \
-    -project apps/macos/NotBoringScreenshot.xcodeproj \
-    -scheme NotBoringScreenshot \
+    -project apps/macos/Openshot.xcodeproj \
+    -scheme Openshot \
     -configuration Debug \
     -destination 'platform=macOS' \
     -derivedDataPath apps/macos/.derived >"$LOG" 2>&1; then
@@ -26,4 +26,4 @@ if ! xcodebuild build \
   exit 1
 fi
 grep -E "^\*\* BUILD" "$LOG" || true
-echo "$ROOT/apps/macos/.derived/Build/Products/Debug/NotBoringScreenshot.app"
+echo "$ROOT/apps/macos/.derived/Build/Products/Debug/Openshot.app"

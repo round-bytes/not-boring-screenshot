@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Text the user reads comes from the string catalog (docs/localization.md).
 final class LocalizationTests: XCTestCase {
@@ -15,7 +15,8 @@ final class LocalizationTests: XCTestCase {
         "Icon.swift": ["Aa"],  // letter shapes on the rounded text style icon
         "KeychainSecretStore.swift": [#"keychain status \()"#],
         "MenuSample.swift": ["Aa"],  // letter shapes that show a size
-        "MainMenu.swift": ["Not Boring Screenshot"],
+        "DriveFolder.swift": ["Openshot"],
+        "MainMenu.swift": ["Openshot"],
         // File names do not change with the language.
         "NameTemplate.swift": [
             "Screenshot {year}-{month}-{day} at {hour}.{minute}.{second}",
@@ -31,7 +32,7 @@ final class LocalizationTests: XCTestCase {
             "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif",
             "Tink",
         ],
-        "StatusItemLook.swift": ["Not Boring Screenshot"],
+        "StatusItemLook.swift": ["Openshot"],
         "TrimWindowController.swift": ["Trim"],  // the toolbar's identifier
         "AppSettings.swift": ["Desktop"],
         "WindowBackdrop.swift": ["Wallpaper"],

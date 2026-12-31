@@ -1,4 +1,4 @@
-//! Platform-independent logic shared by every Not Boring Screenshot app.
+//! Platform-independent logic shared by every Openshot app.
 
 pub mod content_bounds;
 pub mod document;

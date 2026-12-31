@@ -1,6 +1,6 @@
 import AVFoundation
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Settings the reference has: the crosshair while ⌘ is held, UTC names, taking
 /// the system's screenshot keys, keystrokes at the top, sound on one track.

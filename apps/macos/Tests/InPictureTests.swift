@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// What is put into the picture of a recording, each piece on its own.
 @MainActor

@@ -2,7 +2,7 @@ import AVFoundation
 import CoreMedia
 import Security
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Microphones that are not there: nothing in the tests asks for or listens
 /// to a real one.
@@ -105,7 +105,7 @@ final class MicrophoneTests: XCTestCase {
     // MARK: Signing
 
     func testEntitlementsFileListsAudioInputAndCamera() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "NotBoringScreenshot", withExtension: "entitlements"))
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Openshot", withExtension: "entitlements"))
         let list = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Bool]
         XCTAssertEqual(list, ["com.apple.security.device.audio-input": true, "com.apple.security.device.camera": true], "only what is used")
     }
