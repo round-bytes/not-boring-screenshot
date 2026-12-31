@@ -104,6 +104,10 @@ on it.
   been tried. KDE and COSMIC could use layer shell instead; GNOME cannot.
 - **Linux on Wayland** captures all displays as one picture, because the portal
   gives it that way.
+- **Windows cards** had square corners on CI's Windows Server. Even where Windows
+  rounds a window itself, it does so by less than the design guide's 18.
+- **Buttons and shortcuts** are not pressed by any check yet, only the command
+  line is used. Try Copy, Save, Close and Alt+Shift+3 by hand.
 - **Notices** use the system's notifications. The Mac app has a panel of its own.
 - **Texts** are in English only, and the few button labels are in the apps.
 - **Cards** appear and close without the design guide's motion.
