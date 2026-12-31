@@ -1,0 +1,55 @@
+[package]
+name = "openshot-shared"
+description = "What Openshot for Windows and for Linux have in common: everything but the windows."
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Its own workspace: the core must build without a desktop.
+[workspace]
+
+[dependencies]
+nbs-core = { path = "../../../core/crates/nbs-core" }
+nbs-cloud = { path = "../../../core/crates/nbs-cloud" }
+arboard = { version = "3.7", features = ["wayland-data-control"] }
+dirs = "6"
+enigo = { version = "0.6", default-features = false, features = ["x11rb"] }
+getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+kurbo = "0.13"
+keyring = "4.2"
+muxide = { version = "0.5", default-features = false }
+mp4 = "0.14"
+openh264 = "0.9"
+rqrr = { version = "0.11", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", features = ["local-offset", "macros", "parsing", "formatting"] }
+xcap = "0.11"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+device_query = "4.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev.package.nbs-core]
+opt-level = 2

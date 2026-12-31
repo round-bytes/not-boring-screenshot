@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | Core unit and golden-image | `core/crates/*` | `scripts/test.sh core` | Document model, rendering, stitching, GIF, cloud clients |
 | App unit and snapshot | `apps/macos/Tests` | `scripts/test.sh app [Class]` | State, settings, layout, flows with fakes |
-| Windows and Linux app | `apps/desktop/src-tauri` | `cargo test --lib` there | Settings, names, the capture store, movies, GIFs, text |
+| Windows and Linux app | `apps/desktop/shared`, `apps/desktop/linux`, `apps/desktop/windows` | `cargo test` in each | Settings, names, the capture store, movies, GIFs, text, snapping, zooming, layout |
 | By hand, Windows and Linux | [../manual-test-desktop.md](../manual-test-desktop.md) | a person or a virtual desktop | The same flows on those systems |
 | By hand | [../manual-test.md](../manual-test.md) | a person or computer control | Permissions, real screens, shortcuts, motion |
 
@@ -47,7 +47,7 @@ Run these after every phase; they are what a user does all day.
 | F3 Annotate | Capture, Annotate, one arrow, one redaction, one text, Save As | File shows all three; redacted pixels unrecoverable |
 | F4 Pin | Capture, Pin, move, change opacity, lock, unlock, close | Each works; the card is unaffected |
 | F5 Recover | Close a card, restore it; then restore from history | Same image back |
-| F6 Scroll | Scrolling capture of a long page | One picture, no seam or repeated header |
+| F6 Scroll | Scrolling capture of a long page | One picture, no seam, repeated header or window that floats over the page; scrolling back adds nothing |
 | F7 Text | Capture Text on a paragraph and on a link | Clipboard holds it |
 | F8 Record | Record an area with sound, pause, resume, stop, trim | Plays, sound in step |
 | F9 GIF | Record a GIF, save | Animates, within the chosen width |

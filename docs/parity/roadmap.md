@@ -84,7 +84,7 @@ Presenter Overlay, window recordings with clicks, keys and camera, and leaving
 notifications out. macOS gives apps no way to switch Do Not Disturb on, so
 REC-04 stays partial.
 
-**Phase 6.** Built: the `notboringscreenshot://` commands (off until switched
+**Phase 6.** Built: the `openshot://` commands (off until switched
 on in Settings › Advanced) and `scripts/release.sh`. Not built: update checks,
 which need somewhere to publish. The release script has never run, as there is
 no Developer ID here.
@@ -174,11 +174,11 @@ of another app with rings, keys and a stand-in camera, fits the highlighter to
 real text, sends a trackpad swipe to a card, drops a file on the canvas and cuts
 the strip beside the camera housing.
 
-**Windows and Linux (2026-12-30).** Built with Tauri on the same core, after the
-Mac app's windows, in [apps/desktop](../../apps/desktop/README.md). Most flows
-were run on a virtual Linux desktop, the
-[results are listed](../manual-test-desktop.md). The Windows app compiles and has an
-installer, and waits for a Windows PC.
+**Windows and Linux (2026-12-31).** [Native apps](../native-desktop.md) on the same
+core, after the Mac app's windows: GTK 4 on Linux, Win32 and Direct2D on Windows.
+Most flows were run on a virtual Linux desktop, the Windows app there in Wine; the
+[results are listed](../manual-test-desktop.md). The Windows app still has to be
+tried on a Windows PC.
 
 **Pending.** Checking for updates (needs a place to publish) and a notarized build
 (needs an Apple Developer ID).

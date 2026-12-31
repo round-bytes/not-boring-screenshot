@@ -1,9 +1,0 @@
-body { display: grid; grid-template-rows: 1fr 77px; }
-.page { display: grid; align-content: center; justify-items: center; gap: 13px; padding: 0 50px; text-align: center; animation: turn 0.4s var(--ease); }
-@keyframes turn { from { opacity: 0; transform: translateX(24px); } }
-.page img { width: 116px; height: 116px; margin-bottom: 14px; }
-.page .sign { display: grid; place-items: center; width: 108px; height: 98px; margin-bottom: 22px; border-radius: 16px; background: #fff; color: #4a4a4a; box-shadow: inset 0 -9px 0 #d9d9d9, 0 6px 18px rgba(0, 0, 0, 0.3); }
-h1 { font-size: 23px; font-weight: 700; }
-p { max-width: 340px; color: var(--soft); font-size: 14px; line-height: 20px; }
-footer { display: flex; align-items: center; justify-content: center; gap: 18px; border-top: 1px solid var(--line); }
-footer .pill { height: 33px; border-radius: 17px; min-width: 118px; font-weight: 600; }

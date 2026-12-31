@@ -1,12 +1,11 @@
-# Not Boring Screenshot
+# Openshot
 
 An open-source screenshot app for macOS, Windows and Linux: capture or record an area, a window
 or a display, then copy, save, drag out, annotate, pin or upload it. A capture
 stays on your machine unless you upload it, and an upload goes only to your
-own Google Drive. The Mac app is native (AppKit
-and SwiftUI). The Windows and Linux apps use Tauri, and all three stand on one
-Rust core. The project runs no server of its own and collects no
-telemetry.
+own Google Drive. All three apps are native (AppKit and SwiftUI on the Mac, Win32
+and Direct2D on Windows, GTK 4 on Linux) and stand on one Rust core. The project
+runs no server of its own and collects no telemetry.
 
 ## Features
 
@@ -76,7 +75,7 @@ telemetry.
   move, nudge, resize, fade, drag out into another app, or lock in place
   click-through.
 - **Commands by link**: once allowed in Settings › Advanced, scripts and
-  launchers can start captures with `notboringscreenshot://capture-area` and
+  launchers can start captures with `openshot://capture-area` and
   the like.
 - **Settings** for the save folder, after-capture actions, thumbnail side and
   auto-close, shortcuts, window shadow and the pointer in fullscreen
@@ -84,7 +83,7 @@ telemetry.
   keys, opening at login, hiding desktop icons and where uploads go.
 
 The Windows and Linux apps are younger and do less, above all in recordings:
-[apps/desktop/README.md](apps/desktop/README.md) says what they leave out and how
+[docs/native-desktop.md](docs/native-desktop.md) says what they leave out and how
 to build them.
 
 ## Building

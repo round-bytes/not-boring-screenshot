@@ -1,12 +1,13 @@
 # Design guide
 
-How Not Boring Screenshot looks and moves. Every value here is the one the app
+How Openshot looks and moves. Every value here is the one the app
 uses today; the file that holds it is named in each section. Change the value
 in that file first, then here. Sizes are in points.
 
-The Windows and Linux apps copy these values into `apps/desktop/ui/css/base.css`,
-with Inter for the system font and `apps/desktop/ui/js/icons.js` for the symbols.
-Apple's own may only be used on its systems.
+The Linux app copies these values into `apps/desktop/linux/src/style.css` and the Windows app
+into `apps/desktop/windows/src/ui/style.rs` and its pages. The symbols are in
+`apps/desktop/shared/icons.txt`, and the font is the system's own on Windows and Inter on
+Linux: Apple's own may only be used on its systems.
 
 ## The idea
 
@@ -18,12 +19,16 @@ Apple's own may only be used on its systems.
 
 ## Logo
 
+- Google Drive's logo (the Cloud settings) is Google's own file from its
+  [branding page](https://developers.google.com/drive/api/v3/branding). It may be
+  resized and nothing else. Google Drive is a trademark of Google LLC.
+
 - App icon: a page with a folded corner on an azure square.
   Source: `design/icon/AppIcon.icon`.
 - Menu bar icon: the same page as a one-colour template, so macOS tints it.
   Source: `design/icon/MenuBarIcon.svg`.
 - Do not recolour, stretch, tilt or add a shadow to either.
-- The name is always written "Not Boring Screenshot".
+- The name is always written "Openshot".
 
 ## Colour
 

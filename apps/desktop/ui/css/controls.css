@@ -1,6 +1,0 @@
-body { display: grid; place-items: center; }
-.controls { display: flex; height: 46px; overflow: hidden; }
-.controls button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 43px; height: 100%; border-left: 1px solid var(--line); }
-.controls button:hover { background: rgba(255, 255, 255, 0.1); }
-.controls .stop { width: 92px; border: 0; color: #ff5b4d; font-size: 14px; font-weight: 500; }
-.controls .grip { display: grid; place-items: center; width: 21px; opacity: 0.45; border-left: 1px solid var(--line); }
