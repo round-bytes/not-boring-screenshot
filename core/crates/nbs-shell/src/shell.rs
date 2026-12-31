@@ -31,6 +31,8 @@ impl Shell {
     /// any thread starts: Linux tells the time zone only until then.
     pub fn open(data: &Path, pictures: &Path) -> Shell {
         let settings_file = data.join("settings.json");
+        // When it cannot be made, the first capture says so.
+        private_folder(data).ok();
         Shell {
             settings: Settings::load(&settings_file),
             settings_file,
@@ -123,6 +125,15 @@ impl Shell {
     }
 }
 
+/// Captures can show anything, so other users of the computer must not reach
+/// them. Nothing inside a closed folder can be read, whatever its own mode.
+fn private_folder(folder: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    Ok(())
+}
+
 fn done(title: &str, detail: &str) -> Effect {
     Effect::Notice { failed: false, title: title.into(), detail: detail.into() }
 }
@@ -150,6 +161,18 @@ mod tests {
         assert!(matches!(&saved[..], [Effect::Notice { failed: false, .. }, Effect::CloseCard { .. }]), "{saved:?}");
         assert_eq!(std::fs::read_dir(folder.path().join("pictures")).unwrap().count(), 1);
         assert!(matches!(&shell.act(&item.id, CardAction::Copy)[..], [Effect::CopyImage { file }, Effect::CloseCard { .. }, _] if file.exists()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn other_users_cannot_reach_the_captures() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let data = folder.path().join("data");
+        std::fs::create_dir(&data).unwrap();
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o755)).unwrap();
+        shell(folder.path());
+        assert_eq!(std::fs::metadata(&data).unwrap().permissions().mode() & 0o777, 0o700);
     }
 
     #[test]

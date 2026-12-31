@@ -52,6 +52,7 @@ public partial class App : Application
                     return shell.Captured(shot.Bgra, shot.Width, shot.Height, shot.Scale);
                 });
                 break;
+            default: throw new NotImplementedException(command.ToString());
         }
     }
 
@@ -90,6 +91,7 @@ public partial class App : Application
                 case AppEffect.Notice notice:
                     Notices.Show(notice);
                     break;
+                default: throw new NotImplementedException(effect.ToString());
             }
         }
     }

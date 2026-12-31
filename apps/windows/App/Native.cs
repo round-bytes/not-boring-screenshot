@@ -28,10 +28,10 @@ static partial class Native
     [LibraryImport("gdi32")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool DeleteDC(nint dc);
     [LibraryImport("gdi32", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool BitBlt(nint to, int x, int y, int w, int h, nint from, int fromX, int fromY, uint how);
     [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
-    [LibraryImport("user32", EntryPoint = "GetWindowLongPtrW")] static partial nint GetWindowLongPtr(nint window, int index);
-    [LibraryImport("user32", EntryPoint = "SetWindowLongPtrW")] static partial nint SetWindowLongPtr(nint window, int index, nint value);
-    [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] static partial bool SetWindowDisplayAffinity(nint window, uint affinity);
-    [LibraryImport("dwmapi")] static partial int DwmSetWindowAttribute(nint window, int attribute, in int value, int size);
+    [LibraryImport("user32", EntryPoint = "GetWindowLongPtrW")] private static partial nint GetWindowLongPtr(nint window, int index);
+    [LibraryImport("user32", EntryPoint = "SetWindowLongPtrW")] private static partial nint SetWindowLongPtr(nint window, int index, nint value);
+    [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetWindowDisplayAffinity(nint window, uint affinity);
+    [LibraryImport("dwmapi")] private static partial int DwmSetWindowAttribute(nint window, int attribute, in int value, int size);
     [DllImport("comctl32")] public static extern bool SetWindowSubclass(nint window, SubclassProc proc, nuint id, nuint data);
     [DllImport("comctl32")] public static extern nint DefSubclassProc(nint window, uint message, nint w, nint l);
 
