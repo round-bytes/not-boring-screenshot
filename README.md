@@ -1,14 +1,13 @@
 # Not Boring Screenshot
 
-An open-source screenshot app for macOS, Windows and Linux: capture or record an area, a window
-or a display, then copy, save, drag out, annotate, pin or upload it. A capture
+An open-source screenshot app for macOS, with Windows and Linux planned: capture
+or record an area, a window or a display, then copy, save, drag out, annotate, pin or upload it. A capture
 stays on your machine unless you upload it, and an upload goes only to your
-own Google Drive. The Mac app is native (AppKit
-and SwiftUI). The Windows and Linux apps use Tauri, and all three stand on one
-Rust core. The project runs no server of its own and collects no
+own Google Drive. The project runs no server of its own and collects no
 telemetry.
 
-Every app is meant to be native to its system:
+The Mac app is native (AppKit and SwiftUI) on a Rust core. The Windows and Linux
+apps will be native too, on the same core:
 [docs/architecture.md](docs/architecture.md) has the decision and the plan.
 
 ## Features
@@ -86,10 +85,6 @@ Every app is meant to be native to its system:
   captures, plus a welcome guide that sets up the permission, the capture
   keys, opening at login, hiding desktop icons and where uploads go.
 
-The Windows and Linux apps are younger and do less, above all in recordings:
-[apps/desktop/README.md](apps/desktop/README.md) says what they leave out and how
-to build them.
-
 ## Building
 
 Requirements for the Mac app: Xcode 26 or later (the app runs on macOS 14 or later), Rust
@@ -134,14 +129,14 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 - No update checks and no notarized builds yet: both need a release channel
   and a Developer ID certificate. `scripts/release.sh` is ready for the second.
-- The Windows app has been compiled but not yet tried on a Windows PC.
+- There is no Windows or Linux app yet.
 - A window moved to another display while it is recorded is not followed there.
 
 ## Roadmap
 
 Update checks, matching the reference further
-([docs/parity](docs/parity/roadmap.md)), and sound in recordings on Windows and
-Linux.
+([docs/parity](docs/parity/roadmap.md)), then a native Windows app and a native
+Linux app.
 
 ## Licence
 

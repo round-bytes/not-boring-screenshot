@@ -6,8 +6,6 @@
 | --- | --- | --- | --- |
 | Core unit and golden-image | `core/crates/*` | `scripts/test.sh core` | Document model, rendering, stitching, GIF, cloud clients |
 | App unit and snapshot | `apps/macos/Tests` | `scripts/test.sh app [Class]` | State, settings, layout, flows with fakes |
-| Windows and Linux app | `apps/desktop/src-tauri` | `cargo test --lib` there | Settings, names, the capture store, movies, GIFs, text |
-| By hand, Windows and Linux | [../manual-test-desktop.md](../manual-test-desktop.md) | a person or a virtual desktop | The same flows on those systems |
 | By hand | [../manual-test.md](../manual-test.md) | a person or computer control | Permissions, real screens, shortcuts, motion |
 
 ## Rules for each requirement

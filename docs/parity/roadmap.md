@@ -174,11 +174,9 @@ of another app with rings, keys and a stand-in camera, fits the highlighter to
 real text, sends a trackpad swipe to a card, drops a file on the canvas and cuts
 the strip beside the camera housing.
 
-**Windows and Linux (2026-12-30).** Built with Tauri on the same core, after the
-Mac app's windows, in [apps/desktop](../../apps/desktop/README.md). Most flows
-were run on a virtual Linux desktop, the
-[results are listed](../manual-test-desktop.md). The Windows app compiles and has an
-installer, and waits for a Windows PC.
+**Windows and Linux (2026-12-31).** Not started. Both will be native, Windows
+first: see [architecture.md](../architecture.md). The Tauri version of 2026-12-30
+was removed.
 
 **Pending.** Checking for updates (needs a place to publish) and a notarized build
 (needs an Apple Developer ID).

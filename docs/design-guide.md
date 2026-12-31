@@ -4,9 +4,8 @@ How Not Boring Screenshot looks and moves. Every value here is the one the app
 uses today; the file that holds it is named in each section. Change the value
 in that file first, then here. Sizes are in points.
 
-The Windows and Linux apps copy these values into `apps/desktop/ui/css/base.css`,
-with Inter for the system font and `apps/desktop/ui/js/icons.js` for the symbols.
-Apple's own may only be used on its systems.
+The Windows and Linux apps will use the same values with their own system's font
+and symbols. Apple's own may only be used on its systems.
 
 ## The idea
 
