@@ -1,0 +1,84 @@
+# Architecture
+
+**Every app is native to its system, on one shared Rust core.** No window, panel
+or page of any app is a web view, so no Tauri, Electron or similar.
+
+Decided 2026-12-22, confirmed 2026-12-31. A pull request that goes against this
+page should change this page first, and say why.
+
+## Why
+
+| Approach | What it costs | Outcome |
+| --- | --- | --- |
+| Rust core with web pages for the UI (Tauri) | Looks the same everywhere and native nowhere; the selection overlay may open late | Rejected |
+| Three separate native apps | The editor, the renderer and uploads written three times, drifting apart | Rejected |
+| **Native UI for each system on a shared Rust core** | The UI is written once per system | **Chosen** |
+
+A screenshot tool is judged by how fast the overlay appears and by how well it
+fits the desktop. That is worth more to us than having less UI code.
+
+A Tauri version for Windows and Linux was tried in December 2026 and dropped. It
+is in the git history at `87a55bd`, useful for looking up how a flow worked.
+
+## What goes where
+
+| Shared, in `core/` | Native, in `apps/<system>/` |
+| --- | --- |
+| The annotation document, tools, selection, undo | Capturing and recording the screen |
+| Drawing: annotations, backgrounds, blur, redaction | Windows, panels, menus, the tray or menu bar |
+| Stitching a scrolling capture | Global shortcuts and permissions |
+| GIF and WebP encoding | Clipboard, drag and drop, files |
+| Uploading to Google Drive | Text recognition, video encoding, secret storage |
+
+The test for new code: if two systems must give the same result, it belongs in
+the core. If it calls the system or decides how the app feels, it is native.
+
+The look comes from the [design guide](design-guide.md): same sizes, colours and
+motion, drawn with each system's own controls, fonts and symbols.
+
+## The apps
+
+| System | UI | Calls the core through | State |
+| --- | --- | --- | --- |
+| macOS 14+ | AppKit and SwiftUI | UniFFI (Swift) | Built |
+| Windows 10 and 11 | WinUI 3, with plain Win32 windows for the overlay (proposed) | UniFFI (C#), see below | Not started |
+| Linux | GTK 4 in Rust | Directly, as a Rust crate | Not started |
+
+### Windows
+
+Windows comes first. To settle with a small prototype before building features:
+
+- **Bindings.** The newest `uniffi-bindgen-cs` (0.12.1) is made for UniFFI 0.32
+  and the core uses 0.33. Either the core stays on 0.32 until it catches up, or
+  the app is written in Rust and needs no bindings.
+- **Overlay.** It must cover displays of different scales and appear at once.
+
+It has to be built and tried on a real Windows PC.
+
+### Linux
+
+One app and one codebase for every distribution. What differs between Linux
+systems is the desktop, not the distribution.
+
+**Packages**, each built once per processor type (x86_64 and ARM):
+
+| Package | Covers |
+| --- | --- |
+| `.deb`, built on Ubuntu 24.04 (GTK 4.14) | Ubuntu 24.04, Pop!_OS 24.04, Linux Mint 22, Debian 13, and newer |
+| Flatpak, which brings its own GTK | Fedora, Arch, openSUSE, and older systems such as Ubuntu 22.04 and Debian 12 |
+
+**Desktops**, as of December 2026:
+
+| On Wayland | Screen capture | Global shortcuts | Floating cards and pins on top |
+| --- | --- | --- | --- |
+| GNOME (Ubuntu, Debian, Fedora) | Portal | Portal, from GNOME 48 | No supported way yet |
+| KDE Plasma | Portal | Portal | Layer shell |
+| COSMIC (Pop!_OS 24.04) | Portal | None yet | Layer shell |
+
+- **Portal** means `xdg-desktop-portal`, the system's own way to let an app
+  capture. It may ask the user for permission.
+- **Where shortcuts are missing**, the user binds a key in the system's settings to
+  a command, such as `not-boring-screenshot capture-area`.
+- **Cards and pins on GNOME** are the main risk. XWayland can keep a window on top,
+  but GTK has deprecated its X11 support. Prototype this before anything else.
+- **On X11** none of these limits apply.

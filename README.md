@@ -8,6 +8,9 @@ and SwiftUI). The Windows and Linux apps use Tauri, and all three stand on one
 Rust core. The project runs no server of its own and collects no
 telemetry.
 
+Every app is meant to be native to its system:
+[docs/architecture.md](docs/architecture.md) has the decision and the plan.
+
 ## Features
 
 - **Capture** an area, a window (with or without its shadow) or the display
