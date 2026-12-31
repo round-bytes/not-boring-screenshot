@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Renders of the Trim window's bars, for a look by eye. Skipped unless
 /// NBS_SNAPSHOT_DIR is set. The movie itself cannot be drawn into a bitmap.

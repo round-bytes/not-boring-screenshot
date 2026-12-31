@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Pictures of the app's screens for the snapshot tests: drawn into a bitmap,
 /// or, with `NBS_SCREEN_PHOTOS` set, photographed on the real screen. A

@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class SelectionModelTests: XCTestCase {
     private var m = SelectionModel(screenFrame: CGRect(x: 0, y: 0, width: 1440, height: 900))

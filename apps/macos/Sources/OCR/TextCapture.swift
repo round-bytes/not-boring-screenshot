@@ -22,7 +22,7 @@ final class TextCapture {
     private let recognizer: TextRecognizing
     private let pasteboard: NSPasteboard
     private let notice: TextNoticePresenting
-    private let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "text")
+    private let log = Logger(subsystem: "com.roundbytes.openshot", category: "text")
     /// Counts the pictures given, so only the newest reaches the clipboard.
     private var newest = 0
 

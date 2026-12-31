@@ -17,7 +17,7 @@ final class KeychainSecretStore: SecretStore {
 
     /// The app's own store: its bundle identifier with ".cloud".
     static func forApp() -> KeychainSecretStore {
-        KeychainSecretStore(service: "\(Bundle.main.bundleIdentifier ?? "com.roundbytes.notboringscreenshot").cloud")
+        KeychainSecretStore(service: "\(Bundle.main.bundleIdentifier ?? "com.roundbytes.openshot").cloud")
     }
 
     /// nil when there is no such item or it cannot be read.

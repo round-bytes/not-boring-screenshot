@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Tests open thumbnails, pins, the editor and windows; none of them may
 /// appear on the screen of whoever runs the tests or take focus.

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Renders every step of the welcome guide to a PNG so its layout can be
 /// looked at without launching the app. Skipped unless `NBS_SNAPSHOT_DIR`

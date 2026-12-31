@@ -1,9 +1,9 @@
 # Starts the built app, captures the display twice and looks at what it kept.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$app = (Get-ChildItem App/bin -Recurse -Filter NotBoringScreenshot.exe | Select-Object -First 1).FullName
+$app = (Get-ChildItem App/bin -Recurse -Filter Openshot.exe | Select-Object -First 1).FullName
 $out = if ($env:CHECK_OUT) { $env:CHECK_OUT } else { [IO.Path]::GetTempPath() }
-$history = "$env:LOCALAPPDATA/Not Boring Screenshot/history"
+$history = "$env:LOCALAPPDATA/Openshot/history"
 $before = @(Get-ChildItem $history -Recurse -Filter capture.png -ErrorAction SilentlyContinue).Count
 $running = Start-Process $app -ArgumentList capture-display -PassThru
 try {

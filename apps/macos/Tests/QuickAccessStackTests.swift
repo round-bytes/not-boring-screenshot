@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 func makeCapture(id: UUID = UUID(), kind: CaptureKind = .fullscreen, pixelSize: CGSize = CGSize(width: 800, height: 400),
                  scale: CGFloat = 2, screenRect: CGRect? = nil) -> Capture {

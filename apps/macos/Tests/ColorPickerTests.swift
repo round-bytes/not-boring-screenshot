@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The full colour picker and the colours the user keeps.
 @MainActor

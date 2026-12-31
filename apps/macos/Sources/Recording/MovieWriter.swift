@@ -24,7 +24,7 @@ final class MovieWriter: @unchecked Sendable {
     /// Called once, on any thread, when nothing more can be written.
     var onFailure: ((Error) -> Void)?
 
-    private let queue = DispatchQueue(label: "com.roundbytes.notboringscreenshot.movie", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.roundbytes.openshot.movie", qos: .userInitiated)
     private let url: URL
     private let writer: AVAssetWriter
     private let pictures: AVAssetWriterInput

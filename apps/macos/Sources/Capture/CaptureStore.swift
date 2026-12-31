@@ -5,7 +5,7 @@ import Foundation
 struct CaptureStore {
     let root: URL
 
-    /// Production: Caches/com.roundbytes.notboringscreenshot/Captures.
+    /// Production: Caches/com.roundbytes.openshot/Captures.
     init(root: URL) {
         self.root = root
     }
@@ -14,7 +14,7 @@ struct CaptureStore {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return caches
-            .appendingPathComponent("com.roundbytes.notboringscreenshot", isDirectory: true)
+            .appendingPathComponent("com.roundbytes.openshot", isDirectory: true)
             .appendingPathComponent("Captures", isDirectory: true)
     }
 

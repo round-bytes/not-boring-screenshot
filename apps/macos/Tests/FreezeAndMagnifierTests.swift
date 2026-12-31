@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Snapshots the test hands out, or holds back.
 final class FakeSnapshotter: DisplaySnapshotting, @unchecked Sendable {

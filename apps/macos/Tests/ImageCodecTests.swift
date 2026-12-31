@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class ImageCodecTests: XCTestCase {
     private var folder: URL!

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The pages that say how a scrolling capture is done, and when they show.
 @MainActor

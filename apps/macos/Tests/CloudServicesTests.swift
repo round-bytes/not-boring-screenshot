@@ -1,6 +1,6 @@
 import Darwin
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A `SecretStore` kept in memory.
 final class MemorySecretStore: SecretStore, @unchecked Sendable {

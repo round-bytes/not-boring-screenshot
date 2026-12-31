@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class NotchCropTests: XCTestCase {
     /// 40 × 30 pixels: the top `black` rows black, the rest white.

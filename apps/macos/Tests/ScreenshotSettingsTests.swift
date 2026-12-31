@@ -2,7 +2,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A `width`×`height` image filled with one colour, in `space`. `clear`
 /// leaves it fully transparent except a 1-pixel opaque red dot at (0, 0).

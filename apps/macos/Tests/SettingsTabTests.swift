@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The settings window: ten tabs in a fixed order, all of them shown.
 @MainActor

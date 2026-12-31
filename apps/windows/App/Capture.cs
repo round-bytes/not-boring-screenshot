@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace NotBoringScreenshot;
+namespace Openshot;
 
 record Picture(byte[] Bgra, uint Width, uint Height, float Scale);
 

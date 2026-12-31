@@ -7,7 +7,7 @@ import ScreenCaptureKit
 /// out this app's capture chrome, so the selection overlay and thumbnails
 /// never appear in it. The app's real windows (`CaptureVisibility`) stay.
 final class SCKScreenCapturer: ScreenCapturer {
-    static let ownBundleID = Bundle.main.bundleIdentifier ?? "com.roundbytes.notboringscreenshot"
+    static let ownBundleID = Bundle.main.bundleIdentifier ?? "com.roundbytes.openshot"
     /// Read for every capture of a display.
     private let hidesDesktopIcons: @MainActor () -> Bool
 

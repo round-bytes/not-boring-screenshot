@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The editor window opens at one size whatever the capture, remembers
 /// where the user left it, and cascades a second editor.

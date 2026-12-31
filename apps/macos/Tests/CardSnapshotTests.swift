@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The quick-access card for captures of different shapes.
 @MainActor

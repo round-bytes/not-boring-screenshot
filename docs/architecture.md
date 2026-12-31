@@ -82,7 +82,7 @@ systems is the desktop, not the distribution.
 - **Portal** means `xdg-desktop-portal`, the system's own way to let an app
   capture. It may ask the user for permission.
 - **Where shortcuts are missing**, the user binds a key in the system's settings to
-  a command, such as `not-boring-screenshot capture-area`.
+  a command, such as `openshot capture-area`.
 - **Cards and pins on GNOME** are the main risk. XWayland can keep a window on top,
   but GTK has deprecated its X11 support. Try this on a real desktop before
   anything else.

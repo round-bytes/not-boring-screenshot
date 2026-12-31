@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A solid wallpaper of the display's size, or an error.
 final class FakeWallpaper: WallpaperProviding, @unchecked Sendable {

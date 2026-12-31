@@ -117,7 +117,7 @@ final class CaptureCoordinator {
     private let freezeLimit: @MainActor () async -> Void
     /// Between two pictures for the magnifier.
     private let refreshDelay: @MainActor () async -> Void
-    private let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "capture")
+    private let log = Logger(subsystem: "com.roundbytes.openshot", category: "capture")
     private var inFlight = false
     /// Hears of every finished capture, before its after-capture actions,
     /// which `CaptureDisposition` says.

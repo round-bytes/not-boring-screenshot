@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Which option pills each tool shows.
 final class ToolOptionsTests: XCTestCase {

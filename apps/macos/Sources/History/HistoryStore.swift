@@ -97,13 +97,13 @@ final class HistoryStore {
     private let retention: () -> HistoryRetention
     private let now: () -> Date
     private let files = FileManager.default
-    private let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "history")
+    private let log = Logger(subsystem: "com.roundbytes.openshot", category: "history")
     private var index: URL { root.appendingPathComponent("index.json", isDirectory: false) }
 
-    /// Production: Application Support/com.roundbytes.notboringscreenshot/History.
+    /// Production: Application Support/com.roundbytes.openshot/History.
     static var defaultRoot: URL {
         (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
-            .appendingPathComponent("com.roundbytes.notboringscreenshot", isDirectory: true)
+            .appendingPathComponent("com.roundbytes.openshot", isDirectory: true)
             .appendingPathComponent("History", isDirectory: true)
     }
 

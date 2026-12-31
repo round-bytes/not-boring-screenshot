@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// The Drive folder every upload goes into.
-pub const FOLDER_NAME: &str = "Not Boring Screenshot";
+pub const FOLDER_NAME: &str = "Openshot";
 /// Bytes sent per request; Drive wants a multiple of 256 KiB for all but the last one.
 pub const CHUNK_SIZE: u64 = 8 * 1024 * 1024;
 pub use crate::transfer::CHUNK_TIMEOUT;
@@ -630,7 +630,7 @@ mod tests {
     fn the_folder_query_names_the_folder_its_type_and_not_the_trash() {
         assert_eq!(
             folder_query(),
-            "name = 'Not Boring Screenshot' and mimeType = 'application/vnd.google-apps.folder' \
+            "name = 'Openshot' and mimeType = 'application/vnd.google-apps.folder' \
              and trashed = false"
         );
     }

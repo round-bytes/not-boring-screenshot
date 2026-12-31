@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The canvas over the stage, and crop mode's turn, flip, fill and image
 /// size controls. Built off screen.

@@ -1,7 +1,7 @@
 import AppKit
 import ImageIO
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The Background panel: its sections, what each click and drag does to
 /// the document, presets, added images, the desktop picture and the

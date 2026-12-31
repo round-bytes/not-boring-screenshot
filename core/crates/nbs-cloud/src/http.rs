@@ -12,7 +12,7 @@ pub(crate) const SHORT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Sent with every request: the app's name and this crate's version, nothing about the user or
 /// the machine. Some proxies in front of a server refuse a request that names no user agent.
-const USER_AGENT: &str = concat!("NotBoringScreenshot/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("Openshot/", env!("CARGO_PKG_VERSION"));
 
 /// A blocking client: 30 s to connect, no overall timeout because uploads are long, and no
 /// redirects (the API never redirects, and a 308 answer is meaningful to an upload).

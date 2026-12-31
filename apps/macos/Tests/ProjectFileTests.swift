@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Editable project files: what was drawn can still be changed after a save
 /// and a reopen.
@@ -52,7 +52,7 @@ final class ProjectFileTests: XCTestCase {
 
     func testAProjectOpensAsItWasSaved() throws {
         let session = try makeSession()
-        let url = folder.appendingPathComponent("shot.nbsproject")
+        let url = folder.appendingPathComponent("shot.openshotproject")
         try ProjectFile(editor: session.editor, decoded: session.decoded).write(to: url)
 
         let opened = try ProjectFile.read(url).open()
@@ -65,7 +65,7 @@ final class ProjectFileTests: XCTestCase {
     }
 
     func testAFileThatIsNoProjectOrTooNewIsRefused() throws {
-        let url = folder.appendingPathComponent("bad.nbsproject")
+        let url = folder.appendingPathComponent("bad.openshotproject")
         try Data("words".utf8).write(to: url)
         XCTAssertThrowsError(try ProjectFile.read(url))
         let session = try makeSession()
@@ -77,7 +77,7 @@ final class ProjectFileTests: XCTestCase {
 
     func testTheAppOpensAProjectAndSaveWritesBackToIt() async throws {
         let session = try makeSession()
-        let url = folder.appendingPathComponent("shot.nbsproject")
+        let url = folder.appendingPathComponent("shot.openshotproject")
         try ProjectFile(editor: session.editor, decoded: session.decoded).write(to: url)
 
         let editor = try XCTUnwrap(env.openProject(at: url))

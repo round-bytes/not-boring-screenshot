@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// How an upload's end is told: on the capture's card when a card on screen
 /// shows it, else by a notice. Never both, and nothing is kept for a card

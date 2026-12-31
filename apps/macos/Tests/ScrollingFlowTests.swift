@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import CoreMedia
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// What the user sees and presses, from the choice of the area to the
 /// picture: the real overlay and panels (never shown under tests), made-up

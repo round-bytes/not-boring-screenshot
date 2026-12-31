@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A solid 20x10 test image.
 func makeTestImage(width: Int = 20, height: Int = 10) -> CGImage {

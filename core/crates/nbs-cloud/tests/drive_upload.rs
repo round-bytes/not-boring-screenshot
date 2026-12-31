@@ -199,7 +199,7 @@ fn uploads_small_file_into_new_folder_and_shares_it() {
     assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
 
     let folder: serde_json::Value = serde_json::from_str(&s.creates()[0].body).unwrap();
-    assert_eq!(folder["name"], "Not Boring Screenshot");
+    assert_eq!(folder["name"], "Openshot");
     assert_eq!(folder["mimeType"], "application/vnd.google-apps.folder");
 
     let start = &s.server.requests(START)[0];
@@ -245,7 +245,7 @@ fn every_request_names_the_app_and_its_version_only() {
     let log = s.server.log();
     // The token refresh, the lookup, the create, the session, the chunk and the permission.
     assert_eq!(log.len(), 6, "{:?}", s.calls());
-    let expected = concat!("NotBoringScreenshot/", env!("CARGO_PKG_VERSION"));
+    let expected = concat!("Openshot/", env!("CARGO_PKG_VERSION"));
     for request in &log {
         assert_eq!(
             request.header("user-agent").as_deref(),
@@ -384,7 +384,7 @@ fn recreates_trashed_or_missing_folder() {
 }
 
 /// The lookup's query, written out by hand.
-const FOLDER_QUERY: &str = "name = 'Not Boring Screenshot' and \
+const FOLDER_QUERY: &str = "name = 'Openshot' and \
 mimeType = 'application/vnd.google-apps.folder' and trashed = false";
 
 #[test]

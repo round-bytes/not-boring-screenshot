@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A menu bar the test controls: no real status item is ever created.
 @MainActor

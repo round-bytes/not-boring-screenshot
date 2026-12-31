@@ -1,10 +1,10 @@
 using Microsoft.UI.Xaml;
-using NotBoringScreenshot.Core;
+using Openshot.Core;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
-namespace NotBoringScreenshot;
+namespace Openshot;
 
 /// The loop: a command captures, the shell decides, `Perform` does it.
 public partial class App : Application
@@ -13,7 +13,7 @@ public partial class App : Application
     /// The oldest first, as the shell places them.
     readonly List<CardWindow> cards = [];
     readonly AppShell shell = new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Not Boring Screenshot"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Openshot"),
         Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
     Shortcuts? shortcuts;
 

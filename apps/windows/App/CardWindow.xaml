@@ -1,5 +1,5 @@
 <!-- The card a capture leaves in the corner. Values from docs/design-guide.md. -->
-<Window x:Class="NotBoringScreenshot.CardWindow"
+<Window x:Class="Openshot.CardWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid x:Name="Card" Background="#2B2B2D" PointerEntered="PointerCame" PointerExited="PointerLeft">

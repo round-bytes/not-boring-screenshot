@@ -1,6 +1,6 @@
 # Reference parity
 
-The goal: Not Boring Screenshot does what the reference does, and feels as good
+The goal: Openshot does what the reference does, and feels as good
 doing it, on the stack this repo already uses (Swift with AppKit and SwiftUI,
 a Rust core).
 

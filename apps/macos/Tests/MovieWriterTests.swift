@@ -2,7 +2,7 @@ import AVFoundation
 import CoreMedia
 import ScreenCaptureKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The movie file, from made-up pictures and sound.
 final class MovieWriterTests: XCTestCase {

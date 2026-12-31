@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Holds a fake's call until `release()`, to see the tab while it waits.
 final class FakeCallHold: @unchecked Sendable {

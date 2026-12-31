@@ -72,7 +72,7 @@ enum WindowBackdrop {
 /// exactly and is titled "Wallpaper-…". When no such window is found, the
 /// display's desktop picture file is drawn the way the system draws it.
 struct SystemWallpaper: WallpaperProviding {
-    private static let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "wallpaper")
+    private static let log = Logger(subsystem: "com.roundbytes.openshot", category: "wallpaper")
 
     @MainActor func desktopImageURL(for screen: NSScreen?) -> URL? {
         guard let screen = screen ?? NSScreen.main else { return nil }

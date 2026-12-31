@@ -13,7 +13,7 @@ case "${1:-}" in
     cargo test --workspace
     ;;
   app)
-    if [[ ! -d apps/macos/NotBoringScreenshot.xcodeproj || ! -f apps/macos/Generated/nbs_ffi.swift ]]; then
+    if [[ ! -d apps/macos/Openshot.xcodeproj || ! -f apps/macos/Generated/nbs_ffi.swift ]]; then
       scripts/bootstrap.sh
     else
       # XcodeGen lists source files when it runs; regenerate so new files are
@@ -22,7 +22,7 @@ case "${1:-}" in
     fi
     only=()
     if [[ -n "${2:-}" ]]; then
-      only=(-only-testing:"NotBoringScreenshotTests/$2")
+      only=(-only-testing:"OpenshotTests/$2")
     fi
     LOG="$(mktemp)"
     trap 'rm -f "$LOG"' EXIT
@@ -30,8 +30,8 @@ case "${1:-}" in
     # A test that waits for ever fails after its allowance instead of
     # holding up the whole run.
     xcodebuild test \
-      -project apps/macos/NotBoringScreenshot.xcodeproj \
-      -scheme NotBoringScreenshot \
+      -project apps/macos/Openshot.xcodeproj \
+      -scheme Openshot \
       -destination 'platform=macOS' \
       -derivedDataPath apps/macos/.derived \
       -test-timeouts-enabled YES \

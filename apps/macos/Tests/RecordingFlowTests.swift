@@ -3,7 +3,7 @@ import AVFoundation
 import CoreMedia
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Where the controls go beside what is being recorded.
 final class ControlsPlacementTests: XCTestCase {
@@ -1220,7 +1220,7 @@ final class RecordingFlowTests: XCTestCase {
     func testTheStatusItemsLook() {
         let button = NSButton()
         StatusItemLook.menu.dress(button)
-        XCTAssertEqual(button.image?.accessibilityDescription, "Not Boring Screenshot"); XCTAssertEqual(button.title, "")
+        XCTAssertEqual(button.image?.accessibilityDescription, "Openshot"); XCTAssertEqual(button.title, "")
         XCTAssertNil(button.toolTip)
         StatusItemLook.recording(time: nil).dress(button)
         XCTAssertEqual(button.image?.accessibilityDescription, "Stop Recording"); XCTAssertEqual(button.title, "")

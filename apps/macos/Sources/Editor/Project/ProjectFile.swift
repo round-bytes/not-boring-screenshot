@@ -7,9 +7,9 @@ import UniformTypeIdentifiers
 /// on it, and the pictures added to it. Unlike a saved image it holds the
 /// original pixels, so what was blurred or blacked out can be uncovered.
 struct ProjectFile: Codable, Equatable {
-    static let fileExtension = "nbsproject"
+    static let fileExtension = "openshotproject"
     /// Declared in Info.plist (project.yml), so Finder opens it with the app.
-    static let type = UTType(exportedAs: "com.roundbytes.notboringscreenshot.project", conformingTo: .data)
+    static let type = UTType(exportedAs: "com.roundbytes.openshot.project", conformingTo: .data)
     static let currentVersion = 1
 
     var version = currentVersion

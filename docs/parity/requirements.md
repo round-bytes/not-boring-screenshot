@@ -47,7 +47,7 @@ reference behaviour is known (see [README.md](README.md)). "P" is the phase in
 | ANN-06 | Blur has a secure and a smooth variant | Docs | Have: Blur (secure) and Blur (smooth); smooth is not for secrets | 3 |
 | ANN-07 | Highlighter snaps to the height of the text under it; Command turns that off | Docs (4.7) | Have; still to check by hand on real text | 3 |
 | ANN-08 | Pick a colour from the screen; keep favourite colours | Docs | Have; the eyedropper still to check by hand | 3 |
-| ANN-09 | Save an editable project file and open it again | Docs | Have: `.nbsproject` from Save As; Open and a double-click bring it back | 3 |
+| ANN-09 | Save an editable project file and open it again | Docs | Have: `.openshotproject` from Save As; Open and a double-click bring it back | 3 |
 | ANN-10 | Add more screenshots to the canvas, also by dropping them on it | Seen, Docs | Have; a drag from Finder still to check by hand | 3 |
 | ANN-11 | Copy, paste, duplicate objects; Shift locks the move axis | Docs | Have, with Option-drag to duplicate | 3 |
 | ANN-15 | The option pills of every tool, with sample menus | Seen | Have | 3 |

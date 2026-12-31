@@ -2,7 +2,7 @@ import AVFoundation
 import CoreImage
 import SwiftUI
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The pointer followed and drawn afterwards, and what the editor writes.
 final class PointerAndOutputTests: XCTestCase {

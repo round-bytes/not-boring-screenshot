@@ -2,7 +2,7 @@ import AVFoundation
 import ImageIO
 import os
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class GIFEncoderTests: XCTestCase {
     private var folder: URL!

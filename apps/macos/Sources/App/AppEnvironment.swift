@@ -147,7 +147,7 @@ final class AppEnvironment: AppActions, PermissionPresenting, CaptureHooks, Capt
         return coordinator
     }()
 
-    private let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "app")
+    private let log = Logger(subsystem: "com.roundbytes.openshot", category: "app")
     private(set) lazy var settingsWindow = SettingsWindowController(environment: self)
     /// The welcome guide. Created at launch (in `start`), so it knows whether
     /// the permission was granted before this process began.

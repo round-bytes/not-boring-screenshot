@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Add Screenshot: the menu of the session's other captures, adding one from
 /// its session file or from a file, the refusals, and reading an image the

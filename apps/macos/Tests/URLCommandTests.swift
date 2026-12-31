@@ -1,10 +1,10 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The URL scheme's commands.
 final class URLCommandTests: XCTestCase {
     private func parse(_ text: String) -> URLCommand? {
-        URL(string: "notboringscreenshot://" + text).flatMap(URLCommand.init)
+        URL(string: "openshot://" + text).flatMap(URLCommand.init)
     }
 
     func testEveryCommandIsUnderstood() {

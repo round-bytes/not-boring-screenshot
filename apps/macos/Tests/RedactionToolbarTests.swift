@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The editor's one Redaction tool, its three styles, Filled Rectangle and
 /// the tool size keys.

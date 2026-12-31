@@ -1,6 +1,6 @@
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Scrolling Capture among the rest of the app, with made-up frames and
 /// made-up system-wide keys.

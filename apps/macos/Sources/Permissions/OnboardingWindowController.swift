@@ -61,7 +61,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         }
         ScreenPresence.show(self)
         ScreenPresence.activateApp()
-        Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "permissions")
+        Logger(subsystem: "com.roundbytes.openshot", category: "permissions")
             .notice("welcome guide shown at \(self.model.step.rawValue, privacy: .public)")
     }
 

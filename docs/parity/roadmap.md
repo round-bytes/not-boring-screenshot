@@ -65,7 +65,7 @@ that differ.
 **Phase 3.** Built: the curved arrow, seven text styles with paragraphs, Secure
 and Smooth Blur, Option-drag to duplicate, the highlighter snapping to text, a
 colour picker with My Colors, pictures dropped onto the canvas, and editable
-`.nbsproject` files. New styles have golden images. `scripts/test.sh core`: 488
+`.openshotproject` files. New styles have golden images. `scripts/test.sh core`: 488
 passed. `scripts/test.sh app` fails only the two Pin tests above. Still open:
 the manual steps 62a-62h in [manual test](../manual-test.md) (a real screen),
 and the reference's text rotation handle, which no requirement asks for.
@@ -84,7 +84,7 @@ Presenter Overlay, window recordings with clicks, keys and camera, and leaving
 notifications out. macOS gives apps no way to switch Do Not Disturb on, so
 REC-04 stays partial.
 
-**Phase 6.** Built: the `notboringscreenshot://` commands (off until switched
+**Phase 6.** Built: the `openshot://` commands (off until switched
 on in Settings › Advanced) and `scripts/release.sh`. Not built: update checks,
 which need somewhere to publish. The release script has never run, as there is
 no Developer ID here.

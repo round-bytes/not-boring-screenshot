@@ -1,7 +1,7 @@
 import AVFoundation
 import ScreenCaptureKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A film of the screen, made with the app's own recorder, for a look by eye.
 @MainActor

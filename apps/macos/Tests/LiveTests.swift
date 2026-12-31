@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import ScreenCaptureKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// What only the real screen can show. Skipped unless NBS_LIVE_DIR, where
 /// the pictures go, is set; needs the screen recording permission, and

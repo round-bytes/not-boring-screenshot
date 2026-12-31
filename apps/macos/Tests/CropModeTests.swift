@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Crop mode: its controls replace the tools in both bars, the size fields
 /// take only sensible numbers, and Esc, Return, Cancel and Crop end it

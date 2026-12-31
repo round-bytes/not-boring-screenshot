@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Builds the view off screen (no window), so nothing is shown during tests.
 @MainActor

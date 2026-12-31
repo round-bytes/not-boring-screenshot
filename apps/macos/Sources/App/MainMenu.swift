@@ -6,7 +6,7 @@ import Combine
 /// the focused editor or text field answers them.
 @MainActor
 enum MainMenu {
-    static let appName = "Not Boring Screenshot"
+    static let appName = "Openshot"
 
     /// Editor items take their key equivalents from `shortcuts` and follow
     /// every change to it.

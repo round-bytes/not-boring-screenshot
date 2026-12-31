@@ -1,4 +1,4 @@
-name: NotBoringScreenshot
+name: Openshot
 options:
   deploymentTarget:
     macOS: "14.0"
@@ -12,7 +12,7 @@ packages:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     from: 3.1.0
 targets:
-  NotBoringScreenshot:
+  Openshot:
     type: application
     platform: macOS
     configFiles:
@@ -52,21 +52,21 @@ targets:
           - $(PROJECT_DIR)/Generated/nbs_ffi.swift
     settings:
       base:
-        PRODUCT_NAME: NotBoringScreenshot
-        PRODUCT_BUNDLE_IDENTIFIER: com.roundbytes.notboringscreenshot
+        PRODUCT_NAME: Openshot
+        PRODUCT_BUNDLE_IDENTIFIER: com.roundbytes.openshot
         LIBRARY_SEARCH_PATHS: ["$(inherited)", "$(PROJECT_DIR)/Generated"]
         # A Swift symbol for every catalog key, so a wrong key does not compile.
         STRING_CATALOG_GENERATE_SYMBOLS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         INFOPLIST_FILE: Config/Info.plist
         # The hardened runtime keeps the microphone and the camera from an app without it.
-        CODE_SIGN_ENTITLEMENTS: Config/NotBoringScreenshot.entitlements
+        CODE_SIGN_ENTITLEMENTS: Config/Openshot.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Config/Info.plist
       properties:
-        CFBundleName: Not Boring Screenshot
-        CFBundleDisplayName: Not Boring Screenshot
+        CFBundleName: Openshot
+        CFBundleDisplayName: Openshot
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
@@ -74,33 +74,33 @@ targets:
         LSUIElement: true
         # The URL scheme (Sources/Automation).
         CFBundleURLTypes:
-          - CFBundleURLName: com.roundbytes.notboringscreenshot
+          - CFBundleURLName: com.roundbytes.openshot
             CFBundleTypeRole: Viewer
-            CFBundleURLSchemes: [notboringscreenshot]
+            CFBundleURLSchemes: [openshot]
         NSPrincipalClass: NSApplication
         # Under the system's questions, the first time the microphone or the camera is turned on.
         NSMicrophoneUsageDescription: "Your voice is added to the screen recordings you make with the microphone turned on."
         NSCameraUsageDescription: "Your camera is shown in the screen recordings you make with the camera turned on."
         # Editable projects (Sources/Editor/Project): Finder opens them with the app.
         CFBundleDocumentTypes:
-          - CFBundleTypeName: Not Boring Screenshot Project
+          - CFBundleTypeName: Openshot Project
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
-            LSItemContentTypes: [com.roundbytes.notboringscreenshot.project]
+            LSItemContentTypes: [com.roundbytes.openshot.project]
         UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.roundbytes.notboringscreenshot.project
-            UTTypeDescription: Not Boring Screenshot Project
+          - UTTypeIdentifier: com.roundbytes.openshot.project
+            UTTypeDescription: Openshot Project
             UTTypeConformsTo: [public.data]
             UTTypeTagSpecification:
-              public.filename-extension: [nbsproject]
-        NSHumanReadableCopyright: "Copyright © 2026 Not Boring Screenshot contributors. MIT License."
+              public.filename-extension: [openshotproject]
+        NSHumanReadableCopyright: "Copyright © 2026 Openshot contributors. MIT License."
         # Google sign-in defaults a build may supply (Config/Base.xcconfig); empty by default.
         NBSGoogleClientID: $(NBS_GOOGLE_CLIENT_ID)
         NBSGoogleClientSecret: $(NBS_GOOGLE_CLIENT_SECRET)
     scheme:
       testTargets:
-        - NotBoringScreenshotTests
-  NotBoringScreenshotTests:
+        - OpenshotTests
+  OpenshotTests:
     type: bundle.unit-test
     platform: macOS
     configFiles:
@@ -114,14 +114,14 @@ targets:
         type: folder
         buildPhase: resources
       # Read by MicrophoneTests, for the same reason.
-      - path: Config/NotBoringScreenshot.entitlements
+      - path: Config/Openshot.entitlements
         type: file
         buildPhase: resources
     dependencies:
-      - target: NotBoringScreenshot
+      - target: Openshot
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.roundbytes.notboringscreenshot.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.roundbytes.openshot.tests
         GENERATE_INFOPLIST_FILE: YES
         # Loaded before the first test: keeps the suite out of the app's preferences.
         INFOPLIST_KEY_NSPrincipalClass: PreferencesGuard

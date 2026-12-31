@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The record bar: a grid of options above a list of the two ways to record,
 /// with the real overlay and panels (never shown under tests).

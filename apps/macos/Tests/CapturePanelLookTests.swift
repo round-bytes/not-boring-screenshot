@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The measures of the panels over the screen, as docs/parity/ui-spec.md
 /// gives them.

@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// One duration and one curve for every animation, and named paces for the
 /// few that have their own.

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Renders every settings pane to a PNG so its layout can be looked at
 /// without launching the app. Skipped unless `NBS_SNAPSHOT_DIR` is set

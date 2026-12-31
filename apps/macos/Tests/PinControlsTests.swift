@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A pinned image's hover controls, its lock, and tooltips.
 @MainActor

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// On screen, the bars' changes of fill and ink fade with the app's motion;
 /// the views' own state is the final look at once, so a view drawn straight

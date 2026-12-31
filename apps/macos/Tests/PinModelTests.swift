@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class PinModelTests: XCTestCase {
     private var m = PinModel(pointSize: CGSize(width: 200, height: 100), origin: CGPoint(x: 100, y: 100))

@@ -29,7 +29,7 @@ final class FramePump: @unchecked Sendable {
     private let width: Int, height: Int
     private let colorSpace: CGColorSpace
     private let now: () -> TimeInterval
-    private let queue = DispatchQueue(label: "com.roundbytes.notboringscreenshot.stitch", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.roundbytes.openshot.stitch", qos: .userInitiated)
 
     private let lock = NSLock()
     /// Under the lock.

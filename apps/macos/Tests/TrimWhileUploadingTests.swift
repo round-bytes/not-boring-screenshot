@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A recording is not trimmed and uploaded at the same time: Done puts the
 /// trimmed movie in the recording's place, while an upload reads that file

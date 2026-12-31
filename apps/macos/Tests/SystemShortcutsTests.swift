@@ -1,7 +1,7 @@
 import Carbon
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The shortcut steps: the app takes ⇧⌘3 and ⇧⌘4 only once macOS has let
 /// go of them, and never over a shortcut the user recorded.

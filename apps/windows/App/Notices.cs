@@ -1,8 +1,8 @@
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
-using NotBoringScreenshot.Core;
+using Openshot.Core;
 
-namespace NotBoringScreenshot;
+namespace Openshot;
 
 static class Notices
 {

@@ -11,8 +11,8 @@ final class StreamSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
     private let filter: SCContentFilter
     private let configuration: SCStreamConfiguration
-    private let pictures = DispatchQueue(label: "com.roundbytes.notboringscreenshot.stream", qos: .userInteractive)
-    private let sound = DispatchQueue(label: "com.roundbytes.notboringscreenshot.stream.sound", qos: .userInteractive)
+    private let pictures = DispatchQueue(label: "com.roundbytes.openshot.stream", qos: .userInteractive)
+    private let sound = DispatchQueue(label: "com.roundbytes.openshot.stream.sound", qos: .userInteractive)
     private var stream: SCStream?
     var onPresenterOverlay: ((Bool) -> Void)?
     /// For a recorded window that is taken off its display: where its upper
@@ -106,7 +106,7 @@ struct ScreenSources: FrameSourceMaking {
     /// Read when a recording starts.
     let hidesDesktopIcons: @MainActor () -> Bool
     var displays: DisplayIdentifying = SystemDisplays()
-    private let log = Logger(subsystem: "com.roundbytes.notboringscreenshot", category: "recording")
+    private let log = Logger(subsystem: "com.roundbytes.openshot", category: "recording")
 
     func source(for target: RecordingTarget, options: RecordingOptions) async throws -> (FrameSource, MovieSize) {
         try await SCKScreenCapturer.withPermission {

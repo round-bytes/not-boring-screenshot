@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
-using NotBoringScreenshot.Core;
+using Openshot.Core;
 
-namespace NotBoringScreenshot;
+namespace Openshot;
 
 /// Global shortcuts, received by a window that is never shown.
 sealed class Shortcuts

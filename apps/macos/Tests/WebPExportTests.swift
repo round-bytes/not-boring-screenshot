@@ -2,7 +2,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// WebP files are written by the core and read here by the system's decoder.
 final class WebPExportTests: XCTestCase {

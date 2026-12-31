@@ -1,6 +1,6 @@
-using NotBoringScreenshot.Core;
+using Openshot.Core;
 
-namespace NotBoringScreenshot;
+namespace Openshot;
 
 static class Displays
 {

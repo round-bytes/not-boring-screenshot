@@ -1,4 +1,4 @@
-# Not Boring Screenshot: macOS v1 design
+# Openshot: macOS v1 design
 
 > Working notes from building the Mac app, kept as the detailed record of how each
 > feature behaves. [architecture.md](../architecture.md) wins where they differ.
@@ -79,7 +79,7 @@ core/crates/nbs-core  annotation document · editing state machine · renderer �
 | Project generation | XcodeGen (`project.yml`); the `.xcodeproj` is generated and gitignored | The core builds as a static library in a pre-build script |
 | Icon | A hand-written Icon Composer `AppIcon.icon` bundle (JSON plus SVG layers) | Added to the project directly, not inside an asset catalog |
 
-Licence: **MIT (call)**. Bundle identifier `com.roundbytes.notboringscreenshot` **(call)**. Display name "Not Boring Screenshot", the repository's name, as a working name **(call)**.
+Licence: **MIT (call)**. Bundle identifier `com.roundbytes.openshot` **(call)**. Display name "Openshot", the repository's name, as a working name **(call)**.
 
 ### Repository layout
 
@@ -195,7 +195,7 @@ Requested by the owner: minimal, bold icons and toolbar text one point larger.
 - Sign-in is OAuth 2.0 for desktop apps: a loopback redirect on `127.0.0.1` with a random port, PKCE, the system browser. Scope: `https://www.googleapis.com/auth/drive.file` only, so the app can see only files it created.
 - **Client credentials are the user's own (call).** Settings takes a Google OAuth client ID and secret, and `docs/google-drive-setup.md` walks through creating one (Desktop app type, consent screen set to "In production" so tokens do not expire weekly). A build may also bake in a default client ID from the environment at build time; none is committed. Reason: a shared client needs an owner, and Google's brand verification needs a homepage and privacy policy, which this project does not have.
 - Tokens are stored through a small secret-store interface the native side implements: Keychain on macOS **(call)**. The core never writes secrets to disk itself.
-- Upload: files go into a "Not Boring Screenshot" folder in the user's Drive, created on first use and recreated if it has been deleted. Upload is resumable, with progress reported to the UI and cancellable.
+- Upload: files go into a "Openshot" folder in the user's Drive, created on first use and recreated if it has been deleted. Upload is resumable, with progress reported to the UI and cancellable.
 - After upload the file is shared as "anyone with the link can view" (a setting, on by default) and the link `https://drive.google.com/file/d/<id>/view` is copied to the clipboard. The link opens Drive's viewer page; a direct image URL is not possible with Drive.
 - If the account forbids public sharing, the upload still succeeds, the private link is copied, and the user is told the link is private.
 - Disconnect revokes the token and removes it from the Keychain.

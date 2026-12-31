@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The canvas as the system drives it: nothing here calls `updateLayer`
 /// by hand, so a canvas the system never lays out fails.

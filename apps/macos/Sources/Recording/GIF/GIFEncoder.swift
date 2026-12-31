@@ -30,7 +30,7 @@ enum GIFEncoder {
     }
 
     /// It takes a while: not on a thread others wait for.
-    private static let queue = DispatchQueue(label: "com.roundbytes.notboringscreenshot.gif", qos: .utility)
+    private static let queue = DispatchQueue(label: "com.roundbytes.openshot.gif", qos: .utility)
 
     private static func write(_ asset: AVAsset, _ track: AVAssetTrack, to url: URL, size: CGSize, length: Double, _ options: GIFOptions,
                               step: (Double) throws -> Void) throws {

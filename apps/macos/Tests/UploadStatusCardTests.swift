@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// A card while its capture uploads, once the link is copied, and when the
 /// upload failed. Built off screen (no window), except where clicks and fades

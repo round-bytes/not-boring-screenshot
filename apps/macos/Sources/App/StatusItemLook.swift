@@ -16,7 +16,7 @@ enum StatusItemLook: Equatable {
             // The pane with its curled corner, as a template image.
             let image = NSImage(named: "MenuBarIcon")
             image?.isTemplate = true
-            image?.accessibilityDescription = "Not Boring Screenshot"
+            image?.accessibilityDescription = "Openshot"
             button.image = image
             button.title = ""
             button.toolTip = nil

@@ -1,6 +1,6 @@
 # Design guide
 
-How Not Boring Screenshot looks and moves. Every value here is the one the app
+How Openshot looks and moves. Every value here is the one the app
 uses today; the file that holds it is named in each section. Change the value
 in that file first, then here. Sizes are in points.
 
@@ -22,7 +22,7 @@ and symbols. Apple's own may only be used on its systems.
 - Menu bar icon: the same page as a one-colour template, so macOS tints it.
   Source: `design/icon/MenuBarIcon.svg`.
 - Do not recolour, stretch, tilt or add a shadow to either.
-- The name is always written "Not Boring Screenshot".
+- The name is always written "Openshot".
 
 ## Colour
 

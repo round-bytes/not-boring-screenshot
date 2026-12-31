@@ -5,9 +5,9 @@ with your Apple Development identity (see the README). Steps marked
 **[2 displays]** need a second display; steps marked **[mixed scale]** need
 one Retina and one non-Retina display. Skip those you cannot run and note it.
 
-Launch the app with `open apps/macos/.derived/Build/Products/Debug/NotBoringScreenshot.app`.
+Launch the app with `open apps/macos/.derived/Build/Products/Debug/Openshot.app`.
 Shortcut presses are logged; to watch them, run
-`log stream --predicate 'subsystem == "com.roundbytes.notboringscreenshot"'`.
+`log stream --predicate 'subsystem == "com.roundbytes.openshot"'`.
 
 ## 1. App shell
 
@@ -23,7 +23,7 @@ Shortcut presses are logged; to watch them, run
    with its shortcut if set); Hide Desktop Icons (a checkmark while it is on);
    Open…, Pin to the Screen…; Capture History…, Overlays ▸ (Restore Recently
    Closed, Close All Overlays, Hide/Show Pinned, Unlock All Pinned, Close All
-   Pinned); About Not Boring Screenshot… (opens Settings on the About tab),
+   Pinned); About Openshot… (opens Settings on the About tab),
    Welcome Guide… (section 2); Settings… (⌘,); Quit (⌘Q).
    There is no separate version line; the
    version is on the About tab. Check the icons in light and dark mode.
@@ -98,9 +98,9 @@ open by itself for someone who finished the earlier first run.
 touch System Settings or other apps.
 
 13. Quit the app and run
-    `defaults delete com.roundbytes.notboringscreenshot` (the app's own
+    `defaults delete com.roundbytes.openshot` (the app's own
     domain only). Optional, for the full permission path: also
-    `tccutil reset ScreenCapture com.roundbytes.notboringscreenshot`.
+    `tccutil reset ScreenCapture com.roundbytes.openshot`.
 14. Launch: the guide opens at Welcome by itself.
 15. With the permission reset: on Allow Screen Recording, Continue is
     disabled and the dot is orange. Grant… shows the macOS prompt; Grant…
@@ -165,7 +165,7 @@ touch System Settings or other apps.
    change a display's resolution) while the overlay is up: the overlay closes
    without capturing.
 10. **Capture Previous Area:** before any area capture (fresh defaults:
-    `defaults delete com.roundbytes.notboringscreenshot previousArea`), the
+    `defaults delete com.roundbytes.openshot previousArea`), the
     menu item is disabled. Capture an area, then choose Capture Previous Area:
     the same area is captured again at once, with no overlay. Assign it a
     shortcut in Settings › Shortcuts and use that. **[2 displays]** Capture an
@@ -753,7 +753,7 @@ and dark appearance.
 62f. Drag a PNG from Finder, and an image from a browser, onto the canvas:
      it lands where dropped, and hanging over an edge grows the canvas that
      way. A text file is not accepted. Undo removes it.
-62g. Save As: choose Format › Editable Project: the name ends .nbsproject and
+62g. Save As: choose Format › Editable Project: the name ends .openshotproject and
      the note about the original screenshot shows. Save. Change something and
      press ⌘S: the project is written again, no image.
 62h. Quit. Double-click the project in Finder: the app opens it with every
@@ -791,7 +791,7 @@ and dark appearance.
 
 ## 9. Housekeeping
 
-1. Capture files live in `~/Library/Caches/com.roundbytes.notboringscreenshot/Captures`.
+1. Capture files live in `~/Library/Caches/com.roundbytes.openshot/Captures`.
    Files there older than 24 hours are removed at the next launch. Drag-out
    copies live in its `Drag` subfolder: a dropped copy is removed about a
    minute after the drop, a cancelled drag's copy at once.
@@ -1209,7 +1209,7 @@ Capture Window has none of its own until you record one.
 7. Settings › Advanced › Keep history: drag the knob across to Never without
    letting go and back again: nothing is deleted. Let go on Never: the
    strip says the history is off and offers Open Settings, and
-   `~/Library/Application Support/com.roundbytes.notboringscreenshot/History`
+   `~/Library/Application Support/com.roundbytes.openshot/History`
    holds no pictures. Back to 1 week: new captures are kept again.
 8. "…" › Clear History… asks first. Cancel keeps everything; Clear History
    empties the strip and the folder, and files saved elsewhere are still
@@ -1537,7 +1537,7 @@ movie, unlike the controls and the dimming.
    heard.
 4. “Do Not Disturb” while recording, without the two shortcuts: a notice says
    how to make them, and a notification is on the screen and not in the movie.
-   With them (“Not Boring Focus On” and “Not Boring Focus Off”, each one Set
+   With them (“Openshot Focus On” and “Openshot Focus Off”, each one Set
    Focus action): Do Not Disturb is on in Control Center while it records and
    off after Stop or Discard.
 5. With a camera that offers Presenter Overlay, turn it on from the menu bar
@@ -1776,7 +1776,7 @@ asks nothing.
 3. Upload a screenshot from a thumbnail and one from the editor, a video
    and a finished GIF from their thumbnails (the upload button, ⌘U or the
    menu): each ends in "Link copied", and the link opens the capture in a
-   private browser window. A "Not Boring Screenshot" folder in your Drive
+   private browser window. A "Openshot" folder in your Drive
    holds them.
 4. Turn "Anyone with the link can view" off and upload: "Link copied
    (private)", and the link asks a private window to sign in.
@@ -1801,7 +1801,7 @@ asks nothing.
    time applies.
 8. Turn Wi-Fi off and upload: "No connection. Try again." Turn it on and
    try again: it goes up.
-9. Delete the "Not Boring Screenshot" folder in Drive (and empty the trash),
+9. Delete the "Openshot" folder in Drive (and empty the trash),
    then upload: a new folder is made and the upload goes into it.
 10. Change the client ID under Advanced while connected and Save: the tab is
     disconnected first, then shows Connect for the new client.
@@ -1829,7 +1829,7 @@ asks nothing.
 ## 15. Commands by link
 
 1. With Settings › Advanced › Allow control through URL links off,
-   `open "notboringscreenshot://capture-area"` shows a notice and captures
+   `open "openshot://capture-area"` shows a notice and captures
    nothing.
 2. On: `capture-area`, `capture-fullscreen`, `all-in-one`, `record-screen`,
    `open-history` and `open-settings?tab=advanced` do as named.

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Captures kept on disk. Everything here is in a temporary folder.
 @MainActor

@@ -1,5 +1,5 @@
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 final class AppSettingsTests: XCTestCase {
     private var suiteName: String!

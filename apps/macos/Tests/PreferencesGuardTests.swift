@@ -1,6 +1,6 @@
 import KeyboardShortcuts
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The tests run inside the app, so `UserDefaults.standard` is the app's
 /// own preferences: a person's shortcuts and settings.

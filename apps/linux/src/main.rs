@@ -15,14 +15,14 @@ fn main() -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
     // Before GTK starts a thread, see Shell::open.
-    let data = glib::user_data_dir().join("not-boring-screenshot");
+    let data = glib::user_data_dir().join("openshot");
     let pictures = glib::user_special_dir(glib::UserDirectory::Pictures).unwrap_or_else(glib::home_dir);
     let shell = Shell::open(&data, &pictures);
     // XWayland can keep a card on top on every desktop; Wayland alone cannot.
     gdk::set_allowed_backends("x11,*");
 
     let gtk_app = gtk::Application::builder()
-        .application_id("com.roundbytes.NotBoringScreenshot")
+        .application_id("com.roundbytes.Openshot")
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
     let app = app::App::new(&gtk_app, shell);

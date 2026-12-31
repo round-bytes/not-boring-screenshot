@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 cargo clippy --locked --all-targets -- -D warnings
 cargo build --locked
-APP="${CARGO_TARGET_DIR:-target}/debug/not-boring-screenshot"
+APP="${CARGO_TARGET_DIR:-target}/debug/openshot"
 HOME="$(mktemp -d)"; export HOME XDG_DATA_HOME="$HOME/data" DISPLAY=:77 GSK_RENDERER=cairo
 OUT="${CHECK_OUT:-$HOME}"; mkdir -p "$OUT"
 unset WAYLAND_DISPLAY
@@ -21,7 +21,7 @@ export "$(dbus-daemon --session --fork --print-address | sed 's/^/DBUS_SESSION_B
 "$APP" capture-display; sleep 2
 "$APP" capture-display; sleep 2
 import -window root "$OUT/desktop.png"
-shots=("$XDG_DATA_HOME"/not-boring-screenshot/history/*/capture.png)
+shots=("$XDG_DATA_HOME"/openshot/history/*/capture.png)
 [[ ${#shots[@]} == 2 ]] || { echo "expected 2 captures, found ${#shots[@]}"; exit 1; }
 [[ "$(convert "${shots[1]}" -unique-colors -format %w info:)" == 2 ]] || { echo "something of ours is in the second capture"; exit 1; }
 # Cards are 210 x 150, 40 in from the left, 100 up from the foot and 10 apart.

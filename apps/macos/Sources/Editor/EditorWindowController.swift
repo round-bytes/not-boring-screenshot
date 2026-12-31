@@ -56,7 +56,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Editor
     /// Where Copy Object puts an annotation and Paste reads one.
     var pasteboard: NSPasteboard = .general
     /// The private pasteboard type of one copied annotation.
-    static let annotationType = NSPasteboard.PasteboardType("com.roundbytes.notboringscreenshot.annotation")
+    static let annotationType = NSPasteboard.PasteboardType("com.roundbytes.openshot.annotation")
     /// Finds the text for the highlighter; tests replace it.
     var textLineFinder: TextLineFinding = VisionTextLineFinder()
     private(set) var textLineSearch: Task<Void, Never>?

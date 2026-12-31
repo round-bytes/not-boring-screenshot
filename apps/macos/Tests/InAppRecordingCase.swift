@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The app with everything around it made up: what it records, where it
 /// saves, its history and the making of GIFs.

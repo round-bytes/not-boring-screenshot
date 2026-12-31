@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// Settings › Recording: what it stores, and turning on what macOS has to
 /// allow.

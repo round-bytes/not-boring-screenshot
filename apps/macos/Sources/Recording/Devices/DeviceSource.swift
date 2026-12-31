@@ -25,7 +25,7 @@ class DeviceSource: NSObject, @unchecked Sendable {
     /// gave up.
     init(_ media: AVMediaType, deviceID: String?, onLost: @escaping () -> Void) {
         (self.media, self.deviceID, self.onLost) = (media, deviceID, onLost)
-        control = DispatchQueue(label: "com.roundbytes.notboringscreenshot.device.\(media.rawValue)", qos: .userInitiated)
+        control = DispatchQueue(label: "com.roundbytes.openshot.device.\(media.rawValue)", qos: .userInitiated)
     }
 
     /// Used when no device was chosen, or the chosen one is not connected.

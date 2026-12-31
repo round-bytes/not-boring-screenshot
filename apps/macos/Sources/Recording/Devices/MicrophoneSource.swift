@@ -17,7 +17,7 @@ struct SystemMicrophones: MicrophoneProviding {
 /// One microphone, from being listened to until it stops.
 final class MicrophoneSource: DeviceSource, MicrophoneListening, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let onAudio: (CMSampleBuffer) -> Void
-    private let samples = DispatchQueue(label: "com.roundbytes.notboringscreenshot.microphone.samples", qos: .userInteractive)
+    private let samples = DispatchQueue(label: "com.roundbytes.openshot.microphone.samples", qos: .userInteractive)
 
     init(deviceID: String?, onAudio: @escaping (CMSampleBuffer) -> Void, onLost: @escaping () -> Void) {
         self.onAudio = onAudio

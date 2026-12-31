@@ -29,7 +29,7 @@ the one that means the same.
    sign in. On a first visit, accept the terms.
 2. Open the menu (☰) and choose **IAM & Admin › Create a Project**. The
    project picker at the top of the page offers a new project too.
-3. Give it a name, such as "Not Boring Screenshot", leave the rest as it is, and press
+3. Give it a name, such as "Openshot", leave the rest as it is, and press
    **Create**.
 4. When it is made, check that the picker at the top shows it: every step
    below happens in this project.
@@ -46,7 +46,7 @@ account. Its settings are under **Google Auth platform**.
 
 1. Menu › **Google Auth platform › Branding**. If it says that it is not
    configured yet, press **Get Started**.
-2. **App information**: "Not Boring Screenshot" as the app name, and a user
+2. **App information**: "Openshot" as the app name, and a user
    support email. People who sign in can see that address. Next.
 3. **Audience**: choose **External**. Next.
 4. **Contact information**: an address where Google can reach you. Next.
@@ -83,7 +83,7 @@ page first: fill in what it marks there and come back.
 
 1. Google Auth platform › **Clients › Create Client**.
 2. **Application type**: **Desktop app**. Name it as you like, for example
-   "Not Boring Screenshot", and press **Create**.
+   "Openshot", and press **Create**.
 3. Google shows the client ID and the client secret. Copy both now, or
    download the file it offers: once that window is closed, Google does not
    show the secret again. If it is lost, make a new client.
@@ -106,7 +106,7 @@ page first: fill in what it marks there and come back.
 Open Settings › Cloud, choose Google Drive and press **Sign in with
 Google**. Your browser opens Google's sign-in: choose an account and allow
 access. The tab then says "Connected as" and the address, and uploads go to a
-"Not Boring Screenshot" folder in that Drive. "Anyone with the link can view"
+"Openshot" folder in that Drive. "Anyone with the link can view"
 decides whether a new upload's link opens for anybody who has it or only for
 its owner.
 

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// The recording choices added for parity: looks of clicks and keys, camera
 /// shapes, notifications left out, and the microphone meter.

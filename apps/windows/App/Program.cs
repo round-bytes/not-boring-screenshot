@@ -1,9 +1,9 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
-using NotBoringScreenshot.Core;
+using Openshot.Core;
 
-namespace NotBoringScreenshot;
+namespace Openshot;
 
 /// One copy of the app runs. A second start hands its words to it and ends.
 public static class Program

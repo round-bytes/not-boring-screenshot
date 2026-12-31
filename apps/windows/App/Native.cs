@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace NotBoringScreenshot;
+namespace Openshot;
 
 /// Every call to Windows itself. No other file imports a DLL.
 static partial class Native

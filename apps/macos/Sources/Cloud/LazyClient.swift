@@ -7,7 +7,7 @@ import Foundation
 /// thread. Calls that can take long run elsewhere, through `BlockingCall`.
 final class LazyClient<Configuration, Client: AnyObject>: @unchecked Sendable {
     /// What every service queue's label starts with.
-    static var labelPrefix: String { "com.roundbytes.notboringscreenshot.cloud." }
+    static var labelPrefix: String { "com.roundbytes.openshot.cloud." }
 
     private enum State {
         case unbuilt(Configuration)

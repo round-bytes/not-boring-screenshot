@@ -1,6 +1,6 @@
 import AVFoundation
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 @MainActor
 private final class FakeTrimHost: TrimHost {

@@ -1,4 +1,4 @@
-# Not Boring Screenshot
+# Openshot
 
 An open-source screenshot app for macOS, with Windows and Linux planned: capture
 or record an area, a window or a display, then copy, save, drag out, annotate, pin or upload it. A capture
@@ -79,7 +79,7 @@ apps are native too, on the same core, and have only just begun:
   move, nudge, resize, fade, drag out into another app, or lock in place
   click-through.
 - **Commands by link**: once allowed in Settings › Advanced, scripts and
-  launchers can start captures with `notboringscreenshot://capture-area` and
+  launchers can start captures with `openshot://capture-area` and
   the like.
 - **Settings** for the save folder, after-capture actions, thumbnail side and
   auto-close, shortcuts, window shadow and the pointer in fullscreen

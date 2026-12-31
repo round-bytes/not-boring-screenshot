@@ -1,7 +1,7 @@
 import CoreMedia
 import ScreenCaptureKit
 import XCTest
-@testable import NotBoringScreenshot
+@testable import Openshot
 
 /// From the chosen area to the stitched picture, on made-up frames.
 @MainActor
