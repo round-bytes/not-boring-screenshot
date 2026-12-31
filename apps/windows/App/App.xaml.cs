@@ -104,7 +104,7 @@ public partial class App : Application
 
     void PlaceCards()
     {
-        var (work, scale) = Displays.Main();
+        var (work, scale) = Displays.Primary();
         var frames = shell.Cards(work, (uint)cards.Count);
         foreach (var (card, frame) in cards.Zip(frames)) card.Place(frame, scale);
     }

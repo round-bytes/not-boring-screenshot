@@ -13,7 +13,7 @@ static class Displays
     }
 
     /// The main display without its taskbar, in points.
-    public static (Frame Work, double Scale) Main()
+    public static (Frame Work, double Scale) Primary()
     {
         const uint primary = 1;
         var (info, scale) = Read(Native.MonitorFromPoint(default, primary));
