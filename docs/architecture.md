@@ -82,3 +82,9 @@ systems is the desktop, not the distribution.
 - **Cards and pins on GNOME** are the main risk. XWayland can keep a window on top,
   but GTK has deprecated its X11 support. Prototype this before anything else.
 - **On X11** none of these limits apply.
+
+## Details
+
+How each feature behaves on the Mac, which is what the other apps follow:
+[the v1 design](specs/2026-12-22-macos-v1-design.md) and
+[settings, shortcuts and windows](specs/2026-12-22-reference-parity.md).
