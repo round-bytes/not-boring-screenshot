@@ -15,6 +15,7 @@ final class LocalizationTests: XCTestCase {
         "Icon.swift": ["Aa"],  // letter shapes on the rounded text style icon
         "KeychainSecretStore.swift": [#"keychain status \()"#],
         "MenuSample.swift": ["Aa"],  // letter shapes that show a size
+        "DriveFolder.swift": ["Openshot"],
         "MainMenu.swift": ["Openshot"],
         // File names do not change with the language.
         "NameTemplate.swift": [

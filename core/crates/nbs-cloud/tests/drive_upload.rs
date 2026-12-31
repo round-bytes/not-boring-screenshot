@@ -51,6 +51,11 @@ impl UploadProgress for Progress {
     }
 }
 
+/// How the usual folder is stored.
+fn folder(id: &str) -> String {
+    format!("{id}\nOpenshot")
+}
+
 /// Bytes that differ from place to place, so a misplaced chunk is noticed.
 fn pattern(len: usize) -> Vec<u8> {
     (0..len).map(|i| (i % 251) as u8).collect()
@@ -103,6 +108,7 @@ impl Setup {
             name: "shot.png".into(),
             mime_type: mime.into(),
             make_public,
+            folder: String::new(),
         }
     }
 
@@ -196,7 +202,7 @@ fn uploads_small_file_into_new_folder_and_shares_it() {
             format!("POST {PERMISSIONS}"),
         ]
     );
-    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some(folder("D1")));
 
     let folder: serde_json::Value = serde_json::from_str(&s.creates()[0].body).unwrap();
     assert_eq!(folder["name"], "Openshot");
@@ -352,7 +358,7 @@ fn the_mime_type_of_a_recording_is_passed_through() {
 #[test]
 fn reuses_stored_folder() {
     let s = Setup::new();
-    s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+    s.store.set(KEY_FOLDER_ID.into(), folder("D9")).unwrap();
     s.server
         .reply("/drive/v3/files/D9", 200, r#"{"id":"D9","trashed":false}"#);
     let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
@@ -367,16 +373,43 @@ fn reuses_stored_folder() {
 }
 
 #[test]
+fn a_folder_of_ones_own_is_made_once_and_the_usual_one_left_alone() {
+    let s = Setup::new();
+    // As an earlier version stored it, without the name.
+    for stored in [folder("D9"), "D9".into()] {
+        s.store.set(KEY_FOLDER_ID.into(), stored).unwrap();
+        s.server
+            .reply("/drive/v3/files/D1", 200, r#"{"id":"D1","trashed":false}"#);
+        let mut request = s.request(&pattern(1000), "image/png", false);
+        request.folder = " Ana's clips ".into();
+        for _ in 0..2 {
+            let (result, _) = s.upload(request.clone());
+            assert!(result.is_ok(), "{result:?}");
+        }
+        assert!(s.server.requests("/drive/v3/files/D9").is_empty());
+        assert_eq!(
+            s.store.get(KEY_FOLDER_ID.into()),
+            Some("D1\nAna's clips".into())
+        );
+    }
+    let q = parse_pairs(&s.lookups()[0].query).remove(0).1;
+    assert!(q.starts_with("name = 'Ana\\'s clips' and "), "{q}");
+    assert_eq!(s.creates().len(), 2);
+    let made: serde_json::Value = serde_json::from_str(&s.creates()[0].body).unwrap();
+    assert_eq!(made["name"], "Ana's clips");
+}
+
+#[test]
 fn recreates_trashed_or_missing_folder() {
     for (status, body) in [(404, "{}"), (200, r#"{"id":"D9","trashed":true}"#)] {
         let s = Setup::new();
-        s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+        s.store.set(KEY_FOLDER_ID.into(), folder("D9")).unwrap();
         s.server.reply("/drive/v3/files/D9", status, body);
         let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
         assert!(result.is_ok(), "{status}: {result:?}");
         assert_eq!(s.lookups().len(), 1);
         assert_eq!(s.creates().len(), 1);
-        assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
+        assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some(folder("D1")));
         let metadata: serde_json::Value =
             serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
         assert_eq!(metadata["parents"], serde_json::json!(["D1"]));
@@ -426,7 +459,7 @@ fn an_existing_folder_is_found_reused_and_stored_without_a_create() {
         ]
     );
     assert!(s.creates().is_empty());
-    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D7".into()));
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some(folder("D7")));
     let metadata: serde_json::Value =
         serde_json::from_str(&s.server.requests(START)[0].body).unwrap();
     assert_eq!(metadata["parents"], serde_json::json!(["D7"]));
@@ -441,13 +474,13 @@ fn with_no_folder_found_one_is_created() {
         s.calls()[..2],
         [format!("GET {FILES}"), format!("POST {FILES}")]
     );
-    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some(folder("D1")));
 }
 
 #[test]
 fn a_stored_folder_that_is_gone_is_looked_up_and_the_found_one_reused() {
     let s = Setup::new();
-    s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+    s.store.set(KEY_FOLDER_ID.into(), folder("D9")).unwrap();
     s.server.reply("/drive/v3/files/D9", 404, "{}");
     route_files(
         &s.server,
@@ -465,13 +498,13 @@ fn a_stored_folder_that_is_gone_is_looked_up_and_the_found_one_reused() {
             format!("PUT {SESSION}"),
         ]
     );
-    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D7".into()));
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some(folder("D7")));
 }
 
 #[test]
 fn a_trashed_stored_folder_is_looked_up_then_a_folder_is_created() {
     let s = Setup::new();
-    s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+    s.store.set(KEY_FOLDER_ID.into(), folder("D9")).unwrap();
     s.server
         .reply("/drive/v3/files/D9", 200, r#"{"id":"D9","trashed":true}"#);
     let (result, _) = s.upload(s.request(&pattern(1000), "image/png", false));
@@ -487,7 +520,7 @@ fn a_trashed_stored_folder_is_looked_up_then_a_folder_is_created() {
     // The lookup leaves trashed folders out, so the trashed one is never found again.
     let q = parse_pairs(&s.lookups()[0].query).remove(0).1;
     assert!(q.ends_with(" and trashed = false"), "{q}");
-    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some("D1".into()));
+    assert_eq!(s.store.get(KEY_FOLDER_ID.into()), Some(folder("D1")));
 }
 
 #[test]
@@ -546,7 +579,7 @@ fn a_cancel_during_a_folder_request_stops_before_the_next_one() {
     // Raised while the stored folder is checked: no lookup follows.
     let s = Setup::new();
     let cancel = CancelToken::new();
-    s.store.set(KEY_FOLDER_ID.into(), "D9".into()).unwrap();
+    s.store.set(KEY_FOLDER_ID.into(), folder("D9")).unwrap();
     let raise = cancel.clone();
     s.server.route("/drive/v3/files/D9", move |_| {
         raise.cancel();
@@ -985,7 +1018,7 @@ fn a_sign_in_for_another_client_or_in_the_old_form_uploads_nothing() {
         s.store
             .set(KEY_REFRESH_TOKEN.into(), value.clone())
             .unwrap();
-        s.store.set(KEY_FOLDER_ID.into(), "D1".into()).unwrap();
+        s.store.set(KEY_FOLDER_ID.into(), folder("D1")).unwrap();
         let (result, _) = s.upload(s.request(&pattern(1000), "image/png", true));
         assert_eq!(result, Err(CloudError::NotConnected), "{value}");
         assert!(s.server.log().is_empty(), "{value}");

@@ -88,6 +88,25 @@ systems is the desktop, not the distribution.
   anything else.
 - **On X11** none of these limits apply.
 
+## Two versions of the Windows and Linux apps
+
+Two people made them native on the same day. Both versions are kept, and each has
+its own folder, until the team chooses one or joins them.
+
+| | Foundation | Full apps |
+| --- | --- | --- |
+| Folders | `apps/windows`, `apps/linux` | `apps/desktop/windows`, `apps/desktop/linux`, `apps/desktop/shared` |
+| Windows is made with | WinUI 3 in C#, with a bridge to the core | Win32 and Direct2D in Rust |
+| Linux is made with | GTK 4.14 | GTK 4.8 and libadwaita |
+| Shared decisions | `core/crates/nbs-shell` | `apps/desktop/shared` |
+| Does | Captures the display, card, copy, save | Nearly all the Mac app does |
+| Tried | By CI on Windows Server and Ubuntu | By hand on a virtual Linux desktop, and in Wine |
+| Missing | Everything after the first feature | CI, a try on a real Windows PC |
+| More | [native-apps.md](native-apps.md) | [native-desktop.md](native-desktop.md) |
+
+`names.rs`, `settings.rs`, `shot.rs` and `store.rs` are in both `nbs-shell` and
+`apps/desktop/shared`. They come from the same files, so join them first.
+
 ## Details
 
 How each feature behaves on the Mac, which is what the other apps follow:

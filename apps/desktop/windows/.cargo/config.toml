@@ -1,0 +1,4 @@
+# The video encoder is C++, and a PC has no libstdc++-6.dll. So it is not linked
+# here; build.rs puts the library into the app.
+[env]
+CXXSTDLIB_x86_64-pc-windows-gnu = ""

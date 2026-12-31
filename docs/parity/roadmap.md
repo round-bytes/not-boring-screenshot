@@ -174,10 +174,16 @@ of another app with rings, keys and a stand-in camera, fits the highlighter to
 real text, sends a trackpad swipe to a card, drops a file on the canvas and cuts
 the strip beside the camera housing.
 
-**Windows and Linux (2026-12-31).** Both are native and have a foundation:
-one feature from end to end. What comes next is in
-[native-apps.md](../native-apps.md). The Tauri version of 2026-12-30
-was removed.
+**Windows and Linux (2026-12-31).** Both are native, and the Tauri version of
+2026-12-30 was removed. There are two versions of each for now, see
+[architecture.md](../architecture.md#two-versions-of-the-windows-and-linux-apps):
+
+- A foundation on `nbs-shell`, with one feature from end to end and checks in CI.
+  What comes next is in [native-apps.md](../native-apps.md).
+- The [full apps](../native-desktop.md) in `apps/desktop`, after the Mac app's
+  windows. Most flows were run on a virtual Linux desktop, the Windows app there in
+  Wine; the [results are listed](../manual-test-desktop.md). The Windows app still
+  has to be tried on a Windows PC.
 
 **Pending.** Checking for updates (needs a place to publish) and a notarized build
 (needs an Apple Developer ID).

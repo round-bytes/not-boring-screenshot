@@ -233,7 +233,6 @@ extension Icon {
             case .done: "checkmark"
             case .zoom: "plus.magnifyingglass"
             case .help: "questionmark"
-            case .googleDrive: "cloud"
             case .cloudTab: "cloud.fill"
             case .failure: "exclamationmark.triangle.fill"
             case .undo: "arrow.uturn.backward"
@@ -310,6 +309,7 @@ extension Icon {
         }
         if let symbol = role.struckSymbol { return image(symbol, label, for: place).map { struck($0, label, line: drawnSide(for: place) / 14) } }
         switch role {
+        case .googleDrive: return googleDrive(label, side: points(at: place) * 1.25)
         case .secureBlur: return lockedDrop(label, points: points(at: place), weight: place.weight)
         case .upload: return upload("cloud", label, points: points(at: place), weight: place.weight)
         // Filled and small: a point under the outlined ones beside them.
@@ -437,6 +437,16 @@ extension Icon {
         struck.isTemplate = true
         struck.accessibilityDescription = label
         return struck
+    }
+
+    /// Google's own logo in its own colours, which its rules ask to leave as
+    /// it is.
+    private static func googleDrive(_ label: String, side: CGFloat) -> NSImage? {
+        guard let logo = NSImage(named: "GoogleDrive")?.copy() as? NSImage else { return nil }
+        logo.size = NSSize(width: side, height: side)
+        logo.isTemplate = false
+        logo.accessibilityDescription = label
+        return logo
     }
 
     /// The upload glyph: the system's plain cloud, outlined or filled, with an

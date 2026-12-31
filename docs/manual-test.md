@@ -1610,6 +1610,9 @@ Look at these first, they are the ones only a real screen can show:
    Over a playing
    video, or an empty stretch, it says that it cannot line things up, and what
    it has is kept.
+   With a small window that floats over the page (a video call, a notice): it is
+   not in the picture, on the way down and on the way back up. The picture so far
+   shows from the start and keeps up with the page.
 8. A wide table or a timeline, scrolled sideways: the picture so far is under
    or over the area, and the result is one wide picture. In a page that is
    wide as well as long, the first movement decides which way it grows.
@@ -1758,8 +1761,8 @@ asks nothing.
 2. Sign in with Google: the browser opens Google's sign-in and the tab says "Waiting for
    the browser…" with Cancel. Cancel: it goes back to Sign in with
    Google with no message. Press it again and allow access: Settings comes back in front of
-   the browser, with "Connected as" and your e-mail and "Anyone with the
-   link can view". Close Settings while the browser waits, then allow
+   the browser, with "Anyone with the link can view" and Disconnect under the
+   Google Drive logo, and no e-mail address. Close Settings while the browser waits, then allow
    access: Settings does not open again.
    Choose another tab while the browser waits, then allow access: Settings
    comes back on the Cloud tab, showing how the sign-in ended. Connect and
@@ -1776,8 +1779,12 @@ asks nothing.
 3. Upload a screenshot from a thumbnail and one from the editor, a video
    and a finished GIF from their thumbnails (the upload button, ⌘U or the
    menu): each ends in "Link copied", and the link opens the capture in a
-   private browser window. A "Openshot" folder in your Drive
+   private browser window. An "Openshot" folder in your Drive
    holds them.
+   In Settings › Cloud, choose Drive folder › New Folder…, name it and upload a
+   screenshot and a video: Drive shows that folder with both in it. Choose
+   Openshot again: the next upload goes there. New Folder… and Cancel changes
+   nothing.
 4. Turn "Anyone with the link can view" off and upload: "Link copied
    (private)", and the link asks a private window to sign in.
 5. Start an upload of a large screenshot (a full-screen capture of a big

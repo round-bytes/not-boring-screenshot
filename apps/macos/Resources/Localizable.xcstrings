@@ -1112,7 +1112,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uploads go to a “Openshot” folder in your own Google Drive. The app can only see files it put there."
+            "value" : "Uploads go to a folder in your own Google Drive: “Openshot”, or one you name. The app can only see files it put there."
           }
         }
       }
@@ -10353,6 +10353,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wallpaper"
+          }
+        }
+      }
+    },
+    "settings.uploadFolder" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drive folder:"
+          }
+        }
+      }
+    },
+    "settings.uploadFolderName" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder name"
+          }
+        }
+      }
+    },
+    "settings.uploadFolderNew" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Folder…"
+          }
+        }
+      }
+    },
+    "settings.uploadFolderNote" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots and videos you upload go here. A new folder appears in your Google Drive with the first upload."
+          }
+        }
+      }
+    },
+    "settings.uploadFolderPrompt" : {
+      "comment" : "Used in CloudPane.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What should the new Google Drive folder be called?"
           }
         }
       }

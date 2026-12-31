@@ -127,6 +127,9 @@ final class NoticeOutcomesTests: XCTestCase {
     }
 
     func testSavingFromTheEditorAndAPinIsTold() throws {
+        let asked = FakeSavePanel()
+        asked.url = tmp.appendingPathComponent("Pinned.png")
+        env.savePanel = asked
         let c = try capture()
         XCTAssertNotNil(env.editorSave(c, askingWhere: false))
         XCTAssertEqual(title, "Saved")

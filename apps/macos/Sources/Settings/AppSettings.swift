@@ -40,6 +40,10 @@ final class AppSettings: ObservableObject {
     /// The link is on the clipboard before the file is sent.
     @Published var copyLinkWhenUploadStarts: Bool { didSet { defaults.set(copyLinkWhenUploadStarts, forKey: Key.copyLinkWhenUploadStarts) } }
     @Published var showRecentUploads: Bool { didSet { defaults.set(showRecentUploads, forKey: Key.showRecentUploads) } }
+    /// The Google Drive folder uploads go into.
+    @Published private(set) var driveFolder: String { didSet { defaults.set(driveFolder, forKey: Key.driveFolder) } }
+    /// The ones the user made up, newest first.
+    @Published private(set) var ownDriveFolders: [String] { didSet { defaults.set(ownDriveFolders, forKey: Key.ownDriveFolders) } }
     /// Newest first.
     @Published var recentUploads: [RecentUpload] { didSet { defaults.set(try? JSONEncoder().encode(recentUploads), forKey: Key.recentUploads) } }
     /// A "Capture Area & …" shortcut does only what it says, without what
@@ -321,6 +325,8 @@ final class AppSettings: ObservableObject {
         uploadQuality = defaults.value(forKey: Key.uploadQuality, default: UploadQuality.original)
         copyLinkWhenUploadStarts = defaults.bool(forKey: Key.copyLinkWhenUploadStarts, default: false)
         showRecentUploads = defaults.bool(forKey: Key.showRecentUploads, default: true)
+        driveFolder = DriveFolder.cleaned(defaults.string(forKey: Key.driveFolder) ?? "") ?? DriveFolder.usual
+        ownDriveFolders = defaults.stringArray(forKey: Key.ownDriveFolders) ?? []
         recentUploads = defaults.data(forKey: Key.recentUploads).flatMap { try? JSONDecoder().decode([RecentUpload].self, from: $0) } ?? []
         ignoreAfterCaptureInActionShortcuts = defaults.bool(forKey: Key.ignoreAfterCaptureInActionShortcuts, default: true)
         enteredGoogleClientID = defaults.string(forKey: Key.googleClientID) ?? ""
@@ -484,6 +490,12 @@ final class AppSettings: ObservableObject {
     }
 
     /// The Info.plist key of the Google client ID a build supplies.
+    /// See `useDriveFolder`.
+    func setDriveFolder(_ name: String, own: [String]? = nil) {
+        if let own { ownDriveFolders = own }
+        driveFolder = name
+    }
+
     static let bundledGoogleClientIDKey = "NBSGoogleClientID"
 
     static var defaultSaveFolder: URL {
@@ -522,6 +534,8 @@ final class AppSettings: ObservableObject {
         static let uploadQuality = "uploadQuality"
         static let copyLinkWhenUploadStarts = "copyLinkWhenUploadStarts"
         static let showRecentUploads = "showRecentUploads"
+        static let driveFolder = "driveFolder"
+        static let ownDriveFolders = "ownDriveFolders"
         static let recentUploads = "recentUploads"
         static let ignoreAfterCaptureInActionShortcuts = "ignoreAfterCaptureInActionShortcuts"
         static let googleClientID = "googleClientID"

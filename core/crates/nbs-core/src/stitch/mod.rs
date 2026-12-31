@@ -1,14 +1,15 @@
 //! Scrolling capture: stitching same-sized frames of a scrolling area into
 //! one long image. `lines` describes each frame per line along an axis;
 //! `estimate` finds the fixed bands of two frames and how far the content
-//! between them moved; `edges` is asked when that cannot tell; `floating` keeps what hovers over the page from
-//! repeating; `Stitcher` keeps the growing image. Nothing here
+//! between them moved; `edges` is asked when that cannot tell; `floating` keeps what hovers over the page
+//! from repeating, and `restless` what hovers and plays; `Stitcher` keeps the growing image. Nothing here
 //! guesses: a frame that cannot be placed with confidence changes nothing.
 
 mod edges;
 mod estimate;
 mod floating;
 mod lines;
+mod restless;
 #[cfg(test)]
 mod test_page;
 
@@ -1079,6 +1080,104 @@ mod tests {
         let mut ys = every(90, 10);
         ys.extend([720, 600, 480, 700, 850, 1000, 1100]);
         check_floating(&ys, 0, false);
+    }
+
+    /// The picture of a video call: another one in every frame.
+    fn call(frame: &mut [u8], w: u32, x: u32, y: u32, n: usize) {
+        let mut rng = Rng::new(n as u64 + 900);
+        for (down, across) in (0..32).flat_map(|down| (0..20).map(move |across| (down, across))) {
+            let shade = rng.byte();
+            for (dy, dx) in (0..10).flat_map(|dy| (0..10).map(move |dx| (dy, dx))) {
+                let at = (((y + down * 10 + dy) * w + x + across * 10 + dx) * 4) as usize;
+                frame[at..at + 3].fill(shade);
+            }
+        }
+    }
+
+    /// The pixels that are not the page's, and the box round them.
+    fn off_the_page(got: &Stitched, page: &Page) -> (usize, [u32; 4]) {
+        let want = to_rgba(&crop(page, 0, 0, got.width, got.height));
+        let (mut count, mut round) = (0, [u32::MAX, u32::MAX, 0, 0]);
+        for (i, (a, b)) in got.rgba.chunks(4).zip(want.chunks(4)).enumerate() {
+            if a != b {
+                let (x, y) = (i as u32 % got.width, i as u32 / got.width);
+                count += 1;
+                round = [
+                    round[0].min(x),
+                    round[1].min(y),
+                    round[2].max(x + 1),
+                    round[3].max(y + 1),
+                ];
+            }
+        }
+        (count, round)
+    }
+
+    #[test]
+    fn a_video_call_over_the_page_is_not_repeated() {
+        let (w, h) = (1100, 760);
+        let there_and_back = [
+            every(40, 20),
+            (1..12).map(|i| 760 - i * 40).collect(),
+            (0..30).map(|i| 320 + i * 45).collect(),
+        ]
+        .concat();
+        for ys in [every(30, 40), every(90, 14), there_and_back] {
+            let last = *ys.last().unwrap();
+            let page = varied_page(w, last + h, 1000);
+            let mut s = stitcher(w, h);
+            for (n, &y) in ys.iter().enumerate() {
+                let mut frame = crop(&page, 0, y, w, h);
+                call(&mut frame, w, 860, 300, n);
+                let push = s.push(&frame).unwrap();
+                assert!(
+                    !matches!(push, Push::Lost | Push::Ambiguous),
+                    "{n}: {push:?}"
+                );
+            }
+            let got = s.finish();
+            assert_eq!(got.height, last + h);
+            let (count, round) = off_the_page(&got, &page);
+            // Once at the most, where it was in the last frame.
+            assert!(count <= 200 * 320, "{count} pixels in {round:?}");
+            assert!(count == 0 || round[1] >= last + 300 - 16, "{round:?}");
+        }
+    }
+
+    /// Dragged to another corner halfway.
+    #[test]
+    fn a_video_call_that_is_moved_is_not_repeated() {
+        let (w, h) = (1100, 760);
+        let page = varied_page(w, 2400, 1000);
+        let mut s = stitcher(w, h);
+        for (n, y) in every(40, 42).into_iter().enumerate() {
+            let mut frame = crop(&page, 0, y, w, h);
+            let at = if n < 20 { (860, 120) } else { (100, 380) };
+            call(&mut frame, w, at.0, at.1, n);
+            s.push(&frame).unwrap();
+        }
+        let (count, round) = off_the_page(&s.finish(), &page);
+        assert!(count <= 200 * 320, "{count} pixels in {round:?}");
+        assert!(count == 0 || round[1] >= 1640 + 380 - 16, "{round:?}");
+    }
+
+    /// A film that is part of the page and plays while it passes by.
+    #[test]
+    fn a_film_in_the_page_harms_nothing_beside_it() {
+        let (w, h) = (1100, 760);
+        let page = varied_page(w, 2400, 1000);
+        let mut s = stitcher(w, h);
+        for (n, y) in every(40, 42).into_iter().enumerate() {
+            let mut whole = Page {
+                w,
+                h: 2400,
+                bgra: page.bgra.clone(),
+            };
+            call(&mut whole.bgra, w, 400, 900, n);
+            s.push(&crop(&whole, 0, y, w, h)).unwrap();
+        }
+        let (_, round) = off_the_page(&s.finish(), &page);
+        assert_eq!(round, [400, 900, 600, 1220]);
     }
 
     /// In the first half of the frame it belongs to the start.

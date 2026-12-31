@@ -47,6 +47,14 @@ final class ScrollingSessionTests: XCTestCase {
         try TestMedia.frame(try TestMedia.pixelBuffer(width: width, height: height, tone: tone), at: .zero, status: status)
     }
 
+    private func frame(shade: UInt8) throws -> CMSampleBuffer {
+        let picture = try TestMedia.pixelBuffer(width: 4, height: 3, tone: .grey)
+        CVPixelBufferLockBaseAddress(picture, [])
+        memset(CVPixelBufferGetBaseAddress(picture), Int32(shade), CVPixelBufferGetDataSize(picture))
+        CVPixelBufferUnlockBaseAddress(picture, [])
+        return try TestMedia.frame(picture, at: .zero, status: .complete)
+    }
+
     /// Sends a frame and waits until what came of it is known.
     private func scroll(_ times: Int = 1) async throws {
         for _ in 0..<times {
@@ -75,18 +83,40 @@ final class ScrollingSessionTests: XCTestCase {
         _ = try await capture.value
     }
 
-    /// While one is being placed the page goes on moving. Placing only the
-    /// newest afterwards would skip too far to line up again.
-    func testFramesThatWaitAreAllPlacedInOrder() async throws {
+    /// Working through every one of them, the picture so far would fall
+    /// further behind the screen with each.
+    func testOfTheFramesThatWaitTheNewestGoesFirst() async throws {
+        let pushes = try await pushesOfFourFrames([.first])
+        XCTAssertEqual(pushes, [40, 60])
+    }
+
+    /// After a fast scroll it has nothing in common with what is held, and the
+    /// ones before it lead there.
+    func testTheFramesBeforeItAreNeededWhenTheNewestCannotBePlaced() async throws {
+        let pushes = try await pushesOfFourFrames([.first, .lost])
+        XCTAssertEqual(pushes, [40, 60, 120, 60])
+        XCTAssertEqual(session.hint, .scroll)
+    }
+
+    /// Down and up again while the stitcher was busy.
+    func testTheWayBackIsLookedAtAsWell() async throws {
+        let pushes = try await pushesOfFourFrames([.first, .revisited])
+        XCTAssertEqual(pushes, [40, 60, 190])
+    }
+
+    /// The first bytes of what reached the stitcher, when three more frames
+    /// come while the first is being placed.
+    private func pushesOfFourFrames(_ script: [Push]) async throws -> [UInt8] {
+        stitcher = FakeStitcher(script)
         stitcher.gate = DispatchSemaphore(value: 0)
         let capture = try await begin()
         sources.frames.onVideo?(try frame(.warm))
         await eventually("no push") { stitcher.pushes.count == 1 }
-        for tone in [TestMedia.Tone.grey, .cool, .warm] { sources.frames.onVideo?(try frame(tone)) }
-        for _ in 0..<4 { stitcher.gate?.signal() }
+        for shade in [120, 190, 60] { sources.frames.onVideo?(try frame(shade: UInt8(shade))) }
+        for _ in 0..<8 { stitcher.gate?.signal() }
         session.done()
         _ = try await capture.value
-        XCTAssertEqual(stitcher.pushes.map { $0[0] }, [40, 120, 190, 40])
+        return stitcher.pushes.map { $0[0] }
     }
 
     /// Frames are megabytes each, so only so many wait. Past that every other
@@ -170,7 +200,7 @@ final class ScrollingSessionTests: XCTestCase {
         XCTAssertEqual(notices, ["This is the longest capture the app can keep. Press Done to keep it."])
     }
 
-    /// At most ten times a second, and the last one shows all there is.
+    /// At most twenty times a second, and the last one shows all there is.
     func testThePreviewIsMadeNowAndThenAndEndsUpToDate() async throws {
         listen()
         stitcher.direction = .vertical

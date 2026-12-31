@@ -1,15 +1,17 @@
 # Openshot
 
-An open-source screenshot app for macOS, with Windows and Linux planned: capture
-or record an area, a window or a display, then copy, save, drag out, annotate, pin or upload it. A capture
+An open-source screenshot app for macOS, Windows and Linux: capture or record
+an area, a window or a display, then copy, save, drag out, annotate, pin or upload
+it. A capture
 stays on your machine unless you upload it, and an upload goes only to your
 own Google Drive. The project runs no server of its own and collects no
 telemetry.
 
 The Mac app is native (AppKit and SwiftUI) on a Rust core. The Windows and Linux
-apps are native too, on the same core, and have only just begun:
-[docs/architecture.md](docs/architecture.md) has the decision and
-[docs/native-apps.md](docs/native-apps.md) how to continue them.
+apps are native too, on the same core. [docs/architecture.md](docs/architecture.md)
+has the decision. There are two versions of them for now: the full apps in
+`apps/desktop` ([docs/native-desktop.md](docs/native-desktop.md)) and a foundation
+in `apps/windows` and `apps/linux` ([docs/native-apps.md](docs/native-apps.md)).
 
 ## Features
 
@@ -85,6 +87,10 @@ apps are native too, on the same core, and have only just begun:
   auto-close, shortcuts, window shadow and the pointer in fullscreen
   captures, plus a welcome guide that sets up the permission, the capture
   keys, opening at login, hiding desktop icons and where uploads go.
+
+The Windows and Linux apps are younger and do less, above all in recordings:
+[docs/native-desktop.md](docs/native-desktop.md) says what they leave out and how
+to build them.
 
 ## Building
 

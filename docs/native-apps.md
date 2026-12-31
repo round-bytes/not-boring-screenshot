@@ -3,6 +3,10 @@
 How the two apps are put together, how to add a feature, and what to build next.
 The decision behind it is in [architecture.md](architecture.md).
 
+This page is about the foundation in `apps/windows` and `apps/linux`. Most features
+in the table below exist already in the full apps, `apps/desktop`: see
+[native-desktop.md](native-desktop.md).
+
 One feature works from end to end in both: capture the display, get a card, then
 copy, save or close it. **Every other feature follows the same path.**
 

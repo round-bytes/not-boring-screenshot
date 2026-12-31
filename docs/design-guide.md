@@ -4,8 +4,11 @@ How Openshot looks and moves. Every value here is the one the app
 uses today; the file that holds it is named in each section. Change the value
 in that file first, then here. Sizes are in points.
 
-The Windows and Linux apps will use the same values with their own system's font
-and symbols. Apple's own may only be used on its systems.
+The Windows and Linux apps use the same values with their own system's font and
+symbols, or Inter on Linux. Apple's own may only be used on its systems. In the full
+apps they are in `apps/desktop/linux/src/style.css`, in
+`apps/desktop/windows/src/ui/style.rs` and its pages, and the symbols in
+`apps/desktop/shared/icons.txt`.
 
 ## The idea
 
@@ -16,6 +19,10 @@ and symbols. Apple's own may only be used on its systems.
   floating pieces.
 
 ## Logo
+
+- Google Drive's logo (the Cloud settings) is Google's own file from its
+  [branding page](https://developers.google.com/drive/api/v3/branding). It may be
+  resized and nothing else. Google Drive is a trademark of Google LLC.
 
 - App icon: a page with a folded corner on an azure square.
   Source: `design/icon/AppIcon.icon`.

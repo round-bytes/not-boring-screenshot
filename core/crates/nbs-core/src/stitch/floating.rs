@@ -10,6 +10,8 @@
 
 use std::ops::Range;
 
+use super::restless::Restless;
+
 /// How far the page moves under a pixel that stays the same before that pixel
 /// is taken to float.
 const STILL: u32 = 48;
@@ -45,6 +47,8 @@ pub(super) struct Floating {
     /// The largest fixed band at a frame's start, which the stitcher itself
     /// keeps to one.
     leading: usize,
+    /// What floats and changes as well.
+    restless: Restless,
 }
 
 impl Floating {
@@ -62,6 +66,7 @@ impl Floating {
             moved_when_added: 0,
             sources: (0..lines as u32).collect(),
             leading: 0,
+            restless: Restless::new(cross, lines),
         }
     }
 
@@ -80,6 +85,14 @@ impl Floating {
         self.moved += by;
         self.leading = self.leading.max(bands.0);
         self.compare(&frame, position, by);
+        let free = bands.0..self.lines.saturating_sub(bands.1);
+        self.restless.compare(
+            self.frame.as_chunks::<4>().0,
+            frame.as_chunks::<4>().0,
+            position - self.position,
+            free.clone(),
+        );
+        self.restless.clean(&frame, position, free, canvas, content);
         self.position = position;
         self.frame = frame;
 
@@ -108,7 +121,10 @@ impl Floating {
                 &self.still[line * self.cross..],
             );
             for x in 0..self.cross {
-                if over[x] && (!covered[x] || over_still[x] > covered_still[x]) {
+                if over[x]
+                    && (!covered[x] || over_still[x] > covered_still[x])
+                    && !self.restless.is_covered(line, x)
+                {
                     held[x * 4..x * 4 + 4].copy_from_slice(&shown[x * 4..x * 4 + 4]);
                 }
             }
@@ -166,6 +182,7 @@ impl Floating {
     /// The canvas now ends with these frame lines, from canvas line `at` on.
     pub fn wrote(&mut self, lines: Range<usize>, at: usize) {
         self.moved_when_added = self.moved;
+        self.restless.wrote(lines.clone(), at);
         self.sources.truncate(at);
         self.sources.extend(lines.map(|line| line as u32));
     }
@@ -176,6 +193,7 @@ impl Floating {
         let floats = self.floats();
         let bytes = self.cross * 4;
         let since_added = self.moved - self.moved_when_added;
+        self.restless.draw_once(&self.frame, canvas, last);
         for thing in self.things(&floats) {
             // What came only after scrolling back is not part of the end.
             let was_there = |i: &&usize| self.still[**i] >= since_added;
@@ -228,6 +246,12 @@ impl Floating {
         self.keep_what_held_on(&mut floats);
         for thing in self.things(&floats) {
             self.fill_holes(&mut floats, &thing, enough);
+        }
+        // A still part of what changes is not a thing of its own.
+        if self.restless.has_things() {
+            for (i, float) in floats.iter_mut().enumerate().filter(|(_, float)| **float) {
+                *float = !self.restless.is_covered(i / self.cross, i % self.cross);
+            }
         }
         floats
     }
@@ -334,7 +358,7 @@ fn page_pixel(frame: &[[u8; 4]], header: usize, i: i64) -> Option<&[u8; 4]> {
 }
 
 /// Whether two pixels are more than a shade apart.
-fn differ(a: &[u8; 4], b: &[u8; 4]) -> bool {
+pub(super) fn differ(a: &[u8; 4], b: &[u8; 4]) -> bool {
     (0..3).any(|c| a[c].abs_diff(b[c]) > SHADE)
 }
 

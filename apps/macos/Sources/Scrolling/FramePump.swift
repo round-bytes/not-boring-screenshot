@@ -3,8 +3,9 @@ import CoreVideo
 import ScreenCaptureKit
 
 /// Takes the screen's frames to the stitcher, one at a time on a queue of its
-/// own. Those that come while one is being placed wait their turn: a fast
-/// scroll moves too far between the ones that would be left to line them up.
+/// own. Of those that come while one is being placed the newest goes first,
+/// so that the picture keeps up with the screen. Only when it cannot be placed,
+/// after a fast scroll, are the ones before it needed to get there.
 final class FramePump: @unchecked Sendable {
     /// What a capture comes to.
     enum Outcome {
@@ -21,7 +22,7 @@ final class FramePump: @unchecked Sendable {
     var onFailure: ((Error) -> Void)?
 
     private static let previewSide: UInt32 = 640
-    private static let betweenPreviews = 0.1
+    private static let betweenPreviews = 0.05
     /// The most the waiting frames hold.
     private static let waitingBytes = 384 << 20
 
@@ -37,6 +38,7 @@ final class FramePump: @unchecked Sendable {
 
     /// On the queue.
     private var first: Data?
+    private var hasFailed = false
     private var lastPreview = -Double.infinity, isPreviewDue = false
 
     init(_ stitcher: StitcherHandleProtocol, width: Int, height: Int, colorSpace: CGColorSpace, now: @escaping () -> TimeInterval) {
@@ -95,29 +97,62 @@ final class FramePump: @unchecked Sendable {
     // MARK: On the queue
 
     private func work() {
-        while let frame = next() { autoreleasepool { push(frame) } }
-    }
-
-    private func next() -> Data? {
-        lock.withLock {
-            isBusy = !waiting.isEmpty
-            return waiting.isEmpty ? nil : waiting.removeFirst()
+        while true {
+            let frames = lock.withLock {
+                isBusy = !waiting.isEmpty
+                defer { waiting = [] }
+                return waiting
+            }
+            guard !frames.isEmpty else { return }
+            autoreleasepool { place(frames[...]) }
         }
     }
 
-    private func push(_ frame: Data) {
+    /// The last one, and if it has too little in common with what is held,
+    /// first those halfway to it.
+    private func place(_ frames: ArraySlice<Data>) {
+        guard !hasFailed, let last = frames.last else { return }
+        // The first picture is where everything starts.
+        if first == nil {
+            push(frames[frames.startIndex])
+            return place(frames.dropFirst())
+        }
+        guard frames.count > 1 else {
+            push(last)
+            return
+        }
+        let middle = frames.startIndex + frames.count / 2
+        switch push(last, isTry: true) {
+        case .appended, .full, .first: return
+        // Down and up again meanwhile: what was between may be new.
+        case .noMotion, .revisited:
+            push(frames[middle], isTry: true)
+            return
+        case .lost, .ambiguous, nil: break
+        }
+        place(frames[..<middle])
+        place(frames[middle...])
+    }
+
+    /// What came of the frame. Nobody is told of a try that was not placed.
+    @discardableResult
+    private func push(_ frame: Data, isTry: Bool = false) -> Push? {
         if first == nil { first = frame }
         do {
             let outcome = try stitcher.push(bgra: frame)
+            if isTry, outcome == .lost || outcome == .ambiguous { return outcome }
             if outcome == .full { close() }
             onPush?(outcome, Int(stitcher.length()))
             switch outcome {
-            case .appended, .full: showPreview()
-            case .first, .noMotion, .revisited, .ambiguous, .lost: break
+            case .first, .appended, .full: showPreview()
+            case .noMotion, .revisited, .ambiguous, .lost: break
             }
+            return outcome
         } catch {
+            hasFailed = true
             close()
             onFailure?(error)
+            return nil
         }
     }
 
@@ -136,8 +171,8 @@ final class FramePump: @unchecked Sendable {
     private func makePreview() {
         lastPreview = now()
         // nil once the capture is finished.
-        guard let axis = stitcher.axis(), let image = stitcher.preview(maxSide: Self.previewSide)?.image(in: colorSpace) else { return }
-        onPreview?(ScrollingPreview(image: image, axis: axis))
+        guard let image = stitcher.preview(maxSide: Self.previewSide)?.image(in: colorSpace) else { return }
+        onPreview?(ScrollingPreview(image: image, axis: stitcher.axis()))
     }
 
     private func outcome() -> Outcome {

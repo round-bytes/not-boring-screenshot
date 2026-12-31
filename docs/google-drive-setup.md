@@ -105,8 +105,10 @@ page first: fill in what it marks there and come back.
 
 Open Settings › Cloud, choose Google Drive and press **Sign in with
 Google**. Your browser opens Google's sign-in: choose an account and allow
-access. The tab then says "Connected as" and the address, and uploads go to a
-"Openshot" folder in that Drive. "Anyone with the link can view"
+access. The tab then shows Disconnect under the Google Drive logo, and uploads go to an
+"Openshot" folder in that Drive. **Drive folder** in the same tab names another
+one; the app makes it with the first upload. It cannot use a folder you made in
+Drive yourself, because it only sees what it put there. "Anyone with the link can view"
 decides whether a new upload's link opens for anybody who has it or only for
 its owner.
 

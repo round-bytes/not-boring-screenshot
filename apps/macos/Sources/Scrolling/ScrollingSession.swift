@@ -24,8 +24,8 @@ enum ScrollingHint: CaseIterable {
 /// What is stitched so far, small.
 struct ScrollingPreview {
     let image: CGImage
-    /// The way it grows.
-    let axis: Axis
+    /// The way it grows; nil until it does.
+    let axis: Axis?
 }
 
 /// Everything a scrolling capture is made from.
@@ -60,7 +60,7 @@ final class ScrollingSession: ObservableObject {
     @Published private(set) var hint = ScrollingHint.scroll
     /// Along the direction of scrolling, in pixels.
     @Published private(set) var length = 0
-    /// nil until it is more than the area as it was at the start.
+    /// From the first frame on.
     @Published private(set) var preview: ScrollingPreview?
     /// One sentence for the user.
     var onNotice: ((String) -> Void)?

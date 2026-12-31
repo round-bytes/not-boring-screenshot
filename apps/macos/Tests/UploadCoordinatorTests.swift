@@ -521,6 +521,17 @@ final class UploadCoordinatorTests: XCTestCase {
         XCTAssertEqual(fake.lastMakePublic, false)
     }
 
+    /// Screenshots and recordings alike; a choice made meanwhile is for the next.
+    func testUploadsGoIntoTheChosenFolder() async throws {
+        await uploadToTheEnd(try screenshot())
+        XCTAssertEqual(fake.lastFile?.folder, "Openshot")
+        settings.useDriveFolder("Client work")
+        await uploadToTheEnd(try screenshot())
+        XCTAssertEqual(fake.lastFile?.folder, "Client work")
+        await uploadToTheEnd(try recording(.video))
+        XCTAssertEqual(fake.lastFile?.folder, "Client work")
+    }
+
     func testARecordingIsUploadedAsAMovieAndAScreenshotAsAPicture() async throws {
         let movie = try recording(.video)
         await uploadToTheEnd(movie)

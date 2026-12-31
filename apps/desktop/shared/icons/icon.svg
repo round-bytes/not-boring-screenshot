@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2FD3FF"/><stop offset="0.55" stop-color="#2A7BFF"/><stop offset="1" stop-color="#4B3DF5"/></linearGradient>
+    <linearGradient id="sheet" x1="0.3" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9DCFF"/></linearGradient>
+    <linearGradient id="flap" gradientUnits="userSpaceOnUse" x1="540" y1="540" x2="700" y2="700"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#A9D4FF"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#0B1E66" flood-opacity="0.35"/></filter>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#ground)"/>
+  <g transform="translate(64 64) scale(0.875)">
+    <path d="M302 152 L722 152 Q872 152 872 302 L872 452 L452 872 L302 872 Q152 872 152 722 L152 302 Q152 152 302 152 Z" fill="url(#sheet)" filter="url(#soft)"/>
+    <path d="M872 452 C750 480 610 500 555 555 C500 610 480 750 452 872 Z" fill="url(#flap)" filter="url(#soft)"/>
+  </g>
+</svg>

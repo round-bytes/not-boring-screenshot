@@ -40,6 +40,7 @@ final class SettingsSnapshotTests: XCTestCase {
         try renderBoth(AnyView(ClickOptionsSheet(settings: settings)), "sheet-clicks", in: dir)
         try renderBoth(AnyView(KeystrokeOptionsSheet(settings: settings)), "sheet-keystrokes", in: dir)
         try renderBoth(AnyView(AudioOptionsSheet(settings: settings)), "sheet-audio", in: dir)
+        try renderBoth(AnyView(DriveFolderSheet(settings: settings)), "sheet-drive-folder", in: dir)
         // The whole shortcut list, which scrolls in the window.
         let fullList = ShortcutsPane(editorShortcuts: env.editorShortcuts, recordingShortcuts: env.recordingShortcuts,
                                      scrollingShortcuts: env.scrollingShortcuts, isCloudAvailable: true, listHeight: 3_200)
