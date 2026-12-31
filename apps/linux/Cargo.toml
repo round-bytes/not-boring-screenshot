@@ -1,0 +1,20 @@
+[package]
+name = "not-boring-screenshot"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+nbs-shell = { path = "../../core/crates/nbs-shell" }
+ashpd = { version = "0.14", default-features = false, features = ["async-io", "screenshot"] }
+gdk4-x11 = { version = "0.11", features = ["v4_4"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+x11rb = { version = "0.14", features = ["randr"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

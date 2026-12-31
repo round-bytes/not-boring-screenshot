@@ -1,0 +1,12 @@
+/* Values from docs/design-guide.md. */
+window.floating { background: none; }
+.card { border-radius: 18px; background: #2b2b2d; }
+.card .controls { opacity: 0; background: rgba(125, 125, 125, 0.65); transition: opacity 400ms ease-out; }
+.card:hover .controls { opacity: 1; }
+.card button {
+  min-height: 27px; padding: 0 11px; border: none; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72); color: #1d1d1f; box-shadow: none;
+  font-size: 12px; font-weight: 500;
+}
+.card button:hover { background: white; }
+.card button.corner { min-width: 22px; min-height: 22px; padding: 0; margin: 6px; border-radius: 11px; -gtk-icon-size: 11px; }

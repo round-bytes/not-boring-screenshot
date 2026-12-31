@@ -1,0 +1,3 @@
+[bindings.csharp]
+namespace = "NotBoringScreenshot.Core"
+access_modifier = "public"
