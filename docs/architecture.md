@@ -30,6 +30,9 @@ is in the git history at `87a55bd`, useful for looking up how a flow worked.
 | GIF and WebP encoding | Clipboard, drag and drop, files |
 | Uploading to Google Drive | Text recognition, video encoding, secret storage |
 
+The Windows and Linux apps share one more layer, `core/crates/nbs-shell`: settings,
+file names, the history and what follows a capture. The Mac app has its own in Swift.
+
 The test for new code: if two systems must give the same result, it belongs in
 the core. If it calls the system or decides how the app feels, it is native.
 
@@ -41,19 +44,20 @@ motion, drawn with each system's own controls, fonts and symbols.
 | System | UI | Calls the core through | State |
 | --- | --- | --- | --- |
 | macOS 14+ | AppKit and SwiftUI | UniFFI (Swift) | Built |
-| Windows 10 and 11 | WinUI 3, with plain Win32 windows for the overlay (proposed) | UniFFI (C#), see below | Not started |
-| Linux | GTK 4 in Rust | Directly, as a Rust crate | Not started |
+| Windows 10 and 11 | WinUI 3 in C#, with plain Win32 windows for the overlay | UniFFI (C#), see below | Foundation |
+| Linux | GTK 4 in Rust | Directly, as a Rust crate | Foundation |
+
+How to continue the last two: [native-apps.md](native-apps.md).
 
 ### Windows
 
-Windows comes first. To settle with a small prototype before building features:
-
 - **Bindings.** The newest `uniffi-bindgen-cs` (0.12.1) is made for UniFFI 0.32
-  and the core uses 0.33. Either the core stays on 0.32 until it catches up, or
-  the app is written in Rust and needs no bindings.
-- **Overlay.** It must cover displays of different scales and appear at once.
+  and the Mac's bindings use 0.33, which has another format. So the app has a small
+  bridge crate of its own on 0.32, `apps/windows/bridge`.
+- **Overlay.** It must cover displays of different scales and appear at once,
+  which is why it is a plain Win32 window.
 
-It has to be built and tried on a real Windows PC.
+CI builds it and starts it. It still has to be tried on a real Windows PC.
 
 ### Linux
 
@@ -80,7 +84,8 @@ systems is the desktop, not the distribution.
 - **Where shortcuts are missing**, the user binds a key in the system's settings to
   a command, such as `not-boring-screenshot capture-area`.
 - **Cards and pins on GNOME** are the main risk. XWayland can keep a window on top,
-  but GTK has deprecated its X11 support. Prototype this before anything else.
+  but GTK has deprecated its X11 support. Try this on a real desktop before
+  anything else.
 - **On X11** none of these limits apply.
 
 ## Details

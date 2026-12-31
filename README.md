@@ -7,8 +7,9 @@ own Google Drive. The project runs no server of its own and collects no
 telemetry.
 
 The Mac app is native (AppKit and SwiftUI) on a Rust core. The Windows and Linux
-apps will be native too, on the same core:
-[docs/architecture.md](docs/architecture.md) has the decision and the plan.
+apps are native too, on the same core, and have only just begun:
+[docs/architecture.md](docs/architecture.md) has the decision and
+[docs/native-apps.md](docs/native-apps.md) how to continue them.
 
 ## Features
 
@@ -129,7 +130,7 @@ see [docs/manual-test.md](docs/manual-test.md).
 
 - No update checks and no notarized builds yet: both need a release channel
   and a Developer ID certificate. `scripts/release.sh` is ready for the second.
-- There is no Windows or Linux app yet.
+- The Windows and Linux apps can only capture a display so far.
 - A window moved to another display while it is recorded is not followed there.
 
 ## Roadmap

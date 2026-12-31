@@ -6,6 +6,8 @@
 | --- | --- | --- | --- |
 | Core unit and golden-image | `core/crates/*` | `scripts/test.sh core` | Document model, rendering, stitching, GIF, cloud clients |
 | App unit and snapshot | `apps/macos/Tests` | `scripts/test.sh app [Class]` | State, settings, layout, flows with fakes |
+| Windows and Linux shell | `core/crates/nbs-shell` | `cargo test -p nbs-shell` in `core/` | Commands, effects, settings, names, history |
+| Windows and Linux apps | `apps/windows/check.ps1`, `apps/linux/check.sh` | CI, or by hand | The real app: captures and cards |
 | By hand | [../manual-test.md](../manual-test.md) | a person or computer control | Permissions, real screens, shortcuts, motion |
 
 ## Rules for each requirement
