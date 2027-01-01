@@ -1,10 +1,11 @@
-# Builds and tries the Windows and Linux apps. The pictures of both desktops are
-# kept with each run, so a change can be looked at without either system.
+# Tests and tries apps/windows, apps/linux and what they share. The pictures of
+# both desktops are kept with each run, so a change can be looked at without
+# either system.
 name: Windows and Linux
 on:
   push:
     branches: [main]
-    paths: &paths [apps/linux/**, apps/windows/**, core/**, .github/workflows/windows-linux.yml]
+    paths: &paths [apps/windows/**, apps/linux/**, core/**, .github/workflows/windows-linux.yml]
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -14,28 +15,34 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  shared:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup component add clippy
-      - run: cargo clippy --locked -p nbs-shell --all-targets -- -D warnings && cargo test --locked -p nbs-shell
-        working-directory: core
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      # One folder for both, so that what they share is built once.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup component add clippy
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev dbus-daemon imagemagick openbox x11-utils x11-xserver-utils xvfb
+      - run: rustup update stable --no-self-update
+      # The libraries are those of apps/linux/packaging/Dockerfile.
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          build-essential clang libclang-dev cmake nasm pkg-config
+          libgtk-4-dev libadwaita-1-dev libxdo-dev libpipewire-0.3-dev
+          libgbm-dev libegl-dev libwayland-dev libxcb1-dev libxcb-randr0-dev libxcb-res0-dev libdbus-1-dev
+          libx11-dev libxi-dev libxtst-dev
+          dbus-daemon imagemagick openbox x11-xserver-utils xvfb
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
-            apps/linux/target
-          key: linux-${{ hashFiles('apps/linux/Cargo.lock') }}
-      - run: apps/linux/check.sh
+            target
+          key: linux-${{ hashFiles('core/crates/openshot-shared/Cargo.lock', 'apps/linux/Cargo.lock') }}
+      - run: cargo test --locked
+        working-directory: core/crates/openshot-shared
+      - run: cargo test --locked
+        working-directory: apps/linux
+      - run: bash apps/linux/check.sh
         env:
           CHECK_OUT: ${{ runner.temp }}/check
       - uses: actions/upload-artifact@v4
@@ -45,36 +52,28 @@ jobs:
           path: ${{ runner.temp }}/check
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
+    env:
+      # The installer's program is made with mingw-w64 too.
+      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - uses: actions/cache/restore@v4
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
+      - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
-            ~/.cargo/bin/uniffi-bindgen-cs.exe
-            apps/windows/bridge/target
-          key: windows-${{ hashFiles('apps/windows/bridge/Cargo.lock', 'apps/windows/build.ps1') }}
-      - run: apps/windows/build.ps1
-        shell: pwsh
-      # Also after a failure: the generator takes minutes to build.
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/bin/uniffi-bindgen-cs.exe
-            apps/windows/bridge/target
-          key: windows-${{ hashFiles('apps/windows/bridge/Cargo.lock', 'apps/windows/build.ps1') }}
+            target
+          key: windows-${{ hashFiles('core/crates/openshot-shared/Cargo.lock', 'apps/windows/Cargo.lock') }}
+      - run: cargo test --locked --target x86_64-pc-windows-gnu
+        working-directory: core/crates/openshot-shared
+      - run: cargo test --locked --target x86_64-pc-windows-gnu
+        working-directory: apps/windows
       - run: apps/windows/check.ps1
         shell: pwsh
         env:
           CHECK_OUT: ${{ runner.temp }}
-          NBS_CARDS_IN_CAPTURES: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

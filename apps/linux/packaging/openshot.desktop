@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Openshot
+GenericName=Screenshot Tool
+Comment=Capture, annotate and share your screen
+Exec=/usr/bin/openshot %u
+Icon=openshot
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=screenshot;capture;record;screen;
+StartupNotify=false
+StartupWMClass=com.roundbytes.Openshot
+MimeType=x-scheme-handler/openshot;
+# KDE lets only the programs that ask here take pictures of a Wayland screen. It
+# finds them by the whole path in Exec.
+X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1

@@ -30,7 +30,7 @@ is in the git history at `87a55bd`, useful for looking up how a flow worked.
 | GIF and WebP encoding | Clipboard, drag and drop, files |
 | Uploading to Google Drive | Text recognition, video encoding, secret storage |
 
-The Windows and Linux apps share one more layer, `core/crates/nbs-shell`: settings,
+The Windows and Linux apps share one more layer, `core/crates/openshot-shared`: settings,
 file names, the history and what follows a capture. The Mac app has its own in Swift.
 
 The test for new code: if two systems must give the same result, it belongs in
@@ -44,20 +44,16 @@ motion, drawn with each system's own controls, fonts and symbols.
 | System | UI | Calls the core through | State |
 | --- | --- | --- | --- |
 | macOS 14+ | AppKit and SwiftUI | UniFFI (Swift) | Built |
-| Windows 10 and 11 | WinUI 3 in C#, with plain Win32 windows for the overlay | UniFFI (C#), see below | Foundation |
-| Linux | GTK 4 in Rust | Directly, as a Rust crate | Foundation |
+| Windows 10 and 11 | Win32 and Direct2D in Rust | Directly, as a Rust crate | Built |
+| Linux | GTK 4 in Rust | Directly, as a Rust crate | Built |
 
-How to continue the last two: [native-apps.md](native-apps.md).
+More on the last two: [native-desktop.md](native-desktop.md).
 
 ### Windows
 
-- **Bindings.** The newest `uniffi-bindgen-cs` (0.12.1) is made for UniFFI 0.32
-  and the Mac's bindings use 0.33, which has another format. So the app has a small
-  bridge crate of its own on 0.32, `apps/windows/bridge`.
-- **Overlay.** It must cover displays of different scales and appear at once,
-  which is why it is a plain Win32 window.
-
-CI builds it and starts it. It still has to be tried on a real Windows PC.
+One program with nothing else to install, in `apps/windows`. An earlier version in
+C# and WinUI 3 was removed in January 2027. It is in the git history at `082f8b6`,
+with the first version of the Linux app.
 
 ### Linux
 
@@ -68,44 +64,24 @@ systems is the desktop, not the distribution.
 
 | Package | Covers |
 | --- | --- |
-| `.deb`, built on Ubuntu 24.04 (GTK 4.14) | Ubuntu 24.04, Pop!_OS 24.04, Linux Mint 22, Debian 13, and newer |
-| Flatpak, which brings its own GTK | Fedora, Arch, openSUSE, and older systems such as Ubuntu 22.04 and Debian 12 |
+| `.deb`, built on Debian 12 (GTK 4.8) | Debian 12, Ubuntu 23.04, Linux Mint 22, and newer |
+| `.rpm` | Fedora 37, openSUSE with GTK 4.8, and newer |
 
-**Desktops**, as of December 2026:
+Arch and older systems such as Ubuntu 22.04 need a Flatpak, which is not made yet.
 
-| On Wayland | Screen capture | Global shortcuts | Floating cards and pins on top |
-| --- | --- | --- | --- |
-| GNOME (Ubuntu, Debian, Fedora) | Portal | Portal, from GNOME 48 | No supported way yet |
-| KDE Plasma | Portal | Portal | Layer shell |
-| COSMIC (Pop!_OS 24.04) | Portal | None yet | Layer shell |
+**Wayland**, not tried on a real desktop yet:
 
-- **Portal** means `xdg-desktop-portal`, the system's own way to let an app
-  capture. It may ask the user for permission.
-- **Where shortcuts are missing**, the user binds a key in the system's settings to
+- **Screen capture** asks the desktop itself first, which gives each display by
+  itself and is fast enough to record. If that fails, a screenshot comes from the
+  portal (`xdg-desktop-portal`), the system's own way to let an app capture. It may
+  ask the user for permission, and it cannot record.
+- **Shortcuts** belong to the desktop, so the user binds a key in the system's settings to
   a command, such as `openshot capture-area`.
 - **Cards and pins on GNOME** are the main risk. XWayland can keep a window on top,
   but GTK has deprecated its X11 support. Try this on a real desktop before
   anything else.
-- **On X11** none of these limits apply.
 
-## Two versions of the Windows and Linux apps
-
-Two people made them native on the same day. Both versions are kept, and each has
-its own folder, until the team chooses one or joins them.
-
-| | Foundation | Full apps |
-| --- | --- | --- |
-| Folders | `apps/windows`, `apps/linux` | `apps/desktop/windows`, `apps/desktop/linux`, `apps/desktop/shared` |
-| Windows is made with | WinUI 3 in C#, with a bridge to the core | Win32 and Direct2D in Rust |
-| Linux is made with | GTK 4.14 | GTK 4.8 and libadwaita |
-| Shared decisions | `core/crates/nbs-shell` | `apps/desktop/shared` |
-| Does | Captures the display, card, copy, save | Nearly all the Mac app does |
-| Tried | By CI on Windows Server and Ubuntu | By hand on a virtual Linux desktop, and in Wine |
-| Missing | Everything after the first feature | CI, a try on a real Windows PC |
-| More | [native-apps.md](native-apps.md) | [native-desktop.md](native-desktop.md) |
-
-`names.rs`, `settings.rs`, `shot.rs` and `store.rs` are in both `nbs-shell` and
-`apps/desktop/shared`. They come from the same files, so join them first.
+On X11 none of these limits apply.
 
 ## Details
 

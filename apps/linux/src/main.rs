@@ -1,38 +1,62 @@
-//! The Linux app. Only what is native to Linux is here; what happens after a
-//! capture is decided in nbs-shell. See docs/native-apps.md.
+//! Openshot for Linux: GTK 4 windows around what `openshot-shared` does.
 
-mod app;
-mod capture;
-mod card;
-mod place;
+mod desktop;
+mod pages;
+mod shell;
+mod tray;
+mod ui;
 
-use gtk::{gdk, gio, glib, prelude::*};
-use nbs_shell::{Command, Shell};
+use adw::prelude::*;
+use gtk::{gio, glib};
+use openshot_shared as shared;
+use shared::shell::AppHandle;
+use std::cell::OnceCell;
+use std::rc::Rc;
+use std::sync::LazyLock;
+
+/// The name on the message bus; a second start hands its arguments over.
+const ID: &str = "com.roundbytes.Openshot";
 
 fn main() -> glib::ExitCode {
-    if let Some(unknown) = std::env::args().skip(1).find(|word| Command::from_id(word).is_none()) {
-        eprintln!("Unknown command {unknown}. Known: {}", Command::ALL.map(Command::id).join(", "));
+    let arguments: Vec<String> = std::env::args_os().map(|word| word.to_string_lossy().into_owned()).collect();
+    if let Some(words) = shared::actions::misspelt(&arguments) {
+        eprintln!("{words}");
         return glib::ExitCode::FAILURE;
     }
-    // Before GTK starts a thread, see Shell::open.
-    let data = glib::user_data_dir().join("openshot");
-    let pictures = glib::user_special_dir(glib::UserDirectory::Pictures).unwrap_or_else(glib::home_dir);
-    let shell = Shell::open(&data, &pictures);
-    // XWayland can keep a card on top on every desktop; Wayland alone cannot.
-    gdk::set_allowed_backends("x11,*");
-
-    let gtk_app = gtk::Application::builder()
-        .application_id("com.roundbytes.Openshot")
-        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
-        .build();
-    let app = app::App::new(&gtk_app, shell);
-    gtk_app.connect_startup(|_| card::load_style());
-    // A second start hands its words to the first one and ends.
-    gtk_app.connect_command_line(move |gtk_app, line| {
-        app.stay(gtk_app);
-        let words = line.arguments();
-        words.iter().filter_map(|word| Command::from_id(word.to_str()?)).for_each(|command| app.run(command));
+    LazyLock::force(&shared::LOCAL_OFFSET);
+    // Placing windows and taking pictures need X11; Wayland desktops have it too.
+    if std::env::var_os("GDK_BACKEND").is_none() && std::env::var_os("DISPLAY").is_some() {
+        // SAFETY: no other thread runs yet.
+        unsafe { std::env::set_var("GDK_BACKEND", "x11") };
+    }
+    glib::set_application_name("Openshot");
+    glib::set_prgname(Some("openshot"));
+    let application = adw::Application::builder().application_id(ID).flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
+    let running: Rc<OnceCell<AppHandle>> = Rc::default();
+    application.connect_startup({
+        let running = running.clone();
+        move |application| {
+            ui::style::load();
+            shell::install_link_handler();
+            let app = AppHandle::new(shell::Gtk::new());
+            tray::start(&app);
+            running.set(app).ok();
+            // No window is open most of the time.
+            std::mem::forget(application.hold());
+        }
+    });
+    let is_started = std::cell::Cell::new(false);
+    let started = running.clone();
+    application.connect_command_line(move |_, line| {
+        let arguments: Vec<String> = line.arguments().iter().map(|a| a.to_string_lossy().into_owned()).collect();
+        if let Some(app) = started.get() {
+            if is_started.replace(true) { shared::started_again(app, &arguments) } else { shared::start(app, arguments) }
+        }
         glib::ExitCode::SUCCESS
     });
-    gtk_app.run()
+    let code = application.run();
+    if let Some(app) = running.get() {
+        shared::actions::stop_all(app);
+    }
+    code
 }

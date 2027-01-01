@@ -1,12 +1,225 @@
-/* Values from docs/design-guide.md. */
-window.floating { background: none; }
-.card { border-radius: 18px; background: #2b2b2d; }
-.card .controls { opacity: 0; background: rgba(125, 125, 125, 0.65); transition: opacity 400ms ease-out; }
-.card:hover .controls { opacity: 1; }
-.card button {
-  min-height: 27px; padding: 0 11px; border: none; border-radius: 14px;
-  background: rgba(255, 255, 255, 0.72); color: #1d1d1f; box-shadow: none;
-  font-size: 12px; font-weight: 500;
-}
-.card button:hover { background: white; }
-.card button.corner { min-width: 22px; min-height: 22px; padding: 0; margin: 6px; border-radius: 11px; -gtk-icon-size: 11px; }
+/* The values are docs/design-guide.md's. Light and dark colours: ui/style.rs. */
+@define-color azure #1e88ff;
+@define-color panel alpha(#2e2f30, 0.94);
+
+window { font-family: Inter, "Adwaita Sans", Cantarell, "Noto Sans", sans-serif; font-size: 13px; }
+window.solid { background: @ground; color: @ink; }
+window.panel-window, window.panel-window > widget { background: none; box-shadow: none; color: #f2f2f2; }
+.bare { all: unset; }
+.bare:focus-visible, .check:focus-visible { outline: 2px solid @azure; outline-offset: 2px; }
+.bare:disabled, .off { opacity: 0.4; }
+.digits { font-feature-settings: "tnum"; }
+.soft { color: @soft; }
+.small { font-size: 11px; }
+.strong { font-weight: 600; }
+.line { background: @rule; min-width: 1px; min-height: 1px; }
+
+button.pill { min-height: 26px; min-width: 12px; padding: 0 12px; border-radius: 13px; background: @pill; font-weight: 500; }
+button.pill:hover { background: @pillover; }
+button.pill.main, button.pill.on { background: @azure; color: white; }
+button.pill.main:hover { background: shade(@azure, 1.1); }
+button.pill.square { padding: 0; min-width: 36px; }
+button.pill.option { padding: 0 9px; }
+button.plate { min-height: 25px; padding: 0 12px; border-radius: 6px; background: @plate; box-shadow: inset 0 0 0 0.5px @rule; }
+button.plate:hover { background: @pillover; }
+button.link { color: #4aa3ff; }
+button.link:hover { text-decoration: underline; }
+
+.panel { background: @panel; border-radius: 14px; box-shadow: 0 6px 24px alpha(black, 0.35), inset 0 0 0 0.5px alpha(white, 0.14); color: #f2f2f2; }
+/* GTK draws a wide shadow wrongly around a low panel. */
+.panel.notice, .panel.controls, .panel.modes, .panel.sizes, .panel.say { box-shadow: 0 4px 12px alpha(black, 0.38), inset 0 0 0 0.5px alpha(white, 0.14); }
+
+popover.menu > contents { padding: 5px; background: @panel; color: #f2f2f2; border-radius: 9px; border: 0.5px solid alpha(white, 0.16); box-shadow: 0 8px 20px alpha(black, 0.4); }
+popover.menu .entry { min-height: 26px; min-width: 134px; padding: 0 10px 0 6px; border-radius: 6px; }
+popover.menu .entry:hover { background: @azure; color: white; }
+popover.menu .keys { opacity: 0.5; padding-left: 22px; }
+popover.menu .line { margin: 5px 8px; background: alpha(white, 0.1); }
+
+/* Form parts. */
+checkbutton.check check, checkbutton.check radio { min-width: 15px; min-height: 15px; -gtk-icon-size: 13px; border-radius: 4px; background: @plate; box-shadow: inset 0 0 0 0.5px @rule; border: 0; padding: 0; margin-right: 4px; color: white; }
+checkbutton.check check:checked { background: @azure; }
+checkbutton.check { padding: 0; }
+scale.slide { padding: 0; min-height: 16px; }
+scale.slide > trough { min-height: 4px; border-radius: 2px; background: @faint; }
+scale.slide > trough > highlight { background: @azure; border-radius: 2px; min-height: 4px; }
+scale.slide > trough > slider { min-width: 16px; min-height: 12px; margin: -4px 0; border-radius: 6px; background: white; box-shadow: 0 0.5px 2px alpha(black, 0.45); outline: none; }
+entry.field { min-height: 24px; padding: 0 8px; border-radius: 5px; background: @well; box-shadow: inset 0 0 0 0.5px @rule; border: 0; outline: none; }
+entry.field:focus-within { box-shadow: inset 0 0 0 2px @azure; }
+entry.number { padding: 0 2px; min-height: 22px; min-width: 42px; }
+dropdown.field > button { min-height: 25px; padding: 0 8px 0 10px; border-radius: 6px; background: @plate; box-shadow: inset 0 0 0 0.5px @rule; font-weight: normal; }
+
+/* The cards. */
+.card { border-radius: 18px; box-shadow: 0 6px 20px alpha(black, 0.38); }
+.arrived .card { animation: arrive 0.26s cubic-bezier(0.32, 0.83, 0.39, 1.31); }
+.arrived.right .card { animation-name: arrive-right; }
+@keyframes arrive { from { opacity: 0; transform: translateX(-26px); } }
+@keyframes arrive-right { from { opacity: 0; transform: translateX(26px); } }
+.card { transition: transform 0.43s cubic-bezier(0.46, 0, 0.96, 1), opacity 0.43s linear; }
+.card.leaves { opacity: 0; transform: translateX(-30px); }
+.right .card.leaves { transform: translateX(30px); }
+.shown { border-radius: 18px; background: #3b3c3d; }
+.shown picture { transition: 0.2s cubic-bezier(0.215, 0.61, 0.355, 1); }
+.card:hover .shown picture, .card.busy .shown picture { filter: blur(9px) saturate(0.55) brightness(0.8); transform: scale(1.12); }
+.rim { border-radius: 18px; box-shadow: inset 0 0 0 0.75px alpha(#7d7d7d, 0.44); }
+.card .buttons { opacity: 0; transition: opacity 0.2s cubic-bezier(0.215, 0.61, 0.355, 1); }
+.card:hover .buttons { opacity: 1; }
+.card.busy .buttons { opacity: 0; }
+.corner { min-width: 22px; min-height: 22px; border-radius: 11px; background: alpha(white, 0.76); color: #111; margin: 6px; }
+.corner:hover, .word:hover { background: white; }
+.word { min-height: 27px; padding: 0 11px; border-radius: 14px; background: alpha(white, 0.76); color: #111; font-size: 12px; font-weight: 500; }
+.badge { margin: 0 0 7px 8px; padding: 1px 6px; border-radius: 6px; background: alpha(black, 0.6); color: white; font-size: 11px; font-weight: 600; transition: opacity 0.2s; }
+.card:hover .badge { opacity: 0; }
+.stopper { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 9px; background: alpha(black, 0.45); color: white; }
+
+/* The notice. */
+.notice { min-height: 32px; padding: 9px 14px; transition: 0.4s ease-out; }
+.arrived .notice { animation: come 0.4s ease-out; }
+@keyframes come { from { opacity: 0; transform: translateY(-14px); } }
+.notice.leaves { opacity: 0; transform: translateY(-14px); }
+
+/* Pins. */
+.pin.rounded .picture, .pin.rounded .edge { border-radius: 18px; }
+.pin.shadow .picture { box-shadow: 0 6px 20px alpha(black, 0.42); }
+.pin.border .edge { box-shadow: inset 0 0 0 0.75px alpha(#7d7d7d, 0.6); }
+.pin .tools { opacity: 0; transition: opacity 0.2s cubic-bezier(0.215, 0.61, 0.355, 1); }
+.pin:hover .tools { opacity: 1; }
+.round { min-width: 22px; min-height: 22px; border-radius: 11px; background: #e6e6e6; color: #333; }
+.round:hover, .holder:hover { background: white; }
+.zoom { min-width: 49px; min-height: 18px; border-radius: 9px; background: alpha(black, 0.35); color: white; font-weight: 500; }
+.holder { min-width: 52px; min-height: 22px; border-radius: 6px; background: #e6e6e6; color: #333; }
+
+/* Recording, countdown, scrolling. */
+.controls { padding: 0 6px; }
+.controls button { min-width: 32px; min-height: 34px; border-radius: 8px; }
+.controls button:hover { background: alpha(white, 0.13); }
+.controls .stop { padding: 0 9px; color: #ff4b42; font-weight: 600; font-size: 14px; }
+.controls .stop label { color: #f2f2f2; }
+.count { min-width: 118px; min-height: 58px; border-radius: 29px; background: #e5383b; color: white; font-size: 30px; font-weight: 700; box-shadow: 0 4px 16px alpha(black, 0.4); }
+.solid-pill { min-height: 32px; padding: 0 14px; border-radius: 16px; background: #2b2c2d; color: #f2f2f2; font-weight: 500; box-shadow: 0 3px 12px alpha(black, 0.4); }
+.solid-pill:hover { background: #3a3b3c; }
+.solid-pill.main { background: #f0f0f0; color: #1b1b1b; }
+.solid-pill.main:hover { background: white; }
+.hint { padding: 4px 12px; border-radius: 12px; background: alpha(black, 0.7); color: white; font-size: 12px; font-weight: 500; }
+.so-far { border-radius: 8px; box-shadow: 0 4px 16px alpha(black, 0.45); }
+
+/* The history. */
+.strip { background: alpha(#282a2c, 0.93); box-shadow: inset 0 1px 0 alpha(white, 0.1); color: #f2f2f2; }
+.arrived .strip { animation: rise 0.4s ease-out; }
+@keyframes rise { from { transform: translateY(240px); } }
+.chip { min-height: 22px; padding: 0 10px; border-radius: 11px; background: alpha(white, 0.16); font-size: 12px; font-weight: 500; }
+.chip.on { background: @azure; color: white; }
+.capture .picture { border-radius: 12px; background: alpha(white, 0.08); }
+.capture.on .picture { outline: 4px solid @azure; outline-offset: 1px; }
+.capture .restore { min-height: 25px; min-width: 66px; font-size: 12px; }
+.strip .soft { color: alpha(white, 0.55); }
+.strip button.pill { background: alpha(white, 0.16); }
+.strip button.pill.main { background: @azure; }
+.question { background: alpha(#282a2c, 0.98); }
+
+/* The welcome guide. */
+.sign { min-width: 108px; min-height: 98px; border-radius: 16px; background: white; color: #4a4a4a; box-shadow: inset 0 -9px 0 #d9d9d9, 0 6px 18px alpha(black, 0.3); }
+.headline { font-size: 23px; font-weight: 700; }
+.lead { color: @soft; font-size: 14px; }
+.feet { min-height: 76px; border-top: 1px solid @rule; }
+.feet button.pill { min-height: 33px; border-radius: 17px; min-width: 94px; font-weight: 600; }
+
+/* The frozen screen. */
+.modes { padding: 4px; }
+.modes button { min-width: 62px; min-height: 46px; border-radius: 10px; font-size: 11px; font-weight: 500; }
+.modes button:hover, .sizes button:hover, .middle button:hover { background: alpha(white, 0.13); }
+.modes .line, .sizes .line { margin: 6px 3px; background: alpha(white, 0.1); }
+.sizes { padding: 0 12px; }
+.sizes button { min-height: 28px; padding: 0 5px; border-radius: 6px; }
+.record .line { background: alpha(white, 0.1); }
+.record .cell { min-height: 41px; font-size: 11px; }
+.record .cell:hover { background: alpha(white, 0.12); }
+.record .choice { opacity: 0.45; }
+.record .choice.on { opacity: 1; background: alpha(white, 0.12); }
+.record .begin { min-height: 41px; padding: 0 14px; font-size: 13px; font-weight: 500; }
+.record .begin .keys { opacity: 0.5; }
+.middle button { min-height: 26px; padding: 0 4px; border-radius: 6px; }
+.tag { padding: 0 3px; border-radius: 3px; background: #f2f2f2; color: #2c2d2e; font-size: 9px; font-weight: 800; }
+.say { padding: 8px 16px; font-weight: 500; }
+.panel entry.field { background: alpha(black, 0.28); color: #f2f2f2; box-shadow: inset 0 0 0 0.5px alpha(white, 0.1); }
+.panel entry.field:focus-within { box-shadow: inset 0 0 0 2px @azure; }
+.tag { min-height: 14px; }
+
+/* The settings. */
+.tab-bar { padding: 8px 6px 7px; background: @bar; border-bottom: 1px solid alpha(black, 0.3); }
+.tabs button { min-width: 44px; padding: 5px 5px 4px; border-radius: 7px; font-size: 11px; color: @soft; }
+.tabs button.on { background: @pill; color: #4aa3ff; }
+.pane { padding: 18px 0; }
+.setting { padding-right: 28px; }
+.after { border: 1px solid @rule; font-size: 12px; }
+.after .head { padding: 6px 11px; font-weight: 600; font-size: 11px; border-bottom: 1px solid @rule; }
+.after .cell { padding: 4px 11px; }
+.odd { background: alpha(#7f7f7f, 0.09); }
+.key-list { margin: 0 20px; border: 1px solid @rule; }
+.key-list .group { min-height: 47px; padding: 0 17px; font-size: 14px; font-weight: 700; background: alpha(#7f8f8a, 0.12); border-bottom: 1px solid @rule; }
+.key { min-height: 39px; padding: 0 46px; }
+.key button.keys { min-width: 154px; min-height: 27px; border-radius: 6px; background: @plate; color: @soft; }
+.key button.keys.set { background: alpha(#7f7f7f, 0.75); color: white; font-weight: 500; }
+.key button.keys.hears { background: @azure; color: white; }
+.under { margin: 13px 20px 0; font-size: 12px; }
+.warn { margin: 0 20px 12px; font-size: 12px; color: #ffb340; }
+.segments { margin-bottom: -13px; padding: 1px; border-radius: 7px; background: @segments; }
+.segments button { min-height: 24px; padding: 0 18px; border-radius: 6px; }
+.segments button.on { background: alpha(#7f7f7f, 0.6); }
+.rows.box { margin: 0 20px; padding: 30px 8px 18px 0; border: 1px solid @rule; border-radius: 6px; }
+.look { border-radius: 7px; box-shadow: inset 0 0 0 1px @rule; }
+.look.wallpaper { background: linear-gradient(135deg, #f2a65a, #a05fc0); }
+.look.transparent { background-color: white; background-image: linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%), linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%); background-size: 14px 14px; background-position: 0 0, 7px 7px; }
+.look.on { outline: 2px solid @azure; outline-offset: 1px; }
+.small-window { border-radius: 4px; background: radial-gradient(circle at 5px 5px, #ff5f57 1.5px, transparent 2px), radial-gradient(circle at 10px 5px, #febc2e 1.5px, transparent 2px), radial-gradient(circle at 15px 5px, #28c840 1.5px, transparent 2px), white; box-shadow: 0 1px 4px alpha(black, 0.35); }
+.cloud { padding: 6px 60px 20px; }
+.about { margin-bottom: 26px; }
+.about .name { font-size: 15px; }
+.shade { background: alpha(black, 0.4); }
+.dialog { padding: 20px; border-radius: 13px; background: @ground; color: @ink; box-shadow: 0 20px 60px alpha(black, 0.6), 0 0 0 1px @rule; }
+.dialog entry.field { min-height: 28px; }
+.token { min-height: 23px; padding: 0 10px; border-radius: 12px; background: alpha(@azure, 0.24); font-size: 12px; }
+
+/* Trimming a recording. */
+.trim { background: @bar; }
+.movie { background: black; }
+.below { padding: 12px 14px 14px; }
+.group-box { padding: 13px 16px; border-radius: 8px; background: alpha(@ink, 0.05); }
+
+/* The editor: dark in every theme. */
+.editor { background: #222423; color: #f2f2f2; }
+.bar { min-height: 52px; padding: 0 12px; background: #5a5c5b; }
+.bar.top { border-bottom: 1px solid alpha(black, 0.25); }
+.bar.foot { border-top: 1px solid alpha(black, 0.25); }
+.editor button.pill, .strip-of-tools { background: alpha(white, 0.16); }
+.editor button.pill:hover { background: alpha(white, 0.23); }
+.editor button.pill.main, .editor button.pill.on { background: @azure; }
+.strip-of-tools { min-height: 26px; border-radius: 13px; }
+.tool { min-width: 33px; min-height: 26px; border-radius: 13px; }
+.tool:hover { background: alpha(white, 0.16); }
+.tool.on { background: @azure; color: white; }
+.editor button.pill.drag-me { min-height: 31px; border-radius: 16px; padding: 0 14px; font-size: 12px; font-weight: 600; box-shadow: inset 0 0 0 0.75px alpha(white, 0.1); }
+.bar entry.field, .background-panel dropdown.field > button { background: alpha(black, 0.28); color: #f2f2f2; }
+.view, .view viewport { background: none; }
+textview.typing, textview.typing text { background: none; }
+.palette { padding: 8px; }
+.spot { border-radius: 50%; }
+.palette .spot.on { outline: 3px solid @azure; outline-offset: 2px; }
+.width { border-radius: 9px; background: #f2f2f2; }
+.slide-box { padding: 8px 10px; }
+.background-panel { background: #5a5c5b; border-right: 1px solid alpha(black, 0.25); }
+.background-panel viewport { background: none; }
+.panel-content { padding: 11px 15px 16px; }
+.heading { margin: 18px 0 9px; font-size: 11px; font-weight: 600; color: alpha(white, 0.55); }
+.editor button.pill.preset { border-radius: 7px; font-weight: 400; }
+.none { min-height: 32px; margin-top: 11px; border-radius: 7px; background: alpha(white, 0.16); font-size: 12px; font-weight: 600; }
+.swatch { border-radius: 8px; }
+.swatch.more { min-width: 32px; min-height: 32px; border: 1.5px dashed alpha(white, 0.28); }
+.background-panel .on { box-shadow: 0 0 0 1px #5a5c5b, 0 0 0 4px @azure; }
+.place { min-width: 12px; min-height: 8px; padding: 2px; border-radius: 2px; border: 1px solid alpha(white, 0.28); }
+.background-panel .place.on { border-color: white; box-shadow: none; }
+.mark { border-radius: 1px; background: alpha(white, 0.55); }
+.place.on .mark { background: white; }
+.question-box { min-width: 336px; }
+.editor scale.slide > trough { background: alpha(white, 0.28); }
+.editor checkbutton.check check { background: alpha(white, 0.11); }
+.editor checkbutton.check check:checked { background: @azure; }

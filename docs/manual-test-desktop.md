@@ -3,7 +3,7 @@
 Results are from 2026-12-31 on a virtual Debian 12 desktop (Xfce, X11, 1440×900,
 light, dark and with two pixels to a point). The Linux app ran there as it is, the
 Windows app in Wine 12. Wine is not Windows: what it could not show is listed below.
-`apps/desktop/linux/packaging/virtual-desktop.sh` starts the desktop.
+`apps/linux/packaging/virtual-desktop.sh` starts the desktop.
 
 A command can be given on the command line, such as
 `openshot capture-area`.

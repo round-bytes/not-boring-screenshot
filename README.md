@@ -9,9 +9,8 @@ telemetry.
 
 The Mac app is native (AppKit and SwiftUI) on a Rust core. The Windows and Linux
 apps are native too, on the same core. [docs/architecture.md](docs/architecture.md)
-has the decision. There are two versions of them for now: the full apps in
-`apps/desktop` ([docs/native-desktop.md](docs/native-desktop.md)) and a foundation
-in `apps/windows` and `apps/linux` ([docs/native-apps.md](docs/native-apps.md)).
+has the decision. [docs/native-desktop.md](docs/native-desktop.md) is about
+the Windows app in `apps/windows` and the Linux app in `apps/linux`.
 
 ## Features
 

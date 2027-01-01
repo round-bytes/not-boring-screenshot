@@ -6,9 +6,9 @@ in that file first, then here. Sizes are in points.
 
 The Windows and Linux apps use the same values with their own system's font and
 symbols, or Inter on Linux. Apple's own may only be used on its systems. In the full
-apps they are in `apps/desktop/linux/src/style.css`, in
-`apps/desktop/windows/src/ui/style.rs` and its pages, and the symbols in
-`apps/desktop/shared/icons.txt`.
+apps they are in `apps/linux/src/style.css`, in
+`apps/windows/src/ui/style.rs` and its pages, and the symbols in
+`core/crates/openshot-shared/icons.txt`.
 
 ## The idea
 
